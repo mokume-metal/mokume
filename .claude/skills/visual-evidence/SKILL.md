@@ -315,7 +315,7 @@ gh api repos/mokume-metal/mokume/pulls/<N> -H 'Accept: application/vnd.github.ht
 | `unauthorized` | トークンを作り直す (「前提」) |
 | mp4 を貼りたい | 通常の経路には方法が無い (API が受け付けず、埋め込んでも展開されない)。フォールバックでは通るが既定は WebP |
 | フォールバックでアップロードしたものがおかしい (404・302 / 403・入力欄が空) | [fallback.md](fallback.md) の「うまくいかないとき」 |
-| ウィンドウが一覧に出ない・`could not create image from window`・一覧が空 | [window.md](window.md) の「うまくいかないとき」 |
+| ウィンドウが一覧に出ない・`could not create image from window`・一覧が空・`-V` の録画が黒い | [window.md](window.md) の「うまくいかないとき」 |
 
 写り込みに後から気付いたら、通常の経路では削除して貼り直すまで面倒を見る (permalink が 404 になり、貼った先の画像も消える)。
 フォールバックには削除する手段が無い ([fallback.md](fallback.md))。
