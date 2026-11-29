@@ -29,7 +29,8 @@
 # **消している最中に前の job の書き手が中へ書くと、`rm -rf` は「Directory not empty」で落ちる**
 # (#3616。merge queue が走っている job を取り消した直後に、次の job の掃除が走った)。落ちて
 # 終えると PR と関係なく render が赤になり、queue から外れるので、期限 (既定 60 秒) までは
-# 間隔をあけて打ち直す。期限を越えても空にならない、または空にした後も作業場所の下を
+# 間隔をあけて打ち直す。期限は打ち直しの間に眠る秒の合計で数える (1 周にかかる時間は含めない)。
+# 期限まで眠っても空にならない、または空にした後も作業場所の下を
 # 開いている・作業ディレクトリに置いているプロセスが残るなら、その PID・ppid・経過・コマンドを
 # 名乗って赤で終える。**何も止めない** (止めるのは人。#3095 の `orphan-load` と同じ)。
 # 期限と間隔は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC で変えられる (検査のため)。
@@ -55,6 +56,17 @@ fi
 
 deadline=${JOB_STARTED_DEADLINE_SEC:-60}
 interval=${JOB_STARTED_RETRY_SEC:-2}
+# 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof +D) にかかる時間を含めない。壁時計で
+# 数えると、1 周目が期限より長くかかっただけで 1 度も眠らずに打ち直し 0 回の赤になる (#3798・#4205)。
+# 眠りの合計が期限に届く回数 ceil(期限 / 間隔) まで打ち直す。bash 3.2 は小数を扱えないので awk で求める
+if ! max_retries=$(awk -v d="$deadline" -v i="$interval" 'BEGIN {
+  num = "^[0-9]+([.][0-9]+)?$"
+  if (d !~ num || i !~ num || i + 0 <= 0) exit 1
+  n = d / i; r = int(n); if (r < n) r++; print r
+}'); then
+  echo "runner-job-started: 期限 JOB_STARTED_DEADLINE_SEC ('${deadline}') は 0 以上、間隔 JOB_STARTED_RETRY_SEC ('${interval}') は 0 より大きい秒数で渡す。何も消さない" >&2
+  exit 1
+fi
 
 # 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid。lsof +D は作業ディレクトリが
 # 作業場所そのもの (または下) のプロセスも拾う。自分と親 (runner) は除く。見つからなければ空
@@ -112,11 +124,8 @@ while :; do
   if [ "$rm_status" -eq 0 ] && [ -z "$left" ] && [ -z "$writers" ]; then
     break
   fi
-  waited=$((SECONDS - start))
-  # $SECONDS は壁時計の秒の境目で 1 進む整数なので、差が期限と等しいだけでは期限まで経っていない
-  # (1 周目で境目をまたぐと 0.1 秒でも 1 になり、期限 1 秒で打ち直し 0 回の赤になった — #3798)。
-  # 差が期限を越えていれば、実時間でも期限を越えている
-  if [ "$waited" -gt "$deadline" ]; then
+  if [ "$retries" -ge "$max_retries" ]; then
+    waited=$((SECONDS - start))
     if [ -n "$writers" ]; then
       echo "runner-job-started: 作業場所に前の job の書き手が残っている (${waited} 秒待って打ち直し ${retries} 回): $(describe_all "$writers")。何も止めていない。出所を確かめて人が止める: $ws" >&2
     else
