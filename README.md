@@ -54,7 +54,7 @@ import mokume
 
 @main
 final class MySketch: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "my-sketch")
     }
 

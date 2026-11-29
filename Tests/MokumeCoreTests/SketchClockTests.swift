@@ -9,7 +9,7 @@ import Testing
 private final class ClockReading: Sketch {
     nonisolated(unsafe) static var seen: [Clock] = []
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+    static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
     func setup() { Self.seen.append(clock) }
     func draw() {}
 }

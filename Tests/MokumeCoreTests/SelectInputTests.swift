@@ -493,7 +493,7 @@ struct SelectInputSketchTests {
         var stopsInSetup = false
         var kinds: [SelectionBroker.Kind] = []
         private var presses = 0
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func setup() { if stopsInSetup { noLoop() } }
         func draw() { background(.display(red: 0, green: 0, blue: 0)) }
         func mousePressed() {

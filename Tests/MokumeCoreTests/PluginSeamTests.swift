@@ -152,7 +152,7 @@ struct PluginSeamTests {
         /// 走らせる前に差し込む。`Sketch` は引数なしで作れる必要があるため。
         nonisolated(unsafe) static var declared: [any Plugin] = []
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         var plugins: [any Plugin] { Self.declared }
 
         func draw() {
@@ -245,7 +245,7 @@ struct PluginSeamTests {
         final class DrawLoggingSketch: Sketch {
             nonisolated(unsafe) static var log = Log()
             nonisolated(unsafe) static var declared: [any Plugin] = []
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
             var plugins: [any Plugin] { Self.declared }
             func draw() { Self.log.names.append("draw") }
         }

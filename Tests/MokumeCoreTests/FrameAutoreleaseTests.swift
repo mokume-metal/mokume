@@ -152,7 +152,7 @@ struct FrameAutoreleaseTests {
         var stops = false
         private(set) var markers: [() -> Bool] = []
         private(set) var pressed = false
-        var settings: SketchSettings { SketchSettings(width: 64, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 32) }
 
         struct Refused: Error {}
 

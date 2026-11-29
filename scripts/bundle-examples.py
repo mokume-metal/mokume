@@ -263,7 +263,7 @@ def package(entry_heading: str, example, size: tuple[int, int]) -> str:
         "{{TYPE}}",
         body,
         context=example.context,
-        members=[f'var settings = SketchSettings(width: {size[0]}, height: {size[1]}, title: "{{{{NAME}}}}")'],
+        members=[f'static var settings = SketchSettings(width: {size[0]}, height: {size[1]}, title: "{{{{NAME}}}}")'],
     )
     text = "\n".join(
         [

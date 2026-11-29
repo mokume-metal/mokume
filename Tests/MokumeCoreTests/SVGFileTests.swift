@@ -2345,7 +2345,7 @@ struct SVGFileTests {
 
     /// 読み込みの口を呼ぶためのスケッチ。**走らせない** — 失敗は面を使う前に投げる。
     final class Probe: Sketch {
-        var settings = SketchSettings(width: 8, height: 8)
+        static var settings = SketchSettings(width: 8, height: 8)
         init() {}
         func setup() {}
         func draw() {}

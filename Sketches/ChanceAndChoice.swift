@@ -18,7 +18,7 @@ import mokume
 /// [#2418]: https://github.com/mokume-metal/mokume/issues/2418
 /// [#2419]: https://github.com/mokume-metal/mokume/issues/2419
 final class ChanceAndChoice: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "chance and choice")
     }
 

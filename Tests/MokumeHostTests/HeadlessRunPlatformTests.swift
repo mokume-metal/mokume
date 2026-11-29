@@ -36,21 +36,21 @@ struct HeadlessRunPlatformTests {
             visibleFrame: CGRect(x: 0, y: 0, width: 100, height: 50), cameraHousing: 0, scale: 2)
         MacPlatform.screenReadings = { [marked] }
 
-        let sketch = ReadsDisplays()
-        let run = try HeadlessRun(sketch)
+        ReadsDisplays.seenInSettings = nil
+        let run = try HeadlessRun(ReadsDisplays())
         _ = run
-        #expect(sketch.seenInSettings == Display.list(from: [marked]), "設定を読んだ後に差し込んだ")
+        #expect(ReadsDisplays.seenInSettings == Display.list(from: [marked]), "設定を読んだ後に差し込んだ")
         let runtime = try SketchRuntime(sketch: ReadsDisplays(), gpu: RenderDevice())
         defer { runtime.closePlugins() }
         #expect(SketchRuntime.makePresence(runtime) is SketchPresence)
     }
 
     /// 設定の中で画面の一覧を読むスケッチ。**最初の読みだけを控える** — 組み立ては設定を何度か読むので、
-    /// 最後の読みを見ると、最初の読みの後に差し込んでも通ってしまう。
+    /// 最後の読みを見ると、最初の読みの後に差し込んでも通ってしまう。設定は型に書くので、読んだ一覧も型に控える。
     private final class ReadsDisplays: Sketch {
         init() {}
-        var seenInSettings: [Display]?
-        var settings: SketchSettings {
+        static var seenInSettings: [Display]?
+        static var settings: SketchSettings {
             if seenInSettings == nil { seenInSettings = displays }
             return SketchSettings(width: 16, height: 16)
         }

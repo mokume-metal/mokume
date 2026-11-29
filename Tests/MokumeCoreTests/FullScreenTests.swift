@@ -225,12 +225,12 @@ enum SmallDisplays {
 
 /// 全画面を頼むスケッチ。何も描かない。
 final class FullScreenBlank: Sketch {
-    var settings = SketchSettings.fullScreen()
+    static var settings = SketchSettings.fullScreen()
     init() {}
     convenience init(display: Int, pixelDensity: Float = 1) {
         self.init()
-        settings.fullScreenDisplay = display
-        settings.pixelDensity = pixelDensity
+        Self.settings.fullScreenDisplay = display
+        Self.settings.pixelDensity = pixelDensity
     }
     func draw() {}
 }

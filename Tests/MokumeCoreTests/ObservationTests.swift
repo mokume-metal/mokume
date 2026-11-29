@@ -20,7 +20,7 @@ struct ObservationTests {
     /// 左上に白い四角を置く。地は黒。
     final class Corner: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             fill(.display(red: 1, green: 1, blue: 1))
@@ -36,7 +36,7 @@ struct ObservationTests {
         /// `draw()` が呼ばれた回数。撮っているあいだもフレームループが進んでいることを
         /// 数えるために持つ。
         private(set) var draws = 0
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func draw() {
             draws += 1
             background(.display(red: 0, green: 0, blue: 0))
@@ -52,14 +52,14 @@ struct ObservationTests {
             circle(0, 0, 10)
             _ = width
         }
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() { background(.display(red: 0.2, green: 0.2, blue: 0.2)) }
     }
 
     /// 一様に塗るだけ。
     final class Flat: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() { background(.display(red: 0.2, green: 0.2, blue: 0.2)) }
     }
 
@@ -617,7 +617,7 @@ struct FirstObservedFrameTests {
         private(set) var deltas: [Float] = []
         /// `setup()` で飛ぶ先の秒。最初の枚の時刻を面の既定値 (0) と違えるのに使う。
         var jumpsInSetup: Float?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func setup() {
             if let jumpsInSetup { jumpTime(jumpsInSetup) }
         }
@@ -644,7 +644,7 @@ struct FirstObservedFrameTests {
     final class InletSketch: Sketch {
         nonisolated(unsafe) static var declared: [any Plugin] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         var plugins: [any Plugin] { Self.declared }
         func draw() { background(.display(red: 0, green: 0, blue: 0)) }
     }
@@ -717,7 +717,7 @@ struct MeasureTests {
     /// 決めたフレームで準備を測るスケッチ。何をどこで測るかは検査が決める。
     final class Preparing: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         /// 測る処理の中で時計を進める手。検査が差す。
         var advanceClock: (Double) -> Void = { _ in }
         /// `bakeMs` を測るフレームと、その処理の中で時計を進める量 (秒)。

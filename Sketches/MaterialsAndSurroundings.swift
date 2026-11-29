@@ -16,7 +16,7 @@ import mokume
 /// `f.0000` / `f.0120` / `f.0240` 前後を比較する。45枚目は sky の配置だけを見る。
 ///
 final class MaterialsAndSurroundings: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 680, title: "materials and surroundings")
     }
 

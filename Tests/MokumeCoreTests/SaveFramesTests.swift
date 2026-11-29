@@ -892,7 +892,7 @@ struct SaveFramesTests {
         /// 走らせる前に差し込む。`Sketch` は引数なしで作れる必要があるため。
         nonisolated(unsafe) static var body: (SavingSketch) -> Void = { _ in }
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func draw() { Self.body(self) }
     }
 
@@ -1308,7 +1308,7 @@ struct SaveFramesTests {
     final class StoppedSavingSketch: Sketch {
         nonisolated(unsafe) static var body: (StoppedSavingSketch) -> Void = { _ in }
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func setup() { noLoop() }
         func draw() { Self.body(self) }
         /// 止まっている間の入力で、次の 1 枚を描かせる
@@ -1394,7 +1394,7 @@ struct SaveFramesTests {
         nonisolated(unsafe) static var framePath = ""
         nonisolated(unsafe) static var recordPattern = ""
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func setup() { save(Self.setupPath) }
         func draw() {
             background(.display(red: 0.2, green: 0.2, blue: 0.2))

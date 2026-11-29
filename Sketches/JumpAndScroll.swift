@@ -45,7 +45,7 @@ import mokume
 /// タイトルへ戻る。`--render /tmp/mokume-frames --frames 45` はタイトルの画面まで (入力は送らない)。
 ///
 final class JumpAndScroll: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 480, height: 270, title: "jump and scroll", clock: .frames)
     }
 

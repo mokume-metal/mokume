@@ -134,7 +134,7 @@ extension Sketch {
     /// ウィンドウの大きさを例が自分で決める。
     ///
     /// ```swift
-    /// var settings: SketchSettings { SketchSettings(width: 400, height: 300) }
+    /// static var settings: SketchSettings { SketchSettings(width: 400, height: 300) }
     /// func draw() { circle(200, 150, 60) }
     /// ```
     /// <!-- shot: 中央の円 -->
@@ -347,7 +347,7 @@ class ExampleShotsTest(unittest.TestCase):
         """#2229 の 1。撮る側が自分の `settings` も足すと、同じ型に 2 つ並んで組めない。"""
         self.path.write_text(SETTINGS_SOURCE, encoding="utf-8")
         body = self.generated(self.collect())
-        self.assertIn("    var settings: SketchSettings { SketchSettings(width: 400, height: 300) }", body)
+        self.assertIn("    static var settings: SketchSettings { SketchSettings(width: 400, height: 300) }", body)
         self.assertEqual(body.count("var settings"), 1, body)
 
     def test_同じ指紋の例は1本にまとめて組む(self):

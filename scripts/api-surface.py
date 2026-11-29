@@ -1349,10 +1349,10 @@ def check_vector_ports(
     return problems
 
 
-# 型の本体の直下に置いた格納型の `settings` (`var settings = …`・`var settings: T = …`・`let`)。
-# 計算型 (`var settings: SketchSettings { … }`) は `=` を持たない
+# 型の本体の直下に置いた格納型の `settings` (`static var settings = …`・`static var settings: T = …`・`let`)。
+# 計算型 (`static var settings: SketchSettings { … }`) は `=` を持たない。`static` の無い形 (以前の書き方) も数える
 STORED_SETTINGS = re.compile(
-    r"^\s*(?:(?:public|internal|private|fileprivate)\s+)?(?:var|let)\s+settings\s*"
+    r"^\s*(?:(?:public|internal|private|fileprivate|static)\s+)*(?:var|let)\s+settings\s*"
     r"(?::\s*[\w.]+\s*)?=")
 # 型の本体を開く行。**その行の最初の `{` だけ**を型の本体と数える
 TYPE_OPENING = re.compile(r"\b(?:class|struct|enum|actor|extension)\b")
@@ -1363,6 +1363,7 @@ SWIFT_FENCE = re.compile(r"```swift\n(.*?)```", re.DOTALL)
 def stored_settings(code: str) -> list[int]:
     """型の本体の直下に置いた格納型の `settings` の行番号 (1 起点)。
 
+    `static` の有無は問わない (設定は型に書く `static var settings`・#4182)。
     計算型の本体の中の局所変数 (`var settings = SketchSettings.fullScreen(2)` に代入して返す
     形・`SketchSettings.fullScreen` の説明文の例) は型の直下ではないので数えない。波括弧は
     文字列の中のもの (断片の原文) も数えるが、対で閉じるので深さは戻る。
@@ -1398,7 +1399,7 @@ def check_settings_form(symbols: list[dict], sketches: pathlib.Path) -> list[str
     シンボルグラフに載らないのでここでは見ない (いま格納型は 0 件)。入口と README の
     「はじめの 1 本」は `check-entry.py` が雛形の出力と突き合わせる。
     """
-    advice = "雛形と同じ計算型 `var settings: SketchSettings { SketchSettings(…) }` で書く"
+    advice = "雛形と同じ計算型 `static var settings: SketchSettings { SketchSettings(…) }` で書く"
     problems = []
     for path in sorted(sketches.glob("*.swift")):
         for number in stored_settings(path.read_text(encoding="utf-8")):

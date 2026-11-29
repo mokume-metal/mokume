@@ -201,7 +201,7 @@ struct FilterImmediateTests {
 
     /// `setup()` で絵を置いて `filter()` を掛け、`noLoop()` で止める Processing の定番。
     final class FilterInSetup: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
         var filters = true
         func setup() {
             background(0)
@@ -514,7 +514,7 @@ struct FilterImmediateTests {
     /// 音の例が定番にする `var filter: …` を持つスケッチ。**組めること自体が検査である。**
     final class SketchWithAFilterProperty: Sketch {
         struct LowPass { var cutoff: Float }
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
         var filter: LowPass? = LowPass(cutoff: 500)
         func draw() {
             background(255)
@@ -595,7 +595,7 @@ struct FilterImmediateTests {
 
     /// 時刻を色に出す効果で絵を作り、`filtered()` の結果を毎フレーム控えるスケッチ。
     final class FilteredTimeSketch: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
         var source: Image?
         var effect: EffectShader?
         var seen: [Float] = []
@@ -665,7 +665,7 @@ struct FilterImmediateTests {
     @Test("走っているスケッチの面が作業の面を持つので、掛け終えた絵が手放されても面は残る。持つのは最近の 2 つまで")
     func theRunningSketchKeepsTheWorkspaces() throws {
         final class Chained: Sketch {
-            var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+            static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
             func draw() {
                 background(0)
                 // 毎フレーム新しい写しに掛ける (写しは手放される)

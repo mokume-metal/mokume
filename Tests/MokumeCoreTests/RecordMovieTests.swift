@@ -719,7 +719,7 @@ struct RecordMovieTests {
     final class MovingSketch: Sketch {
         nonisolated(unsafe) static var body: (MovingSketch) -> Void = { _ in }
 
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
         func draw() { Self.body(self) }
     }
 

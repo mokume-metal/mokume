@@ -22,7 +22,7 @@ import mokume
 /// `lerp` で混ぜた (手本の `lerpColor` と同じ) もの。真ん中の色は上のほうが明るく、
 /// 下は灰色へ沈む。
 final class ColorAndScale: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "color and scale")
     }
 

@@ -57,7 +57,7 @@ struct CallbackDeliveryTests {
         /// `setup()` で ``Sketch/noLoop()`` を呼ぶか。
         var stopsInSetup = false
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
 
         func setup() {
             calls.append(.setup)
@@ -168,7 +168,7 @@ struct CallbackDeliveryTests {
     final class DeltaOnlyDragRecorder: Sketch {
         var calls: [Call] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func draw() { background(.display(red: 0, green: 0, blue: 0)) }
         func mouseDragged(deltaX: Float, deltaY: Float) {
             calls.append(.mouseDragged(deltaX: deltaX, deltaY: deltaY))
@@ -287,7 +287,7 @@ struct CallbackDeliveryTests {
         var seenJustPressed: [Bool] = []
         var drawCalls = 0
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
 
         func setup() {
             if stopsInSetup { noLoop() }
@@ -348,7 +348,7 @@ struct CallbackDeliveryTests {
             let justReleased: Bool
         }
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
 
         func setup() {
             switch stop {

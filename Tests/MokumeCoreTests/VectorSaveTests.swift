@@ -32,7 +32,7 @@ final class PlotterSketch: Sketch {
     var onKey: ((PlotterSketch) -> Void)?
 
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 100, height: 80) }
+    static var settings: SketchSettings { SketchSettings(width: 100, height: 80) }
     func setup() { onSetup?(self) }
     func draw() { onDraw?(self) }
     func keyPressed() { onKey?(self) }

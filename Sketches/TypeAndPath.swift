@@ -21,7 +21,7 @@ import mokume
 ///
 /// [#2426]: https://github.com/mokume-metal/mokume/issues/2426
 final class TypeAndPath: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "type and path")
     }
 

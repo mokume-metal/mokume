@@ -73,13 +73,13 @@ struct FrameShareAttributeTests {
 @MainActor
 struct FrameShareLaunchTests {
     private final class Titled: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60, title: "Titled work") }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60, title: "Titled work") }
         func draw() { background(0) }
     }
 
     /// 名乗りを断った作品 (``SketchSettings/sharesFrames``・#3921)。
     private final class Private: Sketch {
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             var settings = SketchSettings(width: 32, height: 16, frameRate: 60, title: "Private work")
             settings.sharesFrames = false
             return settings

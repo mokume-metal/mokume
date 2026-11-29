@@ -45,11 +45,11 @@ struct SetupValueRangeTests {
 
     /// 宣言したフレームレートで何もしないスケッチ。
     private final class Scene: Sketch {
-        var settings = SketchSettings(width: 10, height: 10)
+        static var settings = SketchSettings(width: 10, height: 10)
         init() {}
         convenience init(frameRate: Int) {
             self.init()
-            settings.frameRate = frameRate
+            Self.settings.frameRate = frameRate
         }
         func draw() {}
     }
@@ -91,11 +91,11 @@ struct SetupValueRangeTests {
 
     /// ウィンドウを開く倍率で何もしないスケッチ。
     private final class Scaled: Sketch {
-        var settings = SketchSettings(width: 10, height: 10)
+        static var settings = SketchSettings(width: 10, height: 10)
         init() {}
         convenience init(windowScale: Float) {
             self.init()
-            settings.windowScale = windowScale
+            Self.settings.windowScale = windowScale
         }
         func draw() {}
     }
@@ -162,8 +162,8 @@ struct SetupValueRangeTests {
     /// 組み立て) は 30、以後は 0 を返す。組み立てより前の読みが増えると、組み立てが 0 を読んで
     /// 投げるので、この検査は黙って通らずに赤くなる。
     private final class Fickle: Sketch {
-        private var reads = 0
-        var settings: SketchSettings {
+        private static var reads = 0
+        static var settings: SketchSettings {
             reads += 1
             return SketchSettings(width: 10, height: 10, frameRate: reads <= 2 ? 30 : 0)
         }

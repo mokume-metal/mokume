@@ -1670,7 +1670,7 @@ final class FrameStartInsideLayerBuild: Sketch {
     var built = false
     var drawingAfterTheBuild = true
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
+    static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
 
     func setup() {
         layer = creating({ try createGraphics(16, 16) })
@@ -1714,7 +1714,7 @@ final class MainFrameStartInsideLayerBuild: Sketch {
     var shape = Shape.empty
     var layerOpenAfterTheBuild = true
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
+    static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
 
     func setup() {
         layer = creating({ try createGraphics(16, 16) })

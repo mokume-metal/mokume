@@ -22,7 +22,7 @@ import mokume
 ///
 /// [#2070]: https://github.com/mokume-metal/mokume/issues/2070
 final class JSONAndXML: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 560, title: "json and xml")
     }
 

@@ -438,7 +438,7 @@ extension ShapeExit {
 
 /// ランタイムを立てるためだけの、何も描かないスケッチ。
 final class RuntimeBlank: Sketch {
-    var settings = SketchSettings(width: 8, height: 8)
+    static var settings = SketchSettings(width: 8, height: 8)
     init() {}
     func draw() {}
 }

@@ -21,7 +21,7 @@ import mokume
 /// [#2430]: https://github.com/mokume-metal/mokume/issues/2430
 /// [#3710]: https://github.com/mokume-metal/mokume/issues/3710
 final class CurveAndFlight: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "curve and flight")
     }
 

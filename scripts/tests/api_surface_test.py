@@ -852,11 +852,11 @@ class 参照スケッチからの呼び出し(unittest.TestCase):
         requirements = {"s:Sketchdraw()"}
         self.assertEqual(api.check_sketch_coverage(symbols, "override func draw() {}", {}, requirements), [])
         self.assertEqual(len(api.check_sketch_coverage(symbols, "let d = draw()", {}, requirements)), 1)
-        # 性質の要件 (`var settings: …`) と初期化子 (`init(`) も、宣言で数える
+        # 性質の要件 (`static var settings: …`) と初期化子 (`init(`) も、宣言で数える
         props = [symbol("settings", owner="Sketch", kind="swift.property"), symbol("init()", owner="Sketch")]
         required = {"s:Sketchsettings", "s:Sketchinit()"}
         self.assertEqual(api.check_sketch_coverage(
-            props, "var settings: SketchSettings { .init() }\nrequired init() { super.init() }", {}, required), [])
+            props, "static var settings: SketchSettings { .init() }\nrequired init() { super.init() }", {}, required), [])
         self.assertEqual(len(api.check_sketch_coverage(props, "let s = settings\nsuper.init()", {}, required)), 2)
         # 要件でない関数は、宣言だけでは数えない (呼ばれていない)
         self.assertEqual(len(api.check_sketch_coverage(symbols, "func draw() {}", {})), 1)
@@ -885,7 +885,7 @@ STORED_SKETCH = """\
 import mokume
 
 final class Waves: Sketch {
-    var settings = SketchSettings(width: 960, height: 540, title: "waves")
+    static var settings = SketchSettings(width: 960, height: 540, title: "waves")
 
     func draw() { background(0) }
 }
@@ -895,7 +895,7 @@ COMPUTED_SKETCH = """\
 import mokume
 
 final class Waves: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "waves")
     }
 
@@ -924,14 +924,17 @@ class 設定の手本の形(unittest.TestCase):
         problems = api.check_settings_form([], directory)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("Waves.swift:4", problems[0])
-        self.assertIn("var settings: SketchSettings {", problems[0])
+        self.assertIn("static var settings: SketchSettings {", problems[0])
 
     def test_複数行の格納型も型の注釈つきも_let_も見つける(self):
         for line in [
-            "    var settings = SketchSettings(\n        width: 960, height: 540)",
-            "    var settings: SketchSettings = SketchSettings()",
+            "    static var settings = SketchSettings(\n        width: 960, height: 540)",
+            "    static var settings: SketchSettings = SketchSettings()",
+            "    static let settings = SketchSettings.fullScreen(2)",
+            "    public static var settings = SketchSettings()",
+            # `static` を付けていない以前の書き方も、格納型なら同じく数える
+            "    var settings = SketchSettings()",
             "    let settings = SketchSettings.fullScreen(2)",
-            "    public var settings = SketchSettings()",
         ]:
             with self.subTest(line=line):
                 source = f"final class A: Sketch {{\n{line}\n    func draw() {{}}\n}}\n"
@@ -942,7 +945,7 @@ class 設定の手本の形(unittest.TestCase):
         # `SketchSettings.fullScreen` の説明文の例と同じ形 (返す値へ代入して変える)
         source = """\
 final class A: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         var settings = SketchSettings.fullScreen(2)
         settings.frameRate = 30
         return settings
@@ -964,7 +967,7 @@ final class A: Sketch {
         struct Values { float amount; };
         float4 paint(Fragment in) { return in.color; }
         """
-    var settings = SketchSettings()
+    static var settings = SketchSettings()
 }
 '''
         directory = self.sketches({"A.swift": source})
@@ -973,7 +976,7 @@ final class A: Sketch {
     def test_説明文の例の格納型を名指す(self):
         doc = (
             "動画を流す:\n\n```swift\nfinal class Overlay: Sketch {\n"
-            "    var settings = SketchSettings(width: 1280, height: 720)\n"
+            "    static var settings = SketchSettings(width: 1280, height: 720)\n"
             "    func draw() {}\n}\n```"
         )
         problems = api.check_settings_form([symbol("createVideo(_:)", owner="Sketch", doc=doc)], self.sketches({}))
@@ -983,8 +986,8 @@ final class A: Sketch {
     def test_説明文の地の文と文脈の印は数えない(self):
         # 罠を名指す文 (`SketchSettings.frameRate`) と、面に出ない文脈の印 (`Image.swift`) は手本ではない
         doc = (
-            "`var settings = SketchSettings(…)` と持てば代入でき、変えられたように見える。\n\n"
-            "<!-- example: 文脈 var settings = SketchSettings(width: 400, height: 300) -->\n"
+            "`static var settings = SketchSettings(…)` と持てば代入でき、変えられたように見える。\n\n"
+            "<!-- example: 文脈 static var settings = SketchSettings(width: 400, height: 300) -->\n"
             "```swift\nimage(picture, 0, 0)\n```"
         )
         self.assertEqual(

@@ -26,7 +26,7 @@ import Testing
 struct NumericColorEntryTests {
     /// 何も描かないスケッチ。`draw()` で呼ぶ口だけを差し替える。
     final class Blank: Sketch {
-        var settings = SketchSettings(width: 8, height: 8)
+        static var settings = SketchSettings(width: 8, height: 8)
         var paint: (Blank) -> Void = { _ in }
         init() {}
         func draw() { paint(self) }

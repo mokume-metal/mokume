@@ -86,7 +86,7 @@ struct DroppedWorkReadersTests {
 
     /// フレームごとに青で塗るだけのスケッチ。
     final class Blue: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() { background(0, 0, 255) }
     }
 

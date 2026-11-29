@@ -101,7 +101,7 @@ struct Camera2DSketchTests {
         /// 各フレームで追った (相手の中心の x, カメラの x)。
         nonisolated(unsafe) static var seen: [(center: Float, camera: Float)] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 480, height: 16, clock: .frames) }
+        static var settings: SketchSettings { SketchSettings(width: 480, height: 16, clock: .frames) }
         func draw() {
             if keyboard.isPressed(.arrowRight) { player.left += 1800 * deltaTime }
             if keyboard.isPressed(.arrowLeft) { player.left -= 1800 * deltaTime }

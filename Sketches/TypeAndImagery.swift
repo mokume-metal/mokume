@@ -21,7 +21,7 @@ import mokume
 /// `--render` は枚数を増やしても未到着の像を撮る。失敗と未到着の区別は資源の診断も要る。
 ///
 final class TypeAndImagery: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 720, title: "type and imagery")
     }
 

@@ -19,7 +19,7 @@ import mokume
 /// 確認: `--render /tmp/mokume-frames --frames 60` で、`f.0000`・`f.0015`・`f.0030` を目安に、円が
 /// 赤・青緑・赤になることを確認。鍵の四角は 5〜24 フレーム目に C、15〜44 フレーム目に E が出る。
 final class MIDIAndHue: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "midi and hue")
     }
 

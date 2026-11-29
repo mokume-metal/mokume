@@ -114,10 +114,10 @@ class 包み(unittest.TestCase):
         self.assertEqual(heads[1], heads[0], "撮る側と組める側で、先頭の import が食い違う")
 
     # 撮る側が包みに足すメンバ (#2229)。組める側は足さないので、ぶつかると撮る側だけが落ちる
-    SETTINGS_MEMBER = "var settings = SketchSettings(width: 400, height: 300)"
+    SETTINGS_MEMBER = "static var settings = SketchSettings(width: 400, height: 300)"
 
     def test_例がメンバの高さで宣言した名前は_members_から足さない(self):
-        snippet = ["var settings: SketchSettings { SketchSettings(width: 320, height: 180) }", "func draw() {}"]
+        snippet = ["static var settings: SketchSettings { SketchSettings(width: 320, height: 180) }", "func draw() {}"]
         body = wrapping.wrap("Ex", snippet, members=[self.SETTINGS_MEMBER])
         self.assertNotIn(f"    {self.SETTINGS_MEMBER}", body)
         self.assertIn(f"    {snippet[0]}", body)
@@ -125,7 +125,7 @@ class 包み(unittest.TestCase):
     def test_文脈が宣言した名前も_members_から足さない(self):
         """`文脈` は段によらずメンバの高さに置かれるので、本体の段の例でもぶつかる。"""
         body = wrapping.wrap(
-            "Ex", ["circle(1, 2, 3)"], context=["var settings = SketchSettings(width: 1, height: 1)"],
+            "Ex", ["circle(1, 2, 3)"], context=["static var settings = SketchSettings(width: 1, height: 1)"],
             members=[self.SETTINGS_MEMBER],
         )
         self.assertNotIn(f"    {self.SETTINGS_MEMBER}", body)

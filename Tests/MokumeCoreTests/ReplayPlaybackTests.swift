@@ -222,7 +222,7 @@ struct ReplayRecordReadingTests {
 struct ReplayPlaybackTests {
     final class Playground: Sketch {
         @Param(0...300) var radius: Double = 100
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(Float(radius / 300))
             expose("frame", frameCount)
@@ -233,7 +233,7 @@ struct ReplayPlaybackTests {
     }
 
     final class Stopper: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func setup() { noLoop() }
         func draw() {
             background(0.2)
@@ -243,7 +243,7 @@ struct ReplayPlaybackTests {
     }
 
     final class Timed: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(0.1)
             expose("time", time)
@@ -251,7 +251,7 @@ struct ReplayPlaybackTests {
     }
 
     final class Mover: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(0.1)
             expose("moved", movedX)
@@ -466,7 +466,7 @@ struct ReplayPlaybackTests {
     @Test("記録と描く大きさが違えば、流さずに理由を書く")
     func aDifferentSizeIsNotReplayed() throws {
         final class Wide: Sketch {
-            var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
             func draw() { background(0) }
         }
         let url = try scratch().appendingPathComponent("take.json")

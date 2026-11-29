@@ -233,7 +233,7 @@ struct CountdownTests {
 @MainActor
 struct SketchCountdownTests {
     final class Waiting: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         var respawn = Countdown(seconds: 1)
         var restartAt: Int?
         var finished: [Bool] = []

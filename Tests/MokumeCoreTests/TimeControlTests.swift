@@ -428,7 +428,7 @@ struct TimeControlTests {
 )
 struct SketchTimeControlTests {
     final class Scrub: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         /// フレーム番号ごとに呼ぶもの。
         var at: [Int: (Scrub) -> Void] = [:]
         var times: [Float] = []

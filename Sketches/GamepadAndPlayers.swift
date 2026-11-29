@@ -22,7 +22,7 @@ import mokume
 /// これは記録入力の確認で、実機の認識・抜き挿しを試したことにはならない。
 ///
 final class GamepadAndPlayers: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 600, title: "gamepad and players")
     }
 

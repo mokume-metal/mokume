@@ -21,7 +21,7 @@ import mokume
 ///
 /// [#366]: https://github.com/mokume-metal/mokume/issues/366
 final class NoiseAndSeed: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "noise and seed")
     }
 

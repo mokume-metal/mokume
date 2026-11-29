@@ -33,7 +33,7 @@ struct FrameNumberingTests {
         var startsAt = 0
         var endsAt = 0
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 24, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 24, height: 16) }
         func draw() {
             // 灰色は書いた数と書き出したバイトが一致する (``LinearRGBA/display(red:green:blue:alpha:)``)
             let level = Self.level(atFrame: frameCount)
@@ -88,7 +88,7 @@ struct FrameNumberingTests {
     final class Clocked: Sketch {
         var seenTimes: [Float] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
         func draw() {
             seenTimes.append(time)
             background(.display(red: 0, green: 0, blue: 0))
@@ -144,7 +144,7 @@ struct FrameNumberingTests {
     final class Watched: Sketch {
         var declared: [any Plugin] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 40, height: 24, frameRate: 30) }
+        static var settings: SketchSettings { SketchSettings(width: 40, height: 24, frameRate: 30) }
         var plugins: [any Plugin] { declared }
         func draw() { background(.display(red: 0.2, green: 0.2, blue: 0.2)) }
     }

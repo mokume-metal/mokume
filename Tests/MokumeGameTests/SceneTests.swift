@@ -289,7 +289,7 @@ struct SceneSketchTests {
         /// 各フレームの `draw()` の頭で見えた (場面の名前, justEntered)。
         nonisolated(unsafe) static var seen: [(name: String, entered: Bool)] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
         func draw() {
             background(0, 0, 0)
             Self.seen.append((scene.current.rawValue, scene.justEntered))
@@ -371,7 +371,7 @@ struct SceneSketchTests {
         /// `keyPressed()` が読んだ (フレーム番号, 場面の名前)。
         nonisolated(unsafe) static var seenInCallback: [(frame: Int, name: String)] = []
         init() { gate = Gate(scene: scene) }
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
         static func reset() {
             onDraw = { _ in }
             onKey = { _ in }

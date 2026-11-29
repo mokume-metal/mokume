@@ -10,7 +10,7 @@ import mokume
 /// `--render /tmp/trails --frames 150` を60 fpsで見る。180枚ごとに初期化し、入力や実時間を使わない。
 final class TrailsAndTiming: Sketch {
     private var pads: [Canvas] = []
-    var settings: SketchSettings { SketchSettings(width: 780, height: 540, title: "trails and timing") }
+    static var settings: SketchSettings { SketchSettings(width: 780, height: 540, title: "trails and timing") }
     func setup() throws { pads = try (0..<5).map { _ in try createGraphics(240, 180) } }
 
     func draw() {

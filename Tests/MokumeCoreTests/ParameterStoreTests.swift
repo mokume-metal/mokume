@@ -1073,7 +1073,7 @@ struct ParameterStoreTests {
 @MainActor
 struct ParameterStoreRuntimeTests {
     final class Recorder: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         @Param(0...200) var radius: Double = 80
         var seenInSetup: Double?
         var seenInDraw: Double?
@@ -1130,7 +1130,7 @@ struct ParameterStoreRuntimeTests {
 struct ParameterWithoutYieldingTests {
     /// `draw` の中で、頼まれた値を 1 度だけ書く。
     final class Tuner: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         @Param(0...200) var radius: Double = 80
         /// 次の `draw` で `radius` へ書く値。
         var next: Double?

@@ -59,7 +59,7 @@ struct SketchRelayParityTests {
     /// このスケッチの `draw()` の中から呼ぶ。違いは「口を中継で呼ぶか、`canvas` を直に
     /// 呼ぶか」の 1 点だけになる。
     final class Stage: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         var scene: (Stage) -> Void = { _ in }
         init() {}
         func draw() { scene(self) }

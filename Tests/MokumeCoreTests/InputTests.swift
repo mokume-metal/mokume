@@ -1037,7 +1037,7 @@ struct SketchInputTests {
     final class Recorder: Sketch {
         var seen: [(x: Float, y: Float, pressed: Bool)] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             seen.append((mouseX, mouseY, isMousePressed))
@@ -1054,7 +1054,7 @@ struct SketchInputTests {
         }
         var seen: [Seen] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() { background(.display(red: 0, green: 0, blue: 0)) }
         func mousePressed() { note("pressed") }
         func mouseReleased() { note("released") }
