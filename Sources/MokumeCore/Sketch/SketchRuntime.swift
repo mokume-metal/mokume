@@ -178,6 +178,9 @@ package final class SketchRuntime {
         /// ``SketchView`` の中で ``SketchPart/windowTitle(_:)`` が呼ばれた。題名はホストのアプリが決めるので何もしない
         /// ([#3709](https://github.com/mokume-metal/mokume/issues/3709))。**ランタイムで 1 度だけ** — 毎フレーム呼ぶ作品もある。
         case windowTitleInSketchView
+        /// スケッチがインスタンスの `var settings` を残していて、その値が型の設定と違う (#4182)。
+        /// 設定は型から読むので、残した値は使っていない。
+        case instanceSettingsIgnored
     }
 
     /// 1 度だけ言った注意の控え。**検査が読む。**
@@ -190,7 +193,7 @@ package final class SketchRuntime {
     /// 走っている最中の ``SketchSettings/frameRate`` への代入を、1 度だけ警告して断る
     /// ([#1323](https://github.com/mokume-metal/mokume/issues/1323))。
     ///
-    /// 速さは起動のときに 1 度だけ読む (``declaredFrameRate``)。`var settings` と持てば
+    /// 速さは起動のときに 1 度だけ読む (``declaredFrameRate``)。`static var settings = …` と持てば
     /// 代入は通り、読み返しても代入した値が返るので、**黙っていると変えられたように見える**
     /// ([ADR-0020] 決定 5 の「黙って変えない」)。枚数・`time`・`deltaTime` は起動のときの
     /// まま変えず、変わっていないことを言うだけにする。
@@ -203,13 +206,32 @@ package final class SketchRuntime {
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
     private func warnIfFrameRateWasReassigned() {
         guard !warnings.hasWarned(.frameRateChangedWhileRunning) else { return }
-        let current = sketch.settings.frameRate
+        let current = type(of: sketch).settings.frameRate
         guard current != declaredFrameRate else { return }
         warnings.warnOnce(
             .frameRateChangedWhileRunning,
             "settings.frameRate is read only at launch, so changing it to \(current) while"
                 + " running has no effect; frames, time and deltaTime keep following"
                 + " \(declaredFrameRate) fps")
+    }
+
+    /// インスタンスの `var settings` を残したスケッチに、移行を 1 度だけ促す (#4182)。
+    ///
+    /// 設定は型から読む (`static var settings`)。`static` を付けずに残した `var settings` はコンパイルが通り、
+    /// 読まれないまま型の設定 (書いていなければ既定値) で起動するので、**黙っていると設定が効かない理由が分からない**
+    /// (ADR-0020 決定 5 の「黙って変えない」)。残した値が型の設定と同じなら、起動は書いたとおりなので言わない。
+    ///
+    /// 組み立ての最後に呼ぶ。残した値は比べるだけで、組み立てには使わない。
+    ///
+    /// - Parameter declared: 型から読んで、この組み立てに使った設定。
+    private func warnIfInstanceSettingsWereLeft(declared: SketchSettings) {
+        guard InstanceSettings.leftBehind(on: sketch, declared: declared) != nil else { return }
+        warnings.warnOnce(
+            .instanceSettingsIgnored,
+            "\(type(of: sketch)) declares settings as an instance property (var settings), which is no"
+                + " longer read: settings are read from the type, so this run started with the type's"
+                + " settings (the defaults, unless it also declares static var settings)."
+                + " Change var settings to static var settings")
     }
 
     /// ウィンドウの題名を変える頼みを受ける (``SketchPart/windowTitle(_:)``・[#3709](https://github.com/mokume-metal/mokume/issues/3709))。
@@ -712,7 +734,7 @@ package final class SketchRuntime {
         presenceClock: @escaping () -> Double = { CACurrentMediaTime() },
         embedded: Bool = false
     ) throws(RenderFailure) {
-        let settings = sketch.settings
+        let settings = type(of: sketch).settings
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
         try Self.checkWindowScale(settings.windowScale)
         let stage =
@@ -765,6 +787,7 @@ package final class SketchRuntime {
         canvas.isRuntimeSurface = true
         // **実体から自分を引けるようにする** (ホストのコードから実体のメソッドを呼んだとき・#3847)
         SketchHomes.record(sketch, in: self)
+        warnIfInstanceSettingsWereLeft(declared: settings)
     }
 
     /// 観測の入口を差し替えられる組み立て口 (検査用)。
@@ -780,7 +803,7 @@ package final class SketchRuntime {
         displays: () -> [Display] = { Display.connected },
         presenceClock: @escaping () -> Double = { CACurrentMediaTime() }
     ) throws(RenderFailure) {
-        let settings = sketch.settings
+        let settings = type(of: sketch).settings
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
         try Self.checkWindowScale(settings.windowScale)
         let stage = try Self.stage(for: settings, displays: displays)
@@ -809,6 +832,7 @@ package final class SketchRuntime {
         canvas.isRuntimeSurface = true
         // **実体から自分を引けるようにする** (ホストのコードから実体のメソッドを呼んだとき・#3847)
         SketchHomes.record(sketch, in: self)
+        warnIfInstanceSettingsWereLeft(declared: settings)
     }
 
     // MARK: - 進める

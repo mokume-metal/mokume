@@ -25,7 +25,28 @@ public protocol Sketch: AnyObject, SketchPart {
     /// 引数なしで作れること。
     init()
 
-    /// 大きさなどの設定。
+    /// 大きさなどの設定。**型に書く** (`static`)。起動のときに 1 度だけ、スケッチの型から読む。
+    ///
+    /// ```swift
+    /// final class Waves: Sketch {
+    ///     static var settings: SketchSettings { .size(800, 600) }
+    ///
+    ///     func draw() { background(20) }
+    /// }
+    /// ```
+    ///
+    /// 書かなければ、``SketchSettings`` の初期化子の既定値で起動する。スケッチの中で読み返すときは `Self.settings` と書く。
+    ///
+    /// **`static` の無い `var settings` は読まれない。** 以前はインスタンスのプロパティだったので、そのまま残した
+    /// スケッチはコンパイルが通り、型の設定 (書いていなければ既定値) で起動する。残した値が型の設定と違えば、
+    /// 起動のときに 1 度だけ、`static var settings` へ移すよう促す警告を標準エラーへ出す。
+    static var settings: SketchSettings { get }
+
+    /// `static` を付けずに残したインスタンスの `var settings` を読むための要件。**設定としては読まない。**
+    ///
+    /// `SketchRuntime` が起動のときに型の設定 (`static var settings`) と比べ、違えば移行を促す警告を出すためだけに
+    /// ある。参照の面と公開 API の一覧には出さない。
+    @_documentation(visibility: internal)
     var settings: SketchSettings { get }
 
     /// 外から追加する機能の並び。
@@ -304,7 +325,13 @@ public protocol Sketch: AnyObject, SketchPart {
 }
 
 extension Sketch {
-    public var settings: SketchSettings { SketchSettings() }
+    public static var settings: SketchSettings { SketchSettings() }
+    /// インスタンスの `settings` を書いていない型が返す値。型の設定と同じ。
+    ///
+    /// 起動のときの比較の間は、ランタイムが型から読んだ値そのものを返す (`InstanceSettings.comparing`)。
+    /// 計算型の `static var settings` を読み直さないので、読むたびに値が変わる設定でも比較が食い違わない。
+    @_documentation(visibility: internal)
+    public var settings: SketchSettings { InstanceSettings.comparing ?? Self.settings }
     public var plugins: [any Plugin] { [] }
     public func setup() throws {}
     public func draw() {}
@@ -333,8 +360,8 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// ``SketchPart/noLoop()`` を呼ぶ。
     ///
     /// **起動のときに読む。** 実行中に代入しても、画面の刻みも ``SketchPart/time`` /
-    /// ``SketchPart/deltaTime`` も変わらない。`var settings = SketchSettings(…)` と持てば
-    /// `setup()` や `draw()` の中で代入でき、読み返しても代入した値が返るので、変えられたように
+    /// ``SketchPart/deltaTime`` も変わらない。格納型で `static var settings = SketchSettings(…)` と持てば
+    /// `setup()` や `draw()` の中で `Self.settings.frameRate` へ代入でき、読み返しても代入した値が返るので、変えられたように
     /// 見えてしまう。**そのため、起動のときと違う値になったら、1 度だけ警告を標準エラーへ
     /// 出す** (同じ走りの中では繰り返さない・[#1323](https://github.com/mokume-metal/mokume/issues/1323))。
     ///
@@ -351,7 +378,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     ///
     /// <!-- example: 文脈 var ball = Circle(x: 240, y: 60, radius: 8); var vy: Float = 0 -->
     /// ```swift
-    /// var settings: SketchSettings { SketchSettings(width: 480, height: 270, clock: .frames) }
+    /// static var settings: SketchSettings { SketchSettings(width: 480, height: 270, clock: .frames) }
     ///
     /// func draw() {
     ///     // フレームと押下の判定の単位が同じなので、2 回発火も取りこぼしも無い
@@ -460,14 +487,14 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 320x180 の画素画像を 4 倍に拡大して見せるウィンドウ (1280x720 点):
     ///
     /// ```swift
-    /// var settings: SketchSettings { SketchSettings(width: 320, height: 180, windowScale: 4) }
+    /// static var settings: SketchSettings { SketchSettings(width: 320, height: 180, windowScale: 4) }
     /// ```
     ///
     /// 1 にすると、Processing の `size(1280, 720)` と同じく 1 画素 = 1 点で開く —
     /// 隣に並べて見比べるウィンドウが同じ大きさになる:
     ///
     /// ```swift
-    /// var settings: SketchSettings { SketchSettings(width: 1280, height: 720, windowScale: 1) }
+    /// static var settings: SketchSettings { SketchSettings(width: 1280, height: 720, windowScale: 1) }
     /// ```
     ///
     /// ## 描くピクセル密度は変わらない
@@ -508,7 +535,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 渡したくないスケッチは `false` にする。`fullScreenDisplay` と同じく、返った設定へ代入して書く:
     ///
     /// ```swift
-    /// var settings: SketchSettings {
+    /// static var settings: SketchSettings {
     ///     var settings = SketchSettings.size(640, 360)
     ///     settings.sharesFrames = false
     ///     return settings
@@ -549,21 +576,21 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 返り値の型から決まる書き方である:
     ///
     /// ```swift
-    /// var settings: SketchSettings { .size(800, 600) }
+    /// static var settings: SketchSettings { .size(800, 600) }
     /// ```
     ///
     /// 1 秒あたりのフレーム数とウィンドウの題名は、あとに続けて渡せる。省けば ``init(width:height:frameRate:title:pixelDensity:upscale:windowScale:clock:)``
     /// の既定 (60・`"mokume"`) と同じになる:
     ///
     /// ```swift
-    /// var settings: SketchSettings { .size(640, 360, frameRate: 30, title: "Waves") }
+    /// static var settings: SketchSettings { .size(640, 360, frameRate: 30, title: "Waves") }
     /// ```
     ///
     /// 描くピクセル密度 (``pixelDensity``)・ウィンドウの倍率 (``windowScale``)・時計 (``clock``) など、ここに無い設定は
     /// 返った値へ代入して変える (``fullScreen(_:)`` の説明と同じ書き方):
     ///
     /// ```swift
-    /// var settings: SketchSettings {
+    /// static var settings: SketchSettings {
     ///     var settings = SketchSettings.size(320, 180)
     ///     settings.windowScale = 4
     ///     return settings
@@ -581,7 +608,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 2 枚目のディスプレイとして繋いだら、1 行でそちらへ全画面で出せる:
     ///
     /// ```swift
-    /// var settings: SketchSettings { .fullScreen(2) }
+    /// static var settings: SketchSettings { .fullScreen(2) }
     /// ```
     ///
     /// 番号は ``Display`` の「番号の振り方」のとおり、1 がメニューバーのある画面で、2 から先は
@@ -599,7 +626,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 返った値に代入して変える:
     ///
     /// ```swift
-    /// var settings: SketchSettings {
+    /// static var settings: SketchSettings {
     ///     var settings = SketchSettings.fullScreen(2)
     ///     settings.frameRate = 30
     ///     settings.pixelDensity = 0.5
@@ -612,11 +639,11 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// **起動の構築で拒否し、別の画面へは出さない** — 番号が 1 を割れば
     /// ``RenderFailure/invalidDisplay(_:)``、繋がっていなければ
     /// ``RenderFailure/displayNotConnected(_:connected:)`` (いま繋がっている一覧を添える)。
-    /// 繋がっていなければウィンドウで開く、とするなら ``SketchPart/displays`` を読んで選ぶ。手元ではウィンドウで書き、
+    /// 繋がっていなければウィンドウで開く、とするなら ``Sketch/displays`` を読んで選ぶ。手元ではウィンドウで書き、
     /// 会場でプロジェクタを繋いだら全画面になる:
     ///
     /// ```swift
-    /// var settings: SketchSettings {
+    /// static var settings: SketchSettings {
     ///     displays.count >= 2 ? .fullScreen(2) : SketchSettings(width: 1280, height: 720)
     /// }
     /// ```
@@ -627,7 +654,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 渡す (`Wall 2`・`Wall 3`、束ねた `.app` なら `open -n Wall.app --args 3`):
     ///
     /// ```swift
-    /// var settings: SketchSettings {
+    /// static var settings: SketchSettings {
     ///     .fullScreen(CommandLine.arguments.dropFirst().first.flatMap { Int($0) } ?? 2)
     /// }
     /// ```

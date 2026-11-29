@@ -366,7 +366,7 @@ final class SketchPresence: PresenceAnnouncing {
     /// いま出すべき文言。
     private func describe(_ source: SketchRuntime) -> Description {
         var description = Self.describe(
-            title: source.sketch.settings.title,
+            title: type(of: source.sketch).settings.title,
             executable: (CommandLine.arguments.first as NSString?)?.lastPathComponent
                 ?? ProcessInfo.processInfo.processName,
             pid: ProcessInfo.processInfo.processIdentifier,

@@ -19,7 +19,7 @@ extension Sketch {
     ///
     /// ```swift
     /// final class Overlay: Sketch {
-    ///     var settings: SketchSettings { SketchSettings(width: 1280, height: 720) }
+    ///     static var settings: SketchSettings { SketchSettings(width: 1280, height: 720) }
     ///     var clip: Movie?
     ///     func setup() throws {
     ///         clip = try createVideo("assets/clip.mov")
