@@ -350,6 +350,20 @@ class RenderTurnTest(unittest.TestCase):
         self.assertEqual(len(self.calls_of(f"head_sha={G1_HEAD}")), 3, r.stdout)
         self.assertIn(f"待っている相手: 11 {G1} 12 {PREV}", r.stdout)
 
+    def test_1_つ前が先に終われば_2_つ前が走っていても通る(self):
+        """queue が 3 つの group を同時に組む (#4224)。render の終わる順は queue の順と限らないので、
+        後ろの group の render が先に終わって runner が空けば、3 本目の group はそこで通る。"""
+        self.queue_of_two()
+        self.answer_for(BASE, 1, [run_of(12, PREV, "completed", "success")])
+        self.answer_for(G1_HEAD, 1, [run_of(11, G1, "in_progress")])
+        r = self.turn("merge_group", BASE, RENDER_TURN_SLOTS=2)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.go(), "true", r.stdout)
+        # 2 つ前 (G1) まで遡って数えたうえで通っている
+        self.assertEqual(len(self.calls_of(f"head_sha={G1_HEAD}")), 1, r.stdout)
+        self.assertNotIn("待っている相手", r.stdout)
+        self.assertIn("2 本未満", self.summary.read_text(encoding="utf-8"))
+
     def test_2_本とも走ったまま上限を越えたら通す(self):
         self.queue_of_two()
         self.answer_for(BASE, 1, [run_of(12, PREV, "in_progress")])

@@ -7,8 +7,12 @@ SPDX-License-Identifier: MIT
 
 同じ Mac に runner を 2 本置き、既存のゲートのジョブの `RENDER_TURN_SLOTS` を 2 にする
 ([#2252](https://github.com/mokume-metal/mokume/issues/2252))。GitHub の merge queue が
-作る group の上限は 2 のまま。先頭が失敗して後続の group が作り直される場合は、
-後続で済ませた処理を捨てる。この先行実行を最大 1 本に抑えて、成功が続くときの待ちを縮める。
+同時に作る group の上限 (`.github/rulesets/main-protection.json` の `max_entries_to_build`) は
+runner の数 + 1 までで、2 本なら 3 ([#4019](https://github.com/mokume-metal/mokume/issues/4019))。
+3 本目の group は、前の 2 本のうち先に終わった runner で `render` を走らせる。先頭が失敗して
+後続の group が作り直される場合は、後続で済ませた処理を捨てる。この先行実行を最大 2 本に抑えて、
+成功が続くときの待ちを縮める。上限が runner の数 + 1 を越えると、後ろの group が前の 2 本以上の
+`render` を順に待ち、queue の期限で外れやすくなる (`scripts/render-turn.sh`「上限」)。
 
 ## 専用機で行うこと
 
@@ -148,6 +152,12 @@ cd "$HOME/actions-runner-2"
 ./svc.sh stop
 ```
 
-2 本目を再利用するときは `./svc.sh start` → 2 本が online か確認 → 変数を 2 の順。
+1 本で続けるなら、merge queue が同時に作る group の上限も 2 へ戻す。3 のままだと、3 本目の group は
+前の 2 本の `render` を順に待ち、割り込みの job が 1 本入ると queue の期限 (95 分) で外れる。
+`.github/rulesets/main-protection.json` と `.github/rulesets-degraded/main-protection.json` の
+`max_entries_to_build`・`max_entries_to_merge` を 2 にする PR を出し、merge の後にメンテナが
+`bash scripts/apply-rulesets.sh --apply` で適用する。
+
+2 本目を再利用するときは `./svc.sh start` → 2 本が online か確認 → 変数を 2 → 上限を 3 へ戻す PR と適用、の順。
 専用機そのものが戻せないときの必須チェックの縮退は、
 [別の手順](runner-degraded-mode.md)に従う。

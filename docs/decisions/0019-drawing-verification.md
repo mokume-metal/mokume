@@ -311,9 +311,11 @@ runner は同じユーザー・同じ画面のセッションで 2 本にする 
 
 #### queue の期限を 60 分から約 95 分へ延ばす ([#3502](https://github.com/mokume-metal/mokume/issues/3502))
 
-**決定**: 構築数 (`max_entries_to_build`) は 2 のまま、merge queue の期限 (`check_response_timeout_minutes`) を 60 分から **95 分**へ延ばす。門番の `merge_group` の上限は 55 分から **90 分**、`render-turn` の `timeout-minutes` は 65 分から **100 分**へ、同じ並びで動かす。縮退用の ruleset (`.github/rulesets-degraded/`) も同じ 95 分にする (差は必須チェックの `render` だけという固定を保つ)。定期の門番 (`scheduled-release-turn`・`scheduled-drift-turn`) は queue の期限に結び付いておらず、`wait` の 60 分と timeout の 65 分のまま動かさない。`render`・定期の job の `timeout-minutes: 30`・全検査・ALLGREEN は変えない。
+**決定**: merge queue の期限 (`check_response_timeout_minutes`) を 60 分から **95 分**へ延ばす。門番の `merge_group` の上限は 55 分から **90 分**、`render-turn` の `timeout-minutes` は 65 分から **100 分**へ、同じ並びで動かす。縮退用の ruleset (`.github/rulesets-degraded/`) も同じ 95 分にする (差は必須チェックの `render` だけという固定を保つ)。定期の門番 (`scheduled-release-turn`・`scheduled-drift-turn`) は queue の期限に結び付いておらず、`wait` の 60 分と timeout の 65 分のまま動かさない。`render`・定期の job の `timeout-minutes: 30`・全検査・ALLGREEN は変えない。
 
 group が期限内に終わる条件は「前の group の render (最大 30 分) + group の前に割り込みうる専用機の job 1 本 (最大 30 分) + 自分の render (最大 30 分) + 門番の間隔」である。
+
+**構築数 (`max_entries_to_build`) は runner の数 (`RENDER_TURN_SLOTS`) + 1 までで選ぶ** ([#4019](https://github.com/mokume-metal/mokume/issues/4019))。その範囲なら後ろの group は前の group のうち先に終わる render 1 本だけを待ち、上の条件に収まる。越えると前の 2 本以上の render を順に待ち、上の条件を満たさない。runner を減らすときは、構築数も同じ上限まで戻す。範囲の中では、queue に runner の数 + 1 本以上並ぶ時間の割合と、そのときの先頭の待ちを、hosted の macOS の枠 (1 group が `ci-check` に 1 本使い、無料プランの同時の枠を PR の `ci-check` と分け合う) の取り合いと比べて選ぶ。値はルールセットにあり、選んだ根拠 (閾値と集計) は値を変えた PR と Issue にある。
 
 **代償**: 専用機が止まった回 (#2252) は、先頭の group が期限で外れるまでが 60 分から 95 分へ延びる。検査が壊れて止まった回は render の job の `timeout-minutes: 30` が先に赤にするので、故障の検知は遅れない。処理能力 (1 時間に通る group の上限) は変わらない。merge_group が専用機を長く握るので、定期の門番が待ち切れずに割り込む回が増えうる (仮説・未確認)。
 

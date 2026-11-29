@@ -475,6 +475,17 @@ class QueueSweepTest(unittest.TestCase):
             result = self.run_sweep(RENDER_TURN_SLOTS=2)
             self.assertIn("404 cancel feat/queued", result.stdout)
             self.assertEqual(self.cancelled_ids(), ["404"])
+        self.setUp()
+        with self.subTest("group 3 (runner の数を越えて組まれた・#4224)"):
+            self.live_group()
+            for run_id, n in ((120, 1261), (121, 1262)):
+                other = f"gh-readonly-queue/main/pr-{n}-0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+                self.add_run(run_id, other, f"tip{n}", workflow="render.yml")
+                self.add_ref(other, f"tip{n}")
+            self.add_pr_run(405, "feat/queued", "queued")
+            result = self.run_sweep(RENDER_TURN_SLOTS=2)
+            self.assertIn("405 cancel feat/queued", result.stdout)
+            self.assertEqual(self.cancelled_ids(), ["405"])
 
     def test_keeps_the_oldest_queued_render_pr_and_cancels_the_rest(self):
         """#2064 の形を N=2 で: group の無い間に 2 本積まれ、group ができた。枠は 1 本だけ残る。"""
