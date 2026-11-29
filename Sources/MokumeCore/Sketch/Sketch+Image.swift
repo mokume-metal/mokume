@@ -179,7 +179,7 @@ extension SketchPart {
     ///   置けないときに ``ImageFailure``。URL から受け取れなかったとき (繋がらない・時間切れ・2xx 以外の状態)
     ///   は ``ImageFailure/unreachable(url:reason:)`` で、受け取った本文が画像でなければ
     ///   ``ImageFailure/undecodable(path:)``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     ///
     /// [#886]: https://github.com/mokume-metal/mokume/issues/886
@@ -260,8 +260,11 @@ extension SketchPart {
     /// 0 が返る (API ごとに 1 度だけ警告する)。`Task` がするのは、届いたものを持っておくところまでである。
     ///
     /// 起動するのは ``Sketch/draw()`` や入力のコールバックの中でもよい。そこで起動した `Task` も
-    /// 呼べる。呼べないのは、実行中の実行から起動されていない所 — `init`・終了処理の後・
-    /// `Task.detached` — で、そこから呼ぶと ``ImageFailure/notRunning(call:)`` を投げる。
+    /// 呼べる (実行が終わった後に呼んでも、その実行で読む)。``Sketch`` に準拠したスケッチ自身のメソッドとして
+    /// 呼ぶなら、`Task.detached` の中からでも、そのスケッチを走らせている実行で読む。それ以外で、どの実行で
+    /// 読むかが決まらない所 — スケッチの `init` の中・実行の後片付けの後・部品 (``SketchPart`` に準拠した
+    /// 値の型) からウィンドウに映しているスケッチがちょうど 1 つでないとき — では
+    /// ``ImageFailure/notRunning(call:)`` を投げる。
     ///
     /// スケッチが終わった後に届いても落ちない。画像はそのまま返り、置く ``Sketch/draw()`` が
     /// もう来ないだけである。
@@ -327,7 +330,7 @@ extension SketchPart {
     /// ```
     ///
     /// - Throws: ``loadImage(_:)`` と同じ (``ImageFailure``)。
-    ///   実行中の実行から起動していない所 (`init`・終了処理の後・`Task.detached`) で呼ぶと
+    ///   どの実行で読むかが決まらない所 (スケッチの `init` の中・後片付けの後など。上の説明) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     ///
     /// [#2760]: https://github.com/mokume-metal/mokume/issues/2760
@@ -401,7 +404,7 @@ extension SketchPart {
     ///
     /// - Throws: 幅・高さのどちらかが 1 を割るか描画先の上限を越えるときに
     ///   ``ImageFailure/unplaceable(width:height:)``。1 を割る指定を 1×1 へ丸めない。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=687277ab
     public func createImage(_ width: Int, _ height: Int) throws(ImageFailure) -> Image {
