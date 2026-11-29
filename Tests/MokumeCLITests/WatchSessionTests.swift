@@ -3484,6 +3484,52 @@ struct SourceStampTests {
         #expect(SourceStamp.current(for: sketch) == first)
     }
 
+    /// 隠しの範囲は `FileManager` の `.skipsHiddenFiles` と同じ — 名前が `.` で始まるものに加えて、
+    /// Finder の隠しの印 (`UF_HIDDEN`) の付いたファイルとディレクトリの中も数えない。
+    @Test("置き場の、隠しの印の付いたファイルと、隠しディレクトリの中は数えない")
+    func hiddenFlagsAndHiddenDirectoriesInTheAssetsDirectoryDoNotCount() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets/v.txt", in: sketch)
+        let first = SourceStamp.current(for: sketch)
+
+        try write("flagged", to: "Sources/app/assets/flagged.txt", in: sketch)
+        try write("inside", to: "Sources/app/assets/flagged/inside.txt", in: sketch)
+        try write("inside", to: "Sources/app/assets/.git/inside.txt", in: sketch)
+        for relative in ["Sources/app/assets/flagged.txt", "Sources/app/assets/flagged"] {
+            #expect(chflags(sketch.appendingPathComponent(relative).path, UInt32(UF_HIDDEN)) == 0)
+        }
+        let listed = SourceStamp.sources(in: sketch).map(\.lastPathComponent)
+        #expect(!listed.contains("flagged.txt") && !listed.contains("inside.txt"), "\(listed)")
+        #expect(SourceStamp.current(for: sketch) == first)
+    }
+
+    /// **包みの中も数える** — `.copy` は置き場を丸ごと写すので、包みの形をしたディレクトリの中身も
+    /// ビルドに入る (置き場の外の `.swift` の列挙は包みに降りないのと逆)。
+    @Test("置き場の中の包みの中のファイルは数える")
+    func filesInsideAPackageInTheAssetsDirectoryCount() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets/Model.bundle/mesh.bin", in: sketch)
+        let first = SourceStamp.current(for: sketch)
+        #expect(
+            SourceStamp.sources(in: sketch).map(\.lastPathComponent).contains("mesh.bin"))
+        try write("two", to: "Sources/app/assets/Model.bundle/mesh.bin", in: sketch)
+        #expect(SourceStamp.current(for: sketch) != first, "包みの中の書き換えを取りこぼした")
+    }
+
+    /// 数えるのは通常のファイルだけ。名前付きパイプのような特殊なファイルは、開くと書き手を
+    /// 待って止まるので、挙げない (読まずに確かめるため、列挙だけを見る)。
+    @Test("置き場の名前付きパイプは挙げない")
+    func specialFilesInTheAssetsDirectoryAreNotListed() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets/v.txt", in: sketch)
+        #expect(mkfifo(sketch.appendingPathComponent("Sources/app/assets/pipe").path, 0o600) == 0)
+        let listed = SourceStamp.sources(in: sketch).map(\.lastPathComponent)
+        #expect(listed.contains("v.txt") && !listed.contains("pipe"), "\(listed)")
+    }
+
     /// 更新時刻を 1 時間前へ戻す。**保存してから時間の経ったファイル**の形にする — 読んだ時刻に
     /// 近い更新時刻の控えは信じない (``SourceStamp/Reader/racyWindow``) ので、書いた直後の
     /// ファイルは毎回読み直される。
