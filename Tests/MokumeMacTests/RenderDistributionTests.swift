@@ -10,6 +10,7 @@ import Testing
 
 @testable import MokumeCore
 @testable import MokumeMac
+@testable import MokumeCoreTestSupport
 
 /// ウィンドウを開かずに、配る形 (GIF・MP4) へ書き出す経路 (`mokume render --out loop.gif`・[#2440])。
 ///

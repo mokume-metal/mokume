@@ -5,6 +5,7 @@ import Darwin
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 /// 終わりの合図の受け口 ([#1219](https://github.com/mokume-metal/mokume/issues/1219))。
 ///

@@ -9,6 +9,7 @@ import Testing
 @testable import MokumeCore
 @testable import MokumeMac
 @testable import reference_sketches
+@testable import MokumeCoreTestSupport
 
 /// 記録の読み手 (#3571)。GPU を要さない。
 @Suite("記録を読む")

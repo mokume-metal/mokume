@@ -6,6 +6,7 @@ import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 @Suite("入力の合流点")
 struct InputStateTests {

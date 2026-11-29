@@ -192,7 +192,7 @@ struct StoppedUpscaleOutletReadersTests {
 
     private var sourceRoot: URL {
         URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()  // MokumeCoreTests
+            .deletingLastPathComponent()  // MokumeMacTests
             .deletingLastPathComponent()  // Tests
             .deletingLastPathComponent()  // リポジトリ
             .appending(path: "Sources")

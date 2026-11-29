@@ -8,7 +8,7 @@ import mokume
 
 @testable import MokumeCLI
 
-/// 記録を流して照らす口 (`replay <記録>`・#3571)。子が流して照らすことは `ReplayPlaybackTests` (MokumeCoreTests) が見る。
+/// 記録を流して照らす口 (`replay <記録>`・#3571)。子が流して照らすことは `ReplayPlaybackTests` (MokumeMacTests) が見る。
 @Suite("記録を流す口", .signalStateKept)
 struct ReplayCommandTests {
     private static let typedFrom = URL(fileURLWithPath: "/tmp/typed-here", isDirectory: true)

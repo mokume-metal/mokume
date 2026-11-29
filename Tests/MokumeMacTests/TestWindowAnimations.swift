@@ -24,7 +24,7 @@ import ObjectiveC
 //    `WindowPlacement`・検査自身が作るので、ウィンドウごとに `.none` を当てる形では作る所を 1 つに絞れない
 //
 // **製品には入れない。** 利用者の Mac のウィンドウの振る舞い (開閉・全画面のアニメーション) は変えない。
-// このファイルは `MokumeCoreTests` にだけ属し、`Sources/` からは見えない。
+// このファイルは `MokumeMacTests` にだけ属し、`Sources/` からは見えない。
 
 /// 検査の環境でウィンドウのアニメーションを止める。効いているかは `TestWindowAnimationsTests` が見る。
 nonisolated enum TestWindowAnimations {
