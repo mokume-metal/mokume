@@ -19,6 +19,9 @@ import MokumeDiagnostics
 /// - **当てる**: その回に届いた入力 (届いた生の形のまま `InputState.enqueue` へ — 捨てる判定は同じ層で起きる)・
 ///   外から書かれたつまみの値・時刻を指定した観測の秒。開始の状態 (つまみの値・作者の時計の秒と止めているか) は
 ///   `setup()` の前に当てる
+/// - **返す**: その回に外の入れ物 (``ExternalQueue``・``ExternalInput``) から取り出された値を、同じ入れ物の同じ
+///   取り出しへ (#3572)。流している間に届いた生の値は捨てる。記録にあるのに取り出されなかった値は、その回の
+///   食い違いと名乗る
 /// - **照らす**: その回のフレーム番号・描いたか・`expose` の値・画素のハッシュ (記録に在る枚だけ) を、**記録時の値と**
 ///   (ADR-0045 決定 10。流したものどうしを比べない)。最後に描いた枚の番号とハッシュも照らす
 ///
@@ -35,7 +38,7 @@ import MokumeDiagnostics
 ///
 /// フレームごとに `advance()` 1 回の時間 (CPU の側。描いた枚の組み立てと投入まで) を残し、いちばん重いフレームを名乗る。
 /// 全体の時間は、最初の枚の前から最後の枚の絵を読み戻し終える (GPU の完了) まで。
-package final class ReplayPlayer: UnreproducibleSink {
+package final class ReplayPlayer: ExternalTaker {
     /// 結果のファイルの名前 (区画 `replay` の下)。
     static let reportName = "report.json"
     /// 結果の書式の版。
@@ -49,9 +52,9 @@ package final class ReplayPlayer: UnreproducibleSink {
         let step: Int?
         /// 記録のフレーム番号 (記録に無い回では流した側のフレーム番号)。
         let frame: Int
-        /// 何が食い違ったか: `frame`・`drew`・`expose`・`pixelHash`・`step`・`last`・`params`。
+        /// 何が食い違ったか: `frame`・`drew`・`expose`・`pixelHash`・`step`・`last`・`params`・`external`。
         let what: String
-        /// `expose` の名前・つまみの名前。
+        /// `expose` の名前・つまみの名前・外の入れ物の名前。
         let name: String?
         /// 記録の値と、流した値 (人に読む形)。無いものは `nil`。
         let recorded: String?
@@ -116,6 +119,12 @@ package final class ReplayPlayer: UnreproducibleSink {
     private(set) var resourcesRead = 0
     /// ファイルを読み直して取ったハッシュの控え (流している間だけ)。
     let resourceDigests = ResourceDigests()
+    /// 値を取り出された外の入れ物の台帳。
+    let externalChannels = ExternalChannels()
+    /// 開いている回の、まだ取り出されていない外の入れ物の値。取り出しごと (``ExternalTake``) に、取り出した順。
+    private var pendingExternal: [ExternalTake: [ReplayRecord.Fragment]] = [:]
+    /// ``pendingExternal`` の鍵を、記録に出てきた順に並べたもの (食い違いを名乗る入れ物を、辞書の順に任せない)。
+    private var pendingExternalOrder: [ExternalTake] = []
     /// 書いた結果。**1 度だけ書く。**
     package private(set) var report: Report?
 
@@ -229,6 +238,69 @@ package final class ReplayPlayer: UnreproducibleSink {
         noteUnreproducible(ReplayRecorder.Reason.resourceDiffers(name))
     }
 
+    // MARK: - 外の入れ物
+
+    /// 1 つの回の中の、入れ物 1 つの取り出し 1 回。
+    private struct ExternalTake: Hashable {
+        let key: ExternalChannels.Key
+        let take: Int
+    }
+
+    /// 外の入れ物から値を取り出した。**記録に載る入れ物なら、届いていた値を捨てて、記録のこの回のこの取り出しの値を返す。**
+    ///
+    /// 回の外 (`setup()` の中・`Task` の続き) の取り出しには何も返さない — 記録する係は回の外の値を載せない。
+    /// 記録の値を入れ物の型として読めなければ (記録の後にスケッチが変わった)、流せないと名乗って止める。
+    func takeExternal<Value: Sendable>(
+        _ live: [Value], from container: AnyObject, named name: String, frame: Int, time: Float
+    ) -> [Value]? {
+        guard report == nil else { return nil }
+        let taken = externalChannels.take(
+            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openOrdinal)
+        switch taken.role {
+        case .determinedByFrames:
+            return nil
+        case .outside:
+            // 入り口が供給している間の名乗りは、入り口の名前で実行がする
+            if taken.isNew, !externalChannels.isSupplying {
+                noteUnreproducible(ReplayRecorder.Reason.outsideInput(name))
+            }
+            return nil
+        case .recorded:
+            break
+        }
+        // 記録する係と同じく、回の外で届いていた値は名乗る (返す値は無い)
+        if openOrdinal == nil, !live.isEmpty { noteUnreproducible(ReplayRecorder.Reason.takenOutsideStep(name)) }
+        guard let ordinal = openOrdinal, problem == nil else { return [] }
+        let slot = ExternalTake(key: taken.key, take: taken.take)
+        guard let fragments = pendingExternal.removeValue(forKey: slot) else { return [] }
+        pendingExternalOrder.removeAll { $0 == slot }
+        guard let type = Value.self as? any Decodable.Type else { return [] }
+        var values: [Value] = []
+        values.reserveCapacity(fragments.count)
+        for fragment in fragments {
+            guard let value = (try? fragment.decoded(as: type)) as? Value else {
+                problem =
+                    "The record holds a value for \(name) at step \(ordinal) that this sketch does not read as "
+                    + "\(Value.self), so it cannot be replayed"
+                return []
+            }
+            values.append(value)
+        }
+        return values
+    }
+
+    /// 記録のこの回の外の値を、取り出しごとに並べて待たせる。
+    private func loadExternal(of step: ReplayRecord.Step) {
+        pendingExternal.removeAll(keepingCapacity: true)
+        pendingExternalOrder.removeAll(keepingCapacity: true)
+        for entry in step.external {
+            let slot = ExternalTake(
+                key: ExternalChannels.Key(name: entry.name, instance: entry.instance), take: entry.take)
+            if pendingExternal[slot] == nil { pendingExternalOrder.append(slot) }
+            pendingExternal[slot, default: []].append(entry.value)
+        }
+    }
+
     // MARK: - 当てる
 
     /// 開始のつまみの値を当てる。**保存を戻した後 (流す側は保存を持たない)・`setup()` の前。**
@@ -266,6 +338,7 @@ package final class ReplayPlayer: UnreproducibleSink {
         openOrdinal = ordinal
         nextOrdinal += 1
         guard let step = byOrdinal[ordinal] else { return }
+        loadExternal(of: step)
         for param in step.params {
             let outcome = registry.write(param.value, to: param.name)
             guard outcome != .applied else { continue }
@@ -298,6 +371,10 @@ package final class ReplayPlayer: UnreproducibleSink {
         openOrdinal = nil
         let values = exposed
         exposed.removeAll(keepingCapacity: true)
+        // 取り出されなかった外の値は、次の回へ持ち越さない
+        let untaken = pendingExternalOrder.first.map { (slot: $0, count: pendingExternal[$0]?.count ?? 0) }
+        pendingExternal.removeAll(keepingCapacity: true)
+        pendingExternalOrder.removeAll(keepingCapacity: true)
         guard problem == nil else { return }
         if drawFailed { Diagnostics.warn("Replaying: frame \(frame) failed to draw") }
         guard let expected = byOrdinal[ordinal] else {
@@ -323,6 +400,15 @@ package final class ReplayPlayer: UnreproducibleSink {
                 Mismatch(
                     step: ordinal, frame: expected.frame, what: "drew", name: nil, recorded: "\(expected.drew)",
                     replayed: "\(drew)"),
+                at: .step(ordinal))
+        }
+        // 記録の実行が取り出した値を、流した側は取り出さなかった (入り口を作らなくなった・供給の順が変わった)
+        if let untaken {
+            return differ(
+                Mismatch(
+                    step: ordinal, frame: expected.frame, what: "external", name: untaken.slot.key.name,
+                    recorded: "\(untaken.count) value\(untaken.count == 1 ? "" : "s") taken",
+                    replayed: "not taken"),
                 at: .step(ordinal))
         }
         for name in Set(expected.expose.keys).union(values.keys).sorted() {

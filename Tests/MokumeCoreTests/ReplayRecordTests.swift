@@ -123,7 +123,7 @@ struct ReplayRecordFormatTests {
         #expect(!FileManager.default.fileExists(atPath: partial.path), ".partial は行き先へ改名される")
         let record = try object(at: destination)
         #expect(record["complete"] as? Bool == true)
-        #expect(record["schemaVersion"] as? Int == 1)
+        #expect(record["schemaVersion"] as? Int == 2)
         #expect(record["id"] as? String == recorder.id)
         let start = try #require(record["start"] as? [String: Any])
         #expect(start["seconds"] as? Double == 8)

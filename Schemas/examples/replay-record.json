@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "6f1d6b0e-52a7-4c9e-9a1d-3f58f1a3c0de",
   "clock": { "kind": "frames", "frameRate": 60 },
   "size": { "width": 640, "height": 360 },
@@ -37,6 +37,11 @@
       "drew": true,
       "inputs": [{ "type": "keyUp", "code": 124 }],
       "params": [{ "name": "radius", "type": "float", "value": 150 }],
+      "external": [
+        { "name": "udp :6000", "frame": 3, "time": 0.033333335, "value": "0.3" },
+        { "name": "udp :6000", "frame": 3, "time": 0.033333335, "value": "hit" },
+        { "name": "tcp client 127.0.0.1:7000", "instance": 1, "take": 1, "frame": 3, "time": 0.033333335, "value": "ready" }
+      ],
       "expose": { "score": { "type": "int", "value": 10 } }
     },
     {

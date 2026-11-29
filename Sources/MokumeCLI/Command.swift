@@ -120,10 +120,14 @@ enum Command {
                     clock (clock: .frames) is recorded; on the wall clock it says why, does not
                     record, and keeps running. The previous run's file at that path is removed when
                     the sketch starts (also when it does not record), and a second run writing to the
-                    same path does not record. What the record cannot hold is named under
-                    unreproducible with its reason, and mokume replay names it too: input from outside
-                    the sketch (a gamepad, MIDI, OSC, a camera or microphone, a movie; not the frames you
-                    give createCapture(frames:)), a dropped or chosen file, a file fetched from a URL,
+                    same path does not record. The messages a TCP, UDP or WebSocket port receives are
+                    recorded with the frame and time they reached the sketch, and mokume replay hands
+                    them back at the same frame without opening the port. What the record cannot hold
+                    is named under unreproducible with its reason, and mokume replay names it too: other
+                    input from outside the sketch (a gamepad, MIDI, OSC, serial, a camera or microphone,
+                    a movie; not the frames you give createCapture(frames:)), the state of a recorded
+                    port once the sketch reads it (state, clientCount), a dropped or chosen file, a
+                    file fetched from a URL,
                     a request… load (the frame its result arrives at), a .metal fragment swapped in while
                     it runs, and in a window, reading a sound's analysis (level, spectrum, waveform,
                     isBeat) or a value that follows the sound's clock (soundTime, a sound file's
@@ -140,7 +144,9 @@ enum Command {
                     random numbers cannot be noticed: use random() and time instead to replay what
                     they give. The record keeps the names of the files the sketch loads and the paths
                     of the files dropped or chosen as they are, so an absolute one carries your home
-                    directory and user name: look inside before you hand the record to someone else
+                    directory and user name, and it keeps the messages that arrived with the name of
+                    the port they came through (the host of createTCPClient, the URL of
+                    createWebSocketClient): look inside before you hand the record to someone else
                     \(remoteHelp)
                     """
                 )

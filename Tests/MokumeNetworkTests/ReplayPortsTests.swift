@@ -1,0 +1,316 @@
+// SPDX-FileCopyrightText: 2026 mokume-metal
+// SPDX-License-Identifier: MIT
+
+import Foundation
+import MokumeTestSupport
+import Testing
+
+@testable import MokumeCore
+@testable import MokumeNetwork
+
+/// TCP・UDP・WebSocket で届いた文字列を記録に載せ、記録の再生ではポートを開かずに同じフレームへ届ける (#3572)。
+///
+/// 値は合成した `send` (入り口の列へ直に入れる) か疑似の受け口 (``FakeNetwork``) で入れ、実物のポートは開かない。
+/// GPU を要する。
+@Suite(
+    "TCP・UDP・WebSocket の記録と再生",
+    .serialized,
+    .enabled(
+        if: RenderDevice.isAvailable,
+        "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
+)
+struct ReplayPortsTests {
+    /// 何も入れず、状態だけを `running` にする出どころ。記録する実行で、実物のポートの代わりに据える。
+    final class QuietSource: MessageSource {
+        func start(into queue: ExternalQueue<String>) { queue.setState(.running) }
+        func pump(into queue: ExternalQueue<String>) {}
+        func stop() {}
+    }
+
+    /// 文字列の入り口の種類。
+    enum Kind: String, CaseIterable, CustomTestStringConvertible, Sendable {
+        case tcpServer, webSocketServer, tcpClient, webSocketClient, udp
+
+        var testDescription: String { rawValue }
+
+        /// 作る API が付ける入れ物の名前。
+        var name: String {
+            switch self {
+            case .tcpServer: "tcp :65531"
+            case .webSocketServer: "websocket :65530"
+            case .tcpClient: "tcp client 127.0.0.1:65529"
+            case .webSocketClient: "websocket client ws://127.0.0.1:65528/room"
+            case .udp: "udp :65527"
+            }
+        }
+
+        /// 記録する実行で足す入り口。作る API と同じ名前で、実物のポートを開かない出どころを据える。
+        @MainActor
+        func quiet(owner: any Sketch) -> TextPort {
+            let source = QuietSource()
+            switch self {
+            case .tcpServer:
+                return TCPServer(port: 65531, name: name, source: source, clients: nil, owner: owner)
+            case .webSocketServer:
+                return WebSocketServer(port: 65530, name: name, source: source, clients: nil, owner: owner)
+            case .tcpClient:
+                return TCPClient(target: "127.0.0.1:65529", name: name, source: source, clients: nil, owner: owner)
+            case .webSocketClient:
+                return WebSocketClient(
+                    target: "ws://127.0.0.1:65528/room", name: name, source: source, clients: nil, owner: owner)
+            case .udp:
+                return UDPPort(port: 65527, name: name, source: source, outbound: nil, owner: owner)
+            }
+        }
+
+        /// 公開の作る API。
+        @MainActor
+        func make(in sketch: any Sketch) throws -> TextPort {
+            switch self {
+            case .tcpServer: try sketch.createTCPServer(65531)
+            case .webSocketServer: try sketch.createWebSocketServer(65530)
+            case .tcpClient: try sketch.createTCPClient("127.0.0.1", 65529)
+            case .webSocketClient: try sketch.createWebSocketClient("ws://127.0.0.1:65528/room")
+            case .udp: try sketch.createUDP(listen: 65527, send: ("127.0.0.1", 65526))
+            }
+        }
+    }
+
+    private func scratch() throws -> URL { try TestScratch.directory("mokume-replay-ports") }
+
+    private func object(at url: URL) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    }
+
+    private func reasons(of record: [String: Any]) -> [String] {
+        (record["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
+    }
+
+    /// 記録の外の値の名前を、回のフレーム番号ごとに並べる。
+    private func externalNames(of record: [String: Any]) throws -> [Int: [String]] {
+        let steps = try #require(record["steps"] as? [[String: Any]])
+        var byFrame: [Int: [String]] = [:]
+        for step in steps {
+            guard let taken = step["external"] as? [[String: Any]], let frame = step["frame"] as? Int else { continue }
+            byFrame[frame, default: []] += taken.compactMap { $0["name"] as? String }
+        }
+        return byFrame
+    }
+
+    /// ``OSCSketch`` を記録しながら回す。`body` はフレームの番号ごとに、`advance()` の前に呼ぶ。
+    private func record(
+        frames: Int, to url: URL, setup: @escaping (OSCSketch) -> Void, draw: @escaping (OSCSketch) -> Void,
+        _ body: (Int) throws -> Void = { _ in }
+    ) throws {
+        OSCSketch.onSetup = setup
+        OSCSketch.onDraw = draw
+        defer { OSCSketch.onSetup = { _ in }; OSCSketch.onDraw = { _ in } }
+        let runtime = try SketchRuntime(
+            sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: 60), persistsParams: false)
+        try #require(runtime.startRecording(try #require(ReplayRequest(destination: url.path, generation: false))))
+        for frame in 1...frames {
+            try body(frame)
+            try runtime.advance()
+        }
+        runtime.closePlugins()
+    }
+
+    /// 記録を ``OSCSketch`` で流す (期限は回数で持つ)。
+    private func replay(
+        _ url: URL, setup: @escaping (OSCSketch) -> Void, draw: @escaping (OSCSketch) -> Void
+    ) throws -> ReplayPlayer.Report {
+        OSCSketch.onSetup = setup
+        OSCSketch.onDraw = draw
+        defer { OSCSketch.onSetup = { _ in }; OSCSketch.onDraw = { _ in } }
+        let record = try ReplayRecord.read(from: url)
+        let player = ReplayPlayer(record: record, source: url.path, reportURL: nil)
+        let runtime = try SketchRuntime(
+            sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: record.frameRate), now: { 0 },
+            onScreen: false, persistsParams: false, opensFacets: false, handover: player.clockStart)
+        runtime.startReplaying(player)
+        var advances = 0
+        while !player.isFinished, advances < record.steps.count * 2 + 10 {
+            player.beginAdvance(at: Double(advances))
+            try runtime.advance()
+            advances += 1
+        }
+        try #require(player.isFinished, "記録の終わりまで流せなかった: step \(player.nextOrdinal) / \(record.steps.count)")
+        let result = try #require(runtime.finishReplaying())
+        runtime.closePlugins()
+        return result
+    }
+
+    @Test(
+        "届いた文字列は記録に載り、再生では作る API がポートを開かず、同じフレームへ届いて照合が一致する",
+        arguments: Kind.allCases)
+    func aMessageIsRecordedAndReplayedWithoutAPort(_ kind: Kind) throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        var port: TextPort?
+        var heard: [Int: [String]] = [:]
+        let draw: (OSCSketch) -> Void = { sketch in
+            let messages = port?.messages ?? []
+            if !messages.isEmpty { heard[sketch.frameCount] = messages }
+            sketch.expose("messages", messages.joined(separator: ","))
+        }
+        try record(
+            frames: 5, to: url,
+            setup: { sketch in
+                let made = kind.quiet(owner: sketch)
+                sketch.attach(made)
+                port = made
+            }, draw: draw
+        ) { frame in
+            if frame == 3 { port?.input.send("0.3") }
+        }
+        #expect(heard == [3: ["0.3"]])
+        let record = try object(at: url)
+        #expect(record["unreproducible"] == nil, "記録した入り口は名乗らない: \(reasons(of: record))")
+        #expect(try externalNames(of: record) == [3: [kind.name]])
+
+        // 流す側は公開の作る API をそのまま呼ぶ。受け口も繋ぎも送り手も作らない
+        port = nil
+        heard = [:]
+        var failure: String?
+        let network = FakeNetwork()
+        let wire = FakeWire()
+        let report = try DatagramSeams.$current.withValue(
+            DatagramSeams(acceptor: network.acceptor, connect: wire.connect)
+        ) {
+            try replay(
+                url,
+                setup: { sketch in
+                    do { port = try kind.make(in: sketch) } catch { failure = "\(error)" }
+                }, draw: draw)
+        }
+        #expect(failure == nil)
+        let made = try #require(port)
+        #expect(made.source is ReplayedSource<String>, "再生で実物の出どころを作った: \(type(of: made.source))")
+        #expect(made.clients == nil, "再生で送る先を持った")
+        #expect(!network.opened && wire.links.isEmpty, "再生で UDP の受け口か繋ぎを作った")
+        #expect(heard == [3: ["0.3"]], "同じフレームの supply() へ届く")
+        #expect(report.matched, "\(String(describing: report.firstMismatch)) \(report.problem ?? "")")
+        #expect(report.unreproducible.isEmpty, "\(report.unreproducible)")
+    }
+
+    @Test("createUDP(listen:send:) は、ふつうの実行と記録では受け口を 1 回作り、記録の再生では 1 回も作らない")
+    func theUDPListenerIsOpenedOnceAndNeverWhenReplaying() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        var udp: UDPPort?
+        var heard: [Int: [String]] = [:]
+        let setup: (OSCSketch) -> Void = { sketch in udp = try? sketch.createUDP(listen: 6000) }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let messages = udp?.messages ?? []
+            if !messages.isEmpty { heard[sketch.frameCount] = messages }
+            sketch.expose("messages", messages.joined(separator: ","))
+        }
+        let recording = FakeNetwork(port: 6000)
+        try DatagramSeams.$current.withValue(DatagramSeams(acceptor: recording.acceptor, connect: nil)) {
+            try record(frames: 5, to: url, setup: setup, draw: draw) { frame in
+                // 3 枚目の前に受け口が開き、送り元から 1 つ届く (疑似の受け口は、返った時点で渡し終えている)
+                guard frame == 3 else { return }
+                recording.listener.play([.ready(port: 6000)])
+                let flow = recording.flow(0)
+                recording.listener.offer(flow)
+                flow.deliver(Array("0.3\n".utf8))
+            }
+        }
+        #expect(recording.openedCount == 1)
+        #expect(heard == [3: ["0.3"]])
+        let record = try object(at: url)
+        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
+        #expect(try externalNames(of: record) == [3: ["udp :6000"]])
+
+        udp = nil
+        heard = [:]
+        let replaying = FakeNetwork(port: 6000)
+        let report = try DatagramSeams.$current.withValue(DatagramSeams(acceptor: replaying.acceptor, connect: nil)) {
+            try replay(url, setup: setup, draw: draw)
+        }
+        #expect(replaying.openedCount == 0, "再生で受け口を作った (\(replaying.openedCount) 回)")
+        #expect(udp?.port == 6000, "スケッチから見えるポートの番号は同じ")
+        #expect(heard == [3: ["0.3"]])
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test("記録した列を流す入り口 (messages:) も名乗らなくなり、流しても同じフレームに同じ文字列が届く")
+    func aRecordedSequenceIsNotNamedEither() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        var udp: UDPPort?
+        var heard: [Int: [String]] = [:]
+        let setup: (OSCSketch) -> Void = { sketch in udp = sketch.createUDP(messages: [["a"], [], ["b", "c"]]) }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let messages = udp?.messages ?? []
+            if !messages.isEmpty { heard[sketch.frameCount] = messages }
+            // 流している列の状態は、フレームの数え方だけで決まる。読んでも名乗らない
+            sketch.expose("state", udp?.state.rawValue ?? "")
+            sketch.expose("messages", messages.joined(separator: ","))
+        }
+        try record(frames: 4, to: url, setup: setup, draw: draw)
+        let expected = [1: ["a"], 3: ["b", "c"], 4: ["a"]]
+        #expect(heard == expected)
+        let record = try object(at: url)
+        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
+        heard = [:]
+        let report = try replay(url, setup: setup, draw: draw)
+        #expect(heard == expected && report.matched && report.unreproducible.isEmpty, "\(heard)")
+    }
+
+    @Test("入り口の状態か相手の数を読むと、記録と再生の両方が、記録が状態を持たないと 1 度名乗る")
+    func readingTheStateOfAPortIsNamed() throws {
+        let directory = try scratch()
+        var server: TCPServer?
+        let setup: (OSCSketch) -> Void = { sketch in
+            let made = TCPServer(
+                port: 65531, name: "tcp :65531", source: QuietSource(), clients: nil, owner: sketch)
+            sketch.attach(made)
+            server = made
+        }
+        let named = ReplayRecorder.Reason.sourceState("tcp :65531")
+
+        // 読まなければ名乗らない
+        let quiet = directory.appendingPathComponent("quiet.json")
+        try record(frames: 3, to: quiet, setup: setup, draw: { _ in _ = server?.messages })
+        #expect(try object(at: quiet)["unreproducible"] == nil)
+
+        // 状態を毎フレーム読む
+        let state = directory.appendingPathComponent("state.json")
+        let readState: (OSCSketch) -> Void = { sketch in sketch.expose("running", server?.state == .running) }
+        try record(frames: 3, to: state, setup: setup, draw: readState)
+        #expect(reasons(of: try object(at: state)) == [named])
+        #expect(try replay(state, setup: setup, draw: readState).unreproducible == [named])
+
+        // 相手の数を読む
+        let count = directory.appendingPathComponent("count.json")
+        try record(frames: 3, to: count, setup: setup, draw: { sketch in sketch.expose("n", server?.clientCount ?? -1) })
+        #expect(reasons(of: try object(at: count)) == [named])
+    }
+
+    @Test("まだ記録に載せない入り口 (シリアル・OSC) は、いまどおり名乗り、値を記録に載せない")
+    func sourcesNotYetRecordedAreStillNamed() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        try record(
+            frames: 3, to: url,
+            setup: { sketch in
+                _ = sketch.createSerial(lines: [["512"]])
+                _ = sketch.createOSC(messages: [[OSCMessage("/a", 1)]])
+            }, draw: { _ in })
+        let record = try object(at: url)
+        #expect(
+            reasons(of: record) == [
+                ReplayRecorder.Reason.outsideInput("serial (recorded)"),
+                ReplayRecorder.Reason.outsideInput("osc (recorded)"),
+            ], "\(reasons(of: record))")
+        #expect(try externalNames(of: record).isEmpty)
+    }
+
+    @Test("再生で受け口の代わりに立つ UDP のポートは、送ると記録を流していると 1 度だけ名乗り、送り先の案内はしない")
+    func aReplayedUDPPortSaysItIsReplayingWhenSent() {
+        let told = Told()
+        let udp = UDPPort(
+            port: 6000, name: "udp :6000", source: ReplayedSource(), outbound: nil, owner: nil, warn: told.append)
+        udp.send("hit")
+        udp.send("hit")
+        #expect(told.lines.count == 1 && told.lines[0].contains("replays recorded messages"), "\(told.lines)")
+        #expect(!told.lines[0].contains("createUDP(listen:send:)"))
+    }
+}

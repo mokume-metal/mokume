@@ -74,6 +74,17 @@ import MokumeDiagnostics
 /// 送っても届く先が無いので、1 度だけ診断に出す (送れたら、また出力できるように戻る)。止めた後と、
 /// 記録した列を流している入力ソースで送ったときも、1 度だけ警告して何もしない。
 ///
+/// ## 記録と再生
+///
+/// 実行の記録 (`mokume run --record`) には、届いた文字列が、取り出したフレームの番号と時刻つきで載る。記録の再生
+/// (`mokume replay`) では**ポートを開かず、繋ぎにも行かない** — 記録した実行が受けた文字列が、同じフレームの
+/// ``messages`` に入る。再生中に送っても何も出ない (1 度だけ警告する)。
+///
+/// **記録に載るのは届いた文字列だけである。** ``state`` と `clientCount` は載らず、再生では ``SourceState/running`` と
+/// 0 を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と理由つきで名乗る。
+/// 記録した列を流している入力ソース (``Sketch/createTCPServer(messages:)`` ほか) は、状態がフレームの数え方だけで
+/// 決まるので名乗らない。``lastArrival`` の `frame` と `time` は再現するが、`hostTime` は再生した時点の値になる。
+///
 /// ## 観測・操作用のインターフェースとは別のもの
 ///
 /// この入力ソースは、実行中のスケッチを外から観測・操作するインターフェース ([ADR-0018]) ではない。あちらは
@@ -97,8 +108,13 @@ public class TextPort: Inlet {
     let source: any MessageSource<String>
     /// 繋いでくる相手へ配る先。相手を待たない入り口 (UDP) と記録した列は `nil`。
     let clients: (any Broadcasting)?
-    /// このフレームの頭に繋いでいた相手の数。
-    private(set) var connected = 0
+    /// このフレームの頭に繋いでいた相手の数。**読むのは `clientCount` だけ** — 読まれたことを名乗る。
+    private var connectedNow = 0
+    /// このフレームの頭に繋いでいた相手の数 (`clientCount` の中身)。
+    var connected: Int {
+        stateNotice?.noteRead()
+        return connectedNow
+    }
     private weak var owner: (any Sketch)?
     private let warn: (String) -> Void
     /// 知らせた送れない理由。同じものは 2 度言わない。
@@ -107,6 +123,9 @@ public class TextPort: Inlet {
     private(set) var closed = false
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private(set) var stoppedByUser = false
+    /// 状態と相手の数を、記録か再生をしている実行で読まれたことの名乗り。記録した列を流す出どころでは `nil`
+    /// (状態がフレームの数え方だけで決まる)。
+    private var stateNotice: SourceStateNotice?
 
     init(
         port: Int?, name: String, source: any MessageSource<String>,
@@ -119,10 +138,17 @@ public class TextPort: Inlet {
         self.owner = owner
         self.warn = warn
         input = ExternalQueue(name: name, state: .unavailable)
+        stateNotice = source is RecordedSource<String> ? nil : SourceStateNotice(name: name)
     }
 
     /// 入力元の状態。
-    public var state: SourceState { input.state }
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
+    public var state: SourceState {
+        stateNotice?.noteRead()
+        return input.state
+    }
     /// 最後に文字列が届いたフレーム。まだ 1 つも届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -158,7 +184,7 @@ public class TextPort: Inlet {
     public func supply() {
         source.pump(into: input)
         messages = input.take()
-        connected = clients?.clientCount ?? 0
+        connectedNow = clients?.clientCount ?? 0
     }
 
     public func close() {
@@ -169,7 +195,7 @@ public class TextPort: Inlet {
         // 届いて読まれなかった分は捨てる。足し直した最初の ``supply()`` に、外す前のものを出さない
         input.discardWaiting()
         messages = []
-        connected = 0
+        connectedNow = 0
     }
 
     public var report: SourceReport? { input.report }

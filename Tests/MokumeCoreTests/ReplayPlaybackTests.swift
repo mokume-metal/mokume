@@ -19,7 +19,7 @@ struct ReplayRecordReadingTests {
     }
 
     private static let head =
-        #""schemaVersion":1,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
+        #""schemaVersion":2,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
         + #""window":false,"start":{"seed":0,"seconds":0,"paused":false,"params":[]}"#
 
     @Test("代表例を読み、入力は出来事に、expose は値に、有限でない開始のつまみは数に戻る")
@@ -44,16 +44,26 @@ struct ReplayRecordReadingTests {
             try record("{" + Self.head + #","steps":[]}"#)
         }
         #expect(throws: ReplayRecord.Unreadable.self) {
-            try record(#"{"schemaVersion":2,"complete":true}"#)
+            try record(#"{"schemaVersion":3,"complete":true}"#)
         }
         #expect(throws: ReplayRecord.Unreadable.self) {
             try record(
                 "{" + Self.head + #","steps":[{"step":0,"frame":1,"drew":true,"inputs":[{"type":"warp"}]}],"complete":true}"#)
         }
         do {
-            _ = try record(#"{"schemaVersion":2,"complete":true}"#)
+            _ = try record(#"{"schemaVersion":3,"complete":true}"#)
         } catch {
-            #expect(error.reason.contains("version 2"), "\(error.reason)")
+            #expect(error.reason.contains("version 3"), "\(error.reason)")
+        }
+        // 版 1 の記録 (外の入れ物の値を持たない版・#3572) は、中身が読める形でも、版の違いを理由に断る
+        do {
+            _ = try record(
+                "{" + Self.head.replacingOccurrences(of: #""schemaVersion":2"#, with: #""schemaVersion":1"#)
+                    + #","steps":[{"step":0,"frame":1,"drew":true}],"complete":true}"#)
+            Issue.record("版 1 の記録を読んだ")
+        } catch {
+            #expect(
+                error.reason == "take.json has version 1, and this mokume reads records of version 2", "\(error.reason)")
         }
         // 回を 1 つも持たない記録は、流しても何も照らさないので断る
         do {

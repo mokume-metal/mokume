@@ -67,7 +67,7 @@ import MokumeCore
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class Serial: Inlet {
+public final class Serial: Inlet, UnrecordedSource {
     /// このフレームの前に届いた行。届いた順。何も届いていなければ空。
     public private(set) var lines: [String] = []
 

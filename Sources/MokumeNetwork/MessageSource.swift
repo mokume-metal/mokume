@@ -83,6 +83,17 @@ final class RecordedSource<Message: Sendable>: MessageSource {
     }
 }
 
+/// 記録の再生 (`mokume replay`) の間、実物の出どころの代わりに立つ出どころ (#3572)。**ポートもデバイスも開かず、
+/// 列へ何も入れない。** 値は、列の取り出し (``ExternalQueue/take()``) が記録から返す。
+///
+/// 状態は ``SourceState/running`` にする (記録した列を流す ``RecordedSource`` と同じ)。記録は入り口の状態を
+/// 持たないので、記録した実行の移り変わり (開く途中・使用中・切断) は再現しない。
+final class ReplayedSource<Message: Sendable>: MessageSource {
+    func start(into queue: ExternalQueue<Message>) { queue.setState(.running) }
+    func pump(into queue: ExternalQueue<Message>) {}
+    func stop() {}
+}
+
 /// 受け口の移り変わり (``PortListener/Event``) を列の状態に写し、初めてのものを 1 度だけ言う。
 ///
 /// OSC・UDP・TCP・WebSocket が同じ文面で名乗る (``label`` だけが違う)。受けられたら、また

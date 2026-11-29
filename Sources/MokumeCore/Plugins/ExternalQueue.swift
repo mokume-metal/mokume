@@ -118,17 +118,35 @@ public nonisolated final class ExternalQueue<Value: Sendable>: Sendable {
     /// 1 つ以上取り出したら、そのフレームを ``lastArrival`` に記録する。前に読んだ後に捨てた
     /// ものがあれば、ここで診断に出す。``Inlet/supply()`` の中で呼ぶ — スケッチの外で呼ぶと、
     /// フレームは 0 として記録される。
+    ///
+    /// **`Codable` な値は、実行の記録 (`mokume run --record`) に載る。** 取り出した値が、取り出したフレームの番号と
+    /// 時刻つきで記録され、記録の再生 (`mokume replay`) では、同じフレームの同じ取り出しが記録の値を返す。再生中に
+    /// ``send(_:hostTime:)`` で届いた値は捨てる。実物のポートやデバイスを開くかは入れ物からは決められないので、
+    /// 開く側が ``SketchPart/isReplaying`` を読んで省く。`Codable` でない値は記録に載らず、記録は「再現を保証しない」と
+    /// 理由つきで名乗る。記録に載るのは ``Inlet/supply()``・`draw()`・入力のコールバックの中で取り出した値で、
+    /// `setup()` の中や `Task` の続きで取り出した値は載らない (記録がそう名乗る)。
     @MainActor
     public func take() -> [Value] {
         let drained = waiting.withLock { $0.drain() }
-        if let hostTime = drained.lastHostTime {
-            let record = Arrival(
-                frame: activeRun(for: .frame)?.frameCount ?? 0, time: activeRun(for: .frame)?.authorTime ?? 0,
-                hostTime: hostTime)
-            arrival.withLock { $0 = record }
+        let run = activeRun(for: .frame)
+        let frame = run?.frameCount ?? 0
+        let time = run?.authorTime ?? 0
+        var values = drained.values
+        var hostTime = drained.lastHostTime
+        if let taker = run?.externalTaker {
+            // 記録している実行は値を控え、流している実行は記録の値に差し替える (届いていた値は捨てる)
+            if let replayed = taker.takeExternal(values, from: self, named: name, frame: frame, time: time) {
+                values = replayed
+                hostTime = replayed.isEmpty ? nil : mach_absolute_time()
+            }
+        } else if run == nil, !values.isEmpty {
+            ReplayNotice.takenOutsideRun(name)
+        }
+        if let hostTime {
+            arrival.withLock { $0 = Arrival(frame: frame, time: time, hostTime: hostTime) }
         }
         tellDiscards(overflowed: drained.overflowed, unreadable: drained.unreadable)
-        return drained.values
+        return values
     }
 
     /// 最後に取り出したものが、どのフレームに割り当てられたか。まだなら `nil`。
