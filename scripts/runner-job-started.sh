@@ -30,10 +30,13 @@
 # (#3616。merge queue が走っている job を取り消した直後に、次の job の掃除が走った)。落ちて
 # 終えると PR と関係なく render が赤になり、queue から外れるので、期限 (既定 60 秒) までは
 # 間隔をあけて打ち直す。期限は打ち直しの間に眠る秒の合計で数える (1 周にかかる時間は含めない)。
-# 期限まで眠っても空にならない、または空にした後も作業場所の下を
+# 1 周が遅いと眠りの合計だけでは終わりが延び続けるので、壁時計の天井 (既定 300 秒) も持つ。
+# 天井は 1 回以上打ち直した後でだけ見る (1 周目が天井より長くても、必ず 1 回は打ち直す)。
+# 期限まで眠っても・天井を越えても空にならない、または空にした後も作業場所の下を
 # 開いている・作業ディレクトリに置いているプロセスが残るなら、その PID・ppid・経過・コマンドを
 # 名乗って赤で終える。**何も止めない** (止めるのは人。#3095 の `orphan-load` と同じ)。
-# 期限と間隔は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC で変えられる (検査のため)。
+# 期限・間隔・天井は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC・JOB_STARTED_CEILING_SEC で
+# 変えられる (検査のため)。
 #
 # **消すのは runner の作業場所の中だけ。** GITHUB_WORKSPACE が空か、`_work/<名前>/<名前>`
 # の形でなければ何も消さずに赤で終える — 渡し間違いでホームを消さないため。
@@ -56,17 +59,26 @@ fi
 
 deadline=${JOB_STARTED_DEADLINE_SEC:-60}
 interval=${JOB_STARTED_RETRY_SEC:-2}
+ceiling=${JOB_STARTED_CEILING_SEC:-300}
 # 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof +D) にかかる時間を含めない。壁時計で
 # 数えると、1 周目が期限より長くかかっただけで 1 度も眠らずに打ち直し 0 回の赤になる (#3798・#4205)。
-# 眠りの合計が期限に届く回数 ceil(期限 / 間隔) まで打ち直す。bash 3.2 は小数を扱えないので awk で求める
+# 眠りの合計が期限に届く回数 ceil(期限 / 間隔) まで打ち直す。bash 3.2 は小数を扱えないので awk で求める。
+# 数の形は sleep が受ける 10 進 (`5`・`0.5`・`.5`・`5.`) に限る (指数・空白は弾く)
 if ! max_retries=$(awk -v d="$deadline" -v i="$interval" 'BEGIN {
-  num = "^[0-9]+([.][0-9]+)?$"
+  num = "^([0-9]+[.]?[0-9]*|[.][0-9]+)$"
   if (d !~ num || i !~ num || i + 0 <= 0) exit 1
   n = d / i; r = int(n); if (r < n) r++; print r
 }'); then
   echo "runner-job-started: 期限 JOB_STARTED_DEADLINE_SEC ('${deadline}') は 0 以上、間隔 JOB_STARTED_RETRY_SEC ('${interval}') は 0 より大きい秒数で渡す。何も消さない" >&2
   exit 1
 fi
+# 天井は $SECONDS (整数) と比べるので、0 以上の整数秒に限る
+case "$ceiling" in
+  '' | *[!0-9]*)
+    echo "runner-job-started: 天井 JOB_STARTED_CEILING_SEC ('${ceiling}') は 0 以上の整数の秒数で渡す。何も消さない" >&2
+    exit 1
+    ;;
+esac
 
 # 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid。lsof +D は作業ディレクトリが
 # 作業場所そのもの (または下) のプロセスも拾う。自分と親 (runner) は除く。見つからなければ空
@@ -124,12 +136,20 @@ while :; do
   if [ "$rm_status" -eq 0 ] && [ -z "$left" ] && [ -z "$writers" ]; then
     break
   fi
+  waited=$((SECONDS - start))
+  # 天井は 1 回以上打ち直した後でだけ見る (1 周目が遅いだけで打ち直し 0 回にしない)。$SECONDS は秒の境目で
+  # 進む整数なので、`-ge` で比べる (天井 0 なら境目に依らず打ち直し 1 回で諦める)
+  why=""
   if [ "$retries" -ge "$max_retries" ]; then
-    waited=$((SECONDS - start))
+    why="打ち直し ${retries} 回で眠りの合計が期限 ${deadline} 秒に届いた・経過 ${waited} 秒"
+  elif [ "$retries" -ge 1 ] && [ "$waited" -ge "$ceiling" ]; then
+    why="経過 ${waited} 秒が天井 ${ceiling} 秒に届いた・打ち直し ${retries} 回"
+  fi
+  if [ -n "$why" ]; then
     if [ -n "$writers" ]; then
-      echo "runner-job-started: 作業場所に前の job の書き手が残っている (${waited} 秒待って打ち直し ${retries} 回): $(describe_all "$writers")。何も止めていない。出所を確かめて人が止める: $ws" >&2
+      echo "runner-job-started: 作業場所に前の job の書き手が残っている (${why}): $(describe_all "$writers")。何も止めていない。出所を確かめて人が止める: $ws" >&2
     else
-      echo "runner-job-started: 作業場所を空にできなかった (${waited} 秒待って打ち直し ${retries} 回)。書き手は見つからなかった (lsof +D で開いているファイルも作業ディレクトリも無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
+      echo "runner-job-started: 作業場所を空にできなかった (${why})。書き手は見つからなかった (lsof +D で開いているファイルも作業ディレクトリも無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
     fi
     exit 1
   fi

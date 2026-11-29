@@ -18,6 +18,8 @@
 
 期限 (既定 60 秒) と打ち直しの間隔 (既定 2 秒) は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC で縮める。
 期限は打ち直しの間に眠る秒の合計 (= 打ち直しの回数 ceil(期限 / 間隔)) で数え、1 周にかかる時間を含めない。
+壁時計の天井 (既定 300 秒、JOB_STARTED_CEILING_SEC) は 1 回以上打ち直した後でだけ見る。天井を見る検査は
+天井 0 を渡すので、`$SECONDS` の秒の境目に依らない。他の検査は既定の天井に触れない。
 合否は rm の回数と打ち直しの回数で決まり、ホストが遅くても変わらない (#4205)。
 偽の rm・lsof・ps は PATH の先頭に置いた同名のスタブ (runner_preflight_test.py と同じ作法)。
 
@@ -39,14 +41,14 @@ SCRIPT = REPO / "scripts" / "runner-job-started.sh"
 # FAKE_RM_FAILS 回目までは何も消さず、以後は本物の rm に渡す。負の数なら期限まで消さない。
 # 消さない回は、既定では「Directory not empty」で落ち、FAKE_RM_MODE=noop なら 0 で終わる
 # (rm は成功したのに中身が残る形。#3616 の反証)。呼ばれた回数は FAKE_RM_COUNT のファイルに数える。
-# FAKE_RM_WAKE_AT (壁時計の絶対時刻) があれば、1 回目はその時刻まで眠ってから落ちる (過ぎていれば眠らない)。
-# 1 周目が期限より長くかかる形を作る (#4205)
+# FAKE_RM_FIRST_SLEEP (秒) があれば、1 回目は呼ばれてからその秒数だけ眠ってから落ちる。起動が遅れても
+# 1 周目は必ずその秒数より長くかかる。1 周目が期限より長くかかる形を作る (#4205)
 FAKE_RM = """#!/bin/sh
 n=$(cat "$FAKE_RM_COUNT" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" > "$FAKE_RM_COUNT"
-if [ "$n" -eq 1 ] && [ -n "${FAKE_RM_WAKE_AT:-}" ]; then
-  python3 -c 'import sys, time; time.sleep(max(0.0, float(sys.argv[1]) - time.time()))' "$FAKE_RM_WAKE_AT"
+if [ "$n" -eq 1 ] && [ -n "${FAKE_RM_FIRST_SLEEP:-}" ]; then
+  sleep "$FAKE_RM_FIRST_SLEEP"
 fi
 if [ "$FAKE_RM_FAILS" -lt 0 ] || [ "$n" -le "$FAKE_RM_FAILS" ]; then
   [ "$FAKE_RM_MODE" = "noop" ] && exit 0
@@ -93,10 +95,20 @@ class RunnerJobStartedTest(unittest.TestCase):
         return ws
 
     def run_with_stubs(
-        self, ws, rm_fails, writers="", writers_until=None, ps="", rm_mode="fail", deadline=1, interval="0.2", **extra
+        self,
+        ws,
+        rm_fails,
+        writers="",
+        writers_until=None,
+        ps="",
+        rm_mode="fail",
+        deadline=1,
+        interval="0.2",
+        ceiling=None,
+        **extra,
     ):
         """偽の rm・lsof・ps を PATH の先頭に置いて走らせる。rm_fails は落ちる回数 (負なら落ち続ける)。
-        deadline は期限の秒数、interval は打ち直しの間隔の秒数"""
+        deadline は期限の秒数、interval は打ち直しの間隔の秒数、ceiling は壁時計の天井の秒数 (None なら既定)"""
         bin_dir = self.root / "bin"
         bin_dir.mkdir(exist_ok=True)
         for name, body in (("rm", FAKE_RM), ("lsof", FAKE_LSOF), ("ps", FAKE_PS)):
@@ -118,6 +130,7 @@ class RunnerJobStartedTest(unittest.TestCase):
             FAKE_WORKSPACE=str(ws),
             JOB_STARTED_DEADLINE_SEC=str(deadline),
             JOB_STARTED_RETRY_SEC=interval,
+            **({} if ceiling is None else {"JOB_STARTED_CEILING_SEC": str(ceiling)}),
             **extra,
         )
 
@@ -166,10 +179,30 @@ class RunnerJobStartedTest(unittest.TestCase):
         # 1 周目の始まりからの壁時計で期限を数えると、負荷で 1 周が遅れただけで打ち直し 0 回の赤になり、
         # merge queue から無関係な PR を外した (#3798・#4205)。遅さは眠りの長さで作るが、合否は回数で決まる
         ws = self.make_workspace()
-        proc = self.run_with_stubs(ws, rm_fails=1, FAKE_RM_WAKE_AT=f"{time.time() + 2.5:.3f}")
+        proc = self.run_with_stubs(ws, rm_fails=1, FAKE_RM_FIRST_SLEEP="2.5")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(list(ws.iterdir()), [])
         self.assertIn("打ち直し 1 回", proc.stdout)
+
+    def test_a_first_pass_longer_than_the_ceiling_still_retries_once(self):
+        # 天井 (壁時計) は 1 回以上打ち直した後でだけ見る。天井 0 は 1 周目で必ず越えるが、打ち直して緑
+        ws = self.make_workspace()
+        proc = self.run_with_stubs(ws, rm_fails=1, ceiling=0)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(list(ws.iterdir()), [])
+        self.assertIn("打ち直し 1 回", proc.stdout)
+
+    def test_gives_up_at_the_ceiling_even_when_retries_remain(self):
+        # 眠りの合計では打ち直しが 5 回残っていても、1 周目からの経過が天井に届いたら諦める。1 周が遅い回に
+        # 終わりが延び続けないため。天井 0 なら `$SECONDS` の秒の境目に依らず打ち直しちょうど 1 回で赤
+        ws = self.make_workspace()
+        proc = self.run_with_stubs(ws, rm_fails=-1, ceiling=0)
+        self.assertNotEqual(proc.returncode, 0)
+        message = proc.stdout + proc.stderr
+        self.assertIn("天井 0 秒に届いた・打ち直し 1 回", message)
+        self.assertNotIn("期限", message)
+        self.assertEqual(int(self.rm_count.read_text()), 2)
+        self.assertTrue((ws / ".build").exists())
 
     def test_gives_up_after_the_retries_the_deadline_allows(self):
         # 期限は打ち直しの間に眠る秒の合計で数える。期限 1 秒・間隔 0.3 秒なら、眠りが期限に届くのは
@@ -177,19 +210,46 @@ class RunnerJobStartedTest(unittest.TestCase):
         ws = self.make_workspace()
         proc = self.run_with_stubs(ws, rm_fails=-1, interval="0.3")
         self.assertNotEqual(proc.returncode, 0)
-        self.assertIn("打ち直し 4 回", proc.stdout + proc.stderr)
+        self.assertIn("打ち直し 4 回で眠りの合計が期限 1 秒に届いた", proc.stdout + proc.stderr)
         self.assertEqual(int(self.rm_count.read_text()), 5)
 
     def test_refuses_a_retry_interval_that_is_not_positive(self):
-        # 間隔が 0 以下・数でないと打ち直しの回数を決められない。何も消さずに赤
-        for interval in ("0", "-1", "abc"):
+        # 間隔が 0 以下・数でないと打ち直しの回数を決められない。指数・空白つきも弾く。何も消さずに赤
+        for interval in ("0", "-1", "abc", "1e-1", " 1"):
             with self.subTest(interval=interval):
-                ws = self.root / interval / "_work" / "mokume" / "mokume"
+                ws = self.root / f"i{interval.strip()}" / "_work" / "mokume" / "mokume"
                 (ws / ".build").mkdir(parents=True)
                 proc = self.run_with_stubs(ws, rm_fails=0, interval=interval)
                 self.assertNotEqual(proc.returncode, 0)
                 self.assertIn("JOB_STARTED_RETRY_SEC", proc.stderr)
                 self.assertTrue((ws / ".build").exists(), "回数を決められないまま消していない")
+
+    def test_refuses_a_deadline_or_ceiling_that_is_not_a_number(self):
+        # 期限が数でない・負、天井が整数でない・負なら、打ち切りを決められない。何も消さずに赤
+        for name, values in (("deadline", ("abc", "-1")), ("ceiling", ("abc", "-1", "1.5"))):
+            for value in values:
+                with self.subTest(name=name, value=value):
+                    ws = self.root / f"{name}{value}" / "_work" / "mokume" / "mokume"
+                    (ws / ".build").mkdir(parents=True)
+                    proc = self.run_with_stubs(ws, rm_fails=0, **{name: value})
+                    self.assertNotEqual(proc.returncode, 0)
+                    variable = "JOB_STARTED_DEADLINE_SEC" if name == "deadline" else "JOB_STARTED_CEILING_SEC"
+                    self.assertIn(f"{variable} ('{value}')", proc.stderr)
+                    self.assertTrue((ws / ".build").exists(), "打ち切りを決められないまま消していない")
+
+    def test_accepts_the_decimal_forms_sleep_takes(self):
+        # sleep が受ける 10 進の形 (`.5`・`5.`) は受ける。期限 1 秒・間隔 .5 秒なら打ち直し 2 回・rm 3 回で赤
+        ws = self.make_workspace()
+        proc = self.run_with_stubs(ws, rm_fails=-1, interval=".5")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("打ち直し 2 回で眠りの合計が期限 1 秒に届いた", proc.stdout + proc.stderr)
+        self.assertEqual(int(self.rm_count.read_text()), 3)
+        # 期限 `1.`・間隔 `1.` は打ち直し 1 回。1 回目で空になるので眠らずに緑
+        ws = self.root / "dot" / "_work" / "mokume" / "mokume"
+        (ws / ".build").mkdir(parents=True)
+        proc = self.run_with_stubs(ws, rm_fails=0, deadline="1.", interval="1.")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(list(ws.iterdir()), [])
 
     def test_names_the_writer_seen_while_retrying_even_when_it_stops(self):
         # 打ち直しの間に見えた書き手は、緑になった後の成功の行に名乗る。次に出た名前を #3616 に書くため
