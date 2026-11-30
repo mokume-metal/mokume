@@ -31,7 +31,7 @@ struct RenderDistributionTests {
     /// 4 秒で 1 周する輪 (Issue の作例)。**時刻の純関数**なので、周期で割り切れる枚数なら継ぎ目なしの 1 周になる。
     final class Turning: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 96, height: 54, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 96, height: 54, frameRate: 60) }
         func draw() {
             background(15, 18, 23)
             noStroke()

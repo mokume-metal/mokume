@@ -31,14 +31,14 @@ struct HostCallTests {
     /// Issue の例のスケッチ。ホストのボタンが `reset()` を呼ぶ。
     final class Game: Sketch {
         var x: Float = -1
-        var settings: SketchSettings { SketchSettings(width: 800, height: 600) }
+        static var settings: SketchSettings { SketchSettings(width: 800, height: 600) }
         func reset() { x = width / 2 }
         func draw() { circle(x, height / 2, 40) }
     }
 
     /// 映すだけのスケッチ。
     final class Host: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 640, height: 480) }
+        static var settings: SketchSettings { SketchSettings(width: 640, height: 480) }
         func draw() {}
     }
 

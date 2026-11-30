@@ -24,7 +24,7 @@ struct FrameGPUTimeTests {
     /// 毎フレーム背景と矩形を描く。
     final class Plain: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         func draw() {
             background(.display(red: 0.1, green: 0.1, blue: 0.1))
             fill(.display(red: 0.9, green: 0.3, blue: 0.2))

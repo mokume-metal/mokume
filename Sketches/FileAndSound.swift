@@ -51,7 +51,7 @@ import mokume
 /// [#3390]: https://github.com/mokume-metal/mokume/issues/3390
 /// [#3398]: https://github.com/mokume-metal/mokume/issues/3398
 final class FileAndSound: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "file and sound")
     }
 

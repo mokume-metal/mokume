@@ -14,7 +14,7 @@ import mokume
 /// 回してある — 影がどの形から落ちているか、面のどちら側が光を受けているかは、
 /// 動いて初めて読める。
 final class SolidsAndLight: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "solids and light")
     }
 

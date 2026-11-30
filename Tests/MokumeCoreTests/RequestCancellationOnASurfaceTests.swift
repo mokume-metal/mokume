@@ -27,7 +27,7 @@ import Testing
 struct RequestCancellationOnASurfaceTests {
     /// 起こした `Task` が自分を取り消してから、読む口を呼ぶスケッチ。
     final class Cancelling: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         var imagePath: String?
         var modelPath: String?
         var shapePath: String?
@@ -63,7 +63,7 @@ struct RequestCancellationOnASurfaceTests {
 
     /// 説明文の例と同じ書き方で、最後に要求したものだけを採るスケッチ。
     final class Switching: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         var photo: Image?
         var loading: Task<Void, Never>?
         var latest = 0

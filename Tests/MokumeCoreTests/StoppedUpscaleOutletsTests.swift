@@ -43,11 +43,11 @@ struct StoppedUpscaleOutletsTests {
             self.density = density
             self.vignette = vignette
             self.upscale = upscale
+            Self.settings = SketchSettings(width: 160, height: 160, pixelDensity: density, upscale: upscale)
         }
         convenience init() { self.init(density: 1, vignette: false) }
-        var settings: SketchSettings {
-            SketchSettings(width: 160, height: 160, pixelDensity: density, upscale: upscale)
-        }
+        /// 設定は型に書くので、細かさと拡大の方向は `init` が型へ入れる (作った直後に組み立てる)。
+        static var settings = SketchSettings(width: 160, height: 160)
         func setup() {
             noLoop()
             onSetup?(self)

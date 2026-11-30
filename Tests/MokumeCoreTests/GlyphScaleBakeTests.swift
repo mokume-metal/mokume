@@ -674,7 +674,7 @@ struct GlyphScaleBakeTests {
     // MARK: - 走らせる側が立てる旗
 
     final class Zoom: Sketch {
-        var settings = SketchSettings(width: 400, height: 128)
+        static var settings = SketchSettings(width: 400, height: 128)
         /// `draw()` の最後に `noLoop()` を呼ぶか。
         var stopsAfterDrawing = false
         /// `draw()` の最後に `save()` を頼む先。

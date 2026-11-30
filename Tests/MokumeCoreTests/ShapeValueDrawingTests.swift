@@ -18,7 +18,7 @@ import Testing
 struct ShapeValueDrawingTests {
     /// `body` を `draw()` として 1 フレーム描くスケッチ。
     final class Scene: Sketch {
-        var settings = SketchSettings(width: 160, height: 80)
+        static var settings = SketchSettings(width: 160, height: 80)
         var body: (Scene) -> Void = { _ in }
         /// 描き終えた直後の面の設定 (塗り・線・モード)。
         var after: Canvas.Style?

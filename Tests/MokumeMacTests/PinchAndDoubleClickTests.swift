@@ -346,7 +346,7 @@ struct PinchAndClickCountOrbitControlTests {
             minimumDistance: 30, maximumDistance: 3000)
 
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
 
         func setup() { orbit = start }
 

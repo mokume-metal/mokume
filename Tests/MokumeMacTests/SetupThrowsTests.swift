@@ -24,7 +24,7 @@ import Testing
 struct SetupThrowsTests {
     /// 投げない `func setup()` を書いた、これまでの形のスケッチ。
     final class Quiet: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         var setups = 0
         var draws = 0
         init() {}
@@ -37,7 +37,7 @@ struct SetupThrowsTests {
 
     /// 読み込みの失敗を `try` で通すスケッチ。`var cat: Image!` と `cat = try loadImage(…)` の形。
     final class Missing: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         var cat: Image!
         /// 投げる前に、読み込みの失敗そのものから取った文面。運ばれた文面と突き合わせる
         var original: String?
@@ -60,7 +60,7 @@ struct SetupThrowsTests {
     }
 
     final class Plain: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         var draws = 0
         init() {}
         func setup() throws { throw Custom() }
@@ -158,7 +158,7 @@ struct SetupThrowsTests {
 
     /// `setup()` で `noLoop()` を呼んでから投げるスケッチ (Issue の想定例の 1 行目の形)。止めた後に入力を数える。
     final class StopsThenThrows: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         var draws = 0
         var keys = 0
         init() {}
@@ -286,13 +286,13 @@ struct SetupThrowsTests {
     }
 
     final class Localized: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         init() {}
         func setup() throws { throw OnlyLocalized() }
     }
 
     final class Unwritable: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         init() {}
         func setup() throws { throw ImageWriteFailure.writeFailed(path: "/nowhere/a.png") }
     }
@@ -313,7 +313,7 @@ struct SetupThrowsTests {
 
     /// 読み込みの失敗が `NSError` のまま届く形 (`String(contentsOf:)`)。
     final class ReadsAFile: Sketch {
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         init() {}
         func setup() throws {
             _ = try String(contentsOf: URL(fileURLWithPath: "/nonexistent-setup-throws/a.txt"), encoding: .utf8)
@@ -357,7 +357,7 @@ struct SetupThrowsTests {
 
     final class WithAnInlet: Sketch {
         nonisolated(unsafe) static var inlet = Opened()
-        var settings = SketchSettings(width: 32, height: 32)
+        static var settings = SketchSettings(width: 32, height: 32)
         var plugins: [any Plugin] { [OpenedPlugin(inlet: Self.inlet)] }
         init() {}
         func setup() throws { throw Custom() }

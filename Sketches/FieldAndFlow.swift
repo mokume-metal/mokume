@@ -25,7 +25,7 @@ import mokume
 ///
 /// 時計はフレーム番号から導くので、**同じ番号のフレームは何度描いても同じ絵**になる。
 final class FieldAndFlow: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "field and flow")
     }
 

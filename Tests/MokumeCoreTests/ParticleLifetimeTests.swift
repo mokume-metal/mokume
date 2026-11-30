@@ -255,7 +255,7 @@ struct ParticleLifetimeTests {
     /// 24 fps で 1 枚目に寿命 1 の粒を 1 つ出す。粒は 1 点に止まっている。
     final class OneSpark: Sketch {
         static let fps = 24
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: Self.fps) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: Self.fps) }
         var spark: Particles?
         var emitted = false
         init() {}

@@ -550,7 +550,7 @@ struct SketchApplicationTests {
     private final class Recording: Sketch {
         nonisolated(unsafe) static var path = ""
 
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
         func draw() {
             if frameCount == 1 { beginRecord(Self.path) }
         }

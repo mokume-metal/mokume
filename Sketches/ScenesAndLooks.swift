@@ -43,7 +43,7 @@ import mokume
 /// 3 を押しても、円の輪の半径・向きの針・色が跳ばずに滑らかに移る。1 から 2 へは針が 350° から 10° へ
 /// 20° だけ回る。
 final class ScenesAndLooks: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 480, height: 270, title: "scenes and looks", clock: .frames)
     }
 

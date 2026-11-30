@@ -47,6 +47,6 @@ struct PresenceHookTests {
 
     private final class Blank: Sketch {
         init() {}
-        let settings = SketchSettings(width: 16, height: 16)
+        static let settings = SketchSettings(width: 16, height: 16)
     }
 }

@@ -14,7 +14,7 @@ import mokume
 /// **`noLights()` で光を切らない。** `lights()` の下では `in.color` に光を通した後の色が入るが、
 /// `in.baseColor` は塗った色 (`fill()`) のまま届く。段の数は値 (`bands`) で渡す。
 final class ToonAndBands: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 640, title: "toon and bands")
     }
 

@@ -141,7 +141,7 @@ struct SaveFormatWriteTests {
     final class Saving: Sketch {
         var onDraw: ((Saving) -> Void)?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 12) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 12) }
         func draw() {
             background(200, 80, 40)
             onDraw?(self)

@@ -145,7 +145,7 @@ struct WindowTitleAttributeTests {
 final class Retitler: Sketch {
     var title: String?
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+    static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
     func draw() {
         background(0)
         if let title { windowTitle(title) }
@@ -184,7 +184,7 @@ struct WindowFocusSketchTests {
         var seen: [Bool] = []
         var focusedWhenKeyReleased: [Bool] = []
         var mouseReleases = 0
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(0)
             seen.append(focused)

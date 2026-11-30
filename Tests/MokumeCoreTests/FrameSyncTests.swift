@@ -712,7 +712,7 @@ struct FrameSyncTests {
         private var spin: Computation?
         private var scratch: Numbers?
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         var plugins: [any Plugin] { [OutletPlugin(outlets: Self.declared)] }
 
         /// フレーム `frame` で塗る明るさ (8 bit)。偶数フレームが白。
@@ -740,7 +740,7 @@ struct FrameSyncTests {
     final class QuietOutletSketch: Sketch {
         nonisolated(unsafe) static var declared: [any Outlet] = []
 
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         var plugins: [any Plugin] { [OutletPlugin(outlets: Self.declared)] }
 
         func draw() { background(0) }

@@ -19,7 +19,7 @@
 | 段 | 見分け方 | 包み |
 | --- | --- | --- |
 | 型 | 最初の中身が型の宣言 | `enum <名前> { … }` |
-| メンバ | 段 0 に `func` か計算プロパティがある | `final class <名前>: Sketch { … }` |
+| メンバ | 段 0 に `func` か計算プロパティか `static` の `var` / `let` がある | `final class <名前>: Sketch { … }` |
 | 本体 | それ以外 | `final class <名前>: Sketch { func draw() { … } }` |
 
 型を `enum` で包むのは、複数の例が同じ名前 (`MySketch` など) を名乗っても衝突させない
@@ -85,11 +85,17 @@ LEVEL_TYPE = "型"
 LEVEL_MEMBER = "メンバ"
 LEVEL_BODY = "本体"
 
-# 型の宣言。`@MainActor public final class` のような前置きを跨いで見る
+# 宣言の前置き: 属性 (`@MainActor`・`@Param(…)`) と修飾子 (`nonisolated(unsafe)`・`private(set)` のように括弧を持つものも)
+_ATTRIBUTES = r"(?:@\w+(?:\([^)]*\))?\s+)*"
+_ACCESS = r"(?:public|package|internal|private|fileprivate|open|final|override|lazy|nonisolated)(?:\([^)]*\))?"
+_MODIFIERS = rf"(?:(?:{_ACCESS}|static|class)\s+)*"
+
+# 型の宣言。`@MainActor public final class` のような前置きを跨いで見る。`class var` / `class func` は型の
+# メンバで、型の宣言ではない
 _TYPE = re.compile(
     r"^(?:@\w+(?:\([^)]*\))?\s+)*"
     r"(?:public\s+|internal\s+|private\s+|fileprivate\s+|final\s+|open\s+)*"
-    r"(?:class|struct|enum|actor|extension|protocol|typealias)\b"
+    r"(?:class(?!\s+(?:var|let|func|subscript)\b)|struct|enum|actor|extension|protocol|typealias)\b"
 )
 # メンバの宣言。計算プロパティ (`var x: T {`) も含む
 _MEMBER = re.compile(
@@ -97,7 +103,13 @@ _MEMBER = re.compile(
     r"(?:public\s+|internal\s+|private\s+|fileprivate\s+|static\s+|final\s+|override\s+)*"
     r"(?:func|init|deinit|subscript)\b"
 )
-_COMPUTED = re.compile(r"^(?:public\s+|internal\s+|private\s+|static\s+)*var\s+\w+\s*:\s*[^=]*\{\s*$")
+_COMPUTED = re.compile(rf"^{_ATTRIBUTES}{_MODIFIERS}var\s+\w+\s*:\s*[^=]*\{{\s*$")
+# `static` / `class` の `var` / `let`。**型の直下にしか書けない**ので、1 行で閉じる計算プロパティ
+# (`static var settings: SketchSettings { .size(800, 600) }`) でもメンバの段と読む。`draw()` の中へ
+# 入れると `static properties may only be declared on a type` で組めない (#4182)。前置き
+# (`nonisolated(unsafe)`・`@MainActor`・`final`・`override`) を跨いで見る
+_STATIC = re.compile(
+    rf"^{_ATTRIBUTES}(?:{_ACCESS}\s+)*(?:static|class)\s+(?:{_ACCESS}\s+)*(?:var|let)\b")
 # `var` / `let` の宣言とその名前。**字下げの無い行だけを見る** — 字下げのある行は関数の中の
 # 局所変数で、型のメンバとはぶつからない
 _STORED = re.compile(
@@ -171,7 +183,7 @@ def level_of(snippet: list[str]) -> str:
     if _TYPE.match(meaningful[0]):
         return LEVEL_TYPE
     for line in snippet:
-        if _MEMBER.match(line) or _COMPUTED.match(line):
+        if _MEMBER.match(line) or _COMPUTED.match(line) or _STATIC.match(line):
             return LEVEL_MEMBER
     return LEVEL_BODY
 

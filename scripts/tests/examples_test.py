@@ -73,6 +73,46 @@ class 包み(unittest.TestCase):
         self.assertEqual(wrapping.wrap("Ex", snippet)[0], "final class Ex: Sketch {")
         self.assertNotIn("    func draw() {", wrapping.wrap("Ex", snippet))
 
+    def test_static_の宣言は1行で閉じていてもスケッチの中に置く(self):
+        """設定は型に書く (#4182)。`draw()` の中へ入れると `static` は組めない。"""
+        for snippet in (
+            ["static var settings: SketchSettings { .size(800, 600) }"],
+            ["static let settings = SketchSettings.fullScreen(2)"],
+            ["private static var count = 0", "circle(10, 10, 5)"],
+        ):
+            with self.subTest(snippet=snippet):
+                self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_MEMBER)
+                body = wrapping.wrap("Ex", snippet[:1], members=[self.SETTINGS_MEMBER])
+                self.assertNotIn("    func draw() {", body)
+                self.assertIn(f"    {snippet[0]}", body)
+        # `static` の無い 1 行の計算プロパティは、これまでどおり本体の段 (局所の計算変数として組める)
+        self.assertEqual(wrapping.level_of(["var ratio: Float { width / height }"]), wrapping.LEVEL_BODY)
+
+    def test_前置きのある_static_と_class_var_もスケッチの中に置く(self):
+        """属性・修飾子が前に付いた `static` と、継がれる型の `class var` も型の直下にしか書けない (#4182)。"""
+        for snippet in (
+            ["nonisolated(unsafe) static var count = 0"],
+            ["@MainActor static var settings: SketchSettings { .size(800, 600) }"],
+            ["final class var settings: SketchSettings { .size(800, 600) }"],
+            ["class var settings: SketchSettings { .size(800, 600) }"],
+            ["override class var settings: SketchSettings { .size(800, 600) }"],
+            ["private nonisolated(unsafe) static var seen: [Int] = []", "circle(10, 10, 5)"],
+        ):
+            with self.subTest(snippet=snippet):
+                self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_MEMBER)
+                body = wrapping.wrap("Ex", snippet[:1], members=[self.SETTINGS_MEMBER])
+                self.assertNotIn("    func draw() {", body)
+                self.assertIn(f"    {snippet[0]}", body)
+
+    def test_前置きのある計算プロパティもメンバの段(self):
+        for line in (
+            "fileprivate var ratio: Float {",
+            "@MainActor var ratio: Float {",
+            "nonisolated(unsafe) static var ratio: Float {",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(wrapping.level_of([line, "    width / height", "}"]), wrapping.LEVEL_MEMBER)
+
     def test_それ以外は_draw_の本体として置く(self):
         snippet = ["circle(10, 10, 5)"]
         self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_BODY)
@@ -114,10 +154,10 @@ class 包み(unittest.TestCase):
         self.assertEqual(heads[1], heads[0], "撮る側と組める側で、先頭の import が食い違う")
 
     # 撮る側が包みに足すメンバ (#2229)。組める側は足さないので、ぶつかると撮る側だけが落ちる
-    SETTINGS_MEMBER = "var settings = SketchSettings(width: 400, height: 300)"
+    SETTINGS_MEMBER = "static var settings = SketchSettings(width: 400, height: 300)"
 
     def test_例がメンバの高さで宣言した名前は_members_から足さない(self):
-        snippet = ["var settings: SketchSettings { SketchSettings(width: 320, height: 180) }", "func draw() {}"]
+        snippet = ["static var settings: SketchSettings { SketchSettings(width: 320, height: 180) }", "func draw() {}"]
         body = wrapping.wrap("Ex", snippet, members=[self.SETTINGS_MEMBER])
         self.assertNotIn(f"    {self.SETTINGS_MEMBER}", body)
         self.assertIn(f"    {snippet[0]}", body)
@@ -125,7 +165,7 @@ class 包み(unittest.TestCase):
     def test_文脈が宣言した名前も_members_から足さない(self):
         """`文脈` は段によらずメンバの高さに置かれるので、本体の段の例でもぶつかる。"""
         body = wrapping.wrap(
-            "Ex", ["circle(1, 2, 3)"], context=["var settings = SketchSettings(width: 1, height: 1)"],
+            "Ex", ["circle(1, 2, 3)"], context=["static var settings = SketchSettings(width: 1, height: 1)"],
             members=[self.SETTINGS_MEMBER],
         )
         self.assertNotIn(f"    {self.SETTINGS_MEMBER}", body)

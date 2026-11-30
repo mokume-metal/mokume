@@ -223,14 +223,17 @@ enum SmallDisplays {
     static let both = [first, second]
 }
 
-/// 全画面を頼むスケッチ。何も描かない。
+/// 全画面を頼むスケッチ。何も描かない。`LaunchedByToolTests` も使う。
+///
+/// 型の設定は大域なので、引数なしの `init()` が既定へ戻し、便利初期化子が入れ直す。作った直後に組み立てる前提で、
+/// 注釈の無い suite が main actor の上で 1 本ずつ走ることに頼る (#4183 で実体と設定の作り方ごと見直す)。
 final class FullScreenBlank: Sketch {
-    var settings = SketchSettings.fullScreen()
-    init() {}
+    static var settings = SketchSettings.fullScreen()
+    init() { Self.settings = .fullScreen() }
     convenience init(display: Int, pixelDensity: Float = 1) {
         self.init()
-        settings.fullScreenDisplay = display
-        settings.pixelDensity = pixelDensity
+        Self.settings.fullScreenDisplay = display
+        Self.settings.pixelDensity = pixelDensity
     }
     func draw() {}
 }

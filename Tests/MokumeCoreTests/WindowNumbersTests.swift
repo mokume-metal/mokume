@@ -207,7 +207,7 @@ struct RemoteTempoTests {
 @MainActor
 struct WindowNumbersSourceTests {
     final class Blank: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         init() {}
         func draw() { background(.linear(red: 0, green: 0, blue: 0)) }
     }

@@ -400,7 +400,7 @@ struct GradientFillTests {
 
     /// `body` を `draw()` として 1 フレーム描くスケッチ (値型の `draw()` は走っているスケッチの面へ描く)。
     final class Scene: Sketch {
-        var settings = SketchSettings(width: 160, height: 90)
+        static var settings = SketchSettings(width: 160, height: 90)
         var body: (Scene) -> Void = { _ in }
 
         init() {}

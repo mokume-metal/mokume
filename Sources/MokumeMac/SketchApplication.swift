@@ -59,9 +59,10 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
     let gpu: RenderDevice
     private let runtime: SketchRuntime
     private let presenter: FramePresenter
-    private let title: String
-    /// 別のアプリへ名乗り、絵を渡すか (``SketchSettings/sharesFrames``)。**組み立てのときに 1 度だけ読む。**
-    private let sharesFrames: Bool
+    /// ウィンドウの題名。組み立てで読んだ型の設定 (``SketchSettings/title``) から採る。**検査が読む。**
+    let title: String
+    /// 別のアプリへ名乗り、絵を渡すか (``SketchSettings/sharesFrames``)。**組み立てのときに 1 度だけ読む。** **検査が読む。**
+    let sharesFrames: Bool
 
     /// 画面の出口。
     ///
@@ -504,13 +505,14 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         record: ReplayRequest? = nil,
         replay: ReplayPlayer? = nil
     ) throws(RenderFailure) {
-        // 設定 (`sketch.settings`) が画面の一覧 (``SketchPart/displays``) を読むので、読む前に差し込む (#3804)
+        // 型の設定 (`static var settings`) が画面の一覧 (``Sketch/displays``) を読むので、読む前に差し込む (#3804)
         MacPlatform.install()
         let replay = render == nil ? replay : nil
         self.gpu = gpu
-        // **設定は 1 度だけ読む。** 計算型の設定は読むたびに別の値を返しうるので、題名と断る口を別々に読むと、組み立て
-        // (`SketchRuntime`) が読む前に読みが増える (#1642・`SetupValueRangeTests` の `Fickle`)
-        let settings = sketch.settings
+        // **設定は 1 つの実行で 1 度だけ読み、組み立て (`SketchRuntime`) へ渡す。** 計算型の設定は読むたびに別の値を
+        // 返しうるので、題名と組み立てを別々に読むと、題名と大きさが別の読みから来る (#1642・#4182・`SetupValueRangeTests`
+        // の `Fickle`)
+        let settings = type(of: sketch).settings
         self.title = settings.title
         self.sharesFrames = settings.sharesFrames
         // **刻みは頼みから採る。** 撮る係の刻みも時計から決まる (`SketchRuntime.launchFrameRate`)
@@ -536,7 +538,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
             sketch: sketch, gpu: gpu, clock: clock, now: { CACurrentMediaTime() },
             displays: displays, onScreen: !offScreen, persistsParams: replay == nil, opensFacets: !offScreen,
             handover: replay != nil ? replay?.clockStart : Self.handover(given: handover, render: render),
-            outputScale: render?.scale ?? 1, embedded: embedded)
+            outputScale: render?.scale ?? 1, embedded: embedded, settings: settings)
         self.clock = runtime.clock
         // **記録は最初の枚の前に始める** (途中から始める口は無い・#3570)。実時間の時計なら始めず、理由を言って走り続ける。
         // 流す子は記録しない
@@ -548,7 +550,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         self.runtime = runtime
         self.driverDeparted = { runtime.takeDriverDeparture() }
         self.presenter = try FramePresenter(gpu: gpu, pixelFormat: RenderTarget.pixelFormat)
-        // **速さは組み立てが検めた値を読む。** `sketch.settings` を読み直すと、計算型の
+        // **速さは組み立てが検めた値を読む。** 型の設定を読み直すと、計算型の
         // 設定は別の値を返しうる — 検めた値そのものなら 1 を割らない (#1642)
         self.screenLink = ScreenDisplayLink(frameRate: Float(runtime.declaredFrameRate))
         super.init()

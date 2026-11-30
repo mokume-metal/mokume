@@ -77,7 +77,7 @@ struct FrameProbeTests {
     /// 列が 20,000 本になる場面。
     final class Columns: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
+        static var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             strokeWeight(1)
@@ -99,7 +99,7 @@ struct FrameProbeTests {
     /// 三角形 20,000 個の頂点を 1 本に積む場面 (60,000 頂点)。
     final class Vertices: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
+        static var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             noStroke()
@@ -131,7 +131,7 @@ struct FrameProbeTests {
             self.hasDepth = hasDepth
             self.writesNormal = writesNormal
         }
-        var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
+        static var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             noStroke()
@@ -160,7 +160,7 @@ struct FrameProbeTests {
     /// 円 2,000 個。
     final class Circles: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 960, height: 540) }
+        static var settings: SketchSettings { SketchSettings(width: 960, height: 540) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             noStroke()
@@ -181,7 +181,7 @@ struct FrameProbeTests {
             self.init()
             self.mode = mode
         }
-        var settings: SketchSettings { SketchSettings(width: 960, height: 540) }
+        static var settings: SketchSettings { SketchSettings(width: 960, height: 540) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             noStroke()
@@ -223,7 +223,7 @@ struct FrameProbeTests {
             self.count = count
             self.alternating = alternating
         }
-        var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
+        static var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
         func setup() throws {
             a = try createImage(16, 16)
             b = try createImage(16, 16)
@@ -243,7 +243,7 @@ struct FrameProbeTests {
     /// 固定の 40 字 × 50 行 (2,000 字) を毎フレーム同じ位置へ置く HUD の場面 (#3417)。
     final class TextHUD: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
+        static var settings: SketchSettings { SketchSettings(width: 1024, height: 768) }
         func draw() {
             background(.display(red: 0.05, green: 0.05, blue: 0.08))
             fill(.display(red: 0.9, green: 0.9, blue: 0.9))

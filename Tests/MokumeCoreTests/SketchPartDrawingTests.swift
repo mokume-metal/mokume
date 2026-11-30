@@ -31,7 +31,7 @@ struct SketchPartDrawingTests {
 
     /// 部品に描かせる。
     final class WithPart: Sketch {
-        var settings = SketchSettings(width: 48, height: 40)
+        static var settings = SketchSettings(width: 48, height: 40)
         let badge = Badge(x: 24, y: 16)
         init() {}
         func draw() {
@@ -42,7 +42,7 @@ struct SketchPartDrawingTests {
 
     /// 同じ手順を直に書く。
     final class Inline: Sketch {
-        var settings = SketchSettings(width: 48, height: 40)
+        static var settings = SketchSettings(width: 48, height: 40)
         init() {}
         func draw() {
             background(20)

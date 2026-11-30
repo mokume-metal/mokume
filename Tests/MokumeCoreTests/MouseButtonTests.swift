@@ -141,7 +141,7 @@ struct MouseButtonCallbackTests {
     final class Recorder: Sketch {
         var seen: [(name: String, button: MouseButton?)] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             seen.append(("draw", mouseButton))

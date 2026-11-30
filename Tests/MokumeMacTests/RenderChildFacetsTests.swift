@@ -36,7 +36,7 @@ struct RenderChildFacetsTests {
         @Param(0...1) var gain: Double = 0.5
         var gainAtSetup: Double?
         var gainsInDraw: [Double] = []
-        var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
         func setup() { gainAtSetup = gain }
         func draw() {
             gainsInDraw.append(gain)

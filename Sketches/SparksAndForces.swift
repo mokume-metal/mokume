@@ -20,7 +20,7 @@ import mokume
 /// 種を `setup()` で決めてあるので、走らせるたびに同じ粒が同じ順に出る。時計はフレーム
 /// 番号から導くので、**同じ番号のフレームは何度描いても同じ絵**になる。
 final class SparksAndForces: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "sparks and forces")
     }
 

@@ -17,7 +17,7 @@ import mokume
 /// 測るための絵。軽すぎると描画の口を通らず、重すぎると GPU の話になる。
 /// 図形を数十個描く程度に留める。
 final class Probe: Sketch {
-    var settings = SketchSettings(width: 960, height: 540, frameRate: 60, title: "frame rate probe")
+    static var settings = SketchSettings(width: 960, height: 540, frameRate: 60, title: "frame rate probe")
 
     func draw() {
         background(.display(red: 0.08, green: 0.09, blue: 0.11))

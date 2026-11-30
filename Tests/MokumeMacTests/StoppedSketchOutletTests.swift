@@ -18,7 +18,7 @@ private final class StoppedSketch: Sketch {
     /// `selectInput` が返した結果 ([#3062](https://github.com/mokume-metal/mokume/issues/3062))。
     private(set) var selected: [String?] = []
 
-    var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+    static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
 
     func setup() { noLoop() }
 
@@ -48,7 +48,7 @@ private final class StoppedSketch: Sketch {
 
 /// 走っているスケッチ。何も描かない回がある (道具が読む枚数は止まらない)。
 private final class RunningSketch: Sketch {
-    var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+    static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
     func draw() {}
 }
 

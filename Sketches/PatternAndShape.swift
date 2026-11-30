@@ -13,7 +13,7 @@ import mokume
 /// 上の段は平面の図形 (円・角丸の四角・楕円・三角形)、下の段は立体 (箱・球・円柱・輪)。左の円だけは
 /// 既定の線を引いたままにしてある — 線は模様を読まず、塗りだけが模様になる。
 final class PatternAndShape: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "pattern and shape")
     }
 

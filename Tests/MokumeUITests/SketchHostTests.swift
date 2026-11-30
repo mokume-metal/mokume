@@ -39,7 +39,7 @@ struct SketchHostTests {
 
     /// `init` の中で画面の一覧を読むスケッチ。
     private final class ReadsDisplaysInInit: Sketch {
-        let settings = SketchSettings(width: 16, height: 16)
+        static let settings = SketchSettings(width: 16, height: 16)
         var seenInInit: [Display]?
         init() { seenInInit = displays }
     }

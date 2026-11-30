@@ -43,7 +43,7 @@ import mokume
 
 @main
 final class Compare: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 480, height: 270, title: "compare")
     }
 

@@ -14,7 +14,7 @@ import mokume
 /// 点線になる。`pushStyle()` と `popStyle()` で破線の指定も戻るので、段ごとに指定を足しても
 /// 外へ漏れない。
 final class DashAndGrid: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 640, height: 480, title: "dash and grid")
     }
 
