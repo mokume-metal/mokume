@@ -260,8 +260,8 @@ extension SketchPart {
     ///
     /// ## 描画先を取れない所で呼ぶと空の形になる
     ///
-    /// 形を記録する描画先が要るので、`setup()` か ``Sketch/draw()`` の中で呼ぶ。その外
-    /// (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、落ちずに空の形 (``Shape/empty``) を返し、
+    /// 形を記録する描画先が要るので、`setup()` か ``Sketch/draw()`` の中で呼ぶ。実行中のスケッチを取得できない所
+    /// (スケッチの初期化子の中・後片付けの後など。場合は ``ImageFailure/notRunning(call:)`` と同じ) で呼ぶと、落ちずに空の形 (``Shape/empty``) を返し、
     /// 1 度だけ警告する。中身は呼ばれ、中の語彙も何もせずに警告する
     /// ([#2683](https://github.com/mokume-metal/mokume/issues/2683))。
     // shot: 1 snippet=f93591b4 image=a2f9a1aa7a52630e

@@ -180,7 +180,7 @@ extension SketchPart {
     /// - Throws: 見つからないとき・見つかったが開けないとき (ディレクトリだった・読む権利が無い。解けた
     ///   場所が載る ``ShaderFailure/unopenable(path:location:reason:)``)・UTF-8 の文字として読めないとき
     ///   (``ShaderFailure/unreadable(path:)``)・ビルドできないとき・値やサーフェスや並びが多すぎるときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 参照 createShader(_:name:values:surfaces:numbers:)
     public func loadShader(
@@ -394,7 +394,7 @@ extension SketchPart {
     /// }
     ///
     /// - Throws: ビルドできないとき・値やサーフェスや並びが多すぎるときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=bf971035
     // shot: 2 snippet=5f5357c8 image=e93c134eeb4344b4
