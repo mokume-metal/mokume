@@ -69,6 +69,8 @@ MCP サーバーを立てず、`.mokume/observe/request.json` へ `{"id": "<毎�
 
 ### 動きを撮る
 
+ここはスケッチの絵の動きである。ウィンドウ・GUI の動きは [window.md](window.md) の「ウィンドウの動きを撮る」で撮る。
+
 識別子を変えながらリクエストを置き、応答の `image` が指す絵を退避すれば連番になる。`scale` を添えると
 書き出しの時点で縮小される。**リポジトリのルートから実行する** (`scripts/observe_lib.py` を読むため)。
 
@@ -202,6 +204,15 @@ img2webp -loop 0 -near_lossless 40 -d 67 frames/f.*.png -o motion.webp   # 最�
 ffmpeg -y -i motion.mov -vf "fps=15,scale=720:-1:flags=lanczos,palettegen" palette.png
 ffmpeg -y -i motion.mov -i palette.png \
   -lavfi "fps=15,scale=720:-1:flags=lanczos,paletteuse" -loop 0 motion.gif
+```
+
+ウィンドウの静止画をつないだとき ([window.md](window.md) の「ウィンドウの動きを撮る」) は録画が無いので、スクリプトが書いた
+フレームと表示時間の一覧 `frames/list.txt` から作る。表示時間は GIF の刻み (0.01 秒) に丸まり、1 枚ごとに最大 0.04 秒ほどずれる (実測)。
+ウィンドウの外の透明は透明のまま残る:
+
+```bash
+ffmpeg -y -f concat -i frames/list.txt \
+  -vf "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse=alpha_threshold=128" -loop 0 motion.gif
 ```
 
 ## アップロードする
