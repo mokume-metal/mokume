@@ -733,6 +733,9 @@ struct ForkedDependencyVersionTests {
     @Test("呼び手が読めなかった宣言は読み直さず、宣言を読めないと読む")
     func anUnreadableDeclarationIsNotReadAgain() throws {
         let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        // 持ち回りに読める答えを先に置く。読めなかった宣言を読み直す (持ち回りを引く) と、版が読めてしまう
+        let fork = try Readers(answering: Dump.fork)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: { fork($0) })
         #expect(DependencyVersion.state(forPackageAt: sketch, declaration: .unreadable) == .notPinned(.declarationUnread))
         #expect(DependencyVersion.Declaration(nil).isUnreadable)
     }
