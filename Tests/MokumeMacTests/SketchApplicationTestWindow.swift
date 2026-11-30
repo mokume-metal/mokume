@@ -13,6 +13,17 @@ extension SketchApplication {
     func closeTestWindow() {
         window?.closeReleasingAutosaveName()
     }
+
+    /// 生きているウィンドウから、作品のウィンドウの位置の自動保存の名前 (`WindowPlacement.autosaveName`) を外す。
+    ///
+    /// **名前が付くことを厳密に見る検査は、ウィンドウを開く前にこれを呼ぶ。** `await` を挟む検査は待つ間ウィンドウを
+    /// 開いたままにし、その間に並んで走る検査のウィンドウには名前が付かない。呼んでから名前を確かめるまでを `await` を
+    /// 挟まずに走らせれば、他の検査は間に割り込めない。名前を外される側の検査は名前を見ていない。
+    static func releaseSketchWindowAutosaveName() {
+        for window in NSApp.windows where window.frameAutosaveName == WindowPlacement.autosaveName {
+            window.setFrameAutosaveName("")
+        }
+    }
 }
 
 extension NSWindow {
