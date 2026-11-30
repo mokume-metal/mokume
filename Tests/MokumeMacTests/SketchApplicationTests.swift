@@ -121,8 +121,9 @@ struct SketchApplicationTests {
     }
 
     /// **ウィンドウを開いた検査は、ウィンドウも位置の自動保存の名前も後の検査へ残さない** (#4237)。検査の抜け方は
-    /// ``SketchApplication/closeTestWindow()`` に寄せてある。
-    @Test("検査の抜け方は、実際の経路のウィンドウを閉じて名前を外し、ウィンドウが無ければ何もしない")
+    /// ``SketchApplication/closeTestWindow()`` に寄せてある。名前を外すことは次の検査が見る — 実際の経路のウィンドウの
+    /// 名前 (``WindowPlacement/autosaveName``) は、並んで走る検査のウィンドウが持っていて付かないことがある。
+    @Test("検査の抜け方は、実際の経路のウィンドウを閉じ、ウィンドウが無ければ何もしない")
     func closingTheTestWindowLeavesNothingBehind() throws {
         let idle = try makeApplication(Blank())
         idle.closeTestWindow()
@@ -135,7 +136,6 @@ struct SketchApplicationTests {
         #expect(window.isVisible, "検査の前提: ウィンドウが並んでいない")
         application.closeTestWindow()
         #expect(!window.isVisible)
-        #expect(window.frameAutosaveName.isEmpty)
     }
 
     /// 名前はプロセスの中で 1 枚のウィンドウにしか付かず、閉じても解放されるまで外れない。閉じたウィンドウを手元に
