@@ -25,7 +25,8 @@ public protocol Sketch: AnyObject, SketchPart {
     /// 引数なしで作れること。
     init()
 
-    /// 大きさなどの設定。**型に書く** (`static`)。起動のときに 1 度だけ、スケッチの型から読む。
+    /// 大きさなどの設定。**型に書く** (`static`)。1 つの実行は起動のときに 1 度だけスケッチの型から読み、ウィンドウ・
+    /// 描画先・題名をその値で組み立てる。
     ///
     /// ```swift
     /// final class Waves: Sketch {
@@ -36,10 +37,15 @@ public protocol Sketch: AnyObject, SketchPart {
     /// ```
     ///
     /// 書かなければ、``SketchSettings`` の初期化子の既定値で起動する。スケッチの中で読み返すときは `Self.settings` と書く。
+    /// 計算型の設定は、読み返すたびに中身がもう 1 度走る (``Sketch/displays`` や乱数を読む設定は、起動のときと違う値を返しうる)。
+    ///
+    /// **継いだ型で設定を変えるなら、親が `class var settings` を宣言し、子が `override class var settings` で
+    /// 差し替える。** 親が宣言しない設定を子に書いても (`static var settings` でも) 読まれず、警告も出ない。
     ///
     /// **`static` の無い `var settings` は読まれない。** 以前はインスタンスのプロパティだったので、そのまま残した
     /// スケッチはコンパイルが通り、型の設定 (書いていなければ既定値) で起動する。残した値が型の設定と違えば、
-    /// 起動のときに 1 度だけ、`static var settings` へ移すよう促す警告を標準エラーへ出す。
+    /// 実行ごとに 1 度 (起動のときで、フレームを進めても繰り返さない)、`static var settings` へ移すよう促す警告を
+    /// 標準エラーへ出す。見つけるのは、実行したスケッチの型そのものに残した `var settings` だけである。
     static var settings: SketchSettings { get }
 
     /// `static` を付けずに残したインスタンスの `var settings` を読むための要件。**設定としては読まない。**
