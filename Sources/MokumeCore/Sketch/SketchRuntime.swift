@@ -849,6 +849,10 @@ package final class SketchRuntime {
     ///
     /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
     private func registerPlugins() {
+        // 部品を名乗る差込口が `open()` の中で読み取りの API を呼んだら、この実行を引く (``openingPlugins``・#3572)
+        let previousOpening = openingPlugins
+        openingPlugins = self
+        defer { openingPlugins = previousOpening }
         for plugin in sketch.plugins {
             let registry = PluginRegistry()
             plugin.register(into: registry)

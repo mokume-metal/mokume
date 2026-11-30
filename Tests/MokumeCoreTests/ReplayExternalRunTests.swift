@@ -521,6 +521,51 @@ struct ReplayExternalRunTests {
         #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
+    /// 束 (`plugins`) で ``PluginDoorbell`` を 2 つ足すスケッチ。1 つは持ち主の実体を持ち、1 つは自分で読む。
+    final class Lodge: Sketch {
+        let owned = PluginDoorbell()
+        let part = PluginDoorbell()
+        private(set) var heard: [Int: [String]] = [:]
+        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        var plugins: [any Plugin] { [DoorbellPlugin(inlets: [owned, part])] }
+        init() { owned.owner = self }
+        func draw() {
+            background(0.1)
+            if !owned.messages.isEmpty { heard[frameCount] = owned.messages }
+            expose("messages", owned.messages.joined(separator: ","))
+        }
+    }
+
+    @Test("束 (plugins) の入り口は open() の中で再生かを読める: 実体を持てば実体から、SketchPart を名乗れば開いている実行から")
+    func aPluginInletReadsIsReplayingWhileOpening() throws {
+        // ふつうの実行
+        let plain = Lodge()
+        let plainRuntime = try runtime(plain)
+        try plainRuntime.advance()
+        plainRuntime.closePlugins()
+        #expect(plain.owned.sawReplaying == false && plain.owned.opened == 1)
+        #expect(plain.part.sawReplaying == false && plain.part.opened == 1)
+
+        // 記録している実行
+        let url = try scratch().appendingPathComponent("take.json")
+        let recorded = Lodge()
+        try record(recorded, frames: 4, to: url) { frame in
+            if frame == 3 { recorded.owned.input.send("ring") }
+        }
+        #expect(recorded.owned.sawReplaying == false && recorded.owned.opened == 1)
+        #expect(recorded.heard == [3: ["ring"]])
+
+        // 記録の再生。映している実行として載せない (ウィンドウの無い道具がランタイムを直に回す形) でも読める
+        let log = OutsideRun()
+        let replayed = Lodge()
+        let report = try OutsideRun.$current.withValue(log) { try replay(replayed, url) }
+        #expect(replayed.owned.sawReplaying == true && replayed.owned.opened == 0, "実体から読んだ")
+        #expect(replayed.part.sawReplaying == true && replayed.part.opened == 0, "開いている実行から読んだ")
+        #expect(log.messages.isEmpty, "\(log.messages)")
+        #expect(replayed.heard == [3: ["ring"]])
+        #expect(report.matched, "\(String(describing: report.firstMismatch))")
+    }
+
     @Test("isReplaying は、走っていない所では false を返して 1 度警告する")
     func isReplayingOutsideARunIsFalse() {
         let log = OutsideRun()

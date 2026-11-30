@@ -684,6 +684,14 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
 @MainActor
 var runningSketch: SketchRuntime?
 
+/// 束 (`plugins`) の差込口を開いている実行。``SketchRuntime/start()`` が束を開く間だけ入る (#3572)。
+///
+/// 束は `setup()` の前・``runningSketch`` の外で開かれる。そこで部品 (スケッチでない ``SketchPart``) を名乗る差込口が
+/// 読み取りの API (``SketchPart/isReplaying`` など) を呼んだとき、映している実行 (``OutsideRun/solePresented``) に頼らず、
+/// 開いている実行を引く (``activeRun(for:from:)``)。描く・足す API は引かない。
+@MainActor
+var openingPlugins: SketchRuntime?
+
 /// 実行を引く目的。**目的ごとに引く順が違う** (``activeRun(for:from:)``)。
 ///
 /// 選び方は、外で呼んだときのフォールバックの仕方 (``OutsideRun/Use``) と対になる。読み取りの API は ``read``、何もしない API は
@@ -792,6 +800,7 @@ func activeRun(
 @inline(never)
 private func activeRunOutsideFrame(from receiver: () -> (any SketchPart)?) -> SketchRuntime? {
     if let sketch = receiver() as? any Sketch { return SketchHomes.runtime(of: sketch) }
+    if let opening = openingPlugins { return opening }
     return OutsideRun.log.solePresented
 }
 
@@ -926,9 +935,14 @@ extension SketchPart {
     /// }
     /// ```
     ///
-    /// `setup()`・`draw()`・入力のコールバックと、そこで開始した `Task` の中で読む。値は実行の間変わらない。
+    /// `setup()`・`draw()`・入力のコールバックと、そこで開始した `Task` の中で読む。束 (``Sketch/plugins``) で足す
+    /// `Inlet` は、その ``Inlet/open()`` の中でも読める — 持ち主のスケッチを持っていればそのスケッチから、
+    /// `Inlet` 自身が ``SketchPart`` を名乗っていれば自分から読む。値は実行の間変わらない。
     /// 記録している実行 (`mokume run --record`) とふつうの実行では `false`。走る前 (`init` の中など) に読むと
     /// `false` を返し、1 度だけ警告する。
+    ///
+    /// **外から届く値は、すべて ``ExternalQueue``・``ExternalInput`` を通して渡す。** 入れ物を通さない値は記録に
+    /// 載らず、再生でも届かない (``Inlet/report``)。
     public var isReplaying: Bool { liveRuntime(.read(returning: "false"))?.isReplaying ?? false }
 
     /// これまでに描いたフレームの数。最初の ``Sketch/draw()`` の最中は 1。

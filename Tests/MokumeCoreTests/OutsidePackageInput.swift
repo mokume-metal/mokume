@@ -27,6 +27,40 @@ final class OutsideUDP: Inlet {
     var report: SourceReport? { input.report }
 }
 
+/// 束 (`plugins`) で足す入力ソース。**`open()` の中で再生かを読み**、再生でなければ実物のポートを開く。
+///
+/// 再生かを読む道は 2 つある: 持ち主のスケッチの実体を持って、その ``SketchPart/isReplaying`` を読む
+/// (`owner` を渡したとき) か、入力ソース自身が ``SketchPart`` を名乗って読む (`owner` が `nil` のとき)。
+final class PluginDoorbell: Inlet, SketchPart {
+    let input = ExternalQueue<String>(name: "plugin doorbell", state: .unavailable)
+    private(set) var messages: [String] = []
+    weak var owner: (any Sketch)?
+    /// `open()` で読んだ値。
+    private(set) var sawReplaying: Bool?
+    private(set) var opened = 0
+
+    func open() throws {
+        let replaying = owner?.isReplaying ?? isReplaying
+        sawReplaying = replaying
+        if !replaying {
+            opened += 1
+            input.setState(.running)
+        }
+    }
+
+    func supply() { messages = input.take() }
+    func close() { input.discardWaiting() }
+    var report: SourceReport? { input.report }
+}
+
+/// ``PluginDoorbell`` を足す束。
+struct DoorbellPlugin: Plugin {
+    let inlets: [PluginDoorbell]
+    func register(into registry: PluginRegistry) {
+        for inlet in inlets { registry.add(inlet: inlet) }
+    }
+}
+
 extension Sketch {
     /// 外のパッケージの作る API。**記録の再生ではポートを開かない** — 値は、入れ物の取り出しが記録から返す。
     func createOutsideUDP(opening openPort: @escaping () -> Void) -> OutsideUDP {
