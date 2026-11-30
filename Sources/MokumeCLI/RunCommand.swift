@@ -107,7 +107,7 @@ enum RunCommand {
         asking: AssetScope.Asking = BundleCommand.askSwiftPM,
         building: ((URL, BuildContext) throws(CommandFailure) -> URL)? = nil
     ) throws(CommandFailure) -> Prepared {
-        dependencies.check(in: directory)
+        dependencies.check(in: directory, declared: context.declared)
         let executable: URL
         if let building {
             executable = try building(directory, context)
@@ -250,20 +250,22 @@ enum RunCommand {
         let root = try BuildDirectory.root(
             environment: environment, home: home, currentDirectory: invocation.currentDirectory)
         let toolchain = Toolchain.describe(in: directory)
-        var pin = DependencyVersion.pin(forPackageAt: directory)
+        // 固定を引くのにも読んだ宣言を渡す (fork から引いた mokume の pin を決めるのに、宣言を読み直さない)
+        var pin = DependencyVersion.pin(forPackageAt: directory, declared: declared)
         var shareability = BuildDirectory.shareability(
             package: declared, pin: pin, toolchain: toolchain)
         // 足りないのが固定だけなら、1 回だけ解決して取り直す
         if shareability == .unshared(.unresolved) {
             resolveDependencies(in: directory, root: root, announce: announce, resolver: resolver)
-            pin = DependencyVersion.pin(forPackageAt: directory)
+            pin = DependencyVersion.pin(forPackageAt: directory, declared: declared)
             shareability = BuildDirectory.shareability(
                 package: declared, pin: pin, toolchain: toolchain)
         }
         // 固定が引けないままなら、読めないのか、読めたが弾いたのかを分けて名乗る (解決を走らせる手は変えない)
         if shareability == .unshared(.unresolved) {
             shareability = .unshared(
-                BuildDirectory.fallbackWithoutPin(state: DependencyVersion.state(forPackageAt: directory)))
+                BuildDirectory.fallbackWithoutPin(
+                    state: DependencyVersion.state(forPackageAt: directory, declared: declared)))
         }
 
         let place: BuildDirectory.Place
@@ -455,7 +457,7 @@ enum RunCommand {
                 errors: .merge, running: running, progress: progress)
         }
         // **固定を確定させるのは組み立てなので、組んだ後に読む** (#4074)。通らなかった回も解決は済んでいることがある
-        dependencies.check(in: directory)
+        dependencies.check(in: directory, declared: context.declared)
 
         // **名前が分からなかったときは、建った後に読み直す。** 宣言が直っていることが
         // あるためで、この経路の置き場は必ずパッケージ直下なので取り違えは起きない

@@ -246,7 +246,11 @@ enum Command {
             case .doctor:
                 (
                     "doctor [<directory>]",
-                    "List what the environment provides and what is here, for when things do not run"
+                    """
+                    List what the environment provides and what is here, for when things do not run.
+                    When Package.resolved has no pin named mokume, it evaluates Package.swift
+                    (swift package dump-package, in SwiftPM's sandbox) to find which dependency provides mokume
+                    """
                 )
             case .help:
                 (

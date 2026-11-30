@@ -146,13 +146,18 @@ struct DependencyVersionTests {
     func tellsWhyTheVersionIsUnknown() throws {
         // 作ったばかり: Package.swift があって Package.resolved が無い
         #expect(DependencyVersion.state(forPackageAt: try makeSketch(resolved: nil)) == .unresolved)
-        // 解決済みだが mokume の pin が無い (パス依存。swift-syntax だけが載る)
+        // 解決済みだが mokume の pin が無い (パス依存。swift-syntax だけが載る)。宣言は読んだものを渡す
         #expect(
             DependencyVersion.state(
                 forPackageAt: try makeSketch(
                     resolved:
-                        #"{"pins":[{"identity":"swift-syntax","state":{"version":"603.0.2"}}],"version":3}"#))
-                == .notPinned)
+                        #"{"pins":[{"identity":"swift-syntax","state":{"version":"603.0.2"}}],"version":3}"#),
+                declared: try ForkedDependencyVersionTests.Dump.package(ForkedDependencyVersionTests.Dump.path))
+                == .notPinned(.providerNotPinned(identity: "mokume", path: true)))
+        // pin が 1 つも無い (宣言は読まない)
+        #expect(
+            DependencyVersion.state(forPackageAt: try makeSketch(resolved: #"{"pins":[],"version":3}"#))
+                == .notPinned(.noPin))
         // 版で固定 / 改訂で固定
         #expect(
             DependencyVersion.state(
@@ -327,7 +332,7 @@ struct DependencyVersionTests {
         #expect(line.contains("\(Command.name) run"))
         #expect(!line.contains("swift package resolve"))
         // 解決してあるのに pin が無い回は、今までの文言のまま
-        #expect(DoctorCommand.dependencyLine(nil, state: .notPinned).contains("pointing at a path does this"))
+        #expect(DoctorCommand.dependencyLine(nil, state: .notPinned(.noPin)).contains("pointing at a path does this"))
     }
 
     /// 読めない `Package.resolved` やブランチ・改訂の固定も、「パスで指している」とは言わない (#3419)。
@@ -388,9 +393,12 @@ struct DependencyVersionTests {
         ])
     func theStartupLineStaysSilentWhenItCannotTell(resolved: String?, tool: String?) throws {
         let sketch = try makeSketch(resolved: resolved)
-        #expect(
-            DoctorCommand.mismatchLine(forPackageAt: sketch, tool: tool) == nil,
-            "\(resolved ?? "nil") / \(tool ?? "nil")")
+        // 宣言はパスの依存の形を渡す (`mokume` の pin が無い行で、実物の `swift` を起こさない)
+        let reading = DoctorCommand.mismatchReading(
+            forPackageAt: sketch, tool: tool,
+            declared: try ForkedDependencyVersionTests.Dump.package(ForkedDependencyVersionTests.Dump.path))
+        // 読めない回 (`.unreadable`) も、起動の行では言わない (``DoctorCommand/mismatchLine(forPackageAt:tool:)``)
+        #expect(reading == .read(nil) || reading == .unreadable, "\(resolved ?? "nil") / \(tool ?? "nil")")
     }
 
     /// プレリリースは配布版と別の版なので、文字列が違えば食い違いとして名乗る (`_N` だけを落とす)。
@@ -496,32 +504,40 @@ struct DependencyVersionTests {
 /// 別の名前のリポジトリ (fork・ミラー) から引いた mokume の固定 (#4199)。
 ///
 /// **どの pin を mokume と見るかは、宣言の product の参照で決める。** SwiftPM の identity は URL の最後の
-/// 部品から作られるので、`mokume-fork.git` から引いた依存の pin は `mokume-fork` になる。宣言を読むのは
-/// 本物の `swift package dump-package` で、解決 (ネットワーク) は要らない。
+/// 部品から作られるので、`mokume-fork.git` から引いた依存の pin は `mokume-fork` になる。
+///
+/// **宣言の形の検査は実物の `swift` を起こさない** — 読んだ宣言を渡すか (`declared:`)、決まった答えを返す
+/// 替え玉の子を渡す (``DependencyVersion/declaredProvider(forPackageAt:timeout:makeProcess:)``)。実物を起こすのは、
+/// 宣言の形が道具立てと合っていること (`doctor` の行) と、置き場の錠を握られていても読めることの 2 本だけ。
 @Suite("別の名前のリポジトリから引いた mokume の固定")
 struct ForkedDependencyVersionTests {
-    /// `tools` の版で、`dependencies` と app の target の依存 `uses` を宣言したスケッチ。
-    private func makeSketch(
-        tools: String = "6.2", dependencies: [String], uses: [String], pins: [(String, String)]
-    ) throws -> URL {
+    /// `swift package dump-package` の出力 (鍵の順に詰めたもの)。Swift 6.4.2 と下限の 6.3.3 で同じ出力になる。
+    /// 根とパスの依存の場所だけを `/tmp/…` に置き換えてある。
+    enum Dump {
+        /// `.package(url: ".../Mokume-Fork.git")` を、条件つき・大文字の混じった `package: "Mokume-Fork"` で引く。
+        /// ほかに `other-lib` の product `Other` を引く。
+        static let fork = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"sourceControl":[{"identity":"mokume-fork","location":{"remote":[{"urlString":"https://github.com/alice/Mokume-Fork.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"0.1.0","upperBound":"1.0.0"}]},"traits":[{"name":"default"}]}]},{"sourceControl":[{"identity":"other-lib","location":{"remote":[{"urlString":"https://github.com/bob/other-lib.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"1.0.0","upperBound":"2.0.0"}]},"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["mokume","Mokume-Fork",null,{"platformNames":["macos"]}]},{"product":["Other","other-lib",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"},{"dependencies":[{"byName":["app",null]}],"exclude":[],"name":"appTests","packageAccess":true,"resources":[],"settings":[],"type":"test"}],"toolsVersion":{"_version":"6.2.0"},"traits":[]}"#
+        /// tools 5.9 の `.package(name: "MokumeMirror", url: ".../mokume-mirror.git")`。参照は宣言の名前を指す。
+        static let mirror = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"sourceControl":[{"identity":"mokume-mirror","location":{"remote":[{"urlString":"https://git.example.com/mirrors/mokume-mirror.git"}]},"nameForTargetDependencyResolutionOnly":"MokumeMirror","productFilter":null,"requirement":{"range":[{"lowerBound":"0.1.0","upperBound":"1.0.0"}]},"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["mokume","MokumeMirror",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"}],"toolsVersion":{"_version":"5.9.0"},"traits":[]}"#
+        /// app が `mokume-fork` から、テストの target が `mokume-other` から product `mokume` を引く。
+        static let two = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"sourceControl":[{"identity":"mokume-fork","location":{"remote":[{"urlString":"https://github.com/alice/mokume-fork.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"0.1.0","upperBound":"1.0.0"}]},"traits":[{"name":"default"}]}]},{"sourceControl":[{"identity":"mokume-other","location":{"remote":[{"urlString":"https://github.com/carol/mokume-other.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"0.1.0","upperBound":"1.0.0"}]},"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["mokume","mokume-fork",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"},{"dependencies":[{"byName":["app",null]},{"product":["mokume","mokume-other",null,null]}],"exclude":[],"name":"appTests","packageAccess":true,"resources":[],"settings":[],"type":"test"}],"toolsVersion":{"_version":"6.2.0"},"traits":[]}"#
+        /// app は `helper-lib` の product `Helper` だけを引き、テストの target だけが `mokume-fork` から product `mokume` を引く。
+        static let testOnly = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"sourceControl":[{"identity":"mokume-fork","location":{"remote":[{"urlString":"https://github.com/alice/mokume-fork.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"0.1.0","upperBound":"1.0.0"}]},"traits":[{"name":"default"}]}]},{"sourceControl":[{"identity":"helper-lib","location":{"remote":[{"urlString":"https://github.com/dave/helper-lib.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"1.0.0","upperBound":"2.0.0"}]},"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["Helper","helper-lib",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"},{"dependencies":[{"byName":["app",null]},{"product":["mokume","mokume-fork",null,null]}],"exclude":[],"name":"appTests","packageAccess":true,"resources":[],"settings":[],"type":"test"}],"toolsVersion":{"_version":"6.2.0"},"traits":[]}"#
+        /// app は `helper-lib` の product `Helper` だけを引く (mokume は、引くとしても依存の依存)。
+        static let transitive = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"sourceControl":[{"identity":"helper-lib","location":{"remote":[{"urlString":"https://github.com/dave/helper-lib.git"}]},"productFilter":null,"requirement":{"range":[{"lowerBound":"1.0.0","upperBound":"2.0.0"}]},"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["Helper","helper-lib",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"}],"toolsVersion":{"_version":"6.2.0"},"traits":[]}"#
+        /// `.package(path: "../mokume")` から product `mokume` を引く (本体の開発の形)。
+        static let path = #"{"cLanguageStandard":null,"cxxLanguageStandard":null,"defaultLocalization":null,"dependencies":[{"fileSystem":[{"identity":"mokume","path":"/tmp/mokume","productFilter":null,"traits":[{"name":"default"}]}]}],"name":"app","packageKind":{"root":["/tmp/sketch"]},"pkgConfig":null,"platforms":[],"products":[],"providers":null,"swiftLanguageVersions":null,"targets":[{"dependencies":[{"product":["mokume","mokume",null,null]}],"exclude":[],"name":"app","packageAccess":true,"resources":[],"settings":[],"type":"executable"}],"toolsVersion":{"_version":"6.2.0"},"traits":[]}"#
+
+        static func package(_ dump: String) throws -> SwiftPM.Package {
+            try #require(SwiftPM.package(inDumpOf: dump))
+        }
+    }
+
+    /// `Package.swift` と、`pins` (identity と版) を書いた `Package.resolved` を持つ置き場。宣言の中身は、
+    /// 実物の `swift` を起こす検査が `manifest` で渡す。
+    private func makeSketch(manifest: String = "// swift-tools-version: 6.2\n", pins: [(String, String)]) throws -> URL {
         let root = try TestScratch.directory("mokume-fork-pin")
-        let manifest = """
-            // swift-tools-version: \(tools)
-            import PackageDescription
-
-            let package = Package(
-                name: "app",
-                dependencies: [\(dependencies.joined(separator: ", "))],
-                targets: [.executableTarget(name: "app", dependencies: [\(uses.joined(separator: ", "))])]
-            )
-
-            """
-        try manifest.write(
-            to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-        try FileManager.default.createDirectory(
-            at: root.appendingPathComponent("Sources/app"), withIntermediateDirectories: true)
-        try "".write(
-            to: root.appendingPathComponent("Sources/app/main.swift"), atomically: true, encoding: .utf8)
+        try manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         let entries = pins.map { identity, version in
             #"{"identity":"\#(identity)","kind":"remoteSourceControl","location":"https://example.com/\#(identity).git","state":{"revision":"0123456789abcdef0123456789abcdef01234567","version":"\#(version)"}}"#
         }
@@ -530,23 +546,69 @@ struct ForkedDependencyVersionTests {
         return root
     }
 
-    private static let fork = #".package(url: "https://github.com/alice/mokume-fork.git", from: "0.1.0")"#
-    private static let forkProduct = #".product(name: "mokume", package: "mokume-fork")"#
+    /// 本文の再現の形の宣言 (実物の `swift` が読む)。
+    private static let forkManifest = """
+        // swift-tools-version: 6.2
+        import PackageDescription
 
-    /// 本文の再現の形。**いまは `nil`** (identity `mokume` の pin だけを引いていた)。
-    @Test("fork の URL から product mokume を引くスケッチは、その pin の版を読む")
-    func readsThePinOfAFork() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.47.0")
-        #expect(DependencyVersion.state(forPackageAt: sketch) == .version("0.47.0"))
+        let package = Package(
+            name: "app",
+            dependencies: [.package(url: "https://github.com/alice/mokume-fork.git", from: "0.1.0")],
+            targets: [.executableTarget(name: "app", dependencies: [.product(name: "mokume", package: "mokume-fork")])]
+        )
+
+        """
+
+    /// 決まった `dump` を返す替え玉の子を作る口。
+    private func answering(_ dump: String) throws -> (URL) -> Process {
+        let file = try TestScratch.directory("mokume-fork-dump").appendingPathComponent("dump.json")
+        try Data(dump.utf8).write(to: file)
+        return { _ in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/cat")
+            process.arguments = [file.path]
+            return process
+        }
     }
 
-    /// 完了条件 2。**「パスで指している」とは言わない。**
+    /// 0 以外で終える替え玉の子 (壊れた宣言・`swift` が無い回の形)。
+    private static func failing(_: URL) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/false")
+        return process
+    }
+
+    /// 答えない替え玉の子。
+    private static func silent(_: URL) -> Process {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["600"]
+        return process
+    }
+
+    private func reads(_ sketch: URL) -> Int {
+        DependencyVersion.declarationReads.withLock { $0[sketch.standardizedFileURL.path] ?? 0 }
+    }
+
+    // MARK: - どの pin を mokume と見るか
+
+    /// 完了条件 1 (本文の再現の形)。宣言を読んで決めた依存の pin を読む。条件つきの参照・大文字の混じった
+    /// `package:` も、その依存を指す。
+    @Test("fork の URL から product mokume を引くスケッチは、その pin の版を読む")
+    func readsThePinOfAFork() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0"), ("other-lib", "1.2.0")])
+        #expect(
+            DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: try answering(Dump.fork))
+                == .one(identity: "mokume-fork", path: false))
+        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.47.0")
+        #expect(DependencyVersion.state(forPackageAt: sketch) == .version("0.47.0"))
+        #expect(reads(sketch) == 1, "読んだ宣言を持ち回らなかった")
+    }
+
+    /// 完了条件 2。**「パスで指している」とは言わない。** 実物の `swift` が宣言を読む (宣言の形が道具立てと合っていること)。
     @Test("fork から引いたスケッチの doctor の依存の行は、版を名乗る")
     func theDoctorNamesTheVersionOfAFork() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
+        let sketch = try makeSketch(manifest: Self.forkManifest, pins: [("mokume-fork", "0.47.0")])
         let home = try TestScratch.directory("mokume-fork-home")
         let state = DoctorCommand.probeState(
             in: sketch, facetBase: sketch, environment: [:], home: home, currentDirectory: sketch)
@@ -558,58 +620,201 @@ struct ForkedDependencyVersionTests {
     /// 古い形 `.package(name:url:)` では、product の参照が宣言の名前 (`MokumeMirror`) を指す。
     @Test("name: で名付けたミラーの依存も、その pin の版を読む")
     func readsThePinOfANamedMirror() throws {
-        let sketch = try makeSketch(
-            tools: "5.9",
-            dependencies: [
-                #".package(name: "MokumeMirror", url: "https://git.example.com/mirrors/mokume-mirror.git", from: "0.1.0")"#
-            ],
-            uses: [#".product(name: "mokume", package: "MokumeMirror")"#],
-            pins: [("mokume-mirror", "0.46.1")])
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.46.1")
+        let sketch = try makeSketch(pins: [("mokume-mirror", "0.46.1")])
+        #expect(DependencyVersion.resolved(forPackageAt: sketch, declared: try Dump.package(Dump.mirror)) == "0.46.1")
     }
 
-    /// 完了条件 3。**誤って別の依存の版を mokume の版と言わない** — mokume を引いていない (別の product を
-    /// 引いている) なら、その依存の pin は読まない。
-    @Test("mokume の product を引いていない依存の pin は、mokume の版と読まない")
-    func doesNotReadTheVersionOfAnotherDependency() throws {
-        let sketch = try makeSketch(
-            dependencies: [#".package(url: "https://github.com/bob/other-lib.git", from: "1.0.0")"#],
-            uses: [#".product(name: "Other", package: "other-lib")"#], pins: [("other-lib", "1.2.0")])
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == nil)
-        #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned)
+    /// **どの target が引いていても数える。** 道具立ては同じ product を持つ 2 つのパッケージを 1 つのグラフに
+    /// 入れないので、テストの target だけが引く fork も、グラフの中の mokume である。
+    @Test("テストの target だけが product mokume を引いていても、その依存の pin を読む")
+    func readsThePinWhenOnlyATestTargetUsesIt() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0"), ("helper-lib", "1.0.0")])
+        #expect(
+            DependencyVersion.state(forPackageAt: sketch, declared: try Dump.package(Dump.testOnly))
+                == .version("0.47.0"))
+    }
+
+    /// 完了条件 3。**誤って別の依存の版を mokume の版と言わない** — スケッチの宣言が product `mokume` を引いて
+    /// いなければ読まない。依存の依存として載った fork は、スケッチの宣言からはどれが mokume か決められない
+    /// (決めるには依存の宣言まで読むことになる) ので読まない。
+    @Test("スケッチの宣言が product mokume を引いていなければ、依存の依存の pin も mokume の版と読まない")
+    func doesNotReadATransitivePin() throws {
+        let sketch = try makeSketch(pins: [("helper-lib", "1.0.0"), ("mokume-fork", "0.47.0")])
+        let declared = try Dump.package(Dump.transitive)
+        #expect(DependencyVersion.resolved(forPackageAt: sketch, declared: declared) == nil)
+        #expect(DependencyVersion.state(forPackageAt: sketch, declared: declared) == .notPinned(.notDeclared))
     }
 
     /// product `mokume` を、名前の違う 2 つの依存が引いている。**どちらとも決めない。**
     @Test("2 つの別の依存が product mokume を引いていれば、どちらの版とも言わない")
     func doesNotPickBetweenTwoProviders() throws {
-        let sketch = try makeSketch(
-            dependencies: [
-                Self.fork, #".package(url: "https://github.com/carol/mokume-other.git", from: "0.1.0")"#,
-            ],
-            uses: [Self.forkProduct, #".product(name: "mokume", package: "mokume-other")"#],
-            pins: [("mokume-fork", "0.47.0"), ("mokume-other", "0.48.0")])
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == nil)
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0"), ("mokume-other", "0.48.0")])
+        let declared = try Dump.package(Dump.two)
+        #expect(DependencyVersion.resolved(forPackageAt: sketch, declared: declared) == nil)
+        #expect(
+            DependencyVersion.state(forPackageAt: sketch, declared: declared)
+                == .notPinned(.ambiguous(["mokume-fork", "mokume-other"])))
     }
 
-    /// 宣言を読めない (壊れた `Package.swift`) ときは、今までどおり identity `mokume` で引く。
-    @Test("宣言が読めなければ、今までどおり mokume の pin だけを読む")
-    func fallsBackToTheDefaultIdentityWhenTheManifestIsBroken() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
-        try "// swift-tools-version: 6.2\nこわれている".write(
+    /// パスで指した依存は pin を持たない。**そう読めたことを状態に持つ** (doctor が「パスで指している」と言える)。
+    @Test("パスで指した依存から product mokume を引いていれば、パスの依存なので pin が無いと読む")
+    func readsAPathDependencyAsSuch() throws {
+        let sketch = try makeSketch(pins: [("swift-syntax", "603.0.2")])
+        #expect(
+            DependencyVersion.state(forPackageAt: sketch, declared: try Dump.package(Dump.path))
+                == .notPinned(.providerNotPinned(identity: "mokume", path: true)))
+    }
+
+    /// 宣言は fork を引くが、`Package.resolved` がまだその pin を持たない (宣言を書き換えた後・解決の前)。
+    @Test("product mokume を引く依存の pin が無ければ、その依存の pin が無いと読む")
+    func readsAMissingPinOfTheProvider() throws {
+        let sketch = try makeSketch(pins: [("other-lib", "1.2.0")])
+        #expect(
+            DependencyVersion.state(forPackageAt: sketch, declared: try Dump.package(Dump.fork))
+                == .notPinned(.providerNotPinned(identity: "mokume-fork", path: false)))
+    }
+
+    /// identity `mokume` の pin が在れば、宣言を読まずにそれを読む (雛形の形。費用も変わらない)。
+    @Test("identity mokume の pin は、宣言を読まずに今までどおり読む")
+    func keepsReadingTheDefaultIdentity() throws {
+        let sketch = try makeSketch(pins: [("mokume", "0.46.0"), ("swift-syntax", "603.0.2")])
+        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.46.0")
+        #expect(reads(sketch) == 0, "雛形の形で dump-package を起こした")
+    }
+
+    /// **宣言を既に持つ呼び手 (`run`・`render`・`watch` の導き) は、子を起こさない** (#3984・#1067)。
+    @Test("読んだ宣言を渡せば、宣言を読み直さずに fork の pin を読む")
+    func aGivenDeclarationIsNotReadAgain() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        let declared = try Dump.package(Dump.fork)
+        #expect(DependencyVersion.pin(forPackageAt: sketch, declared: declared) == .version("0.47.0"))
+        #expect(DependencyVersion.state(forPackageAt: sketch, declared: declared) == .version("0.47.0"))
+        #expect(
+            DoctorCommand.mismatchReading(forPackageAt: sketch, tool: "0.46.0", declared: declared)
+                == .read(DoctorCommand.dependencyLine("0.47.0", tool: "0.46.0")))
+        #expect(reads(sketch) == 0, "宣言を渡したのに dump-package を起こした")
+    }
+
+    // MARK: - 宣言の読み方 (子・期限・持ち回り)
+
+    /// 道具立てが 0 以外で終えた回 (壊れた宣言・`swift` が無い) は確定した失敗で、持ち回る。
+    @Test("宣言が読めなければ固定が引けないと読み、宣言を書き換えるまで読み直さない")
+    func aBrokenDeclarationIsKeptUntilTheManifestChanges() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        #expect(DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: Self.failing) == .unread)
+        #expect(DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: Self.failing) == .unread)
+        #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned(.declarationUnread))
+        #expect(reads(sketch) == 1, "確定した失敗を持ち回らなかった")
+    }
+
+    /// **待つ側が期限を持ち、一過性の失敗は回数を限って読み直す。** 答えない子は期限で殺し、宣言を読めない側へ
+    /// 倒れる。続けて ``DependencyVersion/transientReadLimit`` 回まで読み直し、越えたら持ち回る (作り直しのたびに
+    /// 期限まで待ち続けない)。
+    @Test("答えない子は期限で殺し、続けて上限の回数まで読み直し、越えたら読み直さない")
+    func aSilentReaderIsRetriedAFewTimes() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        var started: [Process] = []
+        let silent: (URL) -> Process = { scratch in
+            let process = Self.silent(scratch)
+            started.append(process)
+            return process
+        }
+        for _ in 0..<(DependencyVersion.transientReadLimit + 2) {
+            #expect(
+                DependencyVersion.declaredProvider(forPackageAt: sketch, timeout: 0.2, makeProcess: silent)
+                    == .unread)
+        }
+        #expect(started.count == DependencyVersion.transientReadLimit)
+        #expect(started.allSatisfy { !$0.isRunning }, "期限を越えた子が残った")
+        #expect(reads(sketch) == DependencyVersion.transientReadLimit)
+    }
+
+    /// 一過性の失敗の後に読めれば、それを確定として持ち回る。
+    @Test("答えなかった後に読めれば、その結果を持ち回る")
+    func aReadAfterASilentOneIsKept() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        #expect(
+            DependencyVersion.declaredProvider(forPackageAt: sketch, timeout: 0.2, makeProcess: Self.silent)
+                == .unread)
+        #expect(
+            DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: try answering(Dump.fork))
+                == .one(identity: "mokume-fork", path: false))
+        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.47.0")
+        #expect(reads(sketch) == 2)
+    }
+
+    /// **宣言は書き換えるまで読み直さない** — 版は作り直しのたびと `doctor` の中で何度も読まれる。書き換えたら読み直す。
+    @Test("宣言は Package.swift を書き換えるまで 1 度しか読まず、書き換えたら読み直す")
+    func readsTheDeclarationOncePerManifest() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        let fork = try answering(Dump.fork)
+        for _ in 0..<3 { _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork) }
+        #expect(reads(sketch) == 1)
+
+        try "// swift-tools-version: 6.2\n// changed\n".write(
             to: sketch.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == nil)
-        #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned)
+        #expect(
+            DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: try answering(Dump.transitive))
+                == .notDeclared)
+        #expect(reads(sketch) == 2)
+    }
+
+    /// **版ごとの宣言 (`Package@swift-*.swift`) も鍵に入る。** 道具立ては在ればそちらを読むので、足す・書き換える・
+    /// 消すたびに読み直す。`watch` や MCP のような長く生きるプロセスが古い依存を持ち続けない。
+    @Test("版ごとの宣言を足す・書き換える・消すと、宣言を読み直す")
+    func aVersionSpecificManifestIsPartOfTheKey() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        let fork = try answering(Dump.fork)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork)
+        #expect(reads(sketch) == 1)
+
+        let versioned = sketch.appendingPathComponent("Package@swift-6.2.swift")
+        try "// swift-tools-version: 6.2\n".write(to: versioned, atomically: true, encoding: .utf8)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork)
+        #expect(reads(sketch) == 2, "版ごとの宣言を足しても読み直さなかった")
+
+        try "// swift-tools-version: 6.2\n// changed\n".write(to: versioned, atomically: true, encoding: .utf8)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork)
+        #expect(reads(sketch) == 3, "版ごとの宣言を書き換えても読み直さなかった")
+
+        try FileManager.default.removeItem(at: versioned)
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: fork)
+        #expect(reads(sketch) == 4, "版ごとの宣言を消しても読み直さなかった")
+    }
+
+    /// **宣言を読む子は標準入力を継がない** — `mokume mcp` では標準入力が JSON-RPC の経路で、子が読めば要求を奪う。
+    @Test("宣言を読む子には、空のデバイスを標準入力として渡す")
+    func theReaderDoesNotInheritStandardInput() throws {
+        let sketch = try makeSketch(pins: [("mokume-fork", "0.47.0")])
+        let answer = try answering(Dump.fork)
+        var started: Process?
+        _ = DependencyVersion.declaredProvider(forPackageAt: sketch) { scratch in
+            let process = answer(scratch)
+            started = process
+            return process
+        }
+        let process = try #require(started)
+        #expect((process.standardInput as? FileHandle) === FileHandle.nullDevice, "\(String(describing: process.standardInput))")
+    }
+
+    /// **SwiftPM のサンドボックスの中で評価させる** (#4199 の決定)。`doctor`・MCP は信頼していない場所の宣言も読む。
+    @Test("宣言を読む子は、使い捨ての置き場だけを渡し、サンドボックスを外す旗を渡さない")
+    func theReaderKeepsTheSandbox() {
+        let scratch = URL(fileURLWithPath: "/tmp/scratch", isDirectory: true)
+        let process = DependencyVersion.dumpProcess(scratch: scratch)
+        #expect(process.executableURL == RunCommand.envURL)
+        #expect(process.arguments == ["swift", "package", "--scratch-path", scratch.path, "dump-package"])
+        #expect(process.arguments?.contains("--disable-sandbox") == false)
     }
 
     /// **置き場の錠を握られていても読める** — 同じ場所で `swift build` / `swift test` が走っている間に読むと、
     /// 道具立ては置き場の錠を待つ。その `swift test` の中から読むと互いを待って止まった。道具立ては錠を
     /// 一時ディレクトリの `<置き場の実体のパスの / を _ にした名前>.lock` に置くので、検査はそれを握ったまま読む。
-    /// 期限を越えて殺されれば `nil` になる (待ち時間ではなく、読めた値で見る)。
+    /// 期限を越えて殺されれば読めない側になる (待ち時間ではなく、読めた値で見る)。実物の `swift` を起こす。
     @Test("置き場の錠をほかが握っていても、宣言を読んで fork の版を読む")
     func readsThePinWhileTheBuildDirectoryIsLocked() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
+        let sketch = try makeSketch(manifest: Self.forkManifest, pins: [("mokume-fork", "0.47.0")])
         // 道具立ては実体のパスで名付ける (`/var` → `/private/var`)
         let resolved = try #require(realpath(sketch.path, nil))
         defer { free(resolved) }
@@ -625,59 +830,43 @@ struct ForkedDependencyVersionTests {
         }
         try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
         #expect(
-            DependencyVersion.declaredIdentity(forPackageAt: sketch, timeout: 10) == "mokume-fork")
+            DependencyVersion.declaredProvider(forPackageAt: sketch, timeout: 10)
+                == .one(identity: "mokume-fork", path: false))
         #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.47.0")
     }
 
-    /// **待つ側が期限を持つ。** 宣言を読む子が答えなければ殺し、宣言を読めない側 (`.notPinned`) へ倒れる。
-    /// 殺した回も持ち回り、同じ `Package.swift` では待ち直さない。
-    @Test("宣言を読む子が期限までに答えなければ殺し、固定が引けないと読んで、待ち直さない")
-    func aSilentDeclarationReaderIsKilledAtTheDeadline() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
-        let silent = Process()
-        silent.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        silent.arguments = ["600"]
-        let identity = DependencyVersion.declaredIdentity(
-            forPackageAt: sketch, timeout: 0.5, makeProcess: { _ in silent })
-        #expect(identity == nil)
-        #expect(!silent.isRunning, "期限を越えた子が残った")
-        #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned)
-        #expect(reads(sketch) == 1, "殺した回を持ち回らず、待ち直した")
-    }
+    // MARK: - doctor の文 (#3419)
 
-    private func reads(_ sketch: URL) -> Int {
-        DependencyVersion.declarationReads.withLock { $0[sketch.standardizedFileURL.path] ?? 0 }
-    }
+    /// **パスで指していると言うのは、宣言でそう読めたときと、何も読む物が無いときだけ。** 依存の名前は宣言から
+    /// 来るので逃がして出す。
+    @Test("pin が引けない理由ごとに、doctor は読めた事実だけを言う")
+    func theDoctorSaysWhyTheForkIsNotPinned() {
+        let unread = DoctorCommand.dependencyLine(nil, state: .notPinned(.declarationUnread))
+        #expect(unread.contains("Package.swift could not be read"), "\(unread)")
+        #expect(!unread.contains("pointing at a path"))
 
-    /// identity `mokume` の pin が在れば、宣言を読まずにそれを読む (雛形の形。費用も変わらない)。
-    @Test("identity mokume の pin は、宣言を読まずに今までどおり読む")
-    func keepsReadingTheDefaultIdentity() throws {
-        let sketch = try makeSketch(
-            dependencies: [#".package(url: "https://github.com/mokume-metal/mokume.git", from: "0.1.0")"#],
-            uses: [#".product(name: "mokume", package: "mokume")"#], pins: [("mokume", "0.46.0")])
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.46.0")
-        #expect(reads(sketch) == 0, "雛形の形で dump-package を起こした")
-    }
+        let notDeclared = DoctorCommand.dependencyLine(nil, state: .notPinned(.notDeclared))
+        #expect(notDeclared.contains("no dependency in Package.swift provides the `mokume` library"), "\(notDeclared)")
+        #expect(!notDeclared.contains("pointing at a path"))
 
-    /// **宣言は `Package.swift` を書き換えるまで読み直さない** — 版は作り直しのたびと `doctor` の中で
-    /// 何度も読まれ、`dump-package` は 1 回に数百 ms〜数秒かかる。書き換えたら読み直す。
-    @Test("宣言は Package.swift を書き換えるまで 1 度しか読まず、書き換えたら読み直す")
-    func readsTheDeclarationOncePerManifest() throws {
-        let sketch = try makeSketch(
-            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
-        _ = DependencyVersion.state(forPackageAt: sketch)
-        _ = DependencyVersion.pin(forPackageAt: sketch)
-        _ = DependencyVersion.resolved(forPackageAt: sketch)
-        #expect(reads(sketch) == 1)
+        let path = DoctorCommand.dependencyLine(
+            nil, state: .notPinned(.providerNotPinned(identity: "mokume", path: true)))
+        #expect(path.contains("pointed at by path (`mokume`)"), "\(path)")
 
-        // product を別の依存へ付け替える。読み直して、mokume を引いていないと読む
-        let manifest = sketch.appendingPathComponent("Package.swift")
-        let text = try String(contentsOf: manifest, encoding: .utf8)
-            .replacingOccurrences(of: #"name: "mokume""#, with: #"name: "mokumeExtras""#)
-        try text.write(to: manifest, atomically: true, encoding: .utf8)
-        #expect(DependencyVersion.resolved(forPackageAt: sketch) == nil)
-        #expect(reads(sketch) == 2)
+        let unpinned = DoctorCommand.dependencyLine(
+            nil, state: .notPinned(.providerNotPinned(identity: "mokume-fork", path: false)))
+        #expect(unpinned.contains("no pin for `mokume-fork`"), "\(unpinned)")
+        #expect(unpinned.contains("\(Command.name) run"))
+        #expect(!unpinned.contains("path"))
+
+        let ambiguous = DoctorCommand.dependencyLine(
+            nil, state: .notPinned(.ambiguous(["mokume-fork", "mokume-\u{1b}[31mx"])))
+        #expect(ambiguous.contains("(`mokume-fork`, `mokume-\\u{1b}[31mx`)"), "\(ambiguous)")
+        #expect(!ambiguous.contains("\u{1b}"))
+        #expect(!ambiguous.contains("pointing at a path"))
+
+        // 何も読む物が無い回 (ほかの pin も無い) は、今までの文言のまま
+        #expect(DoctorCommand.dependencyLine(nil, state: .notPinned(.noPin)).contains("pointing at a path does this"))
     }
 }
 
@@ -697,6 +886,6 @@ extension DoctorCommand.MismatchNotice {
     static func alwaysSaying(
         _ line: String, to said: SaidLines
     ) -> DoctorCommand.MismatchNotice {
-        .init(tool: "0.46.0", say: { said.append($0) }, reading: { _, _ in .read(line) })
+        .init(tool: "0.46.0", say: { said.append($0) }, reading: { _, _, _ in .read(line) })
     }
 }

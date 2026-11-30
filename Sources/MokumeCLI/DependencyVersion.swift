@@ -56,10 +56,10 @@ nonisolated enum DependencyVersion {
         /// `Package.swift` はあるが `Package.resolved` が無い。**作ったばかりのスケッチの形。**
         /// パスで指している場合も、解決するまでは同じ形なので区別できない。
         case unresolved
-        /// `Package.resolved` は読めたが `mokume` の pin が無い (fork やミラーから引いたなら、宣言でその依存と
-        /// 決められなかった — ``pinnedIdentity(in:forPackageAt:)``)。パス依存は pin を持たないので、
-        /// 本体の開発のときもこの形になる (mokume に依存していない場合も)。
-        case notPinned
+        /// `Package.resolved` は読めたが mokume の pin が引けない。**なぜ引けないかを、読めた事実で持つ**
+        /// (``Unpinned``)。パス依存は pin を持たないので、本体の開発のときもこの形になる (mokume に依存していない
+        /// 場合も)。
+        case notPinned(Unpinned)
         /// `Package.resolved` はあるが読めない (壊れている・読み取れない・知らない形式)。
         /// **pin が無いのか読めないだけなのかが分からない**ので、パスで指しているとは言えない。
         case unreadable
@@ -73,16 +73,37 @@ nonisolated enum DependencyVersion {
         case noPackage
     }
 
+    /// mokume の pin が引けない理由 (``State/notPinned(_:)``)。**読めた事実だけで分ける** (#3419)。
+    enum Unpinned: Equatable {
+        /// `Package.resolved` に `mokume` の pin も、ほかの pin も無い。宣言は読んでいない。パスで指した依存は
+        /// pin を持たないので、本体の開発のときもこの形になる。
+        case noPin
+        /// `mokume` の pin が無く、宣言 (`Package.swift`) を読めなかったので、別の名前の依存 (fork・ミラー) が
+        /// mokume かを決められない。
+        case declarationUnread
+        /// 宣言のどの依存も product ``product`` を引いていない。
+        case notDeclared
+        /// product ``product`` を引く依存はちょうど 1 つだが、その pin が無い。`path` はパスで指した依存か
+        /// (パスの依存は pin を持たない)。
+        case providerNotPinned(identity: String, path: Bool)
+        /// 2 つ以上の依存が product ``product`` を引いている (identity の昇順)。どちらとも決めない。
+        case ambiguous([String])
+    }
+
     /// 依存の版の状態。pin が読めればそれが先で、読めなければ置かれているファイルから分ける。
     ///
     /// **pin の文字列が版・改訂の形でないものは `.malformed` にする** (``isVersion(_:)``・``isRevision(_:)``)。
     /// 名前に使うと `/` や `..` で置き場の外を指すので、鍵にもパスにも使わない。
-    static func state(forPackageAt package: URL) -> State {
-        switch lookup(forPackageAt: package) {
+    ///
+    /// - Parameter declared: 呼び手が既に読んだ宣言。**渡せば宣言を読み直さない** (`dump-package` を重ねて起こさない
+    ///   — #3984・#1067)。`nil` なら、要るときだけ ``declaredProvider(forPackageAt:timeout:makeProcess:)`` で読む。
+    static func state(forPackageAt package: URL, declared: SwiftPM.Package? = nil) -> State {
+        let reason: Unpinned
+        switch lookup(forPackageAt: package, declared: declared) {
         case .pinned(.version(let version)): return .version(version)
         case .pinned(.revision(let revision)): return .revision(revision)
         case .malformed(let pin): return .malformed(pin)
-        case .absent: break
+        case .absent(let unpinned): reason = unpinned
         }
         let manager = FileManager.default
         guard manager.fileExists(atPath: package.appendingPathComponent("Package.swift").path)
@@ -90,37 +111,45 @@ nonisolated enum DependencyVersion {
         let resolved = package.appendingPathComponent("Package.resolved")
         guard manager.fileExists(atPath: resolved.path) else { return .unresolved }
         // pin が引けなかったのは、読めたうえで無いのか、そもそも読めないのかのどちらか
-        return SwiftPM.read(SwiftPM.Resolved.self, at: resolved) == nil ? .unreadable : .notPinned
+        return SwiftPM.read(SwiftPM.Resolved.self, at: resolved) == nil ? .unreadable : .notPinned(reason)
     }
 
     /// 解決された版。読めなければ `nil`。
     ///
     /// 形式は SwiftPM の版 2 以降 (`pins` が根にある) を読む。ひな形は tools-version 6.2 を
     /// 宣言するので、それより古い形式は書かれない。
-    static func resolved(forPackageAt package: URL) -> String? {
-        if case .version(let version) = pin(forPackageAt: package) { return version }
+    ///
+    /// - Parameter declared: ``state(forPackageAt:declared:)`` と同じ。
+    static func resolved(forPackageAt package: URL, declared: SwiftPM.Package? = nil) -> String? {
+        if case .version(let version) = pin(forPackageAt: package, declared: declared) { return version }
         return nil
     }
 
     /// 何で固定されているか。固定が読めなければ (形が版・改訂でないものも) `nil`。
-    static func pin(forPackageAt package: URL) -> Pin? {
-        if case .pinned(let pin) = lookup(forPackageAt: package) { return pin }
+    ///
+    /// - Parameter declared: ``state(forPackageAt:declared:)`` と同じ。
+    static func pin(forPackageAt package: URL, declared: SwiftPM.Package? = nil) -> Pin? {
+        if case .pinned(let pin) = lookup(forPackageAt: package, declared: declared) { return pin }
         return nil
     }
 
     /// pin の引き方。**版・改訂の文字列は、名前に使う前にここで検める。**
     private enum Lookup {
         case pinned(Pin)
-        /// `mokume` の pin が無い (`Package.resolved` が無い・読めない場合も)。
-        case absent
+        /// mokume の pin が引けない (`Package.resolved` が無い・読めない場合も。そのときの理由は ``Unpinned/noPin``)。
+        case absent(Unpinned)
         /// pin はあるが、版・改訂の形でない (手で書き換えた・壊れた `Package.resolved`)。弾いた値を持つ。
         case malformed(Pin)
     }
 
-    private static func lookup(forPackageAt package: URL) -> Lookup {
+    private static func lookup(forPackageAt package: URL, declared: SwiftPM.Package?) -> Lookup {
         let url = package.appendingPathComponent("Package.resolved")
-        guard let resolved = SwiftPM.read(SwiftPM.Resolved.self, at: url) else { return .absent }
-        guard let pinned = pinnedIdentity(in: resolved, forPackageAt: package) else { return .absent }
+        guard let resolved = SwiftPM.read(SwiftPM.Resolved.self, at: url) else { return .absent(.noPin) }
+        let pinned: String
+        switch pinnedIdentity(in: resolved, forPackageAt: package, declared: declared) {
+        case .success(let identity): pinned = identity
+        case .failure(let reason): return .absent(reason.unpinned)
+        }
         // 版が在るのに形が違うなら、改訂へ落とさず弾く (版で固定した pin は改訂も持つ)
         if let version = resolved.version(of: pinned) {
             return isVersion(version) ? .pinned(.version(version)) : .malformed(.version(version))
@@ -128,72 +157,120 @@ nonisolated enum DependencyVersion {
         if let revision = resolved.revision(of: pinned) {
             return isRevision(revision) ? .pinned(.revision(revision)) : .malformed(.revision(revision))
         }
-        return .absent
+        return .absent(.noPin)
     }
+
+    /// ``Unpinned`` を `Result` の失敗に載せる包み。
+    private struct UnpinnedReason: Error { let unpinned: Unpinned }
 
     /// mokume の pin の identity。**どの依存を mokume と見るかは、ここだけで決める** (#4199)。
     ///
-    /// - identity が ``identity`` の pin があれば、それ (雛形の形。宣言は読まない)
+    /// - identity が ``identity`` の pin があれば、それ (雛形の形。宣言は読まない)。**宣言より先に見る** —
+    ///   fork を直接引き、依存の依存として本家も `Package.resolved` に載る形は、道具立てが同じ名前の target を
+    ///   持つ 2 つのパッケージを 1 つのグラフに入れないので組めない (#4199)
     /// - 無ければ、宣言で product ``product`` を引いている依存の identity。fork やミラーから引くと、
     ///   identity は URL の最後の部品 (`mokume-fork`) になる。**引いている依存がちょうど 1 つのときだけ**
     ///   決める — 2 つあれば、どちらの版とも言わない
-    /// - 宣言を読めない・どの依存も引いていなければ `nil` (固定が引けない側へ倒れる)
+    /// - 決められなければ、その理由 (``Unpinned``)
     private static func pinnedIdentity(
-        in resolved: SwiftPM.Resolved, forPackageAt package: URL
-    ) -> String? {
-        if resolved.pins.contains(where: { $0.identity == identity }) { return identity }
-        guard !resolved.pins.isEmpty, let declared = declaredIdentity(forPackageAt: package),
-            resolved.pins.contains(where: { $0.identity == declared })
-        else { return nil }
-        return declared
+        in resolved: SwiftPM.Resolved, forPackageAt package: URL, declared: SwiftPM.Package?
+    ) -> Result<String, UnpinnedReason> {
+        if resolved.pins.contains(where: { $0.identity == identity }) { return .success(identity) }
+        guard !resolved.pins.isEmpty else { return .failure(UnpinnedReason(unpinned: .noPin)) }
+        let found = declared.map(provider(in:)) ?? declaredProvider(forPackageAt: package)
+        let reason: Unpinned
+        switch found {
+        case .one(let provider, let path):
+            if resolved.pins.contains(where: { $0.identity == provider }) { return .success(provider) }
+            reason = .providerNotPinned(identity: provider, path: path)
+        case .notDeclared: reason = .notDeclared
+        case .many(let providers): reason = .ambiguous(providers)
+        case .unread: reason = .declarationUnread
+        }
+        return .failure(UnpinnedReason(unpinned: reason))
     }
 
     /// mokume のライブラリの product の名前。
     static let product = "mokume"
 
-    /// 宣言から求めた、product ``product`` を引いている依存の identity。
+    /// 宣言から読んだ、product ``product`` を引いている依存。
+    enum Provider: Equatable {
+        /// ちょうど 1 つ。identity (小文字) と、パスで指した依存か。
+        case one(identity: String, path: Bool)
+        /// どの依存も引いていない。
+        case notDeclared
+        /// 2 つ以上 (identity の昇順)。
+        case many([String])
+        /// 宣言を読めなかった。
+        case unread
+    }
+
+    /// 読んだ宣言から、product ``product`` を引いている依存を求める。子は起こさない。
+    private static func provider(in declared: SwiftPM.Package) -> Provider {
+        let providers = declared.providers(ofProduct: product)
+        guard let first = providers.first else { return .notDeclared }
+        guard providers.count == 1 else { return .many(providers.keys.sorted()) }
+        return .one(identity: first.key, path: first.value)
+    }
+
+    /// 宣言を読んで、product ``product`` を引いている依存を求める。
     ///
     /// **`swift package dump-package` を起こすのは `Package.swift` が在るときだけ** — 無い場所で打つと、
-    /// 道具立ては親のディレクトリのパッケージを読みに行く。**読んだ結果は `Package.swift` の属性ごとに
+    /// 道具立ては親のディレクトリのパッケージを読みに行く。
+    ///
+    /// **読んだ結果は、宣言のファイル (`Package.swift` と版ごとの `Package@swift-*.swift`) の属性ごとに
     /// 持ち回る** — 起こすのは数百 ms〜数秒かかり、版は作り直しのたびと `doctor` の中で何度も読まれる。
-    /// 読めなかった回 (壊れた宣言・`swift` が無い・期限を越えた) も持ち回り、`Package.swift` を書き換えたら
-    /// 読み直す。
+    /// どれかを書き換え・足し・消せば読み直す (道具立ては版ごとの宣言があればそちらを読む)。宣言を読めて結果が
+    /// 決まった回と、道具立てが 0 以外で終えた回 (壊れた宣言・`swift` が無い) は確定として持ち回る。**子が
+    /// 答えなかった回 (期限で殺した・起こせなかった) は一過性として、同じ鍵で続けて ``transientReadLimit`` 回まで
+    /// 読み直す** — 負荷で一度遅れただけで、`watch` や MCP のような長く生きるプロセスが宣言を書き換えるまで fork の
+    /// 版を読めなくならないように。越えたら読めない側で持ち回り、作り直しのたびに期限まで待ち続けない。
     ///
     /// **置き場の錠を取らない。** 道具立ては置き場 (`.build`) ごとの錠を取ってから宣言を読むので、同じ場所で
     /// `swift build` や `swift test` が走っている間は待たされる — その `swift test` の中から読めば、互いを
     /// 待って止まる。宣言を読むだけなので、使い捨ての置き場 (`--scratch-path`) を渡して錠を分け、読み終えたら
     /// 消す。**待つ側も期限を持つ** (``declarationTimeout``)。越えたら子を殺し、宣言を読めない側へ倒れる。
     ///
-    /// - Parameter makeProcess: 置き場を受けて、宣言を読む子を作る口。**検査が止まり続ける子を渡せる形にしてある。**
-    static func declaredIdentity(
+    /// - Parameter makeProcess: 置き場を受けて、宣言を読む子を作る口。**検査が替え玉の子 (決まった答えを返す・
+    ///   止まり続ける) を渡せる形にしてある。**
+    static func declaredProvider(
         forPackageAt package: URL, timeout: TimeInterval = declarationTimeout,
         makeProcess: (URL) -> Process = dumpProcess(scratch:)
-    ) -> String? {
-        let manifest = package.appendingPathComponent("Package.swift")
-        var status = stat()
-        guard stat(manifest.path, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else { return nil }
-        let stamp = ManifestStamp(
-            path: package.standardizedFileURL.path, size: Int64(status.st_size),
-            seconds: Int(status.st_mtimespec.tv_sec), nanoseconds: Int(status.st_mtimespec.tv_nsec),
-            number: UInt64(status.st_ino), device: Int64(status.st_dev))
-        if let kept = declaredIdentities.withLock({ $0[stamp.path] }), kept.stamp == stamp {
-            return kept.identity
+    ) -> Provider {
+        guard let stamp = ManifestStamp(of: package) else { return .unread }
+        let kept = declaredProviders.withLock { $0[stamp.path] }.flatMap { $0.stamp == stamp ? $0 : nil }
+        if let kept, kept.transientFailures == 0 || kept.transientFailures >= transientReadLimit {
+            return kept.provider
         }
-        let found = readDeclaration(of: package, timeout: timeout, makeProcess: makeProcess).flatMap {
-            declared -> String? in
-            let identities = declared.dependencyIdentities(providingProduct: product)
-            return identities.count == 1 ? identities.first : nil
+        let found: Provider
+        var transientFailures = 0
+        switch readDeclaration(of: package, timeout: timeout, makeProcess: makeProcess) {
+        case .declared(let declared): found = provider(in: declared)
+        case .unreadable: found = .unread
+        case .unanswered:
+            found = .unread
+            transientFailures = (kept?.transientFailures ?? 0) + 1
         }
-        declaredIdentities.withLock { $0[stamp.path] = (stamp, found) }
+        declaredProviders.withLock {
+            $0[stamp.path] = KeptProvider(stamp: stamp, provider: found, transientFailures: transientFailures)
+        }
         declarationReads.withLock { $0[stamp.path, default: 0] += 1 }
         return found
     }
+
+    /// 子が答えなかった回を、同じ宣言で続けて読み直す回数の上限。
+    static let transientReadLimit = 3
 
     /// 宣言を読む子を待つ上限 (秒)。読むのは 1 秒前後 (同じ機械でビルドが重なると 3 秒ほど) なので、それより
     /// 十分長く、道具が固まって見えない長さにする。
     static let declarationTimeout: TimeInterval = 15
 
     /// 宣言を読む子 (`swift package --scratch-path <置き場> dump-package`)。
+    ///
+    /// **SwiftPM のサンドボックスを外す旗 (`--disable-sandbox`) は渡さない** — 宣言はスケッチの `Package.swift` を
+    /// コンパイルして走らせて読むので、`doctor`・MCP が信頼していない場所を診るときも、道具立てのサンドボックスの
+    /// 中で評価させる。環境は、スケッチを組むときに `swift` を起こす所 (``RunCommand/swift(_:in:capturing:errors:running:progress:)``)
+    /// と同じく親から継ぐ。標準入力は ``BundleCommand/ask(_:timeout:running:)`` が閉じる。
     nonisolated static func dumpProcess(scratch: URL) -> Process {
         let process = Process()
         process.executableURL = RunCommand.envURL
@@ -201,36 +278,84 @@ nonisolated enum DependencyVersion {
         return process
     }
 
-    /// 使い捨ての置き場で宣言を読む。読めなければ `nil`。標準エラーは捨てる — 古い形の宣言の警告を、
-    /// `doctor` の出力や MCP の答えに混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
+    /// 宣言を読んだ結果。
+    private enum Reading {
+        case declared(SwiftPM.Package)
+        /// 道具立ては答えたが読めない (0 以外で終えた・出力が宣言の形でない)。確定として持ち回る。
+        case unreadable
+        /// 子が答えなかった (期限で殺した・起こせなかった・使い捨ての置き場を作れなかった)。一過性。
+        case unanswered
+    }
+
+    /// 使い捨ての置き場で宣言を読む。標準エラーは捨てる — 古い形の宣言の警告を、`doctor` の出力や MCP の答えに
+    /// 混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
     private static func readDeclaration(
         of package: URL, timeout: TimeInterval, makeProcess: (URL) -> Process
-    ) -> SwiftPM.Package? {
+    ) -> Reading {
         guard
             let scratch = try? FileManager.default.url(
                 for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: package, create: true)
-        else { return nil }
+        else { return .unanswered }
         defer { try? FileManager.default.removeItem(at: scratch) }
         let process = makeProcess(scratch)
         process.currentDirectoryURL = package
-        return RunCommand.declaration(from: BundleCommand.ask(process, timeout: timeout)).package
+        let answer = BundleCommand.ask(process, timeout: timeout)
+        if answer.status == BundleCommand.unansweredStatus { return .unanswered }
+        if case .declared(let declared) = RunCommand.declaration(from: answer) { return .declared(declared) }
+        return .unreadable
     }
 
     /// パッケージの場所ごとに、宣言を読んだ (`dump-package` を起こした) 回数。**検査が数える。**
     static let declarationReads = Mutex<[String: Int]>([:])
 
-    /// 宣言を読んだときの `Package.swift` の属性。
+    /// 宣言を読んだときの、宣言のファイルの属性。
     private struct ManifestStamp: Equatable {
+        /// 1 つのファイルの属性。
+        struct File: Equatable {
+            let name: String
+            let size: Int64
+            let seconds: Int
+            let nanoseconds: Int
+            let number: UInt64
+            let device: Int64
+        }
+
         let path: String
-        let size: Int64
-        let seconds: Int
-        let nanoseconds: Int
-        let number: UInt64
-        let device: Int64
+        /// `Package.swift` と、版ごとの宣言 (`Package@swift-*.swift`) を名前の順に。
+        let files: [File]
+
+        /// `Package.swift` が通常のファイルとして無ければ `nil`。
+        init?(of package: URL) {
+            guard let main = Self.file(named: "Package.swift", in: package) else { return nil }
+            let versioned = ((try? FileManager.default.contentsOfDirectory(atPath: package.path)) ?? [])
+                .filter { $0.hasPrefix("Package@swift-") && $0.hasSuffix(".swift") }
+                .sorted()
+                .compactMap { Self.file(named: $0, in: package) }
+            path = package.standardizedFileURL.path
+            files = [main] + versioned
+        }
+
+        private static func file(named name: String, in package: URL) -> File? {
+            var status = stat()
+            guard stat(package.appendingPathComponent(name).path, &status) == 0,
+                (status.st_mode & S_IFMT) == S_IFREG
+            else { return nil }
+            return File(
+                name: name, size: Int64(status.st_size), seconds: Int(status.st_mtimespec.tv_sec),
+                nanoseconds: Int(status.st_mtimespec.tv_nsec), number: UInt64(status.st_ino),
+                device: Int64(status.st_dev))
+        }
     }
 
-    /// パッケージの場所ごとの、宣言から求めた identity。
-    private static let declaredIdentities = Mutex<[String: (stamp: ManifestStamp, identity: String?)]>([:])
+    /// 持ち回る読みの結果。`transientFailures` は、子が答えなかった回が続いた数 (確定した結果なら 0)。
+    private struct KeptProvider {
+        let stamp: ManifestStamp
+        let provider: Provider
+        let transientFailures: Int
+    }
+
+    /// パッケージの場所ごとの、宣言から求めた依存。
+    private static let declaredProviders = Mutex<[String: KeptProvider]>([:])
 
     /// 名前の 1 段にしてよい文字列の長さの上限 (UTF-8 のバイト数)。ファイル名は 255 バイトまでで、
     /// `mokume-api-v<版>.md` や置き場の名前の枠を足しても収まる値。版は `1.2.3`・`0.5.0-beta.1` の長さ、

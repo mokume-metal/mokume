@@ -429,19 +429,23 @@ nonisolated enum SwiftPM {
             dependencies.contains { $0.isFileSystem }
         }
 
-        /// product `product` を引いている依存の identity (小文字)。どの target の参照も数える。
+        /// product `product` を引いている依存の identity (小文字) と、それがパスで指した依存か。
+        ///
+        /// **どの target の参照も数える** (テストの target だけが引く形・条件つきの参照も)。道具立ては同じ product を
+        /// 持つ 2 つのパッケージを 1 つのグラフに入れないので、どの target が引いていても、グラフの中の mokume は
+        /// その依存である。
         ///
         /// **参照の `package:` を依存に突き合わせてから identity を取る** — 参照は identity の代わりに
         /// `.package(name:url:)` の名前を書くことがあり、そのまま pin の identity とは比べられない。
         /// 宣言のどの依存にも当たらない参照は数えない (道具立ても組めない)。
-        func dependencyIdentities(providingProduct product: String) -> Set<String> {
-            var found: Set<String> = []
+        func providers(ofProduct product: String) -> [String: Bool] {
+            var found: [String: Bool] = [:]
             for reference in targets.flatMap(\.productReferences) where reference.name == product {
                 guard
-                    let identity = dependencies.first(where: { $0.isReferenced(as: reference.package) })?
-                        .identity
+                    let dependency = dependencies.first(where: { $0.isReferenced(as: reference.package) }),
+                    let identity = dependency.identity
                 else { continue }
-                found.insert(identity.lowercased())
+                found[identity.lowercased()] = dependency.isFileSystem
             }
             return found
         }
@@ -570,7 +574,7 @@ nonisolated enum SwiftPM {
 
         /// 他のパッケージの product の参照 (`.product(name:package:)`)。**読めた分だけを載せる** —
         /// 使うのは「product `mokume` をどの依存から引いているか」を決めるときだけで、読めない参照は
-        /// 決める根拠にしない (``Package/dependencyIdentities(providingProduct:)``)。
+        /// 決める根拠にしない (``Package/providers(ofProduct:)``)。
         let productReferences: [ProductReference]
 
         /// 他のパッケージの product の参照 1 件。

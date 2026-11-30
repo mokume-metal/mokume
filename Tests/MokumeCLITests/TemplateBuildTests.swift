@@ -215,7 +215,7 @@ struct TemplateBuildTests {
         try BundleCommand.run(
             [root.path], writing: { written.append($0) },
             noticing: { say in
-                DoctorCommand.MismatchNotice(tool: "0.46.0", say: say, reading: { _, _ in .read(mismatch) })
+                DoctorCommand.MismatchNotice(tool: "0.46.0", say: say, reading: { _, _, _ in .read(mismatch) })
             })
         let reported = written.all
         #expect(
