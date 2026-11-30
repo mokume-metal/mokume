@@ -44,25 +44,6 @@ struct ReplayPortsTests {
             }
         }
 
-        /// 記録する実行で足す入り口。作る API と同じ名前で、実物のポートを開かない出どころを据える。
-        @MainActor
-        func quiet(owner: any Sketch) -> TextPort {
-            let source = QuietSource()
-            switch self {
-            case .tcpServer:
-                return TCPServer(port: 65531, name: name, source: source, clients: nil, owner: owner)
-            case .webSocketServer:
-                return WebSocketServer(port: 65530, name: name, source: source, clients: nil, owner: owner)
-            case .tcpClient:
-                return TCPClient(target: "127.0.0.1:65529", name: name, source: source, clients: nil, owner: owner)
-            case .webSocketClient:
-                return WebSocketClient(
-                    target: "ws://127.0.0.1:65528/room", name: name, source: source, clients: nil, owner: owner)
-            case .udp:
-                return UDPPort(port: 65527, name: name, source: source, outbound: nil, owner: owner)
-            }
-        }
-
         /// 公開の作る API。
         @MainActor
         func make(in sketch: any Sketch) throws -> TextPort {
@@ -77,6 +58,28 @@ struct ReplayPortsTests {
     }
 
     private func scratch() throws -> URL { try TestScratch.directory("mokume-replay-ports") }
+
+    /// 開いた受け口・繋ぎの名前を数える (疑似の手続きは別のスレッドから呼ばれうる)。
+    nonisolated final class Opens: @unchecked Sendable {
+        private let lock = NSLock()
+        private var names: [String] = []
+        func note(_ name: String) { lock.withLock { names.append(name) } }
+        var count: Int { lock.withLock { names.count } }
+    }
+
+    /// `body` を、TCP・WebSocket の受け口と繋ぎ (``StreamSeams``) と UDP の受け口 (``DatagramSeams``) を疑似に差して回し、
+    /// 実物を開くはずだった回数を返す。
+    private func opening<Value>(_ body: () throws -> Value) throws -> (value: Value, opened: Int) {
+        let opens = Opens()
+        let network = FakeNetwork()
+        let wire = FakeWire()
+        let value = try StreamSeams.$current.withValue(StreamSeams(open: { opens.note($0) })) {
+            try DatagramSeams.$current.withValue(DatagramSeams(acceptor: network.acceptor, connect: wire.connect)) {
+                try body()
+            }
+        }
+        return (value, opens.count + network.openedCount)
+    }
 
     private func object(at url: URL) throws -> [String: Any] {
         try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -147,46 +150,50 @@ struct ReplayPortsTests {
         let url = try scratch().appendingPathComponent("take.json")
         var port: TextPort?
         var heard: [Int: [String]] = [:]
+        var failure: String?
+        // どの実行も公開の作る API で足す。実物の受け口・繋ぎは開かず、開いた回数を数える
+        let setup: (OSCSketch) -> Void = { sketch in
+            do { port = try kind.make(in: sketch) } catch { failure = "\(error)" }
+        }
         let draw: (OSCSketch) -> Void = { sketch in
             let messages = port?.messages ?? []
             if !messages.isEmpty { heard[sketch.frameCount] = messages }
             sketch.expose("messages", messages.joined(separator: ","))
         }
-        try record(
-            frames: 5, to: url,
-            setup: { sketch in
-                let made = kind.quiet(owner: sketch)
-                sketch.attach(made)
-                port = made
-            }, draw: draw
-        ) { frame in
-            if frame == 3 { port?.input.send("0.3") }
+
+        // ふつうの実行
+        let plain = try opening {
+            OSCSketch.onSetup = setup
+            defer { OSCSketch.onSetup = { _ in } }
+            let runtime = try SketchRuntime(
+                sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: 60), persistsParams: false)
+            try runtime.advance()
+            runtime.closePlugins()
         }
+        #expect(plain.opened == 1, "ふつうの実行で開いた回数: \(plain.opened)")
+
+        // 記録している実行
+        let recording = try opening {
+            try record(frames: 5, to: url, setup: setup, draw: draw) { frame in
+                if frame == 3 { port?.input.send("0.3") }
+            }
+        }
+        #expect(failure == nil)
+        #expect(recording.opened == 1, "記録している実行で開いた回数: \(recording.opened)")
         #expect(heard == [3: ["0.3"]])
         let written = try object(at: url)
         #expect(written["unreproducible"] == nil, "記録した入り口は名乗らない: \(reasons(of: written))")
         #expect(try externalNames(of: written) == [3: [kind.name]])
 
-        // 流す側は公開の作る API をそのまま呼ぶ。受け口も繋ぎも送り手も作らない
+        // 記録の再生: 受け口も繋ぎも送り手も作らない
         port = nil
         heard = [:]
-        var failure: String?
-        let network = FakeNetwork()
-        let wire = FakeWire()
-        let report = try DatagramSeams.$current.withValue(
-            DatagramSeams(acceptor: network.acceptor, connect: wire.connect)
-        ) {
-            try replay(
-                url,
-                setup: { sketch in
-                    do { port = try kind.make(in: sketch) } catch { failure = "\(error)" }
-                }, draw: draw)
-        }
+        let replaying = try opening { try replay(url, setup: setup, draw: draw) }
+        let report = replaying.value
         #expect(failure == nil)
+        #expect(replaying.opened == 0, "再生で受け口か繋ぎを開いた (\(replaying.opened) 回)")
         let made = try #require(port)
-        #expect(made.source is ReplayedSource<String>, "再生で実物の出どころを作った: \(type(of: made.source))")
         #expect(made.clients == nil, "再生で送る先を持った")
-        #expect(!network.opened && wire.links.isEmpty, "再生で UDP の受け口か繋ぎを作った")
         #expect(heard == [3: ["0.3"]], "同じフレームの supply() へ届く")
         #expect(report.matched, "\(String(describing: report.firstMismatch)) \(report.problem ?? "")")
         #expect(report.unreproducible.isEmpty, "\(report.unreproducible)")
