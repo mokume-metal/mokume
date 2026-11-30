@@ -72,8 +72,8 @@ nonisolated enum SourceStamp {
 
     /// 資材の置き場の下の、数えるファイル。
     ///
-    /// **包みの中まで降りる** (`.skipsPackageDescendants` を付けない)。`.copy` は置き場を
-    /// 丸ごと写すので、包みの形をしたディレクトリの中身もビルドに入る。
+    /// **包みの中まで降りる**。`.copy` は置き場を丸ごと写すので、包みの形をしたディレクトリの
+    /// 中身もビルドに入る。
     private static func assets(under sources: URL) -> [URL] {
         guard
             let targets = try? FileManager.default.contentsOfDirectory(
@@ -83,19 +83,57 @@ nonisolated enum SourceStamp {
         for target in targets {
             let place = target.appendingPathComponent(
                 ResourceDeclaration.directoryName, isDirectory: true)
-            guard
-                let walker = FileManager.default.enumerator(
-                    at: place, includingPropertiesForKeys: [.isRegularFileKey],
-                    options: [.skipsHiddenFiles])
-            else { continue }
-            for case let url as URL in walker
-            where !unwatchedAssetExtensions.contains(url.pathExtension.lowercased()) {
-                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
-                else { continue }
-                found.append(url)
+            found += regularFiles(under: place).filter {
+                !unwatchedAssetExtensions.contains($0.pathExtension.lowercased())
             }
         }
         return found
+    }
+
+    /// `place` の下の通常のファイル。隠しファイル (名前が `.` で始まるもの・`UF_HIDDEN` の印の
+    /// 付いたもの) と隠しディレクトリの中は挙げない — `FileManager` の `.skipsHiddenFiles` と同じ範囲。
+    ///
+    /// **`fts(3)` で歩く。** 列挙の 1 回の `lstat` で種類と印が揃い、ファイルごとに `URL` の属性を
+    /// 引き直さない。巡回のたびに置き場の全ファイルを歩くので、千単位の資材では
+    /// `FileManager.enumerator` の 1 件ごとの重さが巡回の周期を越える (#4168)。
+    ///
+    /// **シンボリックリンクは辿らない** (`FTS_PHYSICAL`)。`place` そのものがリンクなら中へ降りず、
+    /// 置き場の中のリンクはファイルへのものもディレクトリへのものも挙げない (#2519)。
+    /// `place` そのものが通常のファイルなら何も挙げない (`fts` は根も 1 件として返す)。
+    ///
+    /// **パスの名前の Unicode の形を変えない。** `fts` には `place.path` をそのまま渡し、挙がった
+    /// パスはバイト列のまま `URL` にする。`URL(fileURLWithPath:)` も `withUnsafeFileSystemRepresentation`
+    /// も名前を分解形 (NFD) に直すので、合成形 (NFC) で保存された名前のパスが変わり、世代に混ぜる
+    /// パスの文字列が `FileManager.enumerator` の挙げるものとずれる。
+    private static func regularFiles(under place: URL) -> [URL] {
+        guard let copy = strdup(place.path) else { return [] }
+        defer { free(copy) }
+        var roots: [UnsafeMutablePointer<CChar>?] = [copy, nil]
+        guard let walker = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [] }
+        defer { fts_close(walker) }
+        var found: [URL] = []
+        while let entry = fts_read(walker) {
+            // 根 (置き場そのもの) は数えず、隠しの印も問わない
+            guard entry.pointee.fts_level > 0 else { continue }
+            let info = Int32(entry.pointee.fts_info)
+            if isHidden(entry) {
+                if info == FTS_D { fts_set(walker, entry, FTS_SKIP) }
+                continue
+            }
+            guard info == FTS_F else { continue }
+            found.append(
+                URL(
+                    fileURLWithFileSystemRepresentation: entry.pointee.fts_path,
+                    isDirectory: false, relativeTo: nil))
+        }
+        return found
+    }
+
+    private static func isHidden(_ entry: UnsafeMutablePointer<FTSENT>) -> Bool {
+        let name = entry.pointee.fts_path + (Int(entry.pointee.fts_pathlen) - Int(entry.pointee.fts_namelen))
+        if name.pointee == CChar(UInt8(ascii: ".")) { return true }
+        guard let status = entry.pointee.fts_statp else { return false }
+        return status.pointee.st_flags & UInt32(UF_HIDDEN) != 0
     }
 
     /// 世代を読む。**属性の変わらないファイルは読み直さない。**
@@ -215,21 +253,20 @@ nonisolated enum SourceStamp {
         /// リンクを辿って読むのに、`attributesOfItem` はリンク自体の属性を返すので、先だけを
         /// 書き換えた保存では属性が揃ったままになり、持ち回る読み手は古い控えを返し続けていた。
         ///
-        /// 辿るのは `realpath(3)` — `resolvingSymlinksInPath()` は先頭の `/private` を落とし、
-        /// 辿れないリンクをそのまま返す (``NewCommand/onDisk(_:)`` と同じ理由)。**辿れなければ
-        /// `nil`** で、控えを使わず読み直す側へ倒れる (切れたリンクは中身も読めないので数えない)。
+        /// 辿るのは `stat(2)` — 途中のリンクも終わりのリンクも、毎回その時点の先まで辿る。
+        /// **辿れなければ `nil`** で、控えを使わず読み直す側へ倒れる (切れたリンクは中身も読めない
+        /// ので数えない)。
         private static func attributes(of file: URL) -> Attributes? {
-            guard let resolved = realpath(file.path, nil) else { return nil }
-            defer { free(resolved) }
-            guard
-                let found = try? FileManager.default.attributesOfItem(
-                    atPath: String(cString: resolved)),
-                let size = (found[.size] as? NSNumber)?.intValue,
-                let modified = found[.modificationDate] as? Date,
-                let number = (found[.systemFileNumber] as? NSNumber)?.intValue,
-                let volume = (found[.systemNumber] as? NSNumber)?.intValue
-            else { return nil }
-            return Attributes(size: size, modified: modified, number: number, volume: volume)
+            var status = stat()
+            guard stat(file.path, &status) == 0 else { return nil }
+            let modified = status.st_mtimespec
+            return Attributes(
+                size: Int(status.st_size),
+                modified: Date(
+                    timeIntervalSince1970: TimeInterval(modified.tv_sec)
+                        + TimeInterval(modified.tv_nsec) / 1_000_000_000),
+                number: Int(truncatingIfNeeded: status.st_ino),
+                volume: Int(status.st_dev))
         }
     }
 }

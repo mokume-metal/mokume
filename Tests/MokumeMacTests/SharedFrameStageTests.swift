@@ -8,6 +8,7 @@ import Testing
 
 @testable import MokumeCore
 @testable import MokumeMac
+@testable import MokumeCoreTestSupport
 
 /// 道具が出す 2 種類のウィンドウ。
 ///
@@ -27,6 +28,11 @@ struct SharedFrameStageTests {
         let directory = try TestScratch.directory("mokume-viewport")
         defer { try? FileManager.default.removeItem(at: directory) }
         return try body(directory)
+    }
+
+    /// 面へ載せる速さ。枚数だけ動かし、他は `SharedFrameSurfaceTests.numbers` と同じ値に固定する。
+    static func numbers(frame: Int) -> FrameNumbers {
+        FrameNumbers(frameCount: frame, time: Double(frame) / 60, frameRate: 60, frameTimeMs: 16.7)
     }
 
     /// 台へ渡す見た目。
@@ -960,7 +966,7 @@ struct SharedFrameStageTests {
             stage.open()
             #expect(stage.warnings == nil, "絵が来る前から警告を名乗った")
 
-            var spoken = SharedFrameSurfaceTests.numbers(frame: 1)
+            var spoken = SharedFrameStageTests.numbers(frame: 1)
             spoken.warningCount = 2
             spoken.lastWarning = "Transforms are written again every frame"
             try draw(first, frame: 1, gpu: gpu, numbers: spoken)
@@ -970,7 +976,7 @@ struct SharedFrameStageTests {
                     == WarningSummary(count: 2, last: "Transforms are written again every frame"))
 
             // 同じ世代の次の枚数 (何も言い足さない) でも残る
-            var again = SharedFrameSurfaceTests.numbers(frame: 2)
+            var again = SharedFrameStageTests.numbers(frame: 2)
             again.warningCount = spoken.warningCount
             again.lastWarning = spoken.lastWarning
             try draw(first, frame: 2, gpu: gpu, numbers: again)
@@ -995,7 +1001,7 @@ struct SharedFrameStageTests {
             let stage = try SharedFrameStage(gpu: gpu, facet: facet, look: look("no-numbers"))
             defer { stage.close() }
             stage.open()
-            var spoken = SharedFrameSurfaceTests.numbers(frame: 1)
+            var spoken = SharedFrameStageTests.numbers(frame: 1)
             spoken.warningCount = 2
             spoken.lastWarning = "spoken once"
             try draw(shared, frame: 1, gpu: gpu, numbers: spoken)
@@ -1018,7 +1024,7 @@ struct SharedFrameStageTests {
             let gpu = try RenderDevice()
             // ウィンドウを開かない台: 乗り換えても 1 枚目の合図は鳴らず、直前の世代を持ち続ける
             let previous = try publish(in: facet, gpu: gpu, pid: 100, frames: 0, pointerLock: false)
-            var spoken = SharedFrameSurfaceTests.numbers(frame: 1)
+            var spoken = SharedFrameStageTests.numbers(frame: 1)
             spoken.warningCount = 3
             spoken.lastWarning = "from the previous version"
             try draw(previous, frame: 1, gpu: gpu, numbers: spoken)
@@ -1032,7 +1038,7 @@ struct SharedFrameStageTests {
 
             // 死ぬ子 (200) は別の警告を言って 1 枚書き、乗り換えられる
             let dead = try publish(in: facet, gpu: gpu, pid: 200, frames: 0, pointerLock: false)
-            var deadSpoken = SharedFrameSurfaceTests.numbers(frame: 1)
+            var deadSpoken = SharedFrameStageTests.numbers(frame: 1)
             deadSpoken.warningCount = 7
             deadSpoken.lastWarning = "from the dying child"
             try draw(dead, frame: 1, gpu: gpu, numbers: deadSpoken)
@@ -1066,7 +1072,7 @@ struct SharedFrameStageTests {
             preview.stage.displayLinkFired()
             let bare = try #require(preview.panelHeight)
 
-            var spoken = SharedFrameSurfaceTests.numbers(frame: 2)
+            var spoken = SharedFrameStageTests.numbers(frame: 2)
             spoken.warningCount = 1
             spoken.lastWarning = "Transforms are written again every frame, so call this from draw()."
             try draw(first, frame: 2, gpu: gpu, numbers: spoken)
@@ -2296,7 +2302,7 @@ struct SharedFrameStageTests {
 
             // 書き手が 1 枚進めて書くのをやめる。その 1 枚の差し出しが打ち切られる
             try draw(surface, frame: 2, gpu: gpu)
-            if dropped { gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim }
+            if dropped { gpu.dropsNextSubmissionForTesting = DroppedWorkFixture.victim }
             stage.displayLinkFired()
             try #require(stage.presentations == 2, "2 枚目を差し出していない (これでは何も測れない)")
 
@@ -2333,7 +2339,7 @@ struct SharedFrameStageTests {
             stage.displayLinkFired()
 
             try draw(surface, frame: 2, gpu: gpu)
-            gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim
+            gpu.dropsNextSubmissionForTesting = DroppedWorkFixture.victim
             stage.displayLinkFired()
             // 結末を照らす前に、書き手が次の 1 枚を出した。**照会を止めて**その順を作る — 止めないと、
             // 2 枚目の結末が 3 枚目を差し出すリフレッシュの頭で先に照らされ、順が入れ替わらない
@@ -2699,7 +2705,7 @@ struct SharedFrameStageTests {
         let presenter = try FramePresenter(gpu: gpu, pixelFormat: RenderTarget.pixelFormat)
         try shared.write(
             source, using: presenter,
-            numbers: numbers ?? SharedFrameSurfaceTests.numbers(frame: frame),
+            numbers: numbers ?? SharedFrameStageTests.numbers(frame: frame),
             pointerLock: pointerLock, cursorHidden: cursorHidden, selection: selection,
             windowTitle: windowTitle)
         // 名乗りは焼きの結末を見てからなので、結末が届くのを待ってから名乗らせる (#2735)

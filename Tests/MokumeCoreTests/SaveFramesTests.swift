@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import MokumeTestSupport
 import Synchronization
 import Testing
 

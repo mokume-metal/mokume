@@ -71,7 +71,7 @@ import SwiftUI
 /// (``SketchPart/circle(_:_:_:)`` など) は効かない** — 描く時刻が決まらないので、何もせず警告する。描くのは
 /// ``Sketch/draw()`` の中で、ホストのコードは状態を変えるだけにする。
 ///
-/// <!-- example: 組めない 2 つのファイルに分けて書く例で、全部の例を import mokume の 1 ファイルへ束ねて組む検査には入らない。ボタンから呼んだときの値は Tests/MokumeCoreTests/HostCallTests.swift が見る -->
+/// <!-- example: 組めない 2 つのファイルに分けて書く例で、全部の例を import mokume の 1 ファイルへ束ねて組む検査には入らない。ボタンから呼んだときの値は Tests/MokumeMacTests/HostCallTests.swift が見る -->
 /// ```swift
 /// // Game.swift — スケッチを書くファイル
 /// import mokume
