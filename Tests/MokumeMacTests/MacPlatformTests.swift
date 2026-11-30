@@ -111,8 +111,8 @@ struct MacPlatformTests {
         static let settings = SketchSettings(width: 16, height: 16)
     }
 
-    /// 設定の中で画面の一覧を読むスケッチ。**最初の読みだけを控える** — 組み立ては設定を何度か読むので、
-    /// 最後の読みを見ると、最初の読みの後に差し込んでも通ってしまう。設定は型に書くので、読んだ一覧も型に控える。
+    /// 設定の中で画面の一覧を読むスケッチ。**最初の読みだけを控える** — 組み立てが設定を読む数が増えたとき、最後の読みを
+    /// 見ると、最初の読みの後に差し込んでも通ってしまう。設定は型に書くので、読んだ一覧も型に控える。
     private final class ReadsDisplays: Sketch {
         init() {}
         static var seenInSettings: [Display]?

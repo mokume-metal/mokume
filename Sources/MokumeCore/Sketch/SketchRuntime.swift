@@ -163,6 +163,14 @@ package final class SketchRuntime {
     /// 1 を割る値が届かないことを構造で保証できる。
     package let declaredFrameRate: Int
 
+    /// 組み立てに使った、スケッチの型の設定 (`static var settings`)。**1 つの実行で型から読むのは組み立ての 1 度だけ**で、
+    /// 題名など後から設定を引く側 (`SketchPresence`) はこれを読む。
+    ///
+    /// 計算型の設定は読むたびに別の値を返しうるので (`displays`・乱数・時刻を読む設定)、読み直すと題名と大きさが
+    /// 別の読みから来る (#4182)。例外は走っている最中の ``SketchSettings/frameRate`` への代入を見つける読み
+    /// (``warnIfFrameRateWasReassigned()``) だけで、読んだ値は組み立てにも名乗りにも使わない。
+    package let settings: SketchSettings
+
     /// ランタイムが 1 度だけ言う注意の種類。
     enum Warning: Hashable {
         /// 走っている最中に ``SketchSettings/frameRate`` が起動のときの値から変わった。
@@ -716,6 +724,8 @@ package final class SketchRuntime {
     ///     保存された値の復元は区画と別の口なので、偽でも戻る。
     ///   - embedded: ホストのアプリの中 (``SketchView``) で走るか (``isEmbedded``)。**`SketchView` だけが立てる。**
     ///     全画面を読まず・メニューバーの名乗りを出さない。
+    ///   - settings: 呼ぶ側が既に型から読んだ設定 (``settings``)。**ウィンドウの経路 (`SketchApplication`) が渡す** —
+    ///     題名と組み立てが同じ 1 度の読みから来る。省けばここで型から 1 度だけ読む。
     ///
     /// [#1642]: https://github.com/mokume-metal/mokume/issues/1642
     /// [#1619]: https://github.com/mokume-metal/mokume/issues/1619
@@ -732,9 +742,10 @@ package final class SketchRuntime {
         handover: ClockHandover? = nil,
         outputScale: Int = 1,
         presenceClock: @escaping () -> Double = { CACurrentMediaTime() },
-        embedded: Bool = false
+        embedded: Bool = false,
+        settings: SketchSettings? = nil
     ) throws(RenderFailure) {
-        let settings = type(of: sketch).settings
+        let settings = settings ?? type(of: sketch).settings
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
         try Self.checkWindowScale(settings.windowScale)
         let stage =
@@ -749,6 +760,7 @@ package final class SketchRuntime {
                 ? Clock.launching(settings.clock, frameRate: settings.frameRate)
                 : .frameIndex(frameRate: settings.frameRate))
         self.sketch = sketch
+        self.settings = settings
         self.declaredFrameRate = settings.frameRate
         self.windowScale = settings.windowScale
         self.fullScreenDisplay = stage.display
@@ -809,6 +821,7 @@ package final class SketchRuntime {
         let stage = try Self.stage(for: settings, displays: displays)
         let clock = clock ?? .frameIndex(frameRate: settings.frameRate)
         self.sketch = sketch
+        self.settings = settings
         self.declaredFrameRate = settings.frameRate
         self.windowScale = settings.windowScale
         self.fullScreenDisplay = stage.display

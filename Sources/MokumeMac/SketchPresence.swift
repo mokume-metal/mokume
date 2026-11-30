@@ -363,10 +363,11 @@ final class SketchPresence: PresenceAnnouncing {
         menu.insertItem(preview, at: 1)
     }
 
-    /// いま出すべき文言。
-    private func describe(_ source: SketchRuntime) -> Description {
+    /// いま出すべき文言。**題名は組み立てで読んだ設定から採る** (``SketchRuntime/settings``)。型の設定を読み直すと、
+    /// 計算型の設定ではウィンドウと別の題名になりうる (#4182)。
+    func describe(_ source: SketchRuntime) -> Description {
         var description = Self.describe(
-            title: type(of: source.sketch).settings.title,
+            title: source.settings.title,
             executable: (CommandLine.arguments.first as NSString?)?.lastPathComponent
                 ?? ProcessInfo.processInfo.processName,
             pid: ProcessInfo.processInfo.processIdentifier,
