@@ -65,7 +65,7 @@ struct ReplayExternalRunTests {
         /// 値が届いたフレームの番号と、そのフレームに届いた値。
         private(set) var heard: [Int: [String]] = [:]
         private(set) var sawReplaying: Bool?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func setup() {
             sawReplaying = isReplaying
             if attachesBell { attach(bell) }
@@ -83,7 +83,7 @@ struct ReplayExternalRunTests {
     final class Wired: Sketch {
         var inlets: [any Inlet] = []
         var onDraw: (Wired) -> Void = { _ in }
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ inlets: [any Inlet]) {
             self.init()
@@ -103,7 +103,7 @@ struct ReplayExternalRunTests {
         var opened = 0
         private(set) var port: OutsideUDP?
         private(set) var heard: [Int: [String]] = [:]
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func setup() {
             port = createOutsideUDP { [unowned self] in self.opened += 1 }
         }
@@ -309,7 +309,7 @@ struct ReplayExternalRunTests {
         final class Eager: Sketch {
             let input = ExternalQueue<String>(name: "eager", state: .running)
             private(set) var early: [String] = []
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             func setup() { early = input.take() }
             func draw() { background(0.1) }
         }
@@ -328,7 +328,7 @@ struct ReplayExternalRunTests {
         final class Direct: Sketch {
             let input = ExternalQueue<Int>(name: "direct", state: .running)
             private(set) var seen: [Int: [Int]] = [:]
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             func draw() {
                 background(0.1)
                 let taken = input.take()
@@ -357,7 +357,7 @@ struct ReplayExternalRunTests {
         var startFrame = 1
         var takesFloats = false
         private(set) var seen: [Int: Int] = [:]
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(0.1)
             guard frameCount >= startFrame else { return }
@@ -452,7 +452,7 @@ struct ReplayExternalRunTests {
         }
         final class Brief: Sketch {
             let idle = Idle()
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             func setup() {
                 attach(idle)
                 detach(idle)
@@ -470,7 +470,7 @@ struct ReplayExternalRunTests {
         final class Churn: Sketch {
             var input: ExternalQueue<Int>? = ExternalQueue(name: "churn", state: .running)
             weak var dropped: ExternalQueue<Int>?
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             func draw() {
                 background(0.1)
                 if frameCount == 1 {
@@ -526,7 +526,7 @@ struct ReplayExternalRunTests {
         let owned = PluginDoorbell()
         let part = PluginDoorbell()
         private(set) var heard: [Int: [String]] = [:]
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         var plugins: [any Plugin] { [DoorbellPlugin(inlets: [owned, part])] }
         init() { owned.owner = self }
         func draw() {
