@@ -98,7 +98,7 @@ struct BuildDirectoryTests {
     func theFallbackWithoutAPinTellsMalformedApart() {
         #expect(BuildDirectory.fallbackWithoutPin(state: .malformed(.version("../../x"))) == .malformedPin)
         #expect(BuildDirectory.fallbackWithoutPin(state: .malformed(.revision("zz"))) == .malformedPin)
-        for state: DependencyVersion.State in [.unresolved, .notPinned, .unreadable, .noPackage] {
+        for state: DependencyVersion.State in [.unresolved, .notPinned(.noPin), .unreadable, .noPackage] {
             #expect(BuildDirectory.fallbackWithoutPin(state: state) == .unresolved, "\(state)")
         }
         // 弾いた回の名乗りは、値を含まず、`doctor` を指す
@@ -478,6 +478,52 @@ struct BuildPlacementTests {
         let binA = try RunCommand.binPath(in: older, context: a)
         let binB = try RunCommand.binPath(in: newer, context: b)
         #expect(binA != binB)
+    }
+
+    /// **fork から引いた mokume の固定でも鍵を作り、宣言を読み直さない** (#4199)。導きは宣言を 1 度読んでいるので、
+    /// どの依存が mokume かもそれで決める (`dump-package` を重ねて起こさない — #3984・#1067)。読み直していないことは、
+    /// 持ち回りに別の答え (mokume を引かない宣言) を先に置いて見る — 導きの宣言を使わずに持ち回りを引けば、固定が
+    /// 引けず共有しない。
+    ///
+    /// 導きが宣言を読むところ (``RunCommand/dumpPackage(in:running:)``) には差し替えの口が無いので、この検査は実物の
+    /// `dump-package` を 1 回起こす (この suite のほかの導きの検査と同じ)。
+    @Test("fork から引いたスケッチは、その固定の版の置き場を使い、宣言を読み直さない")
+    func aForkedPinKeysTheStoreWithoutReadingTheDeclarationAgain() throws {
+        let store = try BuildDirectoryTests.directory()
+        let sketch = try Self.sketch(pinning: "0.47.0")
+        try """
+            // swift-tools-version: 6.2
+            import PackageDescription
+            let package = Package(
+                name: "hello",
+                products: [.executable(name: "hello", targets: ["hello"])],
+                dependencies: [.package(url: "https://github.com/alice/mokume-fork.git", exact: "0.47.0")],
+                targets: [
+                    .executableTarget(
+                        name: "hello", dependencies: [.product(name: "mokume", package: "mokume-fork")])
+                ]
+            )
+            """.write(
+            to: sketch.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        try """
+            {"originHash":"x","pins":[{"identity":"mokume-fork","kind":"remoteSourceControl",
+             "location":"https://github.com/alice/mokume-fork.git",
+             "state":{"revision":"abc123","version":"0.47.0"}}],"version":3}
+            """.write(
+            to: sketch.appendingPathComponent("Package.resolved"), atomically: true, encoding: .utf8)
+
+        let other = try ForkedDependencyVersionTests.Readers(answering: ForkedDependencyVersionTests.Dump.transitive)
+        #expect(DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: { other($0) }) == .notDeclared)
+
+        let context = try RunCommand.context(
+            in: sketch, invocation: Invocation(place: sketch.path),
+            environment: [BuildDirectory.environmentKey: store.path], resolver: { _, _ in }, afterReading: { _ in })
+        guard case .outside(let url, given: false) = context.place else {
+            Issue.record("fork の固定で共有の置き場を使っていない (導きの宣言を使っていない): \(context.place)")
+            return
+        }
+        #expect(url.lastPathComponent == "0.47.0", "鍵は fork の固定の版")
+        #expect(other.count == 1)
     }
 
     /// **明示されたら理由を確かめない。** 既定を変えたので、戻す口が要る。

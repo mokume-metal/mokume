@@ -359,7 +359,7 @@ struct APIListLocator {
     /// `swift package resolve` は `--scratch-path` を渡さないので、スケッチ直下に約 200MB の
     /// `.build/` を作る。`run` / `watch` は解決を共有の置き場 (`BuildDirectory.resolveSegment`) へ
     /// 固定しているので、`Package.resolved` だけがスケッチ直下にでき、`.build/` は作られない。
-    private func unknownVersionAdvice(_ state: DependencyVersion.State, asset: Asset) -> String {
+    func unknownVersionAdvice(_ state: DependencyVersion.State, asset: Asset) -> String {
         let body = unknownVersionBody(state, asset: asset)
         // 詳細を組む手は、鍵の無い状態では中身が作業ツリーのものになる。名乗る (手を示す回だけ)
         guard asset == .details, body.contains("make api-list") else { return body }
@@ -391,13 +391,21 @@ struct APIListLocator {
 
                   \(makeList)
                 """
-        case .notPinned:
+        // 理由の文は `doctor` と同じ 1 か所が作る。依存の名前 (宣言から来る) は MCP の答えには出さない。
+        // パスで指していると言えるのは、宣言でそう読めたときと、何も読む物が無いときだけ (#4199)
+        case .notPinned(let reason):
+            let path: String
+            switch reason {
+            case .noPin, .providerNotPinned(_, path: true):
+                path = "That is how it looks when the sketch points at mokume by path (while developing\nmokume): build"
+            default:
+                path = "If the sketch points at mokume by path (while developing mokume), build"
+            }
             return """
                 \(subject) is not available here.
 
-                \(head): `Package.resolved` has no pin for `\(Self.identity)`.
-                That is how it looks when the sketch points at mokume by path (while developing
-                mokume): build the \(noun) in the mokume repository and put it here, and it is
+                \(head): \(DependencyVersion.explanation(of: reason, naming: false)).
+                \(path) the \(noun) in the mokume repository and put it here, and it is
                 returned from then on:
 
                   \(makeList)

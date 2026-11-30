@@ -563,8 +563,11 @@ enum DoctorCommand {
                     + "not to a release"
             case .noPackage:
                 return prefix + "no Package.swift here to read it from"
-            case .notPinned, .version, nil:
-                return prefix + "no pin in Package.resolved (pointing at a path does this)"
+            // 理由の文は `DependencyVersion` の 1 か所が作る (MCP の案内と同じ文)。端末の `doctor` だけが依存の名前を出す
+            case .notPinned(let reason):
+                return prefix + DependencyVersion.explanation(of: reason, naming: true)
+            case .version, nil:
+                return prefix + DependencyVersion.explanation(of: .noPin, naming: true)
             }
         }
         guard let tool, !sameRelease(dependency, tool) else {
@@ -588,8 +591,12 @@ enum DoctorCommand {
     /// ``mismatchLine(forPackageAt:tool:)`` の読み。**`Package.resolved` が在るのに読めない回を、
     /// 食い違いが無い回と分ける** — SwiftPM は `Package.resolved` をその場で書き換えるので、書き換えの途中に
     /// 読むと壊れたファイルに見える。
-    nonisolated static func mismatchReading(forPackageAt directory: URL, tool: String?) -> MismatchNotice.Reading {
-        let state = DependencyVersion.state(forPackageAt: directory)
+    ///
+    /// - Parameter declaration: 宣言をどう得るか (``DependencyVersion/state(forPackageAt:declaration:)``)。
+    nonisolated static func mismatchReading(
+        forPackageAt directory: URL, tool: String?, declaration: DependencyVersion.Declaration = .notRead()
+    ) -> MismatchNotice.Reading {
+        let state = DependencyVersion.state(forPackageAt: directory, declaration: declaration)
         if state == .unreadable { return .unreadable }
         guard let tool, case .version(let dependency) = state, !sameRelease(dependency, tool) else {
             return .read(nil)
@@ -619,7 +626,7 @@ enum DoctorCommand {
         private let lock = NSLock()
         private let tool: String?
         private let say: @Sendable (String) -> Void
-        private let reading: @Sendable (URL, String?) -> Reading
+        private let reading: @Sendable (URL, String?, DependencyVersion.Declaration) -> Reading
         /// 前に読めた内容。まだ読めていなければ外側の `nil`。
         private var last: String??
 
@@ -627,11 +634,12 @@ enum DoctorCommand {
         ///   - tool: 道具の配布版。手元ビルドは `nil` (何も言わない)。
         ///   - say: 名乗りの行き先。`run` などは標準出力、`bundle` は報せの書き先、見張りは速さの行を消してから
         ///     書く口 (#685)。
-        ///   - reading: 固定を読む手。**検査が `Package.resolved` を書かずに通すために渡せる形にしてある。**
+        ///   - reading: 固定を読む手 (場所・道具の版・呼び手が読んだ宣言)。**検査が `Package.resolved` を書かずに
+        ///     通すために渡せる形にしてある。**
         init(
             tool: String?, say: @escaping @Sendable (String) -> Void,
-            reading: @escaping @Sendable (URL, String?) -> Reading = {
-                mismatchReading(forPackageAt: $0, tool: $1)
+            reading: @escaping @Sendable (URL, String?, DependencyVersion.Declaration) -> Reading = {
+                mismatchReading(forPackageAt: $0, tool: $1, declaration: $2)
             }
         ) {
             self.tool = tool
@@ -640,8 +648,10 @@ enum DoctorCommand {
         }
 
         /// いまの固定を読み、前に読めた内容から変わった食い違いだけを名乗る。
-        func check(in directory: URL) {
-            guard case .read(let current) = reading(directory, tool) else { return }
+        ///
+        /// - Parameter declaration: 宣言をどう得るか。組む口は導きで読んだ (読もうとした) 宣言を渡す (``BuildContext/declared``)。
+        func check(in directory: URL, declaration: DependencyVersion.Declaration = .notRead()) {
+            guard case .read(let current) = reading(directory, tool, declaration) else { return }
             let changed: Bool = lock.withLock {
                 defer { last = .some(current) }
                 guard case .some(let previous) = last else { return true }

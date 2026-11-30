@@ -98,8 +98,12 @@ struct VerbHelpTests {
         #expect(!DoctorCommand.asksForHelp(["--fast"]))
         #expect(!DoctorCommand.asksForHelp(["-c", "release"]))
         #expect(!DoctorCommand.asksForHelp([]))
-        // 診断の文には、ヘルプの綴りが「脇へ置いた引数」として載らない
-        let text = DoctorCommand.text(for: ["--fast"], workDirectory: nil)
+        // 診断の文には、ヘルプの綴りが「脇へ置いた引数」として載らない。場所は空の置き場にする (走らせた場所を
+        // 読むと、検査の意図の外でリポジトリの根の宣言まで読む)
+        let place = try TestScratch.directory("mokume-doctor-help")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let text = DoctorCommand.text(
+            for: ["--fast"], workDirectory: nil, environment: [:], home: place, currentDirectory: place)
         #expect(text.contains("Ignored arguments doctor does not take: --fast"))
     }
 

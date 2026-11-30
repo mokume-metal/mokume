@@ -124,7 +124,7 @@ enum BundleCommand {
         // 持つ)。共有の置き場には同じ鍵の全スケッチの包みが並ぶので、隣にあるものを
         // 全部入れる下の作りが**他人の資材を配ってしまう**
         let context = BuildContext(
-            configuration: configuration, place: place, product: product)
+            configuration: configuration, place: place, product: product, declared: declared)
         // **道具と固定の版の食い違いを、報せと同じ書き先へ名乗る** (#4074)。束ねる口は解決を先に打たないので、
         // 組んだ後にだけ読む
         let executable = try RunCommand.buildAndResolve(
@@ -944,6 +944,10 @@ enum BundleCommand {
     /// 合わせた全体の期限である。
     nonisolated static let askTimeout: TimeInterval = 30
 
+    /// ``ask(_:timeout:running:)`` が、子が答えなかった回 (起こせなかった・期限で殺した・止めると決めた後だった)
+    /// に返す終了コード。子が自分で終えた回 (0〜255、合図なら `128 + 番号`) とは重ならない。
+    nonisolated static let unansweredStatus: Int32 = -1
+
     /// 本物の問い。**待つ側が期限を持つ** — 越えたら子を殺し、0 以外の答えにする。
     ///
     /// - Parameter running: 起こした子を掴ませる先 (``RunningBuild``)。見張りが渡し、作り直しを止めるときに一緒に
@@ -960,12 +964,16 @@ enum BundleCommand {
 
     /// 子を起こして標準出力を掴み、期限までに終わらなければ殺して 0 以外の答えにする。標準エラーは捨てる。
     /// 起こせなかった・止めると決めた後だった回も 0 以外の答えにする。**検査が任意の子を渡せる形にしてある。**
+    ///
+    /// **標準入力は継がせない** (空のデバイスを渡す)。`mokume mcp` では標準入力が JSON-RPC の経路で、子が読めば
+    /// 要求を奪う。問いは入力を要らない。
     nonisolated static func ask(
         _ process: Process, timeout: TimeInterval, running: RunningBuild? = nil
     ) -> (status: Int32, output: String) {
-        let unanswered: (status: Int32, output: String) = (-1, "")
+        let unanswered: (status: Int32, output: String) = (unansweredStatus, "")
         let deadline = DispatchTime.now() + timeout
         let pipe = Pipe()
+        process.standardInput = FileHandle.nullDevice
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         let exited = ExitWait(for: process)
