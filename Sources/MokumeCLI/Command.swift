@@ -229,8 +229,10 @@ enum Command {
                     Build the sketch and play a record (from run --record or watch --record) back with no
                     window, at full speed, checking every frame against what the record holds: the values the
                     sketch exposed and the picture every 60 frames and at the end. It feeds the record's input,
-                    knob writes and timed observations to the same frames, starts from the record's knob values
-                    and clock, and opens no facets, so nothing from outside gets in. Ends with 0 when every
+                    knob writes and timed observations to the same frames, hands back the messages the record
+                    holds from a TCP, UDP or WebSocket port at the frame they arrived, starts from the record's
+                    knob values and clock, and opens no facets and none of those ports, so nothing from outside
+                    gets in. It reads records of the version this mokume writes. Ends with 0 when every
                     check matched; otherwise it names the first frame that differed and ends with 1. Either way
                     it writes .mokume/replay/report.json, with the time each frame took and the heaviest frame.
                     What is not promised to replay frame for frame (see run --record), as the record names it

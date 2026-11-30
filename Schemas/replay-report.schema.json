@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mokume.org/schemas/replay-report.schema.json",
   "title": "The report of a replay",
-  "description": "What `mokume replay <record>` found when it played a record (`replay-record.schema.json`) back with no window, at full speed, written to `.mokume/replay/report.json` each time it runs. The replay feeds the record's input, knob writes and timed observations to the same advance() they reached, starts from the record's knob values and clock, opens no facets, and checks every step against the values the record holds — the frame number, whether it drew, the exposed values, the picture hash where the record has one, and the last frame. It compares with the record, never with another replay. The tool ends with 0 exactly when `matched` is true.",
+  "description": "What `mokume replay <record>` found when it played a record (`replay-record.schema.json`) back with no window, at full speed, written to `.mokume/replay/report.json` each time it runs. The replay feeds the record's input, knob writes and timed observations to the same advance() they reached, hands the values the record holds from outside the sketch (`external`) back to the same take() in the same advance() without opening a port, starts from the record's knob values and clock, opens no facets, and checks every step against the values the record holds — the frame number, whether it drew, the exposed values, the picture hash where the record has one, and the last frame. It compares with the record, never with another replay. The tool ends with 0 exactly when `matched` is true.",
   "type": "object",
   "required": ["schemaVersion", "record", "matched", "steps", "frames", "mismatches", "unreproducible", "timing"],
   "additionalProperties": false,
@@ -55,12 +55,12 @@
           "description": "The frame number in the record (the replay's own number for a step the record does not list; 0 for the start's knobs)."
         },
         "what": {
-          "enum": ["frame", "drew", "expose", "pixelHash", "step", "last", "params"],
-          "description": "What differed: the frame number the step ended on, whether it drew, an exposed value, the picture hash, a step the record has nothing for but the replay drew or exposed in, the last frame (its number or its hash), or a knob value the sketch did not take as the record has it (it no longer declares the knob, refused the value, or clamped it to another one)."
+          "enum": ["frame", "drew", "expose", "pixelHash", "step", "last", "params", "external"],
+          "description": "What differed: the frame number the step ended on, whether it drew, an exposed value, the picture hash, a step the record has nothing for but the replay drew or exposed in, the last frame (its number or its hash), a knob value the sketch did not take as the record has it (it no longer declares the knob, refused the value, or clamped it to another one), or values from outside that the record holds for the step (`external`) and the replay never took (the sketch no longer makes that input source, or takes from it in another order)."
         },
         "name": {
           "type": "string",
-          "description": "The exposed value's or the knob's name."
+          "description": "The exposed value's or the knob's name, or for `external` the name of the container the values were recorded from."
         },
         "recorded": {
           "type": "string",
