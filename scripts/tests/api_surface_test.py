@@ -932,6 +932,10 @@ class 設定の手本の形(unittest.TestCase):
             "    static var settings: SketchSettings = SketchSettings()",
             "    static let settings = SketchSettings.fullScreen(2)",
             "    public static var settings = SketchSettings()",
+            # 前置きの属性と、括弧を持つ修飾子
+            "    nonisolated(unsafe) static var settings = SketchSettings()",
+            "    @MainActor static var settings = SketchSettings()",
+            "    private(set) static var settings: SketchSettings = SketchSettings()",
             # `static` を付けていない以前の書き方も、格納型なら同じく数える
             "    var settings = SketchSettings()",
             "    let settings = SketchSettings.fullScreen(2)",

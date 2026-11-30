@@ -88,6 +88,31 @@ class 包み(unittest.TestCase):
         # `static` の無い 1 行の計算プロパティは、これまでどおり本体の段 (局所の計算変数として組める)
         self.assertEqual(wrapping.level_of(["var ratio: Float { width / height }"]), wrapping.LEVEL_BODY)
 
+    def test_前置きのある_static_と_class_var_もスケッチの中に置く(self):
+        """属性・修飾子が前に付いた `static` と、継がれる型の `class var` も型の直下にしか書けない (#4182)。"""
+        for snippet in (
+            ["nonisolated(unsafe) static var count = 0"],
+            ["@MainActor static var settings: SketchSettings { .size(800, 600) }"],
+            ["final class var settings: SketchSettings { .size(800, 600) }"],
+            ["class var settings: SketchSettings { .size(800, 600) }"],
+            ["override class var settings: SketchSettings { .size(800, 600) }"],
+            ["private nonisolated(unsafe) static var seen: [Int] = []", "circle(10, 10, 5)"],
+        ):
+            with self.subTest(snippet=snippet):
+                self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_MEMBER)
+                body = wrapping.wrap("Ex", snippet[:1], members=[self.SETTINGS_MEMBER])
+                self.assertNotIn("    func draw() {", body)
+                self.assertIn(f"    {snippet[0]}", body)
+
+    def test_前置きのある計算プロパティもメンバの段(self):
+        for line in (
+            "fileprivate var ratio: Float {",
+            "@MainActor var ratio: Float {",
+            "nonisolated(unsafe) static var ratio: Float {",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(wrapping.level_of([line, "    width / height", "}"]), wrapping.LEVEL_MEMBER)
+
     def test_それ以外は_draw_の本体として置く(self):
         snippet = ["circle(10, 10, 5)"]
         self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_BODY)

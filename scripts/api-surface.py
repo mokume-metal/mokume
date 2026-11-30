@@ -1350,10 +1350,12 @@ def check_vector_ports(
 
 
 # 型の本体の直下に置いた格納型の `settings` (`static var settings = …`・`static var settings: T = …`・`let`)。
-# 計算型 (`static var settings: SketchSettings { … }`) は `=` を持たない。`static` の無い形 (以前の書き方) も数える
+# 計算型 (`static var settings: SketchSettings { … }`) は `=` を持たない。`static` の無い形 (以前の書き方) も数える。
+# 前置きの属性 (`@MainActor`) と括弧を持つ修飾子 (`nonisolated(unsafe)`・`private(set)`) を跨いで見る
 STORED_SETTINGS = re.compile(
-    r"^\s*(?:(?:public|internal|private|fileprivate|static)\s+)*(?:var|let)\s+settings\s*"
-    r"(?::\s*[\w.]+\s*)?=")
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|package|internal|private|fileprivate|static|final|nonisolated|lazy)(?:\([^)]*\))?\s+)*"
+    r"(?:var|let)\s+settings\s*(?::\s*[\w.]+\s*)?=")
 # 型の本体を開く行。**その行の最初の `{` だけ**を型の本体と数える
 TYPE_OPENING = re.compile(r"\b(?:class|struct|enum|actor|extension)\b")
 # 説明文の囲み。文脈の印 (`<!-- example: 文脈 … -->`) は囲みの外にあるので数えない
