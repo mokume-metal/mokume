@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import Synchronization
 
 /// スケッチが依存として解決している mokume の版。
 ///
@@ -55,7 +56,8 @@ nonisolated enum DependencyVersion {
         /// `Package.swift` はあるが `Package.resolved` が無い。**作ったばかりのスケッチの形。**
         /// パスで指している場合も、解決するまでは同じ形なので区別できない。
         case unresolved
-        /// `Package.resolved` は読めたが `mokume` の pin が無い。パス依存は pin を持たないので、
+        /// `Package.resolved` は読めたが `mokume` の pin が無い (fork やミラーから引いたなら、宣言でその依存と
+        /// 決められなかった — ``pinnedIdentity(in:forPackageAt:)``)。パス依存は pin を持たないので、
         /// 本体の開発のときもこの形になる (mokume に依存していない場合も)。
         case notPinned
         /// `Package.resolved` はあるが読めない (壊れている・読み取れない・知らない形式)。
@@ -118,15 +120,82 @@ nonisolated enum DependencyVersion {
     private static func lookup(forPackageAt package: URL) -> Lookup {
         let url = package.appendingPathComponent("Package.resolved")
         guard let resolved = SwiftPM.read(SwiftPM.Resolved.self, at: url) else { return .absent }
+        guard let pinned = pinnedIdentity(in: resolved, forPackageAt: package) else { return .absent }
         // 版が在るのに形が違うなら、改訂へ落とさず弾く (版で固定した pin は改訂も持つ)
-        if let version = resolved.version(of: identity) {
+        if let version = resolved.version(of: pinned) {
             return isVersion(version) ? .pinned(.version(version)) : .malformed(.version(version))
         }
-        if let revision = resolved.revision(of: identity) {
+        if let revision = resolved.revision(of: pinned) {
             return isRevision(revision) ? .pinned(.revision(revision)) : .malformed(.revision(revision))
         }
         return .absent
     }
+
+    /// mokume の pin の identity。**どの依存を mokume と見るかは、ここだけで決める** (#4199)。
+    ///
+    /// - identity が ``identity`` の pin があれば、それ (雛形の形。宣言は読まない)
+    /// - 無ければ、宣言で product ``product`` を引いている依存の identity。fork やミラーから引くと、
+    ///   identity は URL の最後の部品 (`mokume-fork`) になる。**引いている依存がちょうど 1 つのときだけ**
+    ///   決める — 2 つあれば、どちらの版とも言わない
+    /// - 宣言を読めない・どの依存も引いていなければ `nil` (固定が引けない側へ倒れる)
+    private static func pinnedIdentity(
+        in resolved: SwiftPM.Resolved, forPackageAt package: URL
+    ) -> String? {
+        if resolved.pins.contains(where: { $0.identity == identity }) { return identity }
+        guard !resolved.pins.isEmpty, let declared = declaredIdentity(forPackageAt: package),
+            resolved.pins.contains(where: { $0.identity == declared })
+        else { return nil }
+        return declared
+    }
+
+    /// mokume のライブラリの product の名前。
+    static let product = "mokume"
+
+    /// 宣言から求めた、product ``product`` を引いている依存の identity。
+    ///
+    /// **`swift package dump-package` を起こすのは `Package.swift` が在るときだけ** — 無い場所で打つと、
+    /// 道具立ては親のディレクトリのパッケージを読みに行く。**読んだ結果は `Package.swift` の属性ごとに
+    /// 持ち回る** — 起こすのは数百 ms〜数秒かかり、版は作り直しのたびと `doctor` の中で何度も読まれる。
+    /// 読めなかった回 (壊れた宣言・`swift` が無い) も持ち回り、`Package.swift` を書き換えたら読み直す。
+    private static func declaredIdentity(forPackageAt package: URL) -> String? {
+        let manifest = package.appendingPathComponent("Package.swift")
+        var status = stat()
+        guard stat(manifest.path, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else { return nil }
+        let stamp = ManifestStamp(
+            path: package.standardizedFileURL.path, size: Int64(status.st_size),
+            seconds: Int(status.st_mtimespec.tv_sec), nanoseconds: Int(status.st_mtimespec.tv_nsec),
+            number: UInt64(status.st_ino), device: Int64(status.st_dev))
+        if let kept = declaredIdentities.withLock({ $0[stamp.path] }), kept.stamp == stamp {
+            return kept.identity
+        }
+        // 標準エラーは捨てる — 古い形の宣言の警告を、`doctor` の出力や MCP の答えに混ぜない
+        let answer = try? RunCommand.swift(
+            ["package", "dump-package"], in: package, capturing: true, errors: .discard)
+        let found = answer.flatMap { RunCommand.declaration(from: $0).package }.flatMap {
+            declared -> String? in
+            let identities = declared.dependencyIdentities(providingProduct: product)
+            return identities.count == 1 ? identities.first : nil
+        }
+        declaredIdentities.withLock { $0[stamp.path] = (stamp, found) }
+        declarationReads.withLock { $0[stamp.path, default: 0] += 1 }
+        return found
+    }
+
+    /// パッケージの場所ごとに、宣言を読んだ (`dump-package` を起こした) 回数。**検査が数える。**
+    static let declarationReads = Mutex<[String: Int]>([:])
+
+    /// 宣言を読んだときの `Package.swift` の属性。
+    private struct ManifestStamp: Equatable {
+        let path: String
+        let size: Int64
+        let seconds: Int
+        let nanoseconds: Int
+        let number: UInt64
+        let device: Int64
+    }
+
+    /// パッケージの場所ごとの、宣言から求めた identity。
+    private static let declaredIdentities = Mutex<[String: (stamp: ManifestStamp, identity: String?)]>([:])
 
     /// 名前の 1 段にしてよい文字列の長さの上限 (UTF-8 のバイト数)。ファイル名は 255 バイトまでで、
     /// `mokume-api-v<版>.md` や置き場の名前の枠を足しても収まる値。版は `1.2.3`・`0.5.0-beta.1` の長さ、
