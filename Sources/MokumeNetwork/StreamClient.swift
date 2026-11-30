@@ -398,6 +398,10 @@ nonisolated final class ClientSource: MessageSource, Broadcasting, EventTracing,
 
     func start(into queue: ExternalQueue<String>) {
         queue.setState(.unavailable)
+        if let open = StreamSeams.current.open {
+            open("\(kind.label) client")
+            return
+        }
         let connector = StreamConnector(
             kind: kind, endpoint: endpoint, secure: secure, retryAfter: retryAfter,
             connectTimeout: connectTimeout, unsatisfiedReason: unsatisfiedReason,

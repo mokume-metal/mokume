@@ -120,10 +120,14 @@ enum Command {
                     clock (clock: .frames) is recorded; on the wall clock it says why, does not
                     record, and keeps running. The previous run's file at that path is removed when
                     the sketch starts (also when it does not record), and a second run writing to the
-                    same path does not record. What the record cannot hold is named under
-                    unreproducible with its reason, and mokume replay names it too: input from outside
-                    the sketch (a gamepad, MIDI, OSC, a camera or microphone, a movie; not the frames you
-                    give createCapture(frames:)), a dropped or chosen file, a file fetched from a URL,
+                    same path does not record. The messages a TCP, UDP or WebSocket port receives are
+                    recorded with the frame and time they reached the sketch, and mokume replay hands
+                    them back at the same frame without opening the port. What the record cannot hold
+                    is named under unreproducible with its reason, and mokume replay names it too: other
+                    input from outside the sketch (a gamepad, MIDI, OSC, serial, a camera or microphone,
+                    a movie; not the frames you give createCapture(frames:)), the state of a recorded
+                    port once the sketch reads it (state, clientCount, report), a dropped or chosen file, a
+                    file fetched from a URL,
                     a request… load (the frame its result arrives at), a .metal fragment swapped in while
                     it runs, and in a window, reading a sound's analysis (level, spectrum, waveform,
                     isBeat) or a value that follows the sound's clock (soundTime, a sound file's
@@ -140,7 +144,9 @@ enum Command {
                     random numbers cannot be noticed: use random() and time instead to replay what
                     they give. The record keeps the names of the files the sketch loads and the paths
                     of the files dropped or chosen as they are, so an absolute one carries your home
-                    directory and user name: look inside before you hand the record to someone else
+                    directory and user name, and it keeps the messages that arrived with the name of
+                    the port they came through (the host of createTCPClient, the URL of
+                    createWebSocketClient): look inside before you hand the record to someone else
                     \(remoteHelp)
                     """
                 )
@@ -223,8 +229,15 @@ enum Command {
                     Build the sketch and play a record (from run --record or watch --record) back with no
                     window, at full speed, checking every frame against what the record holds: the values the
                     sketch exposed and the picture every 60 frames and at the end. It feeds the record's input,
-                    knob writes and timed observations to the same frames, starts from the record's knob values
-                    and clock, and opens no facets, so nothing from outside gets in. Ends with 0 when every
+                    knob writes and timed observations to the same frames, hands back the messages the record
+                    holds from a TCP, UDP or WebSocket port at the frame they arrived without opening those
+                    ports, starts from the record's knob values and clock, and opens no facets. Other input from
+                    outside the sketch (OSC, MIDI, serial, a gamepad, a camera or microphone) still opens as in a
+                    run, so what it brings in reaches the sketch and OSC sends for real; the replay names such
+                    input as not promised to replay. A message goes back to the port with the same name that the
+                    sketch first took from in the same order; if the sketch now makes two ports of the same name
+                    in the other order, the replay notices only when they were first taken at different frames
+                    or carry different types. It reads records of the version this mokume writes. Ends with 0 when every
                     check matched; otherwise it names the first frame that differed and ends with 1. Either way
                     it writes .mokume/replay/report.json, with the time each frame took and the heaviest frame.
                     What is not promised to replay frame for frame (see run --record), as the record names it

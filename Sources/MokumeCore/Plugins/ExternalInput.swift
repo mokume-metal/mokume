@@ -78,15 +78,26 @@ public nonisolated final class ExternalInput<Value: Sendable>: Sendable {
     ///
     /// 取り出したフレームを ``lastArrival`` に記録する。``Inlet/supply()`` の中で呼ぶ —
     /// スケッチの外で呼ぶと、フレームは 0 として記録される。
+    ///
+    /// **`Codable` な値は、実行の記録 (`mokume run --record`) に載り、記録の再生 (`mokume replay`) では同じフレームの
+    /// 同じ取り出しが記録の値を返す。** 決まりは ``ExternalQueue/take()`` と同じ。
     @MainActor
     public func take() -> Value? {
-        guard let taken = latest.withLock({ slot in defer { slot = nil }; return slot }) else {
-            return nil
+        var taken = latest.withLock { slot in defer { slot = nil }; return slot }
+        let run = activeRun(for: .frame)
+        let frame = run?.frameCount ?? 0
+        let time = run?.authorTime ?? 0
+        if let taker = run?.externalTaker {
+            // 記録している実行は値を控え、流している実行は記録の値に差し替える (届いていた値は捨てる)
+            let live = taken.map { [$0.value] } ?? []
+            if let replayed = taker.takeExternal(live, from: self, named: name, frame: frame, time: time) {
+                taken = replayed.last.map { (value: $0, hostTime: mach_absolute_time()) }
+            }
+        } else if run == nil, taken != nil {
+            ReplayNotice.takenOutsideRun(name)
         }
-        let record = Arrival(
-            frame: activeRun(for: .frame)?.frameCount ?? 0, time: activeRun(for: .frame)?.authorTime ?? 0,
-            hostTime: taken.hostTime)
-        arrival.withLock { $0 = record }
+        guard let taken else { return nil }
+        arrival.withLock { $0 = Arrival(frame: frame, time: time, hostTime: taken.hostTime) }
         return taken.value
     }
 

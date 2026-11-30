@@ -68,6 +68,14 @@ public protocol Inlet: AnyObject {
     /// 機材が無い・抜かれた) を外から読めるようにする。``ExternalInput`` を使うなら、
     /// その ``ExternalInput/report`` を返せばよい。`nil` なら載らない。
     ///
+    /// **実行の記録 (`mokume run --record`) も、これで外から届く値の出どころを見分ける。** 報告を返す `Inlet` が、
+    /// ``supply()`` のたびに ``ExternalQueue``・``ExternalInput`` から `Codable` な値の `take()` をしていれば、取り出した
+    /// 値が記録に載り、記録の再生で同じフレームへ返る。`take()` をせずに終わる ``supply()`` があった `Inlet` と、
+    /// `Codable` でない値を取り出す `Inlet` は、記録が値を持てないので、記録と再生の結果が「再現を保証しない」と
+    /// 理由つきで名乗る。**外から届く値は、すべて入れ物を通して渡す。** 入れ物を通さずに渡した値 (受け取った
+    /// コールバックからスケッチへ直に書くなど) は記録に載らず、記録はそれを見分けられない。入れ物の状態
+    /// (``ExternalQueue/state``) も記録に載らない。
+    ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     var report: SourceReport? { get }
 }

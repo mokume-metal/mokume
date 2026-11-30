@@ -12,7 +12,9 @@ import MokumeDiagnostics
 ///
 /// **同じ版の中の知らない鍵は読み飛ばす** (`JSONDecoder` の既定)。だから、流す側が当てるべきもの (外から届く入力など) を
 /// 記録に足す変更は `schemaVersion` を上げる — 同じ版のまま足すと、この読み手は当てずに流して偽の一致を名乗る。同じ版の
-/// 中で足してよいのは、読み飛ばしても照合の結果が変わらない欄だけである。
+/// 中で足してよいのは、読み飛ばしても照合の結果が変わらない欄だけである。版 2 は、外の入れ物から取り出された値
+/// (`external`) を足した (#3572)。版 1 の記録は、その値を持たずに外の入り口を「記録が持たない」と名乗っていたもので、
+/// この読み手は版の違いを理由に断る。
 package struct ReplayRecord {
     /// 読めない理由 (1 文・英語)。
     package struct Unreadable: Error, Equatable {
@@ -37,6 +39,99 @@ package struct ReplayRecord {
         let expose: [String: ParamValue]
         /// その枚の画素のハッシュ。60 フレームごとの描いた枚にだけある。
         let pixelHash: String?
+        /// その回に外の入れ物から取り出された値 (取り出した順・#3572)。
+        let external: [External]
+    }
+
+    /// 外の入れ物から取り出された値 1 件 (記録の `steps[].external` の 1 項目)。
+    struct External: Decodable {
+        /// 入れ物の名前。
+        let name: String
+        /// 同じ名前の入れ物の中の順 (``ExternalChannels/Key/instance``)。省かれていれば 0。
+        let instance: Int
+        /// 同じ回の中で、その入れ物を取り出した何回目か。省かれていれば 0。
+        let take: Int
+        /// 値。**型を知るのは取り出す入れ物**なので、読む時点では JSON の木のまま持つ。
+        let value: Fragment
+        /// 記録した実行がその入れ物から最初に取り出したフレームの番号 (``ExternalChannels/Taken/firstFrame``)。
+        /// 入れ物ごとに最初の 1 件にだけある。
+        let firstFrame: Int?
+        /// 入れ物の値の型の名前 (``ExternalChannels/Taken/valueType``)。``firstFrame`` と同じ 1 件にだけある。
+        let type: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case name, instance, take, value, firstFrame, type
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            name = try container.decode(String.self, forKey: .name)
+            instance = try container.decodeIfPresent(Int.self, forKey: .instance) ?? 0
+            take = try container.decodeIfPresent(Int.self, forKey: .take) ?? 0
+            value = try container.decode(Fragment.self, forKey: .value)
+            firstFrame = try container.decodeIfPresent(Int.self, forKey: .firstFrame)
+            type = try container.decodeIfPresent(String.self, forKey: .type)
+        }
+    }
+
+    /// 型を決めずに持つ JSON の値。入れ物の値の型へは ``decoded(as:)`` で読み直す。
+    ///
+    /// 整数は 64 bit のまま持つ (`Double` を経ると 2⁵³ を越える桁が落ちる)。有限でない数は、記録が書いた文字列
+    /// (`"nan"`・`"inf"`・`"-inf"`) のまま持ち、読み直すときに数へ戻す。
+    indirect enum Fragment: Codable, Equatable {
+        case null
+        case bool(Bool)
+        case integer(Int64)
+        case unsigned(UInt64)
+        case number(Double)
+        case string(String)
+        case array([Fragment])
+        case object([String: Fragment])
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() {
+                self = .null
+            } else if let value = try? container.decode(Bool.self) {
+                self = .bool(value)
+            } else if let value = try? container.decode(Int64.self) {
+                self = .integer(value)
+            } else if let value = try? container.decode(UInt64.self) {
+                self = .unsigned(value)
+            } else if let value = try? container.decode(String.self) {
+                // 文字列は数より先に見る。記録の読み手は "nan"・"inf" を数としても読めるので、後に回すと
+                // 有限でない数になり、JSON へ書き戻せない
+                self = .string(value)
+            } else if let value = try? container.decode(Double.self) {
+                self = .number(value)
+            } else if let value = try? container.decode([Fragment].self) {
+                self = .array(value)
+            } else {
+                self = .object(try container.decode([String: Fragment].self))
+            }
+        }
+
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .null: try container.encodeNil()
+            case .bool(let value): try container.encode(value)
+            case .integer(let value): try container.encode(value)
+            case .unsigned(let value): try container.encode(value)
+            case .number(let value): try container.encode(value)
+            case .string(let value): try container.encode(value)
+            case .array(let value): try container.encode(value)
+            case .object(let value): try container.encode(value)
+            }
+        }
+
+        /// 入れ物の値の型として読み直す。記録する係と同じ書き方 (有限でない数は文字列) で読む。
+        func decoded<Value: Decodable>(as type: Value.Type) throws -> Value {
+            let decoder = JSONDecoder()
+            decoder.nonConformingFloatDecodingStrategy = .convertFromString(
+                positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+            return try decoder.decode(type, from: try JSONEncoder().encode(self))
+        }
     }
 
     /// 記録の識別子。
@@ -132,7 +227,8 @@ package struct ReplayRecord {
                 Step(
                     step: entry.step, frame: entry.frame, drew: entry.drew, inputs: inputs,
                     params: entry.params ?? [], observeTime: entry.observe.map { Float($0.time) },
-                    expose: (entry.expose ?? [:]).mapValues(\.value), pixelHash: entry.pixelHash))
+                    expose: (entry.expose ?? [:]).mapValues(\.value), pixelHash: entry.pixelHash,
+                    external: entry.external ?? []))
         }
         return ReplayRecord(
             id: file.id, frameRate: file.clock.frameRate, width: file.size.width, height: file.size.height,
@@ -183,6 +279,7 @@ package struct ReplayRecord {
             let observe: Observe?
             let expose: [String: Exposed]?
             let pixelHash: String?
+            let external: [External]?
         }
         struct Note: Decodable {
             let reason: String

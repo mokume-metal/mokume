@@ -11,8 +11,8 @@ import MokumeDiagnostics
 ///
 /// 同じ機械で、何フレーム目の絵もバイト単位で一致させるのに要るもの — 開始の状態 (乱数の種・開始時の
 /// `@Param`・作者の時計の開始の秒と止めているか) と、`advance()` 1 回ごとの入力の束・つまみの変更・時刻を
-/// 指定した観測。加えて、記録を流した側が照らす値として、毎フレームの `expose` の値と、60 フレームごと
-/// + 最後の 1 枚の画素のハッシュを残す。
+/// 指定した観測・外の入れ物 (``ExternalQueue``・``ExternalInput``) から取り出した `Codable` な値。加えて、記録を
+/// 流した側が照らす値として、毎フレームの `expose` の値と、60 フレームごと + 最後の 1 枚の画素のハッシュを残す。
 ///
 /// ## 記録の単位は `advance()` の 1 回
 ///
@@ -37,15 +37,23 @@ import MokumeDiagnostics
 /// (``ReplayClaim/discardPrevious()``)。`watch` の世代の行き先では、行き先に在る記録でないものは消さずに
 /// その回を記録せず、書き終えた記録も行き先に置かれたものを上書きしない (``finish(last:)``)。
 ///
+/// ## 外の入れ物の値 (#3572)
+///
+/// 入れ物の値は、**スケッチへ渡した時点** (``ExternalQueue/take()``・``ExternalInput/take()``) で控える。上限で捨てた
+/// 後・最新の 1 つに畳んだ後の、スケッチが実際に受け取った並びである。1 件ごとに、入れ物の見分け
+/// (``ExternalChannels/Key``) と、取り出したフレームの番号と作者の時計の秒 (``Arrival`` の `frame`・`time`) を持つ。
+/// 届いた瞬間の host time は、機械ごとの起点に依るので載せない。回の外 (`setup()` の中・`Task` の続き) で
+/// 取り出した値は、返す回を決められないので載せず、そう名乗る。
+///
 /// ## 形は足せる向きにだけ変える
 ///
-/// 版は ``schemaVersion``。外から届くメッセージの欄 (`frame`・`time`) など、後の段が足す欄は、未知の鍵として
-/// 読み飛ばせる形にしてある (`Schemas/replay-record.schema.json`)。
+/// 版は ``schemaVersion``。流す側が当てるべきものを足す変更で上げる (`Schemas/replay-record.schema.json`)。
+/// 版 2 は、回に外の入れ物の値 (`external`) を足した。
 ///
 /// [#3570]: https://github.com/mokume-metal/mokume/issues/3570
-package final class ReplayRecorder: UnreproducibleSink {
+package final class ReplayRecorder: ExternalTaker {
     /// 記録の書式の版。
-    static let schemaVersion = 1
+    static let schemaVersion = 2
     /// 画素のハッシュを取るフレーム番号の間隔。**そのフレーム番号が 60 の倍数のとき**に取る。
     static let hashInterval = 60
     /// 書き途中のファイルの名前の末尾。
@@ -68,10 +76,21 @@ package final class ReplayRecorder: UnreproducibleSink {
         static let pictureUnreadable =
             "Replay cannot be checked against every picture (a picture could not be read back to hash it)"
         static let drawFailed = "Replay is not guaranteed (a frame failed to draw)"
-        /// 外から値が届く入り口 (ゲームパッド・MIDI・OSC / TCP / UDP / WebSocket・シリアル・マイク・カメラ・動画) を足した。
-        /// この段の記録は、入り口の値を持たない (#2603 の後段)。`Codable` でない外の値も、この入り口から届く。
+        /// 値を記録に載せない入り口 (ゲームパッド・MIDI・OSC・シリアル・マイク・カメラ・動画・手の姿勢) か、`Codable` でない
+        /// 値の入れ物から値が届く。
         static func outsideInput(_ name: String) -> String {
             "Replay is not guaranteed (input from outside the sketch, which the record does not hold: \(name))"
+        }
+        /// 記録に載せる入れ物の値を、回の外 (`setup()` の中・`Task` の続き) で取り出した。返す回を決められないので
+        /// 載せない (#3572)。
+        static func takenOutsideStep(_ name: String) -> String {
+            "Replay is not guaranteed (a value from outside the sketch was taken outside the delivery of a frame, "
+                + "so the record cannot place it: \(name))"
+        }
+        /// 入り口の状態 (繋がっているか・相手の数) を読んだ。記録は届いた値だけを持ち、状態は持たない (#3572)。
+        static func sourceState(_ name: String) -> String {
+            "Replay is not guaranteed (the state of an input from outside the sketch was read, such as whether it "
+                + "is running or how many clients it has, which the record does not hold: \(name))"
         }
         /// 音の解析の値を読んだ (ウィンドウで録った記録だけ)。ウィンドウでは音が実時間で鳴り、ウィンドウなしで流すときは数で
         /// 進むので、解析の値は割れうる。鳴らすだけの音は名乗らない (#3575)。
@@ -144,6 +163,18 @@ package final class ReplayRecorder: UnreproducibleSink {
     private var resourceHashes: [String: String] = [:]
     /// ファイルを読み直して取ったハッシュの控え (この記録の間だけ)。
     let resourceDigests = ResourceDigests()
+    /// 値を取り出された外の入れ物の台帳。
+    let externalChannels = ExternalChannels()
+    /// 記録に見分けの事実 (`firstFrame`・`type`) を書き終えた入れ物。入れ物ごとに最初の 1 件にだけ書く。
+    private var describedChannels: Set<ExternalChannels.Key> = []
+    /// 記録の値を JSON に書く道具。**1 つを使い回す** — 外の入れ物の値は毎フレーム書くので、値ごとに作らない。
+    private let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(
+            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return encoder
+    }()
 
     /// 開始の状態。
     private struct Start {
@@ -162,6 +193,8 @@ package final class ReplayRecorder: UnreproducibleSink {
         var inputs: [String]
         var params: [NamedParamValue]
         var observeTime: Float?
+        /// この回に外の入れ物から取り出した値 (取り出した順)。1 件が JSON の 1 項目。
+        var external: [String] = []
     }
 
     /// 読んだ資源 1 件 (記録の `resources` の 1 項目)。
@@ -302,6 +335,51 @@ package final class ReplayRecorder: UnreproducibleSink {
         if first != sha256 { noteUnreproducible(Self.Reason.resourceChanged(name)) }
     }
 
+    // MARK: - 外の入れ物
+
+    /// 外の入れ物から値を取り出した。**記録に載せる入れ物なら、開いている回へ控える。** 差し替えはしない (`nil`)。
+    func takeExternal<Value: Sendable>(
+        _ live: [Value], from container: AnyObject, named name: String, frame: Int, time: Float
+    ) -> [Value]? {
+        guard !isFinished, !failed else { return nil }
+        let taken = externalChannels.take(
+            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openStep?.ordinal,
+            frame: frame, valueType: String(describing: Value.self))
+        switch taken.role {
+        case .determinedByFrames:
+            return nil
+        case .outside:
+            // 入り口が供給している間の名乗りは、入り口の名前で実行がする
+            if taken.isNew, !externalChannels.isSupplying { noteUnreproducible(Reason.outsideInput(name)) }
+            return nil
+        case .recorded:
+            break
+        }
+        guard !live.isEmpty else { return nil }
+        guard openStep != nil else {
+            noteUnreproducible(Reason.takenOutsideStep(name))
+            return nil
+        }
+        guard let head = encode(name), let seconds = encode(time) else { return nil }
+        var prefix = "{\"name\":\(head)"
+        if taken.key.instance > 0 { prefix += ",\"instance\":\(taken.key.instance)" }
+        if taken.take > 0 { prefix += ",\"take\":\(taken.take)" }
+        prefix += ",\"frame\":\(frame),\"time\":\(seconds)"
+        // 入れ物の最初の 1 件にだけ、再生が見分けを確かめる事実を書く
+        var description = ""
+        if !describedChannels.contains(taken.key) {
+            guard let type = encode(taken.valueType) else { return nil }
+            description = ",\"firstFrame\":\(taken.firstFrame),\"type\":\(type)"
+        }
+        for value in live {
+            guard let encodable = value as? any Encodable, let json = encode(encodable) else { return nil }
+            openStep?.external.append(prefix + description + ",\"value\":" + json + "}")
+            description = ""
+        }
+        describedChannels.insert(taken.key)
+        return nil
+    }
+
     // MARK: - 回
 
     /// 入力の束を配る回が始まった。**溜めたものをこの回へ持ち込む。** 1 回の `advance()` で 1 度だけ。
@@ -332,7 +410,7 @@ package final class ReplayRecorder: UnreproducibleSink {
         guard !isFinished, !failed else { return }
         let hasContent =
             drew || drawFailed || !step.inputs.isEmpty || !step.params.isEmpty || step.observeTime != nil
-            || !values.isEmpty
+            || !values.isEmpty || !step.external.isEmpty
         guard hasContent else { return }
         if drawFailed { noteUnreproducible(Self.Reason.drawFailed) }
         var line = "{\"step\":\(step.ordinal),\"frame\":\(frame),\"drew\":\(drew)"
@@ -345,6 +423,7 @@ package final class ReplayRecorder: UnreproducibleSink {
             guard let json = encode(Double(time)) else { return }
             line += ",\"observe\":{\"time\":" + json + "}"
         }
+        if !step.external.isEmpty { line += ",\"external\":[" + step.external.joined(separator: ",") + "]" }
         if !values.isEmpty {
             guard let json = encode(values) else { return }
             line += ",\"expose\":" + json
@@ -557,10 +636,6 @@ package final class ReplayRecorder: UnreproducibleSink {
     /// **書けなければ黙って `null` にせず、記録を止める** — `null` はスキーマに無い形で、そのまま完成品に
     /// なれば、読み手が壊れた記録を正しいものとして受け取る。
     private func encode<Value: Encodable>(_ value: Value) -> String? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(
-            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
         do {
             return String(decoding: try encoder.encode(value), as: UTF8.self)
         } catch {

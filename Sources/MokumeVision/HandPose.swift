@@ -50,7 +50,7 @@ import MokumeCore
 ///
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class HandPose: Inlet {
+public final class HandPose: Inlet, UnrecordedSource {
     /// 最新の結果に写っていた手。写っていなければ、また結果がまだ 1 つも届いていなければ空。
     public private(set) var hands: [Hand] = []
     /// 最新の結果の元の絵が届いた瞬間の host time。まだ結果が 1 つも届いていなければ `nil`。

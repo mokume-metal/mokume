@@ -17,6 +17,16 @@ import Synchronization
 // [ADR-0042]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0042-camera-and-audio-standard.md
 
 /// 繋いでいる相手全員へ書ける出どころ (``TCPServer``・``WebSocketServer`` の送る向き)。
+/// TCP・WebSocket の受け口と繋ぎを開く所の継ぎ目。**検査が差す** (UDP の ``DatagramSeams`` と同じく task-local)。
+nonisolated struct StreamSeams: Sendable {
+    /// 受け口 (``StreamSource``) か繋ぎ (``ClientSource``) を開く代わりに呼ぶ手続き。引数は方式の名前 (`tcp`・
+    /// `websocket`)。`nil` なら本物を開く。差したときは何も開かず、列の状態も ``SourceState/unavailable`` のまま。
+    var open: (@Sendable (String) -> Void)?
+
+    /// 開く所が読む値。
+    @TaskLocal static var current = StreamSeams()
+}
+
 protocol Broadcasting: AnyObject {
     /// いま繋いでいる相手の数。
     var clientCount: Int { get }
@@ -290,6 +300,10 @@ nonisolated final class StreamSource: MessageSource, Broadcasting, EventTracing,
 
     func start(into queue: ExternalQueue<String>) {
         queue.setState(.unavailable)
+        if let open = StreamSeams.current.open {
+            open(kind.label)
+            return
+        }
         let listener = StreamListener(
             kind: kind, port: port, host: host, retryAfter: retryAfter,
             received: { texts, unreadable, hostTime in

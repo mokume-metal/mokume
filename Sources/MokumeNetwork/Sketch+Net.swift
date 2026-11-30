@@ -50,6 +50,8 @@ extension Sketch {
     ///   ``SourceState/unavailable`` になり、空けば受け始める
     /// - 繋いでいる相手の数は ``TCPServer/clientCount`` で読める。相手が居ないときの
     ///   ``TCPServer/write(_:)`` は、1 度だけ診断に出す
+    /// - **記録の再生 (`mokume replay`) ではポートを開かない。** 記録した実行が受けた文字列が、同じフレームに届く
+    ///   (``TextPort`` の「記録と再生」)
     ///
     /// Processing の `new Server(this, 5204)` に当たる。
     ///
@@ -61,15 +63,22 @@ extension Sketch {
     ///   ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createTCPServer(_ port: Int) throws(NetworkFailure) -> TCPServer {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
-        return try attached(NetworkFailure.self, calledAs: #function) { tcpServer(port: port) }
+        return try attached(NetworkFailure.self, calledAs: #function) {
+            tcpServer(port: port, replaying: isReplaying)
+        }
     }
 
     /// ``createTCPServer(_:)`` が足すもの (番号は検めてある)。ポートは足したときに開く。走らせずに中身を
     /// 確かめる検査も使う — 外で呼んだ作る口は投げて、何も返さないため (#2740)。
-    func tcpServer(port: Int) -> TCPServer {
+    ///
+    /// - Parameter replaying: 記録を再生している実行か。再生では受け口を作らず、送る先も持たない (#3572)。
+    func tcpServer(port: Int, replaying: Bool = false) -> TCPServer {
+        let name = "tcp :\(port)"
+        if replaying {
+            return TCPServer(port: port, name: name, source: ReplayedSource(), clients: nil, owner: self)
+        }
         let source = StreamSource(kind: .tcp, port: port, warn: { Diagnostics.warn($0) })
-        return TCPServer(
-            port: port, name: "tcp :\(port)", source: source, clients: source, owner: self)
+        return TCPServer(port: port, name: name, source: source, clients: source, owner: self)
     }
 
     /// WebSocket で繋いでくる相手 (ブラウザなど) を待つポートを開く。届いた 1 通ずつを
@@ -104,6 +113,8 @@ extension Sketch {
     ///   ``SourceState/unavailable`` になり、空けば受け始める
     /// - 繋いでいる相手の数は ``WebSocketServer/clientCount`` で読める。相手が居ないときの
     ///   ``WebSocketServer/send(_:)`` は、1 度だけ診断に出す
+    /// - **記録の再生 (`mokume replay`) ではポートを開かない。** 記録した実行が受けた文字列が、同じフレームに届く
+    ///   (``TextPort`` の「記録と再生」)
     ///
     /// 相手なしで確かめるときは、記録した列を ``Sketch/createWebSocketServer(messages:)`` で流す。
     ///
@@ -115,14 +126,19 @@ extension Sketch {
     ///   ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createWebSocketServer(_ port: Int) throws(NetworkFailure) -> WebSocketServer {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
-        return try attached(NetworkFailure.self, calledAs: #function) { webSocketServer(port: port) }
+        return try attached(NetworkFailure.self, calledAs: #function) {
+            webSocketServer(port: port, replaying: isReplaying)
+        }
     }
 
-    /// ``createWebSocketServer(_:)`` が足すもの (番号は検めてある)。``tcpServer(port:)`` と同じく、検査も使う。
-    func webSocketServer(port: Int) -> WebSocketServer {
+    /// ``createWebSocketServer(_:)`` が足すもの (番号は検めてある)。``tcpServer(port:replaying:)`` と同じく、検査も使う。
+    func webSocketServer(port: Int, replaying: Bool = false) -> WebSocketServer {
+        let name = "websocket :\(port)"
+        if replaying {
+            return WebSocketServer(port: port, name: name, source: ReplayedSource(), clients: nil, owner: self)
+        }
         let source = StreamSource(kind: .webSocket, port: port, warn: { Diagnostics.warn($0) })
-        return WebSocketServer(
-            port: port, name: "websocket :\(port)", source: source, clients: source, owner: self)
+        return WebSocketServer(port: port, name: name, source: source, clients: source, owner: self)
     }
 
     /// 記録した文字列の列を、TCP で繋いできた相手から届いたかのように流す。**ポートを開かない。**
@@ -230,6 +246,8 @@ extension Sketch {
     ///   相手 (繋がるのに 5 秒かかっても使えるようにならないもの) は、5 秒で打ち切って繋ぎ直す。止めるのは
     ///   ``TextPort/stop()`` だけ。繋げない・切れたことは、1 度だけ診断に出す
     /// - 繋がっていない間の ``TCPClient/write(_:)`` は、1 度だけ診断に出して何もしない
+    /// - **記録の再生 (`mokume replay`) では繋ぎに行かない。** 記録した実行が受けた文字列が、同じフレームに届く
+    ///   (``TextPort`` の「記録と再生」)
     ///
     /// Processing の `new Client(this, host, port)` に当たる。
     ///
@@ -246,12 +264,20 @@ extension Sketch {
     public func createTCPClient(_ host: String, _ port: Int) throws(NetworkFailure) -> TCPClient {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
         guard Endpoint.isUsable(host: host) else { throw .invalidHost(host) }
-        return try attached(NetworkFailure.self, calledAs: #function) { tcpClient(host: host, port: port) }
+        return try attached(NetworkFailure.self, calledAs: #function) {
+            tcpClient(host: host, port: port, replaying: isReplaying)
+        }
     }
 
     /// ``createTCPClient(_:_:)`` が足すもの (値は検めてある)。繋ぐのは足したときに始める。検査も使う。
-    func tcpClient(host: String, port: Int) -> TCPClient {
+    ///
+    /// - Parameter replaying: 記録を再生している実行か。再生では繋ぎを作らない (#3572)。
+    func tcpClient(host: String, port: Int, replaying: Bool = false) -> TCPClient {
         let target = "\(host):\(port)"
+        if replaying {
+            return TCPClient(
+                target: target, name: "tcp client \(target)", source: ReplayedSource(), clients: nil, owner: self)
+        }
         let source = ClientSource(
             kind: .tcp,
             endpoint: .hostPort(
@@ -293,6 +319,8 @@ extension Sketch {
     ///   相手 (繋がるのに 5 秒かかっても使えるようにならないもの) は、5 秒で打ち切って繋ぎ直す。止めるのは
     ///   ``TextPort/stop()`` だけ。繋げない・切れたことは、1 度だけ診断に出す
     /// - 繋がっていない間の ``WebSocketClient/send(_:)`` は、1 度だけ診断に出して何もしない
+    /// - **記録の再生 (`mokume replay`) では繋ぎに行かない。** 記録した実行が受けた文字列が、同じフレームに届く
+    ///   (``TextPort`` の「記録と再生」)
     ///
     /// 相手なしで確かめるときは、記録した列を ``Sketch/createWebSocketClient(messages:)`` で流す。
     ///
@@ -309,12 +337,18 @@ extension Sketch {
             throw .invalidPort(port)
         }
         return try attached(NetworkFailure.self, calledAs: #function) {
-            webSocketClient(url: url, parsed: parsed)
+            webSocketClient(url: url, parsed: parsed, replaying: isReplaying)
         }
     }
 
-    /// ``createWebSocketClient(_:)`` が足すもの (値は検めてある)。``tcpClient(host:port:)`` と同じく、検査も使う。
-    func webSocketClient(url: String, parsed: (url: URL, secure: Bool, port: Int?)) -> WebSocketClient {
+    /// ``createWebSocketClient(_:)`` が足すもの (値は検めてある)。``tcpClient(host:port:replaying:)`` と同じく、検査も使う。
+    func webSocketClient(
+        url: String, parsed: (url: URL, secure: Bool, port: Int?), replaying: Bool = false
+    ) -> WebSocketClient {
+        if replaying {
+            return WebSocketClient(
+                target: url, name: "websocket client \(url)", source: ReplayedSource(), clients: nil, owner: self)
+        }
         let source = ClientSource(
             kind: .webSocket, endpoint: .url(parsed.url), secure: parsed.secure, target: url,
             warn: { Diagnostics.warn($0) })
@@ -423,6 +457,8 @@ extension Sketch {
     ///   受けていない・このアプリにローカルネットワークの許可が無い・ネットワークが切断されている) は、1 度だけ
     ///   診断に出す。宛先に拒まれた後は、間 (既定 0.5 秒) を空けた次の送信まで拒まれずに終わって初めて
     ///   「送れた」と読み、また診断に出せるように戻る
+    /// - **記録の再生 (`mokume replay`) ではポートを開かず、送りもしない。** 記録した実行が受けた文字列が、同じフレームに届く
+    ///   (``TextPort`` の「記録と再生」)
     ///
     /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。
     ///
@@ -447,6 +483,11 @@ extension Sketch {
             }
         }
         return try attached(NetworkFailure.self, calledAs: #function) {
+            // 記録の再生では、受け口も送り手も作らない (#3572)
+            if isReplaying {
+                return UDPPort(
+                    port: port, name: "udp :\(port)", source: ReplayedSource(), outbound: nil, owner: self)
+            }
             let seams = DatagramSeams.current
             let outbound = destination.map {
                 DatagramSender(

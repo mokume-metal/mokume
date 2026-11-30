@@ -84,7 +84,7 @@ public final class UDPPort: TextPort {
             return
         }
         guard let outbound else {
-            if port == nil {
+            if port == nil || source is ReplayedSource<String> {
                 tellOnce(
                     "recorded",
                     "This UDP port replays recorded messages and has nowhere to send, so "

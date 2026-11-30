@@ -886,6 +886,10 @@ package final class SketchRuntime {
     ///
     /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
     private func registerPlugins() {
+        // 部品を名乗る差込口が `open()` の中で読み取りの API を呼んだら、この実行を引く (``openingPlugins``・#3572)
+        let previousOpening = openingPlugins
+        openingPlugins = self
+        defer { openingPlugins = previousOpening }
         for plugin in sketch.plugins {
             let registry = PluginRegistry()
             plugin.register(into: registry)
@@ -1531,16 +1535,50 @@ package final class SketchRuntime {
     /// 再現を保証しないものを聞く係。記録していれば記録する係、流していれば流す係 (#3575)。どちらでもなければ `nil`。
     var unreproducibleSink: (any UnreproducibleSink)? { replay ?? player }
 
+    /// 外の入れ物の取り出しを受ける係 (#3572)。``unreproducibleSink`` と同じ 2 つ。
+    var externalTaker: (any ExternalTaker)? { replay ?? player }
+
+    /// 記録を流している実行か (``SketchPart/isReplaying``)。
+    var isReplaying: Bool { player != nil }
+
     /// 入り口を足した。**記録が持たない値の出どころなら、その種類を名乗る** (種類ごとに 1 度)。記録と再生の両方で名乗る。
     ///
-    /// 外から値が届く入り口 (``Inlet/report`` を持つもの。ゲームパッド・MIDI・OSC / TCP / UDP / WebSocket・
-    /// シリアル・マイク・カメラ・動画) は、届いた値が `InputState.enqueue` を通らず、記録に載らない (#2603 の後段)。
-    /// 届く値がフレームの数え方だけで決まる入り口 (``FrameDeterminedSource``・`createCapture(frames:)`) は名乗らない。
+    /// 外から値が届く入り口は ``Inlet/report`` を持つ。届いた値は `InputState.enqueue` を通らないので、記録に載るのは
+    /// 入り口が外の入れ物 (``ExternalQueue``・``ExternalInput``) から取り出した `Codable` な値だけである (#3572)。
+    ///
+    /// - 値を記録に載せない入り口 (``UnrecordedSource``) は、足した時点で名乗る
+    /// - ほかの入り口は、値を入れ物から取り出すかを供給のたびに見る (``supplyFromInlets()``)。入れ物から取り出さずに
+    ///   終わった供給があった入り口と、`Codable` でない値の入れ物から取り出す入り口 (マイク・カメラ・動画) を、そこで
+    ///   1 度名乗る。1 度も供給されない入り口は名乗らない (値は `supply()` で渡るので、何も持ち込んでいない)
+    /// - 届く値がフレームの数え方だけで決まる入り口 (``FrameDeterminedSource``・`createCapture(frames:)`) は名乗らない
+    ///
     /// 音を鳴らすだけの入り口も名乗らない — 名乗るのは解析の値を読んだとき (``SoundAnalysisNotice``)。
     private func noteReplaySource(_ inlet: any Inlet) {
-        guard let sink = unreproducibleSink, let report = inlet.report else { return }
-        if let source = inlet as? any FrameDeterminedSource, source.isDeterminedByFrames { return }
-        sink.noteUnreproducible(ReplayRecorder.Reason.outsideInput(report.name))
+        guard let taker = externalTaker, let report = Self.quietReport(of: inlet) else { return }
+        switch Self.replayRole(of: inlet) {
+        case .determinedByFrames, .recorded:
+            return
+        case .outside:
+            taker.noteUnreproducible(ReplayRecorder.Reason.outsideInput(report.name))
+        case nil:
+            taker.externalChannels.watch(inlet)
+        }
+    }
+
+    /// 入り口が、自分の入れ物の値の扱いを決めるなら、その扱い。決めない入り口は `nil` で、値の型で決まる。
+    private static func replayRole(of inlet: any Inlet) -> ExternalChannels.Role? {
+        if let source = inlet as? any FrameDeterminedSource, source.isDeterminedByFrames { return .determinedByFrames }
+        if inlet is any UnrecordedSource { return .outside }
+        return nil
+    }
+
+    /// 入り口の ``Inlet/report`` を、**入り口が「状態を読まれた」と名乗らない形で**読む (#3572)。
+    ///
+    /// 記録に載せる入り口 (TCP・UDP・WebSocket) は、記録か再生をしている実行で状態を読まれると、記録が状態を持たないので
+    /// 名乗る (``SourceStateNotice``)。名乗る先は ``LaunchingSketch/replay`` なので、実行自身が読むとき (足したとき・
+    /// 供給の後・観測の応答) は外しておく。スケッチの読みとは違い、絵にも変数にも届かない。
+    private static func quietReport(of inlet: any Inlet) -> SourceReport? {
+        LaunchingSketch.$replay.withValue(nil) { inlet.report }
     }
 
     // MARK: - 音声トラック ([#3125])
@@ -1714,7 +1752,20 @@ package final class SketchRuntime {
     /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
     private func supplyFromInlets() {
         whileVisitingSeams {
-            Self.visit(&inlets) { $0.supply() } failure: { $0.failure }
+            guard let taker = externalTaker else {
+                Self.visit(&inlets) { $0.supply() } failure: { $0.failure }
+                return
+            }
+            // 記録か再生をしている実行は、入り口ごとに、供給のたびに値を入れ物から取り出したかを見る (#3572)
+            Self.visit(&inlets) { inlet in
+                taker.externalChannels.beginSupply(role: Self.replayRole(of: inlet))
+                inlet.supply()
+                if taker.externalChannels.endSupply(of: inlet), let report = Self.quietReport(of: inlet) {
+                    taker.noteUnreproducible(ReplayRecorder.Reason.outsideInput(report.name))
+                }
+            } failure: {
+                $0.failure
+            }
         }
     }
 
@@ -2129,6 +2180,7 @@ package final class SketchRuntime {
         guard let index = inlets.firstIndex(where: { $0.seam === inlet }) else { return }
         inlets.remove(at: index)
         SeamHomes.forget(inlet)
+        externalTaker?.externalChannels.forget(inlet)
         inlet.close()
     }
 
@@ -3026,7 +3078,7 @@ package final class SketchRuntime {
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     private var inputReports: [SourceReport]? {
-        let reports = inlets.compactMap { $0.seam.report }
+        let reports = inlets.compactMap { Self.quietReport(of: $0.seam) }
         return reports.isEmpty ? nil : reports
     }
 
