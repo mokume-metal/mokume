@@ -77,7 +77,7 @@ struct NoiseFieldTests {
 )
 struct NoiseFieldSketchTests {
     final class Probe: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         var script: ((Probe) -> Void)?
         init() {}
         func draw() { script?(self) }

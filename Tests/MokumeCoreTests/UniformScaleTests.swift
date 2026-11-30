@@ -22,7 +22,7 @@ import Testing
 struct UniformScaleTests {
     /// 検査が差し込んだ 1 枚を描くだけのスケッチ。
     final class Stage: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         var scene: (Stage) -> Void = { _ in }
         init() {}
         func draw() { scene(self) }

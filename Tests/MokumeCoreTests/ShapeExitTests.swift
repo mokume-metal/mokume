@@ -381,6 +381,7 @@ extension ShapeExit {
         let observation = "観測 (差し出した値・測った値)。形に焼き付く値を生まない (Sketch+Expose)"
         let untouched: [String: String] = [
             "sketch": construction, "canvas": construction, "declaredFrameRate": construction,
+            "settings": construction,
             "windowScale": construction, "fullScreenDisplay": construction, "isEmbedded": construction,
             "launchFrameRate": construction, "isOnScreen": construction, "observer": construction,
             "inbox": construction,
@@ -438,7 +439,7 @@ extension ShapeExit {
 
 /// ランタイムを立てるためだけの、何も描かないスケッチ。
 final class RuntimeBlank: Sketch {
-    var settings = SketchSettings(width: 8, height: 8)
+    static var settings = SketchSettings(width: 8, height: 8)
     init() {}
     func draw() {}
 }

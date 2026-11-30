@@ -673,7 +673,7 @@ struct ComputeTests {
         var level: Numbers!
         var show: Shader!
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 8) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 8) }
         func setup() {
             level = try! makeNumbers(count: 1)
             show = try! createShader(ComputeTests.showFirst)

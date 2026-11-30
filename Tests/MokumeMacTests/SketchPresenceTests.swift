@@ -217,7 +217,7 @@ struct SketchPresenceTests {
 struct SketchPresenceClockTests {
     private final class Blank: Sketch {
         init() {}
-        let settings = SketchSettings(width: 16, height: 16)
+        static let settings = SketchSettings(width: 16, height: 16)
     }
 
     /// 検査が進める 2 つの時計。参照で共有する。
@@ -278,7 +278,7 @@ struct SketchPresenceClockTests {
     /// 描いた回数を数えるスケッチ。
     private final class Counting: Sketch {
         init() {}
-        let settings = SketchSettings(width: 16, height: 16)
+        static let settings = SketchSettings(width: 16, height: 16)
         var draws = 0
         func draw() { draws += 1 }
     }

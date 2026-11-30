@@ -65,7 +65,7 @@ struct SoundTrackSeamTests {
             self.ends = ends
             self.attachAt = attachAt
         }
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
         func setup() {
             if attachAt == 0, let probe { attach(probe) }
         }
@@ -256,7 +256,7 @@ struct SoundTrackSeamTests {
         var path = ""
         var first = Probe()
         var late = Probe()
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
         func setup() { attach(first) }
         func draw() {
             background(30, 30, 40)

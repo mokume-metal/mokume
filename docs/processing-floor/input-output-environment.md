@@ -19,7 +19,7 @@ Processing 本体のリファレンスのうち、マウス・キー・時刻・
 
 - **ウィンドウを持つのが、スケッチを実行するプロセスとは限らない。** 直接実行した場合 (`mokume run`・バンドルした `.app`) はそのプロセスがウィンドウを持つが、`mokume watch` では監視するツール側がウィンドウを持ち、`SketchView` ではホストアプリが持ち、`mokume render` ではウィンドウが無い。ウィンドウを操作する API (`noCursor()`・`selectInput()`・`windowTitle()`) は、要求を描画結果と一緒に監視するツール側のウィンドウへ渡し、ウィンドウの無い実行では何も起きない。ウィンドウの API を足すときは、この 4 つの場面を行ごとに書く
 - **描画サイズとウィンドウのサイズは別の数である。** `width`・`height` は起動時に決まり、ウィンドウを広げても変わらない ([ADR-0015](../decisions/0015-metalfx-role.md))。Processing の `windowResize()` はキャンバスの大きさを変えるので、API の意味がそのままでは対応づけられない
-- **設定は関数として呼ばず、`settings` の値として返す。** `size()`・`frameRate()`・`fullScreen()` は、起動時に読む `Sketch.settings` の値にする
+- **設定は関数として呼ばず、`settings` の値として返す。** `size()`・`frameRate()`・`fullScreen()` は、起動時に型から読む `static var settings` (`Sketch.settings`) の値にする
 - **コールバックは、押した 1 回・離した 1 回・動いた 1 件ごとに呼ばれる。** `mouseDragged()` ほかの API ごとの違いは下の行に書く。`func mouseWheel()` のように引数を省くと、コンパイルは通るが一度も呼ばれない API がある (`mouseWheel(deltaX:deltaY:)`・`fileDropped(_:)`)
 - **キーとボタンは数値ではなく型で指定する** ([ADR-0034](../decisions/0034-input-surface-units.md) 決定 1)。`keyCode == UP` は `keyCode == .arrowUp`、`mouseButton == LEFT` は `mouseButton == .left`
 - **読めない・書けないときは投げる。** Processing は `null` を返す。mokume は `DataFailure` を投げ、`setup() throws` の `try` か `try?` で受ける
@@ -42,7 +42,7 @@ Processing 本体のリファレンスのうち、マウス・キー・時刻・
 | --- | --- | --- | --- | --- |
 | `size()` | `SketchSettings.size(_:_:frameRate:title:)`・`SketchSettings(width:height:)` | 同等 | `settings` で返す。1 画素がウィンドウ上の何ポイントに当たるかは `windowScale` (既定 0.5) で、Processing のように 1 画素 = 1 ポイントではない。無い形: レンダラーの指定 (`size(w, h, P3D)`。2D も 3D も同じキャンバスに描く) | [#2437] |
 | `fullScreen()` | `SketchSettings.fullScreen(_:)` | 同等 | 番号でディスプレイを選び、省略すれば 1 (メニューバーのあるディスプレイ)。選んだディスプレイが無ければ別のディスプレイに出さず、起動時に拒否する。無い形: レンダラーの指定、複数のディスプレイにまたがる `SPAN` (マッピングの仕事) | [#2020]・[#2437] |
-| `settings()` | `Sketch.settings` | 同等 | `settings` を返す計算プロパティにする。Processing が `settings()` の中でだけ変数を使えるのと同じく、`displays` など、`settings` の中から読める値で書く | [#2437] |
+| `settings()` | `Sketch.settings` | 同等 | 型の計算プロパティ `static var settings` にする。Processing が `settings()` の中でだけ変数を使えるのと同じく、`displays` (型から読む `Sketch.displays`) など、`static var settings` の中から読める値で書く。インスタンスのプロパティは読めない | [#2437] |
 | `width`・`height` (2 件) | `width`・`height` | 同等 | `Float` (座標の単位)。画素密度 (`pixelDensity`) と書き出し倍率を変えても変わらない。スケッチの実行前に読むと 0 を返して 1 度だけ警告する | — |
 | `pixelWidth`・`pixelHeight` (2 件) | `pixelWidth`・`pixelHeight` | 同等 | 実際にレンダリングしている画素数。画素密度が 1 で書き出し倍率が無ければ `width` と同じ。`pixels` の添字の範囲はこちらの数 | — |
 | `pixelDensity()` | `SketchSettings.pixelDensity` | 持たない | **同じ名前で意味が逆**。Processing は 2 で細かく描くが、mokume は 0 より大きく 1 以下で粗く描いて拡大し、1 を超える指定は設定の組み立て時に拒否する ([ADR-0015](../decisions/0015-metalfx-role.md) が退けた案)。そのまま移した `pixelDensity(2)` は、型は通っても意味が違う。高解像度のディスプレイに鮮明に出すには、全画面表示が `Display.width` (画素) で描くので足りる | [ADR-0015](../decisions/0015-metalfx-role.md) |

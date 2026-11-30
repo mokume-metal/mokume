@@ -11,15 +11,15 @@ import Testing
 /// [#3361]: https://github.com/mokume-metal/mokume/issues/3361
 @Suite("SketchSettings.size(_:_:frameRate:title:)")
 struct SketchSettingsSizeTests {
-    /// `var settings: SketchSettings { .size(…) }` と書いたスケッチ。
+    /// `static var settings: SketchSettings { .size(…) }` と書いたスケッチ。
     private final class Sized: Sketch {
-        var settings: SketchSettings { .size(800, 600) }
+        static var settings: SketchSettings { .size(800, 600) }
         init() {}
         func draw() {}
     }
 
     private final class Configured: Sketch {
-        var settings: SketchSettings { .size(640, 360, frameRate: 30, title: "Waves") }
+        static var settings: SketchSettings { .size(640, 360, frameRate: 30, title: "Waves") }
         init() {}
         func draw() {}
     }
@@ -57,10 +57,10 @@ struct SketchSettingsSizeTests {
 
     @Test("settings に .size(800, 600) と書いたスケッチは、その大きさで起動を組み立てる")
     func aSketchCanDeclareItsSizeWithTheFactory() throws {
-        let sized = try SketchRuntime.stage(for: Sized().settings, displays: { [] })
+        let sized = try SketchRuntime.stage(for: Sized.settings, displays: { [] })
         #expect(sized.width == 800)
         #expect(sized.height == 600)
-        let configured = Configured().settings
+        let configured = Configured.settings
         #expect(configured.frameRate == 30)
         #expect(configured.title == "Waves")
     }

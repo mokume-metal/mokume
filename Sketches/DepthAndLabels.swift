@@ -14,7 +14,7 @@ import mokume
 final class DepthAndLabels: Sketch {
     private var panels: [Canvas] = []
     private var checker: Image!
-    var settings: SketchSettings { SketchSettings(width: 1000, height: 500, title: "depth and labels") }
+    static var settings: SketchSettings { SketchSettings(width: 1000, height: 500, title: "depth and labels") }
 
     func setup() throws {
         panels = try (0..<2).map { _ in try createGraphics(470, 400) }

@@ -246,7 +246,7 @@ class 束(unittest.TestCase):
         lines = source.split("\n")
         self.assertIn("@main", lines)
         self.assertEqual(lines[lines.index("@main") + 1], "final class {{TYPE}}: Sketch {")
-        self.assertIn('    var settings = SketchSettings(width: 400, height: 300, title: "{{NAME}}")', lines)
+        self.assertIn('    static var settings = SketchSettings(width: 400, height: 300, title: "{{NAME}}")', lines)
         self.assertEqual(lines[1], "import mokume")
         self.assertTrue(source.endswith("}\n"))
 

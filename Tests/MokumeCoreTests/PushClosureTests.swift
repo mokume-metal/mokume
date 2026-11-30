@@ -350,7 +350,7 @@ extension CanvasTests {
         // MARK: - スケッチの口
 
         private final class EmptyPop: Sketch {
-            var settings = SketchSettings(width: 8, height: 8)
+            static var settings = SketchSettings(width: 8, height: 8)
             var poppedAt: UInt = 0
             init() {}
             func draw() {

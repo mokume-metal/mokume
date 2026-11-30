@@ -23,7 +23,7 @@ import Testing
 struct InputCallbackSceneExitTests {
     /// 各口の本体を差し込めるスケッチ。黒い下地は `setup()` で 1 度だけ塗る (`draw()` は塗り直さない)。
     final class Scene: Sketch {
-        var settings = SketchSettings(width: 200, height: 200)
+        static var settings = SketchSettings(width: 200, height: 200)
         var stopsInSetup = false
         var onPressed: (Scene) -> Void = { _ in }
         var onReleased: (Scene) -> Void = { _ in }

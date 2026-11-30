@@ -28,7 +28,7 @@ import Testing
 struct RequestSoundTests {
     /// `Task` を起こして、音を `requestSound` で読むスケッチ。
     final class Requesting: Sketch {
-        var settings = SketchSettings(width: 8, height: 8)
+        static var settings = SketchSettings(width: 8, height: 8)
         var path = ""
         /// 機材に出さずに鳴らす流れ。`nil` なら機材。
         var flow: SoundFlow?

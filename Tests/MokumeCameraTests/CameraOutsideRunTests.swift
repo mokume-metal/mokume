@@ -49,7 +49,7 @@ struct CameraOutsideRunTests {
         final class Filming: Sketch {
             var capture: Capture?
             init() {}
-            var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+            static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
             func setup() throws {
                 let red = DisplayImage(width: 4, height: 4, bytes: Array(repeating: [255, 0, 0, 255], count: 16).flatMap { $0 })
                 capture = try createCapture(frames: [red])

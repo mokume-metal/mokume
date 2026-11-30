@@ -1235,7 +1235,7 @@ struct ParticleTests {
     /// [#1640]: https://github.com/mokume-metal/mokume/issues/1640
     final class EmitPerSecond: Sketch {
         static let fps = 50
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 1300, height: 20, frameRate: Self.fps)
         }
         var dots: Particles?

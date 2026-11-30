@@ -80,7 +80,7 @@ struct ShapeSeedExitTests {
 
     /// 台本を `setup()` か `draw()` の中で 1 度だけ走らせるスケッチ。
     final class Probe: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         /// 描き場所。`setup()` で作る
         var layer: Canvas?
         /// `layer` から作った描き場所。`setup()` で作る

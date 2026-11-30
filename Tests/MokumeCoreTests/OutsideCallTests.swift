@@ -123,7 +123,7 @@ struct OutsideCallNoticeTests {
 struct OutsideCallTests {
     /// 最初の `draw()` で `Task` を起こし、その中で頼むスケッチ。
     final class Asking: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         /// `setup()` で止めるか。
         var stopsInSetup = true
         /// `Task` の中で頼むもの。

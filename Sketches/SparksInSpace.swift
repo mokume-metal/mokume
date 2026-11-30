@@ -34,7 +34,7 @@ import mokume
 /// 種を `setup()` で決めてあり、時計はフレーム番号から導くので、**同じ番号のフレームは
 /// 何度描いても同じ絵**になる。
 final class SparksInSpace: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "sparks in space")
     }
 

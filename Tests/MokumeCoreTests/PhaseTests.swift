@@ -89,7 +89,7 @@ struct PhaseFormulaTests {
 struct PhaseRuntimeTests {
     final class Scene: Sketch {
         init() {}
-        let settings = SketchSettings(width: 16, height: 16)
+        static let settings = SketchSettings(width: 16, height: 16)
         var phases: [Float] = []
         var times: [Float] = []
         var jumpTo: Float?

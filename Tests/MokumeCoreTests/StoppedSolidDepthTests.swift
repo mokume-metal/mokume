@@ -719,7 +719,7 @@ struct StoppedSolidDepthTests {
         }
         convenience init() { self.init(interval: .stopped, settling: .carried, scene: .issue) }
 
-        var settings: SketchSettings { SketchSettings(width: 160, height: 160) }
+        static var settings: SketchSettings { SketchSettings(width: 160, height: 160) }
 
         func setup() {
             noLoop()

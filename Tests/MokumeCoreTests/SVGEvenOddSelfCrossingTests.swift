@@ -30,7 +30,7 @@ struct SVGEvenOddSelfCrossingTests {
     }
 
     final class Loaded: Sketch {
-        var settings = SketchSettings(width: 240, height: 160)
+        static var settings = SketchSettings(width: 240, height: 160)
         var path = ""
         var mark: Shape?
         init() {}

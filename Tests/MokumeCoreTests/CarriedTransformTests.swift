@@ -21,7 +21,7 @@ import Testing
 struct CarriedTransformTests {
     /// 各口の本体を差し込めるスケッチ。黒い下地に、輪郭なしで白く塗る。
     final class Scene: Sketch {
-        var settings = SketchSettings(width: 200, height: 200)
+        static var settings = SketchSettings(width: 200, height: 200)
         var onSetup: (Scene) -> Void = { _ in }
         var onDraw: (Scene) -> Void = { _ in }
         var onPressed: (Scene) -> Void = { _ in }

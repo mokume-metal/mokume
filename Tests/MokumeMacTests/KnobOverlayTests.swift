@@ -360,7 +360,7 @@ struct KnobColumnLayoutTests {
 @MainActor
 struct KnobOverlayRenderingTests {
     final class Knobbed: Sketch {
-        var settings = SketchSettings(width: 64, height: 64, frameRate: 60)
+        static var settings = SketchSettings(width: 64, height: 64, frameRate: 60)
         @Param(0...64) var radius: Double = 24
         @Param var filled: Bool = true
         @Param(choices: ["circle", "square"]) var shape: String = "circle"

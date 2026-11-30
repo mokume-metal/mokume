@@ -10,7 +10,7 @@ import Testing
 /// 撮る係の刻みは、**起動のときに読んだ `settings.frameRate`** である ([#1457])。
 ///
 /// 各枚の時刻は時計が決め、時計の刻みは起動のときに決まる。動画の最後の 1 枚の長さは撮る係が
-/// 足す「1 フレームぶん」で、これだけが別の時点の値を読むと、`var settings` と持って走っている
+/// 足す「1 フレームぶん」で、これだけが別の時点の値を読むと、`static var settings = …` と持って走っている
 /// 最中に代入したスケッチでは、各枚の間隔は起動のときのまま最後の 1 枚だけが伸び縮みする。
 /// 測るのは読み戻した `.mov` の「終わり − 最後の枚の時刻」で、各枚の間隔と揃うことも見る。
 ///
@@ -26,16 +26,12 @@ import Testing
 )
 struct RecordingFrameRateTests {
 
-    /// 設定を `var` で持つスケッチ。**`draw()` の中から代入できる。**
+    /// 設定を格納型の `static var` で持つスケッチ。**`draw()` の中から代入できる。**
     final class RetimedSketch: Sketch {
-        nonisolated(unsafe) static var launchFrameRate = 60
         nonisolated(unsafe) static var body: (RetimedSketch) -> Void = { _ in }
 
-        var settings: SketchSettings
-
-        init() {
-            settings = SketchSettings(width: 64, height: 48, frameRate: Self.launchFrameRate)
-        }
+        /// 起動のときの刻みは、組み立てる前に ``RecordingFrameRateTests/run(launchFrameRate:clock:frames:_:)`` が入れる。
+        static var settings = SketchSettings(width: 64, height: 48)
 
         func draw() {
             background(.display(red: 0.06, green: 0.06, blue: 0.09))
@@ -51,7 +47,7 @@ struct RecordingFrameRateTests {
         launchFrameRate: Int, clock: Clock? = nil, frames: Int,
         _ body: @escaping (RetimedSketch) -> Void
     ) throws {
-        RetimedSketch.launchFrameRate = launchFrameRate
+        RetimedSketch.settings = SketchSettings(width: 64, height: 48, frameRate: launchFrameRate)
         RetimedSketch.body = body
         let runtime = try SketchRuntime(
             sketch: RetimedSketch(), gpu: try RenderDevice(), clock: clock)
@@ -105,7 +101,7 @@ struct RecordingFrameRateTests {
             try run(launchFrameRate: 60, frames: 11) { sketch in
                 if sketch.frameCount == 1 {
                     // 読み返せば 5 が返るが、時計は起動のときの 60 で刻み続ける
-                    sketch.settings.frameRate = 5
+                    RetimedSketch.settings.frameRate = 5
                     sketch.beginRecord(path)
                 }
                 if sketch.frameCount == 11 { sketch.endRecord() }
@@ -129,7 +125,7 @@ struct RecordingFrameRateTests {
             // 起動のときより**速い**値を代入する — 最後の 1 枚が縮む側も見る
             try run(launchFrameRate: 30, frames: 11) { sketch in
                 if sketch.frameCount == 1 {
-                    sketch.settings.frameRate = 120
+                    RetimedSketch.settings.frameRate = 120
                     sketch.save(still)
                 }
                 if sketch.frameCount == 2 { sketch.beginRecord(path) }
@@ -177,7 +173,7 @@ struct RecordingFrameRateTests {
                 switch sketch.frameCount {
                 case 1: sketch.beginRecord(first)
                 case 6: sketch.endRecord()
-                case 7: sketch.settings.frameRate = 5
+                case 7: RetimedSketch.settings.frameRate = 5
                 case 8: sketch.beginRecord(second)
                 case 14: sketch.endRecord()
                 default: break

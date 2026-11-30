@@ -33,7 +33,7 @@ import Testing
 struct ShaderBackgroundRebuildTests {
     /// 黒の上に、渡された塗りで面を覆うスケッチ。`draw` の中で走らせる手続きも持てる。
     final class Cover: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         var duringDraw: (() -> Void)?
         var paint: Shader?
 

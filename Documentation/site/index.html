@@ -916,7 +916,7 @@ resetShader()</code></pre></div>
               描く細かさを半分と指定して拡大し、描き終えた絵ににじみ・色ずれ・周辺減光を重ねる。
               指定するのは細かさだけで、コードに拡大は 1 行も出てこない。
             </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>var settings: SketchSettings {
+            <div class="code" data-lang="swift" translate="no"><pre><code>static var settings: SketchSettings {
     SketchSettings(
         width: 960, height: 540, title: "glow and detail", pixelDensity: 0.5)
 }
@@ -1040,7 +1040,7 @@ mokume watch           # 保存したら作り直して差し替える</code></p
 
 @main
 final class MySketch: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "my-sketch")
     }
 

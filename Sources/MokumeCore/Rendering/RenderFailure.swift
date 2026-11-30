@@ -158,7 +158,7 @@ public enum RenderFailure: Error, Equatable, Sendable {
     ///
     /// **構築時に拒否し、別の画面へはフォールバックしない** ([ADR-0020] 決定 5 の 2 行目)。展示でプロジェクタへ
     /// 出すつもりのスケッチが、通知なしに手元の画面を全画面で塞ぐことになるからである。繋がっていなければ
-    /// ウィンドウで開く、としたいスケッチは ``SketchPart/displays`` を読んで自分で選ぶ
+    /// ウィンドウで開く、としたいスケッチは設定の中で ``Sketch/displays`` を読んで自分で選ぶ
     /// (``SketchSettings/fullScreen(_:)`` の例)。
     ///
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md

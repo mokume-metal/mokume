@@ -28,7 +28,7 @@ final class HostProbeSketch: Sketch {
     /// 走らせる前に差し込む。`Sketch` は引数なしで作れる必要があるため。
     nonisolated(unsafe) static var declared: [any Plugin] = []
 
-    var settings: SketchSettings { SketchSettings(width: 32, height: 32, frameRate: 30) }
+    static var settings: SketchSettings { SketchSettings(width: 32, height: 32, frameRate: 30) }
     var plugins: [any Plugin] { Self.declared }
 
     private(set) var pressed: [Key] = []

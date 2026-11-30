@@ -32,7 +32,7 @@ import Testing
 struct RequestFromTaskTests {
     /// `Task` を起こして、絵とモデルを待たずに読むスケッチ。
     final class Requesting: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         /// 読む絵の場所。`nil` なら絵は読まない。
         var imagePath: String?
         /// 読むモデルの場所。`nil` ならモデルは読まない。

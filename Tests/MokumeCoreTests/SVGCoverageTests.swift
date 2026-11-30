@@ -67,7 +67,7 @@ struct SVGCoverageTests {
 
     /// 面へ SVG を置くだけの作品。`path` が変わったら読み直す。
     final class Loaded: Sketch {
-        var settings = SketchSettings(width: 128, height: 128)
+        static var settings = SketchSettings(width: 128, height: 128)
         var path = ""
         private var loaded = ""
         private var mark: Shape?

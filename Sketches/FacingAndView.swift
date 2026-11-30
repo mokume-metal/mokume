@@ -18,7 +18,7 @@ import mokume
 ///
 /// 右が p5.js の `normalMaterial()` に当たる塗りである。
 final class FacingAndView: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 640, title: "facing and view")
     }
 

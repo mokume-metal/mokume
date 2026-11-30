@@ -23,7 +23,7 @@ import mokume
 /// `f.0000` / `f.0060` / `f.0120` 前後を比較する。45枚目だけでは交換を見られない。
 ///
 final class SurfacesAndBlend: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "surfaces and blend")
     }
 

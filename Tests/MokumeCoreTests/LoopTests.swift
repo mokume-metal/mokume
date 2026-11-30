@@ -20,7 +20,7 @@ import Testing
 struct LoopTests {
     /// 手本の NoLoop / Loop / Redraw を 1 つにしたもの。線が上へ 1 段ずつ上がる。
     final class Lines: Sketch {
-        var settings = SketchSettings(width: 32, height: 16)
+        static var settings = SketchSettings(width: 32, height: 16)
         /// `setup()` で止めるか。
         var stopsInSetup = true
         /// 押したときに呼ぶ口。
@@ -189,7 +189,7 @@ struct LoopTests {
         // 呼び出しの外から戻しても、コールバックから戻したとき
         // (``loopFromCallbackStepsOneTargetFrame()``) と同じ 1 フレームぶんになる。
         // `loop()` から描くまでの 0.03 秒でもない
-        #expect(sketch.seenDeltas[1] == 1 / Float(sketch.settings.frameRate))
+        #expect(sketch.seenDeltas[1] == 1 / Float(Lines.settings.frameRate))
     }
 
     // MARK: - 止まっていても応える
@@ -234,7 +234,7 @@ struct LoopTests {
     func deliveredInputIsNotAppliedTwice() throws {
         /// 押したフレームで読める位置を控える。
         final class Positions: Sketch {
-            var settings = SketchSettings(width: 16, height: 16)
+            static var settings = SketchSettings(width: 16, height: 16)
             var seen: [(x: Float, previousX: Float)] = []
             init() {}
             func setup() { noLoop() }
@@ -298,7 +298,7 @@ struct LoopTests {
             var testDescription: String { rawValue }
         }
 
-        var settings = SketchSettings(width: 160, height: 40)
+        static var settings = SketchSettings(width: 160, height: 40)
         var ending: Ending?
         /// `draw()` を `clip(0, 0, 20, 40)` のまま終えるか。
         var clipsAtEnd = false
@@ -415,7 +415,7 @@ struct LoopTests {
     /// 押したときに閉じた列が焼いた光の区間は、描き直しの枚が焼く光をちょうど指す。毎フレーム
     /// 同じ `draw()` だと、直す前に読むのが置き場の残りになり、結果が定まらない
     final class StoppedLitPlacement: Sketch {
-        var settings = SketchSettings(width: 160, height: 40)
+        static var settings = SketchSettings(width: 160, height: 40)
 
         init() {}
         func draw() {
@@ -508,7 +508,7 @@ struct LoopTests {
         try redrawAfterStop(sketch, route: route, stoppedAt: 5)
 
         // 止めていた 5 秒近くは乗らず、ほぼ 0 でもない — 回っているときの 1 枚ぶん
-        #expect(sketch.seenDeltas.last == 1 / Float(sketch.settings.frameRate))
+        #expect(sketch.seenDeltas.last == 1 / Float(Lines.settings.frameRate))
         // **時刻は実時間のまま** (ADR-0025 決定 6)。起点が 0 秒なので、描いた瞬間の `now` に等しい
         #expect(sketch.seenTimes.last == 5)
     }
@@ -520,8 +520,10 @@ struct LoopTests {
         // 最初の 1 枚が 0 秒なので、止めていた長さは `stoppedAt` そのもの。0.004 秒はどちらの
         // フレームレートでも 1 フレーム (120 fps で 0.0083 秒) より短く、3 秒はどちらの上限
         // (24 fps で 0.42 秒) より長い
+        // 設定は型が持つので、他の検査へ残さないよう終わりに既定へ戻す
+        Lines.settings.frameRate = frameRate
+        defer { Lines.settings.frameRate = SketchSettings().frameRate }
         let sketch = Lines()
-        sketch.settings.frameRate = frameRate
         try redrawAfterStop(sketch, route: .fromCallback, stoppedAt: stoppedAt)
 
         #expect(sketch.seenDeltas.last == 1 / Float(frameRate))
@@ -544,7 +546,7 @@ struct LoopTests {
         try runtime.advance()
 
         #expect(sketch.drawCalls == 3)
-        #expect(sketch.seenDeltas[1] == 1 / Float(sketch.settings.frameRate))
+        #expect(sketch.seenDeltas[1] == 1 / Float(Lines.settings.frameRate))
         #expect(sketch.seenTimes[1] == 5)
         // **1 フレームぶんにするのは戻った 1 枚だけ。** 次からは実際に流れた時間
         #expect(abs(sketch.seenDeltas[2] - 0.05) < 1e-5)

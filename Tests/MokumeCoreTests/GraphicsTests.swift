@@ -689,7 +689,7 @@ struct GraphicsTests {
         var outer: Canvas?
         var graphics: Canvas?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 30) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 30) }
         func setup() {
             pulse = creating({ try createShader(
                 "float4 paint(Fragment in, Values values) { \(GraphicsTests.pulse) }") })
@@ -767,7 +767,7 @@ struct GraphicsTests {
         var effect: EffectShader?
         var graphics: Canvas?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
         func setup() {
             effect = creating({ try makeEffect(
                 "float4 effect(Pixel in, Values values) { \(GraphicsTests.pulse) }") })
@@ -820,7 +820,7 @@ struct GraphicsTests {
         var graphics: Canvas?
         private var emitted = false
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 30) }
         func setup() {
             onScreen = creating({ try makeParticles(count: 1) })
             onGraphics = creating({ try makeParticles(count: 1) })

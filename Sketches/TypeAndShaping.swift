@@ -15,7 +15,7 @@ import mokume
 /// 絵文字では部品の幅を足した分だけ長く、ラテンでは詰めを知らないぶん長い。書体は `Helvetica` にして
 /// ある (絵文字は環境が持つ別の書体から引かれる)。説明の小さな字だけは `noTextFont()` で既定の書体へ戻している。
 final class TypeAndShaping: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "type and shaping")
     }
 

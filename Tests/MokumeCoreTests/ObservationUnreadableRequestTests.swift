@@ -19,7 +19,7 @@ import Testing
 struct ObservationUnreadableRequestTests {
     final class Scene: Sketch {
         init() {}
-        let settings = SketchSettings(width: 32, height: 24)
+        static let settings = SketchSettings(width: 32, height: 24)
         var draws = 0
         func draw() {
             draws += 1

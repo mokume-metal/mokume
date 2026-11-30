@@ -15,15 +15,16 @@ import mokume
 /// 線・点の濃さは太さと覆う面積で読む。細い形が突然不透明な1画素へ跳ぶかを観察する。
 /// 低密度は拡大によるぼけ・格子への丸めも見える。三角形で描く経路に、基本図形と同じ
 /// AAや全画素一致を要求する表ではない。既知の細線の制約 (#2172・#2427・#3242) は残る。
-final class RasterAndEdges: Sketch {
-    private let density: Float
+///
+/// 設定は型に書くので、密度ごとに型を分ける。低密度の 2 つは下の継いだ型で、`density` だけを差し替える。
+class RasterAndEdges: Sketch {
+    class var density: Float { 1 }
     private var white: Image?
     private var solid: Shader?
 
-    init() { density = 1 }
-    init(density: Float) { self.density = density }
+    required init() {}
 
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 920, title: "raster and edges", pixelDensity: density)
     }
 
@@ -42,7 +43,7 @@ final class RasterAndEdges: Sketch {
         fill(230)
         textSize(16)
         let drift = Float((frameCount - 1) % 120) / 120
-        text("density \(density) | \(pixelWidth)x\(pixelHeight) | moving offset \(drift)", 20, 25)
+        text("density \(Self.density) | \(pixelWidth)x\(pixelHeight) | moving offset \(drift)", 20, 25)
         text("Each cell: static above / moving below. No effects. Width rows; coordinate offset columns.", 20, 49)
         for (path, label) in ["plain", "shader: white", "texture: white"].enumerated() {
             let left = Float(path * 400)
@@ -88,4 +89,14 @@ final class RasterAndEdges: Sketch {
         fill(255)
         rect(2, 70, 40, weight)
     }
+}
+
+/// `raster-and-edges-075`。同じ表を pixelDensity 0.75 で描く。
+final class RasterAndEdgesAtThreeQuarters: RasterAndEdges {
+    override class var density: Float { 0.75 }
+}
+
+/// `raster-and-edges-050`。同じ表を pixelDensity 0.5 で描く。
+final class RasterAndEdgesAtHalf: RasterAndEdges {
+    override class var density: Float { 0.5 }
 }

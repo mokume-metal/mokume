@@ -46,12 +46,15 @@ struct SetupValueRangeTests {
     // MARK: - frameRate
 
     /// 宣言したフレームレートで何もしないスケッチ。
+    ///
+    /// 型の設定は大域なので、引数なしの `init()` が既定へ戻し、便利初期化子が入れ直す。作った直後に組み立てる前提で、
+    /// 注釈の無い suite が main actor の上で 1 本ずつ走ることに頼る (#4183 で実体と設定の作り方ごと見直す)。
     private final class Scene: Sketch {
-        var settings = SketchSettings(width: 10, height: 10)
-        init() {}
+        static var settings = SketchSettings(width: 10, height: 10)
+        init() { Self.settings = SketchSettings(width: 10, height: 10) }
         convenience init(frameRate: Int) {
             self.init()
-            settings.frameRate = frameRate
+            Self.settings.frameRate = frameRate
         }
         func draw() {}
     }
@@ -91,13 +94,13 @@ struct SetupValueRangeTests {
 
     // MARK: - windowScale (#1624)
 
-    /// ウィンドウを開く倍率で何もしないスケッチ。
+    /// ウィンドウを開く倍率で何もしないスケッチ。型の設定の戻し方と前提は ``Scene`` と同じ。
     private final class Scaled: Sketch {
-        var settings = SketchSettings(width: 10, height: 10)
-        init() {}
+        static var settings = SketchSettings(width: 10, height: 10)
+        init() { Self.settings = SketchSettings(width: 10, height: 10) }
         convenience init(windowScale: Float) {
             self.init()
-            settings.windowScale = windowScale
+            Self.settings.windowScale = windowScale
         }
         func draw() {}
     }
@@ -160,14 +163,14 @@ struct SetupValueRangeTests {
         }
     }
 
-    /// 読むたびに速さが変わる設定。**組み立てまでに読まれる 2 回** (ウィンドウの題名と、ランタイムの
-    /// 組み立て) は 30、以後は 0 を返す。組み立てより前の読みが増えると、組み立てが 0 を読んで
+    /// 読むたびに速さが変わる設定。**組み立てまでに読まれる 1 回** (ウィンドウの経路が読み、ランタイムの
+    /// 組み立てへ渡す・#4182) は 30、以後は 0 を返す。組み立てより前の読みが増えると、組み立てが 0 を読んで
     /// 投げるので、この検査は黙って通らずに赤くなる。
     private final class Fickle: Sketch {
-        private var reads = 0
-        var settings: SketchSettings {
+        private static var reads = 0
+        static var settings: SketchSettings {
             reads += 1
-            return SketchSettings(width: 10, height: 10, frameRate: reads <= 2 ? 30 : 0)
+            return SketchSettings(width: 10, height: 10, frameRate: reads <= 1 ? 30 : 0)
         }
         init() {}
         func draw() {}

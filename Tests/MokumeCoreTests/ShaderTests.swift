@@ -1119,7 +1119,7 @@ struct ShaderTests {
 struct ShaderWatchWithoutYieldingTests {
     /// 黒の上に、渡された塗りで面を覆うスケッチ。`draw` の中で走らせる手続きも持てる。
     final class Idle: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         var duringDraw: (() -> Void)?
         var paint: Shader?
         /// 描いたら作者が止める (`noLoop()`)。

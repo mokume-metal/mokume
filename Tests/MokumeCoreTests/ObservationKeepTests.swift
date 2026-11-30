@@ -120,7 +120,7 @@ struct ObservationKeepTests {
     /// 半径で円を描き、**描いた後に** 半径を 1 足す。描いた入力と `draw()` の終わりの値が違う。
     final class Growing: Sketch {
         @Param(0...1000) var radius: Double = 120
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24, frameRate: 60) }
         func draw() {
             background(0)
             fill(255)
@@ -384,7 +384,7 @@ struct ObservationKeepTests {
         var action: Action = .nothing
         var presses = 0
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24, frameRate: 60) }
         func setup() { noLoop() }
         func draw() {
             background(0)

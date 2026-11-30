@@ -796,7 +796,7 @@ struct CarryOverRegionTests {
     /// `setup()` だけで 1 枚を描く。Processing の Examples を移した 157 本のうち 16 本がこの
     /// 書き方で、`setup()` で描くものは 40 本ある (#1603 の実測)。
     final class DrawnInSetup: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         init() {}
         func setup() {
             background(0, 0, 0)
@@ -821,7 +821,7 @@ struct CarryOverRegionTests {
 
     /// #1654 の再現。`setup()` で、`beginDraw()` で囲まずに描き場所へ `set()` する。
     final class GraphicsSetInSetup: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         let wrapped: Bool
         var layer: Canvas!
         init(wrapped: Bool) { self.wrapped = wrapped }
@@ -862,7 +862,7 @@ struct CarryOverRegionTests {
 
     /// #1655 の再現。効果を掛けた描き場所に、`endDraw()` の後で 1 画素を値を変えずに書き戻す。
     final class EffectsWriteBack: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         let writesBack: Bool
         var layer: Canvas!
         init(writesBack: Bool) { self.writesBack = writesBack }

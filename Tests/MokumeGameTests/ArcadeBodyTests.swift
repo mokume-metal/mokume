@@ -173,7 +173,7 @@ struct ArcadeBodySketchTests {
         /// 各歩の後の (位置, 速さ, 接地)。
         nonisolated(unsafe) static var seen: [(position: Vector2, velocity: Vector2, onFloor: Bool)] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, clock: .frames) }
         func draw() {
             player.velocity.x = keyboard.isPressed(.arrowRight) ? 120 : keyboard.isPressed(.arrowLeft) ? -120 : 0
             if keyboard.justPressed(.space) && player.isOnFloor { player.velocity.y = -300 }

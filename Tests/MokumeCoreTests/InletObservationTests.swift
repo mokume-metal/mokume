@@ -43,7 +43,7 @@ struct InletObservationTests {
     final class Observed: Sketch {
         nonisolated(unsafe) static var declared: [any Plugin] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         var plugins: [any Plugin] { Self.declared }
         func draw() { background(0, 0, 0) }
     }

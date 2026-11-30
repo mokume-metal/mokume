@@ -494,7 +494,7 @@ struct FrameClockTests {
 @MainActor
 struct SketchFrameClockTests {
     final class Probe: Sketch {
-        var settings = SketchSettings(width: 8, height: 4)
+        static var settings = SketchSettings(width: 8, height: 4)
         var onSetup: (Probe) -> Void = { _ in }
         var onDraw: (Probe) -> Void = { _ in }
         init() {}
@@ -505,10 +505,15 @@ struct SketchFrameClockTests {
         }
     }
 
+    /// 設定でフレームの時計 (30 fps) を選んだスケッチ。設定は型に書くので、``Probe`` と型を分ける。
+    final class FramesProbe: Sketch {
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 4, frameRate: 30, clock: .frames) }
+        func draw() { background(0) }
+    }
+
     @Test("設定が .frames なら、ウィンドウの経路は宣言の fps のフレーム番号の時計で、画面へ出す扱いになる")
     func theWindowPathHonoursTheSetting() throws {
-        let sketch = Probe()
-        sketch.settings = SketchSettings(width: 8, height: 4, frameRate: 30, clock: .frames)
+        let sketch = FramesProbe()
         let application = try SketchApplication(sketch: sketch, gpu: RenderDevice(), render: nil)
         defer { application.willTerminate() }
         #expect(application.clock == .frameIndex(frameRate: 30))
@@ -519,8 +524,7 @@ struct SketchFrameClockTests {
         "書き出しの頼みがあれば、設定が .frames でも頼みの刻みで、画面へ出さない扱い",
         .enabled(if: MovieFile.isAvailable, "この機械には ProRes 4444 の符号化器が無い"))
     func aRenderRequestWins() throws {
-        let sketch = Probe()
-        sketch.settings = SketchSettings(width: 8, height: 4, frameRate: 30, clock: .frames)
+        let sketch = FramesProbe()
         let request = try #require(
             RenderRequest(frameRate: 24, frameCount: 1, destination: "/tmp/mokume-never-written.mov"))
         let application = try SketchApplication(sketch: sketch, gpu: RenderDevice(), render: request)

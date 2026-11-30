@@ -12,7 +12,7 @@ import mokume
 /// **右は `Image.filtered`。** 上は年輪の縞を焼いた絵のまま、下は同じ絵に `.threshold(level: 0.5)` を掛けた
 /// 新しい絵で、明るい縞だけが白になって影絵になる。元の絵は変わらないので、上は縞のまま残っている。
 final class FilterAndGauge: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "filter and gauge")
     }
 

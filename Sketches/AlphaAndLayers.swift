@@ -19,7 +19,7 @@ final class AlphaAndLayers: Sketch {
     private let wide = 170
     private let tall = 76
 
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 1060, title: "alpha and layers")
     }
 

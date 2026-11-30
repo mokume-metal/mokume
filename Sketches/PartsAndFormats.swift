@@ -20,7 +20,7 @@ import mokume
 ///
 /// STL が読めなければ (読めない形式・壊れたファイル)、その説明を左に出す。
 final class PartsAndFormats: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 600, title: "parts and formats")
     }
 

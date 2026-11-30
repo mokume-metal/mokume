@@ -17,7 +17,7 @@ final class GradientsAndState: Sketch {
     private var colored = Shape.empty
     private var white: Image!
     private var red: Shader!
-    var settings: SketchSettings { SketchSettings(width: 1040, height: 860, title: "gradients and state") }
+    static var settings: SketchSettings { SketchSettings(width: 1040, height: 860, title: "gradients and state") }
 
     private func ramp(from: Vector2, to: Vector2) -> Gradient {
         .linearGradient((color(255, 130, 45), 0), (color(60, 210, 230), 0.5),

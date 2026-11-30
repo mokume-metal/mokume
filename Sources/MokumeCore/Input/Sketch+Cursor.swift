@@ -8,7 +8,7 @@ extension SketchPart {
     /// `noCursor()` に当たる。全画面でもウィンドウでも同じに働く:
     ///
     /// ```swift
-    /// var settings: SketchSettings { .fullScreen(2) }
+    /// static var settings: SketchSettings { .fullScreen(2) }
     ///
     /// func setup() { noCursor() }
     /// ```
