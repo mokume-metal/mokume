@@ -148,6 +148,7 @@ struct SetupThrowsTests {
         var statuses: [Int32] = []
         application.exitProcess = { statuses.append($0) }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
         defer { application.closeTestWindow() }
         for _ in 0..<3 { application.displayLinkFired() }
         #expect(statuses == [1], "終了コードが 1 を 1 度だけ渡していない: \(statuses)")
@@ -375,6 +376,7 @@ struct SetupThrowsTests {
             closesWhenExiting.append(inlet.closes)
         }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
         defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(statuses == [1])
@@ -393,6 +395,7 @@ struct SetupThrowsTests {
         }
         application.exitProcess = { _ in order.append("exit") }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
         defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(order == ["note", "exit"], "理由を渡してから終わっていない: \(order)")
@@ -454,6 +457,7 @@ struct SetupThrowsTests {
         application.noteStartFailure = { _ in }
         application.exitProcess = { _ in events.append("exit") }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
         defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(events == ["exit"], "印を消した: \(events)")

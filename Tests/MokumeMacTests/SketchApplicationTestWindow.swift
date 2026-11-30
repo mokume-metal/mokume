@@ -9,7 +9,8 @@ extension SketchApplication {
     ///
     /// **ウィンドウを開く検査は、抜けるときに必ずこれを呼ぶ** (`defer`)。`willTerminate()` は駆動源を畳むだけで
     /// ウィンドウを閉じない — 本物のプロセスはその直後に終わるが、検査のプロセスは終わらないので、閉じないウィンドウは
-    /// 画面に並んだまま AppKit が持ち続ける。
+    /// 画面に並んだまま AppKit が持ち続ける。逆にこれは駆動源 (画面のリフレッシュ・予備のタイマー) を畳まないので、
+    /// 抜けるときは `willTerminate()` も呼ぶ — 閉じたウィンドウに駆動を残さない。
     func closeTestWindow() {
         window?.closeReleasingAutosaveName()
     }
@@ -20,7 +21,8 @@ extension SketchApplication {
     /// 開いたままにし、その間に並んで走る検査のウィンドウには名前が付かない。呼んでから名前を確かめるまでを `await` を
     /// 挟まずに走らせれば、他の検査は間に割り込めない。名前を外される側の検査は名前を見ていない。
     static func releaseSketchWindowAutosaveName() {
-        for window in NSApp.windows where window.frameAutosaveName == WindowPlacement.autosaveName {
+        // `NSApp` は `NSApplication.shared` に最初に触れるまで nil なので、`shared` から読む
+        for window in NSApplication.shared.windows where window.frameAutosaveName == WindowPlacement.autosaveName {
             window.setFrameAutosaveName("")
         }
     }

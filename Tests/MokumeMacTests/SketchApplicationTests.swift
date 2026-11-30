@@ -121,21 +121,35 @@ struct SketchApplicationTests {
     }
 
     /// **ウィンドウを開いた検査は、ウィンドウも位置の自動保存の名前も後の検査へ残さない** (#4237)。検査の抜け方は
-    /// ``SketchApplication/closeTestWindow()`` に寄せてある。名前を外すことは次の検査が見る — 実際の経路のウィンドウの
-    /// 名前 (``WindowPlacement/autosaveName``) は、並んで走る検査のウィンドウが持っていて付かないことがある。
-    @Test("検査の抜け方は、実際の経路のウィンドウを閉じ、ウィンドウが無ければ何もしない")
+    /// ``SketchApplication/closeTestWindow()`` に寄せてある。閉じたウィンドウを手元に持ったまま、別のウィンドウが
+    /// 同じ名前 (``WindowPlacement/autosaveName``) を取れるかで見る。並んで走る検査のウィンドウが名前を持っていることが
+    /// あるので、開く前に取り戻し、確かめ終えるまで `await` を挟まない。
+    @Test("検査の抜け方は、実際の経路のウィンドウを閉じて名前を譲り、ウィンドウが無ければ何もしない")
     func closingTheTestWindowLeavesNothingBehind() throws {
         let idle = try makeApplication(Blank())
         idle.closeTestWindow()
         #expect(idle.window == nil)
 
         let application = try makeApplication(Blank())
+        SketchApplication.releaseSketchWindowAutosaveName()
         application.didFinishLaunching()
         defer { application.willTerminate() }
         let window = try #require(application.window)
         #expect(window.isVisible, "検査の前提: ウィンドウが並んでいない")
+        try #require(window.frameAutosaveName == WindowPlacement.autosaveName, "検査の前提: 名前が付いていない")
         application.closeTestWindow()
         #expect(!window.isVisible)
+
+        let next = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 16, height: 8), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        next.isReleasedWhenClosed = false
+        defer { next.closeReleasingAutosaveName() }
+        withExtendedLifetime(window) {
+            #expect(
+                next.setFrameAutosaveName(WindowPlacement.autosaveName),
+                "閉じた検査のウィンドウが名前を持ったまま残っている")
+        }
     }
 
     /// 名前はプロセスの中で 1 枚のウィンドウにしか付かず、閉じても解放されるまで外れない。閉じたウィンドウを手元に
