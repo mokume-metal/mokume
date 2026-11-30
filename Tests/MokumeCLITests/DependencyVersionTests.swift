@@ -602,6 +602,50 @@ struct ForkedDependencyVersionTests {
         #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned)
     }
 
+    /// **置き場の錠を握られていても読める** — 同じ場所で `swift build` / `swift test` が走っている間に読むと、
+    /// 道具立ては置き場の錠を待つ。その `swift test` の中から読むと互いを待って止まった。道具立ては錠を
+    /// 一時ディレクトリの `<置き場の実体のパスの / を _ にした名前>.lock` に置くので、検査はそれを握ったまま読む。
+    /// 期限を越えて殺されれば `nil` になる (待ち時間ではなく、読めた値で見る)。
+    @Test("置き場の錠をほかが握っていても、宣言を読んで fork の版を読む")
+    func readsThePinWhileTheBuildDirectoryIsLocked() throws {
+        let sketch = try makeSketch(
+            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
+        // 道具立ては実体のパスで名付ける (`/var` → `/private/var`)
+        let resolved = try #require(realpath(sketch.path, nil))
+        defer { free(resolved) }
+        let build = String(cString: resolved) + "/.build"
+        let lockName = build.replacingOccurrences(of: "/", with: "_") + ".lock"
+        let lock = FileManager.default.temporaryDirectory.appendingPathComponent(lockName)
+        let descriptor = open(lock.path, O_CREAT | O_RDWR, 0o644)
+        try #require(descriptor >= 0)
+        defer {
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+            try? FileManager.default.removeItem(at: lock)
+        }
+        try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+        #expect(
+            DependencyVersion.declaredIdentity(forPackageAt: sketch, timeout: 10) == "mokume-fork")
+        #expect(DependencyVersion.resolved(forPackageAt: sketch) == "0.47.0")
+    }
+
+    /// **待つ側が期限を持つ。** 宣言を読む子が答えなければ殺し、宣言を読めない側 (`.notPinned`) へ倒れる。
+    /// 殺した回も持ち回り、同じ `Package.swift` では待ち直さない。
+    @Test("宣言を読む子が期限までに答えなければ殺し、固定が引けないと読んで、待ち直さない")
+    func aSilentDeclarationReaderIsKilledAtTheDeadline() throws {
+        let sketch = try makeSketch(
+            dependencies: [Self.fork], uses: [Self.forkProduct], pins: [("mokume-fork", "0.47.0")])
+        let silent = Process()
+        silent.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        silent.arguments = ["600"]
+        let identity = DependencyVersion.declaredIdentity(
+            forPackageAt: sketch, timeout: 0.5, makeProcess: { _ in silent })
+        #expect(identity == nil)
+        #expect(!silent.isRunning, "期限を越えた子が残った")
+        #expect(DependencyVersion.state(forPackageAt: sketch) == .notPinned)
+        #expect(reads(sketch) == 1, "殺した回を持ち回らず、待ち直した")
+    }
+
     private func reads(_ sketch: URL) -> Int {
         DependencyVersion.declarationReads.withLock { $0[sketch.standardizedFileURL.path] ?? 0 }
     }

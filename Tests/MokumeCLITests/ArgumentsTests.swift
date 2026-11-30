@@ -220,8 +220,13 @@ struct ArgumentsTests {
 
     /// **切り分けの口は使い方で止まらない。** いちばん要るときに読めなくなるため。
     @Test("切り分けの口は、知らない引数を無視したと言って続ける")
-    func theDoctorVerbNeverStops() {
-        let text = DoctorCommand.text(for: ["--fast", "-x"], workDirectory: nil)
+    func theDoctorVerbNeverStops() throws {
+        // 場所は空の置き場にする。走らせた場所 (このリポジトリの根) を読むと、検査の意図の外で本体の宣言まで読む
+        let place = try TestScratch.directory("mokume-doctor-flags")
+        defer { try? FileManager.default.removeItem(at: place) }
+        let text = DoctorCommand.text(
+            for: ["--fast", "-x"], workDirectory: nil, environment: [:], home: place,
+            currentDirectory: place)
         #expect(text.hasPrefix("Ignored arguments doctor does not take: --fast -x\n"))
         #expect(text.contains("What the environment provides"))
     }

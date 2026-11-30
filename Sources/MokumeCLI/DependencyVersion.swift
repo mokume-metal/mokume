@@ -156,8 +156,19 @@ nonisolated enum DependencyVersion {
     /// **`swift package dump-package` を起こすのは `Package.swift` が在るときだけ** — 無い場所で打つと、
     /// 道具立ては親のディレクトリのパッケージを読みに行く。**読んだ結果は `Package.swift` の属性ごとに
     /// 持ち回る** — 起こすのは数百 ms〜数秒かかり、版は作り直しのたびと `doctor` の中で何度も読まれる。
-    /// 読めなかった回 (壊れた宣言・`swift` が無い) も持ち回り、`Package.swift` を書き換えたら読み直す。
-    private static func declaredIdentity(forPackageAt package: URL) -> String? {
+    /// 読めなかった回 (壊れた宣言・`swift` が無い・期限を越えた) も持ち回り、`Package.swift` を書き換えたら
+    /// 読み直す。
+    ///
+    /// **置き場の錠を取らない。** 道具立ては置き場 (`.build`) ごとの錠を取ってから宣言を読むので、同じ場所で
+    /// `swift build` や `swift test` が走っている間は待たされる — その `swift test` の中から読めば、互いを
+    /// 待って止まる。宣言を読むだけなので、使い捨ての置き場 (`--scratch-path`) を渡して錠を分け、読み終えたら
+    /// 消す。**待つ側も期限を持つ** (``declarationTimeout``)。越えたら子を殺し、宣言を読めない側へ倒れる。
+    ///
+    /// - Parameter makeProcess: 置き場を受けて、宣言を読む子を作る口。**検査が止まり続ける子を渡せる形にしてある。**
+    static func declaredIdentity(
+        forPackageAt package: URL, timeout: TimeInterval = declarationTimeout,
+        makeProcess: (URL) -> Process = dumpProcess(scratch:)
+    ) -> String? {
         let manifest = package.appendingPathComponent("Package.swift")
         var status = stat()
         guard stat(manifest.path, &status) == 0, (status.st_mode & S_IFMT) == S_IFREG else { return nil }
@@ -168,10 +179,7 @@ nonisolated enum DependencyVersion {
         if let kept = declaredIdentities.withLock({ $0[stamp.path] }), kept.stamp == stamp {
             return kept.identity
         }
-        // 標準エラーは捨てる — 古い形の宣言の警告を、`doctor` の出力や MCP の答えに混ぜない
-        let answer = try? RunCommand.swift(
-            ["package", "dump-package"], in: package, capturing: true, errors: .discard)
-        let found = answer.flatMap { RunCommand.declaration(from: $0).package }.flatMap {
+        let found = readDeclaration(of: package, timeout: timeout, makeProcess: makeProcess).flatMap {
             declared -> String? in
             let identities = declared.dependencyIdentities(providingProduct: product)
             return identities.count == 1 ? identities.first : nil
@@ -179,6 +187,33 @@ nonisolated enum DependencyVersion {
         declaredIdentities.withLock { $0[stamp.path] = (stamp, found) }
         declarationReads.withLock { $0[stamp.path, default: 0] += 1 }
         return found
+    }
+
+    /// 宣言を読む子を待つ上限 (秒)。読むのは 1 秒前後 (同じ機械でビルドが重なると 3 秒ほど) なので、それより
+    /// 十分長く、道具が固まって見えない長さにする。
+    static let declarationTimeout: TimeInterval = 15
+
+    /// 宣言を読む子 (`swift package --scratch-path <置き場> dump-package`)。
+    nonisolated static func dumpProcess(scratch: URL) -> Process {
+        let process = Process()
+        process.executableURL = RunCommand.envURL
+        process.arguments = ["swift", "package", "--scratch-path", scratch.path, "dump-package"]
+        return process
+    }
+
+    /// 使い捨ての置き場で宣言を読む。読めなければ `nil`。標準エラーは捨てる — 古い形の宣言の警告を、
+    /// `doctor` の出力や MCP の答えに混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
+    private static func readDeclaration(
+        of package: URL, timeout: TimeInterval, makeProcess: (URL) -> Process
+    ) -> SwiftPM.Package? {
+        guard
+            let scratch = try? FileManager.default.url(
+                for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: package, create: true)
+        else { return nil }
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let process = makeProcess(scratch)
+        process.currentDirectoryURL = package
+        return RunCommand.declaration(from: BundleCommand.ask(process, timeout: timeout)).package
     }
 
     /// パッケージの場所ごとに、宣言を読んだ (`dump-package` を起こした) 回数。**検査が数える。**
