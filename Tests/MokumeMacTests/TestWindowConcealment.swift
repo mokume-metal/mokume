@@ -26,7 +26,7 @@ import ObjectiveC
 // **前面は扱わない。** 検査のプロセスは `run()` を呼ばないので活動の方針が `.prohibited` のままで、
 // `NSApp.activate()` を呼んでも前面のアプリは変わらない (#3652 の原因の 3 つ目)。
 //
-// **製品には入れない。** このファイルは `MokumeCoreTests` にだけ属し、`Sources/` からは見えない。
+// **製品には入れない。** このファイルは `MokumeMacTests` にだけ属し、`Sources/` からは見えない。
 
 /// 検査の環境で並べたウィンドウを透明にする。効いているかは `TestWindowConcealmentTests` が見る。
 nonisolated enum TestWindowConcealment {

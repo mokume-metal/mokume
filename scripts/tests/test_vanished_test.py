@@ -278,7 +278,7 @@ class ReadFailureMessagesTest(unittest.TestCase):
     def test_does_not_sweep_the_suites_that_check_the_gate_wording(self):
         """関所の文面を検査する Suite の赤は本物の赤で、環境の停止と名乗らない (#2665 の反証 1)。"""
         own = _failed(
-            "MokumeCoreTests.CommandQueueGateWordingTests", "theRefusalNamesTheFirstWait()",
+            "MokumeMacTests.CommandQueueGateWordingTests", "theRefusalNamesTheFirstWait()",
             "Expectation failed: headline.contains(...) " + GATE_CLOSED_MESSAGE,
         )
         out = self.read(_record(own))

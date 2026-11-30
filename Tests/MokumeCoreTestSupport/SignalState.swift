@@ -4,7 +4,7 @@
 import Darwin
 import Testing
 
-@testable import MokumeCore
+import MokumeCore
 
 /// 走者のプロセスに 1 つずつしかない、終わりの合図の受け口と旗 ([#1937])。
 ///

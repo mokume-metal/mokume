@@ -4,7 +4,7 @@
 import Darwin
 import Foundation
 
-@testable import MokumeCore
+import MokumeCore
 
 /// 同じ区画を見ている、**別のプロセスの世代**。
 ///

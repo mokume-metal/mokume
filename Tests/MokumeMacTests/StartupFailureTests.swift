@@ -75,7 +75,7 @@ struct StartupFailureTests {
     /// リポジトリ直下。原文を読む検査が使う。
     static var repositoryRoot: URL {
         URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()  // MokumeCoreTests
+            .deletingLastPathComponent()  // MokumeMacTests
             .deletingLastPathComponent()  // Tests
             .deletingLastPathComponent()  // リポジトリ直下
     }
