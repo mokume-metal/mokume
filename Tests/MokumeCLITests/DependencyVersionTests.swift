@@ -692,6 +692,10 @@ struct ForkedDependencyVersionTests {
         #expect(
             DoctorCommand.mismatchReading(forPackageAt: sketch, tool: "0.46.0", declared: declared)
                 == .read(DoctorCommand.dependencyLine("0.47.0", tool: "0.46.0")))
+        // 作り直しが組むたびに読む名乗りの手も、渡された宣言で読む
+        let said = SaidLines()
+        DoctorCommand.MismatchNotice(tool: "0.46.0", say: { said.append($0) }).check(in: sketch, declared: declared)
+        #expect(said.all == [DoctorCommand.dependencyLine("0.47.0", tool: "0.46.0")])
         #expect(reads(sketch) == 0, "宣言を渡したのに dump-package を起こした")
     }
 
