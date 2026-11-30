@@ -73,6 +73,21 @@ class 包み(unittest.TestCase):
         self.assertEqual(wrapping.wrap("Ex", snippet)[0], "final class Ex: Sketch {")
         self.assertNotIn("    func draw() {", wrapping.wrap("Ex", snippet))
 
+    def test_static_の宣言は1行で閉じていてもスケッチの中に置く(self):
+        """設定は型に書く (#4182)。`draw()` の中へ入れると `static` は組めない。"""
+        for snippet in (
+            ["static var settings: SketchSettings { .size(800, 600) }"],
+            ["static let settings = SketchSettings.fullScreen(2)"],
+            ["private static var count = 0", "circle(10, 10, 5)"],
+        ):
+            with self.subTest(snippet=snippet):
+                self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_MEMBER)
+                body = wrapping.wrap("Ex", snippet[:1], members=[self.SETTINGS_MEMBER])
+                self.assertNotIn("    func draw() {", body)
+                self.assertIn(f"    {snippet[0]}", body)
+        # `static` の無い 1 行の計算プロパティは、これまでどおり本体の段 (局所の計算変数として組める)
+        self.assertEqual(wrapping.level_of(["var ratio: Float { width / height }"]), wrapping.LEVEL_BODY)
+
     def test_それ以外は_draw_の本体として置く(self):
         snippet = ["circle(10, 10, 5)"]
         self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_BODY)

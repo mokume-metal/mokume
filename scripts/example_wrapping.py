@@ -19,7 +19,7 @@
 | 段 | 見分け方 | 包み |
 | --- | --- | --- |
 | 型 | 最初の中身が型の宣言 | `enum <名前> { … }` |
-| メンバ | 段 0 に `func` か計算プロパティがある | `final class <名前>: Sketch { … }` |
+| メンバ | 段 0 に `func` か計算プロパティか `static` の `var` / `let` がある | `final class <名前>: Sketch { … }` |
 | 本体 | それ以外 | `final class <名前>: Sketch { func draw() { … } }` |
 
 型を `enum` で包むのは、複数の例が同じ名前 (`MySketch` など) を名乗っても衝突させない
@@ -98,6 +98,10 @@ _MEMBER = re.compile(
     r"(?:func|init|deinit|subscript)\b"
 )
 _COMPUTED = re.compile(r"^(?:public\s+|internal\s+|private\s+|static\s+)*var\s+\w+\s*:\s*[^=]*\{\s*$")
+# `static` の `var` / `let`。**型の直下にしか書けない**ので、1 行で閉じる計算プロパティ
+# (`static var settings: SketchSettings { .size(800, 600) }`) でもメンバの段と読む。`draw()` の中へ
+# 入れると `static properties may only be declared on a type` で組めない (#4182)
+_STATIC = re.compile(r"^(?:(?:public|internal|private|fileprivate)\s+)*static\s+(?:var|let)\b")
 # `var` / `let` の宣言とその名前。**字下げの無い行だけを見る** — 字下げのある行は関数の中の
 # 局所変数で、型のメンバとはぶつからない
 _STORED = re.compile(
@@ -171,7 +175,7 @@ def level_of(snippet: list[str]) -> str:
     if _TYPE.match(meaningful[0]):
         return LEVEL_TYPE
     for line in snippet:
-        if _MEMBER.match(line) or _COMPUTED.match(line):
+        if _MEMBER.match(line) or _COMPUTED.match(line) or _STATIC.match(line):
             return LEVEL_MEMBER
     return LEVEL_BODY
 
