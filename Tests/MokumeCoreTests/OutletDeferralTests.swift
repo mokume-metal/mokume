@@ -30,7 +30,7 @@ struct OutletDeferralTests {
         nonisolated(unsafe) static var declared: [any Outlet] = []
         nonisolated(unsafe) static var body: (LightSketch) -> Void = { _ in }
 
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         var plugins: [any Plugin] { [FrameSyncTests.OutletPlugin(outlets: Self.declared)] }
 
         func draw() {
@@ -185,7 +185,7 @@ struct OutletDeferralTests {
     /// 打ち切ったことにし、そのフレームでも保存を頼む。
     final class StoppedSaver: Sketch {
         nonisolated(unsafe) static var directory = URL(fileURLWithPath: "/")
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func setup() { noLoop() }
         func draw() {
             canvas.gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim

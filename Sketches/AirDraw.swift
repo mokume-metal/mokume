@@ -45,7 +45,7 @@ import mokume
 ///
 /// [#3587]: https://github.com/mokume-metal/mokume/issues/3587
 final class AirDraw: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 640, height: 480, title: "air draw")
     }
 

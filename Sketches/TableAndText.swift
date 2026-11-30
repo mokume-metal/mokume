@@ -21,7 +21,7 @@ import mokume
 ///
 /// [#1964]: https://github.com/mokume-metal/mokume/issues/1964
 final class TableAndText: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 560, title: "table and text")
     }
 

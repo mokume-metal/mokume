@@ -336,7 +336,7 @@ struct OutputScaleGraphicsTests {
 
 /// `draw(into:)` の中で、描き場所へ赤い四角と太さ 2 の線を描き、`image` で置く。
 private final class DrawIntoSketch: Sketch {
-    var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
     private var layer: Canvas!
 
     func setup() throws { layer = try createGraphics(64, 64) }

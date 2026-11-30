@@ -18,7 +18,7 @@ import mokume
 /// 色抜きで濃淡だけになり、白い芯と黒い点は反転で入れ替わる。時計はフレーム番号から
 /// 導くので、**同じ番号のフレームは何度描いても同じ絵**になる。
 final class EffectsAndCustom: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "effects and custom")
     }
 

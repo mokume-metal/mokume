@@ -31,7 +31,7 @@ import mokume
 /// `--render` は45枚でも長い連番でも未到着の像。失敗の切り分けには資源の診断も要る。
 ///
 final class CrowdAndModel: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 600, title: "crowd and model")
     }
 

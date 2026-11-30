@@ -43,7 +43,7 @@ import Testing
 struct LaunchedByToolTests {
     /// 何も描かないスケッチ。
     private final class Blank: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 16, frameRate: 60) }
         func draw() { background(0) }
     }
 

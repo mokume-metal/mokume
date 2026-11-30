@@ -28,7 +28,7 @@ struct DrawIntoTests {
 
     /// 台本を最初の `draw()` で 1 度だけ走らせるスケッチ。本体は 64×64。
     final class Probe: Sketch {
-        var settings: SketchSettings = {
+        static var settings: SketchSettings = {
             var settings = SketchSettings(width: 64, height: 64)
             // 刻みを毎回ちょうど 1 / fps にする (粒の数が実時間で揺れない)
             settings.clock = .frames
@@ -671,7 +671,7 @@ struct DrawIntoTests {
     @Test("usesFrameHistory は閉包の中でも本体の面の答え")
     func usesFrameHistoryReadsTheMainSurface() throws {
         final class Temporal: Sketch {
-            var settings: SketchSettings {
+            static var settings: SketchSettings {
                 SketchSettings(width: 64, height: 64, pixelDensity: 0.5, upscale: .temporal)
             }
             var pad: Canvas?

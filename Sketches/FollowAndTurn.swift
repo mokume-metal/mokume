@@ -20,7 +20,7 @@ import mokume
 ///
 /// [#2423]: https://github.com/mokume-metal/mokume/issues/2423
 final class FollowAndTurn: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "follow and turn")
     }
 

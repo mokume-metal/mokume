@@ -17,7 +17,7 @@ final class MovieSketch: Sketch {
     nonisolated(unsafe) static var onSetup: (MovieSketch) throws -> Void = { _ in }
     nonisolated(unsafe) static var onDraw: (MovieSketch) -> Void = { _ in }
     init() {}
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 8, height: 8, frameRate: Self.frameRate, clock: Self.clockMode)
     }
     func setup() throws { try Self.onSetup(self) }

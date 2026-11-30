@@ -32,7 +32,7 @@ struct OrbitSensitivityTests {
         var thenPlain = false
         var seen: Orbit?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             if let inertia {

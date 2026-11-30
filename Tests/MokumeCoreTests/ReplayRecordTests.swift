@@ -1106,7 +1106,7 @@ struct ReplayRecordingRuntimeTests {
     /// つまみ 1 つで状態が変わり、押されたキーとフレーム番号を `expose` する検査用のスケッチ。
     final class Playground: Sketch {
         @Param(0...300) var radius: Double = 100
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(Float(radius / 300))
             expose("frame", frameCount)
@@ -1118,7 +1118,7 @@ struct ReplayRecordingRuntimeTests {
     /// 止めて、入力の束ごとに描き直す検査用のスケッチ。
     final class Stopper: Sketch {
         var scrolled: [Float] = []
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func setup() { noLoop() }
         func draw() {
             background(0.2)
@@ -1285,7 +1285,7 @@ struct ReplayRecordingRuntimeTests {
 
     /// 作者の時計の秒を `expose` する検査用のスケッチ。
     final class Timed: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func draw() {
             background(0.1)
             expose("time", time)
@@ -1469,7 +1469,7 @@ struct ReplayRecordingRuntimeTests {
     /// 束を持つ検査用のスケッチ。
     final class Wired: Sketch {
         var bundle: [any Inlet] = []
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         var plugins: [any Plugin] { [InletPlugin(inlets: bundle)] }
         init() {}
         convenience init(_ inlets: [any Inlet]) {
@@ -1548,7 +1548,7 @@ struct ReplayRecordingRuntimeTests {
     func fileContentsAreNotInTheRecord() throws {
         final class Fetcher: Sketch {
             var url = ""
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             init() {}
             convenience init(_ url: String) {
                 self.init()
@@ -1586,7 +1586,7 @@ struct ReplayRecordingRuntimeTests {
         final class ImageFetcher: Sketch {
             var url = ""
             var withKind = false
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             init() {}
             convenience init(_ url: String, withKind: Bool) {
                 self.init()
@@ -1630,7 +1630,7 @@ struct ReplayRecordingRuntimeTests {
     /// `setup()` が投げるスケッチ。
     final class BadSetup: Sketch {
         struct Failure: Error {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         func setup() throws { throw Failure() }
         func draw() { background(0.1) }
     }
@@ -1699,7 +1699,7 @@ struct ReplayRecordingRuntimeTests {
     func aNonFiniteParamDefaultStillMakesAValidRecord() throws {
         final class Wild: Sketch {
             @Param var gain: Double = .nan
-            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
             func draw() { background(0.1) }
         }
         let directory = try scratch()

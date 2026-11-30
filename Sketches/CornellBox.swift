@@ -22,7 +22,7 @@ import mokume
 ///
 /// 視点は回さない — 正面から覗く構図そのものが Cornell box の約束で、静止画で読める。
 final class CornellBox: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 640, height: 640, title: "cornell box")
     }
 

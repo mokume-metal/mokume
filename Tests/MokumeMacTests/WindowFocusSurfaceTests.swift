@@ -27,7 +27,7 @@ struct WindowTitleChildTests {
     final class Retitler: Sketch {
         var title: String?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(0)
             if let title { windowTitle(title) }

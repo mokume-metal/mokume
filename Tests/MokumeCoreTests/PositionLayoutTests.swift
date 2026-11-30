@@ -1122,7 +1122,7 @@ struct PositionLayoutDrawingTests {
         var positions: Numbers!
         var fill: Computation!
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
         func setup() throws {
             cube = createShape {
                 noStroke()

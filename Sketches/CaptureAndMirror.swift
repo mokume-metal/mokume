@@ -53,7 +53,7 @@ import mokume
 ///
 /// [#3392]: https://github.com/mokume-metal/mokume/issues/3392
 final class CaptureAndMirror: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "capture and mirror")
     }
 

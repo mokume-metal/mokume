@@ -19,7 +19,7 @@ import mokume
 /// `Helvetica` にしてある (既定の書体は字を重なった部品で持つので、穴として返らない
 /// 字がある)。説明の小さな字だけは `noTextFont()` で既定の書体へ戻している。
 final class TypeAndMeasure: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "type and measure")
     }
 

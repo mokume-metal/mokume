@@ -11,7 +11,7 @@ import mokume
 final class OrderAndEffects: Sketch {
     private var pad: Canvas!
     private var mosaic: EffectShader!
-    var settings: SketchSettings { SketchSettings(width: 1200, height: 280, title: "order and effects") }
+    static var settings: SketchSettings { SketchSettings(width: 1200, height: 280, title: "order and effects") }
 
     func setup() throws {
         pad = try createGraphics(220, 180)

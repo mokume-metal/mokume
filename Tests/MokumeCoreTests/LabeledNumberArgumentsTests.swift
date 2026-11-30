@@ -152,7 +152,7 @@ struct LabeledNumberArgumentsTests {
 )
 struct LabeledRandomArgumentsTests {
     final class Blank: Sketch {
-        var settings = SketchSettings(width: 8, height: 8)
+        static var settings = SketchSettings(width: 8, height: 8)
         init() {}
         func draw() {}
     }

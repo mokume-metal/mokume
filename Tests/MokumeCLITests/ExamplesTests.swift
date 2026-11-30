@@ -37,7 +37,7 @@ enum ExamplesFixture {
 
         @main
         final class {{TYPE}}: Sketch {
-            var settings = SketchSettings(width: 400, height: 300, title: "{{NAME}}")
+            static var settings = SketchSettings(width: 400, height: 300, title: "{{NAME}}")
             func draw() {
                 \(body)
             }

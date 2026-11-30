@@ -80,7 +80,7 @@ struct DisplayOutputTests {
     final class AlternatingSketch: Sketch {
         nonisolated(unsafe) static var declared: [any Outlet] = []
 
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         var plugins: [any Plugin] { [OutletPlugin(outlets: Self.declared)] }
 
         /// フレーム `frame` で塗る明るさ (8 bit)。偶数フレームが白。

@@ -22,7 +22,7 @@ import mokume
 /// `f.0036`(暗い青・拍 2)・`f.0048`(黄・拍 3)・`f.0060`(暗い青・拍 4。四角は 1 つ目に戻る) を目安に、
 /// 背景が切り替わることを確認。
 final class MIDIAndBeat: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "midi and beat")
     }
 

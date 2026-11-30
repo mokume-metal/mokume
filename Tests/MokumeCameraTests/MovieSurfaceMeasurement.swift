@@ -139,7 +139,7 @@ final class SurfaceScene: Sketch {
     nonisolated(unsafe) static var onSetup: (SurfaceScene) throws -> Void = { _ in }
     nonisolated(unsafe) static var onDraw: (SurfaceScene) -> Void = { _ in }
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, frameRate: 120) }
+    static var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, frameRate: 120) }
     func setup() throws { try Self.onSetup(self) }
     func draw() { Self.onDraw(self) }
 

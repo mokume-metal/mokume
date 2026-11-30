@@ -16,7 +16,7 @@ import mokume
 ///
 /// [SurfaceAndGrain]: SurfaceAndGrain
 final class BandAndPattern: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "band and pattern")
     }
 

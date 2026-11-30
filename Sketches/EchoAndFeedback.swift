@@ -21,7 +21,7 @@ import mokume
 /// 回り、跡が渦を巻いて消える。右は白地に黒い跡で、左の色を反転した絵になる。最初のフレームは前の絵が透明なので、
 /// 跡は無い。
 final class EchoAndFeedback: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "echo and feedback")
     }
 

@@ -14,7 +14,7 @@ import Testing
 struct ObservationTimeTests {
     final class Scene: Sketch {
         init() {}
-        let settings = SketchSettings(width: 64, height: 48)
+        static let settings = SketchSettings(width: 64, height: 48)
         var stop = false
         var blue = false
         var startRecording: String?
@@ -271,7 +271,7 @@ struct ObservationTimeTests {
     /// `TimeAndScrub` の形: 矢印キーで `jumpTime(time + 0.25)` する作品。
     final class Scrubs: Sketch {
         init() {}
-        let settings = SketchSettings(width: 32, height: 24)
+        static let settings = SketchSettings(width: 32, height: 24)
         var callbackTimes: [Float] = []
         var drawTimes: [Float] = []
         func draw() {

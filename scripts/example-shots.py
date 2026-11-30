@@ -1145,7 +1145,7 @@ def generate(root: pathlib.Path, shots: list[Shot], package: pathlib.Path) -> No
             # 例か文脈が自分で `settings` を宣言していれば、wrap はこれを足さない — 絵の大きさは
             # 例の宣言が決める (#2229・wrap の注記)
             members=[
-                f"var settings = SketchSettings(width: {shot.width}, height: {shot.height},"
+                f"static var settings = SketchSettings(width: {shot.width}, height: {shot.height},"
                 f' title: "{shot.name}")'
             ],
         )

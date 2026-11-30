@@ -51,7 +51,7 @@ import mokume
 /// パドル操作後の成功は保証しない。ウィンドウの実時間で待つ秒数は決定論の入力ではない。
 ///
 final class BricksAndBall: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 480, height: 270, title: "bricks and ball", clock: .frames)
     }
 

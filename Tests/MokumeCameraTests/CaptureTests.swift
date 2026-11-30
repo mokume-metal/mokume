@@ -21,7 +21,7 @@ final class CaptureSketch: Sketch {
     nonisolated(unsafe) static var onSetup: (CaptureSketch) throws -> Void = { _ in }
     nonisolated(unsafe) static var onDraw: (CaptureSketch) -> Void = { _ in }
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+    static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
     func setup() throws { try Self.onSetup(self) }
     func draw() {
         background(0, 0, 0)
