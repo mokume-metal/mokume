@@ -295,10 +295,9 @@ SYMBOL_GRAPH_FLAGS := -Xswiftc -emit-symbol-graph \
 # (空の指定で組んだ後に既定の make を打つと、そこでまた組み直しになる)
 #
 # **型を広く書き換えて誤りを集めるときは、release で誤りの後も組み続ける**:
-#   swift build -c release -Xswiftc -enable-testing -Xswiftc -continue-building-after-errors
+#   swift build -c release -Xswiftc -continue-building-after-errors
 # debug は 1 ファイル分の誤りしか出さず、直しては組む周回が続く。release は全モジュールを
-# 一度に型検査するので、誤りがまとめて出る (#3811)。-enable-testing は、検査の手伝いの置き場
-# (MokumeCoreTestSupport) が @testable import するので要る (#4109)
+# 一度に型検査するので、誤りがまとめて出る (#3811)
 DEBUG_INFO_FLAGS := -Xswiftc -gline-tables-only
 BUILD_FLAGS := $(DEBUG_INFO_FLAGS) $(SYMBOL_GRAPH_FLAGS)
 

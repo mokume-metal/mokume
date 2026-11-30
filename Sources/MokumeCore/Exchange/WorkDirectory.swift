@@ -76,8 +76,9 @@ nonisolated package enum WorkDirectory {
     /// 区画の中の錠ファイル。区画に応える権利 (``FacetClaim``) を表す。
     ///
     /// **点で始める。** 読み手が区画を覗いたときに要求・応答・絵と並んで目に入らないようにする
-    /// ためで、中身は空のまま置かれる。
-    nonisolated static func claimURL(under facet: URL) -> URL {
+    /// ためで、中身は空のまま置かれる。`package` なのは、検査の手伝い (`MokumeCoreTestSupport`) が
+    /// 別の世代の錠を掛けるのに読むため。
+    nonisolated package static func claimURL(under facet: URL) -> URL {
         facet.appendingPathComponent(".claim")
     }
 

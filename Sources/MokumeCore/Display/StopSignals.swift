@@ -7,7 +7,8 @@ import Darwin
 ///
 /// **シグナルのハンドラから書くので、置き場はグローバルに 1 つ。** ハンドラは文脈を
 /// 捕まえられない (道具の側の `runStopSignal` / `watchStopRequested` と同じ作法)。
-nonisolated(unsafe) var sketchStopRequested: sig_atomic_t = 0
+/// `package` なのは、検査の手伝い (`MokumeCoreTestSupport` の `SignalState`) が控えて戻すため。
+nonisolated(unsafe) package var sketchStopRequested: sig_atomic_t = 0
 
 /// 終わりの合図 (`SIGTERM` / `SIGINT`) を、AppKit の終わりの経路へ運ぶ受け口
 /// ([#1219](https://github.com/mokume-metal/mokume/issues/1219))。
@@ -61,7 +62,7 @@ package nonisolated enum StopSignals {
     }
 
     /// ``install()`` が置き換えた受け口を戻す。
-    static func restore(_ replaced: [(number: Int32, previous: sigaction)]) {
+    package static func restore(_ replaced: [(number: Int32, previous: sigaction)]) {
         for (number, previous) in replaced {
             var previous = previous
             sigaction(number, &previous, nil)
@@ -103,7 +104,7 @@ package nonisolated enum StopSignals {
     ///
     /// **検査が使う** — 合図を扱う検査は、走者のプロセスの受け口を書き換えるので、控えて
     /// 前の形へ戻す (#1937)。2 つの検査ターゲットが同じ控え方・比べ方を使うように、ここ 1 つに置く。
-    static func snapshot(_ numbers: [Int32]) -> [(number: Int32, previous: sigaction)] {
+    package static func snapshot(_ numbers: [Int32]) -> [(number: Int32, previous: sigaction)] {
         numbers.map { (number: $0, previous: current($0)) }
     }
 
@@ -115,7 +116,7 @@ package nonisolated enum StopSignals {
     /// 受け口が無ければ意味を持たない。ThreadSanitizer の下では、既定へ戻した受け口の遮る合図が
     /// 全部を立てた形で読める (素の build では 0) ため、比べるとプロセスで最初に受け口を置いて
     /// 戻した検査が「戻っていない」と赤になった (#3220)。
-    static func changed(since snapshot: [(number: Int32, previous: sigaction)]) -> [Int32] {
+    package static func changed(since snapshot: [(number: Int32, previous: sigaction)]) -> [Int32] {
         snapshot.compactMap { number, previous in
             let now = current(number)
             let handles = !isDefault(now) && !isIgnored(now)

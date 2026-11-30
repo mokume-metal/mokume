@@ -5,7 +5,7 @@ import Darwin
 import Foundation
 import IOSurface
 
-@testable import MokumeCore
+import MokumeCore
 
 /// 同じプロセスの中で受け手を模す ([#3920])。受信の port を作り、半精度の面を作って送り手へ繋ぐ。別のプロセスでの
 /// 往復は #3922 の受け手が確かめる。

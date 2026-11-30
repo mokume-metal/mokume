@@ -177,10 +177,10 @@ let package = Package(
         // 検査が一時の場所に作る区画の持ち主 (#3298)。product には含めない。検査の target だけが
         // 依存する (依存は足さず Foundation だけ)
         .target(name: "MokumeTestSupport", path: "Tests/MokumeTestSupport", swiftSettings: .mokume),
-        // 複数の検査の target が共有する、MokumeCore の内部に触る手伝い (#4109)。product には含めない。
-        // `@testable import MokumeCore` するので、`-enable-testing` なしの release の `swift build` (パッケージ全体)
-        // では組めない — debug・`make test-release`・製品の `--product` の組み立てには関わらない。
-        // 使う側も `@testable import MokumeCoreTestSupport` する (手伝いの宣言は internal のまま)
+        // 複数の検査の target が共有する、MokumeCore に触る手伝い (#4109)。product には含めない。
+        // MokumeCore は素の import で読む (`@testable` にすると、`-enable-testing` なしの release の
+        // `swift build` が組めなくなる)。要る内部の宣言は MokumeCore の側で `package` にする。
+        // 使う側は `@testable import MokumeCoreTestSupport` する (手伝いの宣言は internal のまま)
         .target(
             name: "MokumeCoreTestSupport", dependencies: ["MokumeCore"], path: "Tests/MokumeCoreTestSupport",
             swiftSettings: .mokume),
