@@ -417,7 +417,7 @@ extension SketchPart {
     /// 使うときは ``Effect/custom(_:)`` として並びへ入れる。
     ///
     /// - Throws: ビルドできないときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=1a47f234
     // shot: 2 snippet=2e1bd212
@@ -438,7 +438,7 @@ extension SketchPart {
     /// - Throws: 見つからないとき・見つかったが開けないとき (ディレクトリだった・読む権利が無い。解けた
     ///   場所が載る ``ShaderFailure/unopenable(path:location:reason:)``)・UTF-8 の文字として読めないとき
     ///   (``ShaderFailure/unreadable(path:)``)・ビルドできないときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 参照 makeEffect(_:name:values:)
     public func loadEffect(

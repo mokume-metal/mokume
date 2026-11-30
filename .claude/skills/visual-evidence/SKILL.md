@@ -69,6 +69,8 @@ MCP サーバーを立てず、`.mokume/observe/request.json` へ `{"id": "<毎�
 
 ### 動きを撮る
 
+ここはスケッチの絵の動きである。ウィンドウ・GUI の動きは [window.md](window.md) の「ウィンドウの動きを撮る」で撮る。
+
 識別子を変えながらリクエストを置き、応答の `image` が指す絵を退避すれば連番になる。`scale` を添えると
 書き出しの時点で縮小される。**リポジトリのルートから実行する** (`scripts/observe_lib.py` を読むため)。
 
@@ -204,6 +206,15 @@ ffmpeg -y -i motion.mov -i palette.png \
   -lavfi "fps=15,scale=720:-1:flags=lanczos,paletteuse" -loop 0 motion.gif
 ```
 
+ウィンドウの静止画をつないだとき ([window.md](window.md) の「ウィンドウの動きを撮る」) は録画が無いので、スクリプトが書いた
+フレームと表示時間の一覧 `frames/list.txt` から作る。表示時間は GIF の刻み (0.01 秒) に丸まり、1 枚ごとに最大 0.04 秒ほどずれる (実測)。
+ウィンドウの外の透明は透明のまま残る:
+
+```bash
+ffmpeg -y -f concat -i frames/list.txt \
+  -vf "split[a][b];[a]palettegen=reserve_transparent=1[p];[b][p]paletteuse=alpha_threshold=128" -loop 0 motion.gif
+```
+
 ## アップロードする
 
 **隔離されたサブエージェント (`isolation: "worktree"` など、ツール名によらない) は、撮影・エンコード・`desc` の
@@ -315,7 +326,7 @@ gh api repos/mokume-metal/mokume/pulls/<N> -H 'Accept: application/vnd.github.ht
 | `unauthorized` | トークンを作り直す (「前提」) |
 | mp4 を貼りたい | 通常の経路には方法が無い (API が受け付けず、埋め込んでも展開されない)。フォールバックでは通るが既定は WebP |
 | フォールバックでアップロードしたものがおかしい (404・302 / 403・入力欄が空) | [fallback.md](fallback.md) の「うまくいかないとき」 |
-| ウィンドウが一覧に出ない・`could not create image from window`・一覧が空 | [window.md](window.md) の「うまくいかないとき」 |
+| ウィンドウが一覧に出ない・`could not create image from window`・一覧が空・`-V` の録画が黒い | [window.md](window.md) の「うまくいかないとき」 |
 
 写り込みに後から気付いたら、通常の経路では削除して貼り直すまで面倒を見る (permalink が 404 になり、貼った先の画像も消える)。
 フォールバックには削除する手段が無い ([fallback.md](fallback.md))。
