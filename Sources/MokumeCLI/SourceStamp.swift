@@ -99,24 +99,32 @@ nonisolated enum SourceStamp {
     ///
     /// **シンボリックリンクは辿らない** (`FTS_PHYSICAL`)。`place` そのものがリンクなら中へ降りず、
     /// 置き場の中のリンクはファイルへのものもディレクトリへのものも挙げない (#2519)。
+    /// `place` そのものが通常のファイルなら何も挙げない (`fts` は根も 1 件として返す)。
+    ///
+    /// **パスの名前の Unicode の形を変えない。** `fts` には `place.path` をそのまま渡し、挙がった
+    /// パスはバイト列のまま `URL` にする。`URL(fileURLWithPath:)` も `withUnsafeFileSystemRepresentation`
+    /// も名前を分解形 (NFD) に直すので、合成形 (NFC) で保存された名前のパスが変わり、世代に混ぜる
+    /// パスの文字列が `FileManager.enumerator` の挙げるものとずれる。
     private static func regularFiles(under place: URL) -> [URL] {
-        let root = place.path
-        guard let copy = strdup(root) else { return [] }
+        guard let copy = strdup(place.path) else { return [] }
         defer { free(copy) }
         var roots: [UnsafeMutablePointer<CChar>?] = [copy, nil]
         guard let walker = fts_open(&roots, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return [] }
         defer { fts_close(walker) }
         var found: [URL] = []
         while let entry = fts_read(walker) {
+            // 根 (置き場そのもの) は数えず、隠しの印も問わない
+            guard entry.pointee.fts_level > 0 else { continue }
             let info = Int32(entry.pointee.fts_info)
-            // 根 (置き場そのもの) は隠しの印を問わない
-            if entry.pointee.fts_level > 0, isHidden(entry) {
+            if isHidden(entry) {
                 if info == FTS_D { fts_set(walker, entry, FTS_SKIP) }
                 continue
             }
             guard info == FTS_F else { continue }
             found.append(
-                URL(fileURLWithPath: String(cString: entry.pointee.fts_path), isDirectory: false))
+                URL(
+                    fileURLWithFileSystemRepresentation: entry.pointee.fts_path,
+                    isDirectory: false, relativeTo: nil))
         }
         return found
     }

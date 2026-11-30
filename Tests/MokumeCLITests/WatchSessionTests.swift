@@ -3496,12 +3496,75 @@ struct SourceStampTests {
         try write("flagged", to: "Sources/app/assets/flagged.txt", in: sketch)
         try write("inside", to: "Sources/app/assets/flagged/inside.txt", in: sketch)
         try write("inside", to: "Sources/app/assets/.git/inside.txt", in: sketch)
-        for relative in ["Sources/app/assets/flagged.txt", "Sources/app/assets/flagged"] {
+        // 2 段目より深い位置でも同じ
+        try write("hidden", to: "Sources/app/assets/sub/.DS_Store", in: sketch)
+        try write("inside", to: "Sources/app/assets/sub/.cache/inside.txt", in: sketch)
+        try write("hidden", to: "Sources/app/assets/sub/deeper/.hidden.txt", in: sketch)
+        try write("flagged", to: "Sources/app/assets/sub/deeper/flagged.txt", in: sketch)
+        for relative in [
+            "Sources/app/assets/flagged.txt", "Sources/app/assets/flagged",
+            "Sources/app/assets/sub/deeper/flagged.txt",
+        ] {
             #expect(chflags(sketch.appendingPathComponent(relative).path, UInt32(UF_HIDDEN)) == 0)
         }
         let listed = SourceStamp.sources(in: sketch).map(\.lastPathComponent)
-        #expect(!listed.contains("flagged.txt") && !listed.contains("inside.txt"), "\(listed)")
+        #expect(
+            !listed.contains("flagged.txt") && !listed.contains("inside.txt")
+                && !listed.contains(".DS_Store") && !listed.contains(".hidden.txt"), "\(listed)")
         #expect(SourceStamp.current(for: sketch) == first)
+
+        // 隠しの間にある見えるファイルは数える
+        try write("seen", to: "Sources/app/assets/sub/deeper/seen.txt", in: sketch)
+        #expect(SourceStamp.sources(in: sketch).map(\.lastPathComponent).contains("seen.txt"))
+    }
+
+    /// 置き場の名前の通常のファイルは置き場ではない — 中を持たないので何も数えない。
+    @Test("置き場の名前の通常のファイルは数えず、書き換えても世代は変わらない")
+    func aRegularFileNamedLikeThePlaceIsNotCounted() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets", in: sketch)
+        let first = SourceStamp.current(for: sketch)
+        let listed = SourceStamp.sources(in: sketch).map(\.lastPathComponent)
+        #expect(!listed.contains("assets"), "\(listed)")
+        try write("two", to: "Sources/app/assets", in: sketch)
+        #expect(SourceStamp.current(for: sketch) == first)
+    }
+
+    /// 読めないディレクトリの中は数えず、隣のファイルは数え続ける。
+    @Test("置き場の中の読めないディレクトリは飛ばし、隣のファイルは数える")
+    func anUnreadableDirectoryInThePlaceIsSkipped() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets/a.txt", in: sketch)
+        try write("inner", to: "Sources/app/assets/locked/inner.txt", in: sketch)
+        try write("one", to: "Sources/app/assets/z.txt", in: sketch)
+        let locked = sketch.appendingPathComponent("Sources/app/assets/locked").path
+        #expect(chmod(locked, 0) == 0)
+        // 消す前に権限を戻す (defer は後に書いたものから走る)
+        defer { chmod(locked, 0o755) }
+        let listed = SourceStamp.sources(in: sketch).map(\.lastPathComponent)
+        #expect(
+            listed.contains("a.txt") && listed.contains("z.txt") && !listed.contains("inner.txt"),
+            "\(listed)")
+    }
+
+    /// 世代に混ぜるパスは、名前の Unicode の形 (合成形・分解形) を保存されたまま保つ。
+    /// 形が変わると、中身が同じでも別の世代を名乗る。
+    @Test("置き場のファイルのパスは、合成形で保存された名前を合成形のまま挙げる")
+    func assetPathsKeepTheStoredUnicodeForm() throws {
+        let sketch = try makeSketch()
+        defer { try? FileManager.default.removeItem(at: sketch) }
+        try write("one", to: "Sources/app/assets/v.txt", in: sketch)
+        let composed = "\u{304C}.txt"  // が (合成形)
+        // `URL` を通すと分解形で作られるので、`open(2)` でバイト列のまま作る
+        let path = sketch.path + "/Sources/app/assets/" + composed
+        let descriptor = open(path, O_CREAT | O_WRONLY, 0o644)
+        #expect(descriptor >= 0)
+        close(descriptor)
+        let names = SourceStamp.sources(in: sketch).map { Array($0.path.utf8) }
+        let wanted = Array(("/" + composed).utf8)
+        #expect(names.contains { $0.suffix(wanted.count).elementsEqual(wanted) }, "\(names)")
     }
 
     /// **包みの中も数える** — `.copy` は置き場を丸ごと写すので、包みの形をしたディレクトリの中身も
