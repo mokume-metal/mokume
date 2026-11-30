@@ -33,7 +33,7 @@ struct ReplayExternalFormatTests {
         try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     }
 
-    private func recorder(at destination: URL) throws -> ReplayRecorder {
+    private func openRecorder(at destination: URL) throws -> ReplayRecorder {
         let recorder = try #require(ReplayRecorder.open(destination: destination, generation: false).recorder)
         recorder.noteStart(seed: 0, params: [], frameRate: 60, width: 4, height: 2)
         return recorder
@@ -55,7 +55,7 @@ struct ReplayExternalFormatTests {
         + #""window":false,"start":{"seed":0,"seconds":0,"paused":false,"params":[]}"#
 
     /// 記録の `steps` だけを差し替えた記録を流す係。
-    private func player(steps: String) throws -> ReplayPlayer {
+    private func makePlayer(steps: String) throws -> ReplayPlayer {
         let text = "{" + Self.head + #","steps":["# + steps + #"],"complete":true}"#
         return ReplayPlayer(
             record: try ReplayRecord.decode(Data(text.utf8), from: "take.json"), source: "take.json", reportURL: nil)
@@ -70,7 +70,7 @@ struct ReplayExternalFormatTests {
     @Test("取り出した値は、開いている回に、入れ物の名前・フレーム・時刻つきで 1 件ずつ載る。空の取り出しは載らない")
     func takenValuesAreWrittenIntoTheOpenStep() throws {
         let destination = try scratch().appendingPathComponent("take.json")
-        let recorder = try recorder(at: destination)
+        let recorder = try openRecorder(at: destination)
         let bell = ExternalQueue<String>(name: "bell", state: .running)
         let dial = ExternalInput<Double>(name: "dial", state: .running)
 
@@ -101,7 +101,7 @@ struct ReplayExternalFormatTests {
     @Test("同じ名前の入れ物は最初に取り出した順で見分け、同じ回の 2 度目の取り出しは take で分ける")
     func sameNamesAndRepeatedTakesAreToldApart() throws {
         let destination = try scratch().appendingPathComponent("take.json")
-        let recorder = try recorder(at: destination)
+        let recorder = try openRecorder(at: destination)
         let first = ExternalQueue<String>(name: "pad", state: .running)
         let second = ExternalQueue<String>(name: "pad", state: .running)
 
@@ -128,7 +128,7 @@ struct ReplayExternalFormatTests {
     @Test("Codable でない値の入れ物は載せずに名乗り、回の外で取り出した値も載せずに名乗る")
     func whatCannotBePlacedIsNamed() throws {
         let destination = try scratch().appendingPathComponent("take.json")
-        let recorder = try recorder(at: destination)
+        let recorder = try openRecorder(at: destination)
         let opaque = ExternalQueue<Opaque>(name: "opaque", state: .running)
         let bell = ExternalQueue<String>(name: "bell", state: .running)
 
@@ -154,7 +154,7 @@ struct ReplayExternalFormatTests {
     @Test("値は書いたとおりの型で読み直せる: 入れ子・有限でない数・64 bit の整数")
     func valuesRoundTripThroughTheRecord() throws {
         let destination = try scratch().appendingPathComponent("take.json")
-        let recorder = try recorder(at: destination)
+        let recorder = try openRecorder(at: destination)
         let readings = ExternalQueue<Reading>(name: "readings", state: .running)
         let counts = ExternalQueue<UInt64>(name: "counts", state: .running)
         let levels = ExternalInput<Float>(name: "levels", state: .running)
@@ -183,7 +183,7 @@ struct ReplayExternalFormatTests {
 
     @Test("流す係は、届いていた値を捨てて、記録の同じ回・同じ入れ物・同じ取り出しの値を返す")
     func theRecordedValuesReplaceTheLiveOnes() throws {
-        let player = try player(
+        let player = try makePlayer(
             steps: #"{"step":0,"frame":1,"drew":true},"#
                 + #"{"step":1,"frame":2,"drew":true,"external":["#
                 + #"{"name":"pad","frame":2,"time":0,"value":"x"},"#
@@ -209,7 +209,7 @@ struct ReplayExternalFormatTests {
 
     @Test("記録にあるのに取り出されなかった値は、その回の食い違いとして、入れ物の名前つきで名乗る")
     func untakenValuesAreAMismatch() throws {
-        let player = try player(
+        let player = try makePlayer(
             steps: #"{"step":0,"frame":1,"drew":true,"expose":{"v":{"type":"int","value":1}},"external":["#
                 + #"{"name":"bell","frame":1,"time":0,"value":"a"},{"name":"bell","frame":1,"time":0,"value":"b"}]},"#
                 + #"{"step":1,"frame":2,"drew":true}"#)
@@ -233,7 +233,7 @@ struct ReplayExternalFormatTests {
 
     @Test("記録の値を入れ物の型として読めなければ、流せない理由を名乗って止める")
     func aValueOfAnotherTypeStopsTheReplay() throws {
-        let player = try player(
+        let player = try makePlayer(
             steps: #"{"step":0,"frame":1,"drew":true,"external":[{"name":"bell","frame":1,"time":0,"value":"a"}]}"#)
         let bell = ExternalQueue<Int>(name: "bell", state: .running)
         begin(player)
@@ -249,7 +249,7 @@ struct ReplayExternalFormatTests {
 
     @Test("流す係も、Codable でない値の入れ物と回の外の取り出しを名乗り、Codable でない値はそのまま通す")
     func thePlayerNamesWhatTheRecordCannotHold() throws {
-        let player = try player(steps: #"{"step":0,"frame":1,"drew":true}"#)
+        let player = try makePlayer(steps: #"{"step":0,"frame":1,"drew":true}"#)
         let opaque = ExternalQueue<Opaque>(name: "opaque", state: .running)
         let bell = ExternalQueue<String>(name: "bell", state: .running)
         // 回の外: 返す値は無い。届いていた値があれば名乗る

@@ -82,13 +82,13 @@ struct ReplayPortsTests {
         try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     }
 
-    private func reasons(of record: [String: Any]) -> [String] {
-        (record["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
+    private func reasons(of written: [String: Any]) -> [String] {
+        (written["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
     }
 
     /// 記録の外の値の名前を、回のフレーム番号ごとに並べる。
-    private func externalNames(of record: [String: Any]) throws -> [Int: [String]] {
-        let steps = try #require(record["steps"] as? [[String: Any]])
+    private func externalNames(of written: [String: Any]) throws -> [Int: [String]] {
+        let steps = try #require(written["steps"] as? [[String: Any]])
         var byFrame: [Int: [String]] = [:]
         for step in steps {
             guard let taken = step["external"] as? [[String: Any]], let frame = step["frame"] as? Int else { continue }
@@ -122,19 +122,19 @@ struct ReplayPortsTests {
         OSCSketch.onSetup = setup
         OSCSketch.onDraw = draw
         defer { OSCSketch.onSetup = { _ in }; OSCSketch.onDraw = { _ in } }
-        let record = try ReplayRecord.read(from: url)
-        let player = ReplayPlayer(record: record, source: url.path, reportURL: nil)
+        let written = try ReplayRecord.read(from: url)
+        let player = ReplayPlayer(record: written, source: url.path, reportURL: nil)
         let runtime = try SketchRuntime(
-            sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: record.frameRate), now: { 0 },
+            sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: written.frameRate), now: { 0 },
             onScreen: false, persistsParams: false, opensFacets: false, handover: player.clockStart)
         runtime.startReplaying(player)
         var advances = 0
-        while !player.isFinished, advances < record.steps.count * 2 + 10 {
+        while !player.isFinished, advances < written.steps.count * 2 + 10 {
             player.beginAdvance(at: Double(advances))
             try runtime.advance()
             advances += 1
         }
-        try #require(player.isFinished, "記録の終わりまで流せなかった: step \(player.nextOrdinal) / \(record.steps.count)")
+        try #require(player.isFinished, "記録の終わりまで流せなかった: step \(player.nextOrdinal) / \(written.steps.count)")
         let result = try #require(runtime.finishReplaying())
         runtime.closePlugins()
         return result
@@ -163,9 +163,9 @@ struct ReplayPortsTests {
             if frame == 3 { port?.input.send("0.3") }
         }
         #expect(heard == [3: ["0.3"]])
-        let record = try object(at: url)
-        #expect(record["unreproducible"] == nil, "記録した入り口は名乗らない: \(reasons(of: record))")
-        #expect(try externalNames(of: record) == [3: [kind.name]])
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "記録した入り口は名乗らない: \(reasons(of: written))")
+        #expect(try externalNames(of: written) == [3: [kind.name]])
 
         // 流す側は公開の作る API をそのまま呼ぶ。受け口も繋ぎも送り手も作らない
         port = nil
@@ -216,9 +216,9 @@ struct ReplayPortsTests {
         }
         #expect(recording.openedCount == 1)
         #expect(heard == [3: ["0.3"]])
-        let record = try object(at: url)
-        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
-        #expect(try externalNames(of: record) == [3: ["udp :6000"]])
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(try externalNames(of: written) == [3: ["udp :6000"]])
 
         udp = nil
         heard = [:]
@@ -248,8 +248,8 @@ struct ReplayPortsTests {
         try record(frames: 4, to: url, setup: setup, draw: draw)
         let expected = [1: ["a"], 3: ["b", "c"], 4: ["a"]]
         #expect(heard == expected)
-        let record = try object(at: url)
-        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
         heard = [:]
         let report = try replay(url, setup: setup, draw: draw)
         #expect(heard == expected && report.matched && report.unreproducible.isEmpty, "\(heard)")
@@ -294,13 +294,13 @@ struct ReplayPortsTests {
                 _ = sketch.createSerial(lines: [["512"]])
                 _ = sketch.createOSC(messages: [[OSCMessage("/a", 1)]])
             }, draw: { _ in })
-        let record = try object(at: url)
+        let written = try object(at: url)
         #expect(
-            reasons(of: record) == [
+            reasons(of: written) == [
                 ReplayRecorder.Reason.outsideInput("serial (recorded)"),
                 ReplayRecorder.Reason.outsideInput("osc (recorded)"),
-            ], "\(reasons(of: record))")
-        #expect(try externalNames(of: record).isEmpty)
+            ], "\(reasons(of: written))")
+        #expect(try externalNames(of: written).isEmpty)
     }
 
     @Test("再生で受け口の代わりに立つ UDP のポートは、送ると記録を流していると 1 度だけ名乗り、送り先の案内はしない")

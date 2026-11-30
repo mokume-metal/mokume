@@ -139,20 +139,20 @@ struct ReplayExternalRunTests {
     private func replay(
         _ sketch: any Sketch, _ url: URL, _ during: (Int) -> Void = { _ in }
     ) throws -> ReplayPlayer.Report {
-        let record = try ReplayRecord.read(from: url)
-        let player = ReplayPlayer(record: record, source: url.path, reportURL: nil)
+        let written = try ReplayRecord.read(from: url)
+        let player = ReplayPlayer(record: written, source: url.path, reportURL: nil)
         let runtime = try SketchRuntime(
-            sketch: sketch, gpu: RenderDevice(), clock: .frameIndex(frameRate: record.frameRate), now: { 0 },
+            sketch: sketch, gpu: RenderDevice(), clock: .frameIndex(frameRate: written.frameRate), now: { 0 },
             onScreen: false, persistsParams: false, opensFacets: false, handover: player.clockStart)
         runtime.startReplaying(player)
         var advances = 0
-        while !player.isFinished, advances < record.steps.count * 2 + 10 {
+        while !player.isFinished, advances < written.steps.count * 2 + 10 {
             player.beginAdvance(at: Double(advances))
             during(advances + 1)
             try runtime.advance()
             advances += 1
         }
-        try #require(player.isFinished, "記録の終わりまで流せなかった: step \(player.nextOrdinal) / \(record.steps.count)")
+        try #require(player.isFinished, "記録の終わりまで流せなかった: step \(player.nextOrdinal) / \(written.steps.count)")
         let result = try #require(runtime.finishReplaying())
         runtime.closePlugins()
         return result
@@ -162,13 +162,13 @@ struct ReplayExternalRunTests {
         try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     }
 
-    private func reasons(of record: [String: Any]) -> [String] {
-        (record["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
+    private func reasons(of written: [String: Any]) -> [String] {
+        (written["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
     }
 
     /// 記録の外の値を、回のフレーム番号ごとに並べる。
-    private func externals(of record: [String: Any]) throws -> [Int: [[String: Any]]] {
-        let steps = try #require(record["steps"] as? [[String: Any]])
+    private func externals(of written: [String: Any]) throws -> [Int: [[String: Any]]] {
+        let steps = try #require(written["steps"] as? [[String: Any]])
         var byFrame: [Int: [[String: Any]]] = [:]
         for step in steps {
             guard let taken = step["external"] as? [[String: Any]], let frame = step["frame"] as? Int else { continue }
@@ -193,10 +193,10 @@ struct ReplayExternalRunTests {
         #expect(recorded.heard == [3: ["a", "b"], 5: ["c"]])
         #expect(recorded.sawReplaying == false, "記録している実行は再生ではない")
 
-        let record = try object(at: url)
-        #expect(record["schemaVersion"] as? Int == 2)
-        #expect(record["unreproducible"] == nil, "記録に載る入り口は名乗らない: \(reasons(of: record))")
-        let taken = try externals(of: record)
+        let written = try object(at: url)
+        #expect(written["schemaVersion"] as? Int == 2)
+        #expect(written["unreproducible"] == nil, "記録に載る入り口は名乗らない: \(reasons(of: written))")
+        let taken = try externals(of: written)
         #expect(Set(taken.keys) == [3, 5])
         let third = try #require(taken[3])
         #expect(third.map { $0["name"] as? String } == ["bell", "bell", "dial"])
@@ -277,18 +277,18 @@ struct ReplayExternalRunTests {
             }
         }
         #expect(lens.shade == 0.5 && kept.lines.isEmpty, "記録している実行にも値は届く")
-        let record = try object(at: url)
+        let written = try object(at: url)
         // 載せない印は足した時点で、ほかは最初の供給で名乗る (どれも最初の回)
         #expect(
-            reasons(of: record) == [
+            reasons(of: written) == [
                 ReplayRecorder.Reason.outsideInput("kept"), ReplayRecorder.Reason.outsideInput("lens"),
                 ReplayRecorder.Reason.outsideInput("silent"),
-            ], "\(reasons(of: record))")
-        let taken = try externals(of: record)
+            ], "\(reasons(of: written))")
+        let taken = try externals(of: written)
         #expect(taken[2]?.map { $0["name"] as? String } == ["bell"], "載るのは載せる入り口の値だけ")
 
         // 流す側も同じ理由を自分で見つけ、載せない入り口には届いた値をそのまま通す
-        var document = record
+        var document = written
         document["unreproducible"] = nil
         let stripped = url.deletingLastPathComponent().appendingPathComponent("stripped.json")
         try JSONSerialization.data(withJSONObject: document).write(to: stripped)
@@ -299,7 +299,7 @@ struct ReplayExternalRunTests {
                 again.bell.input.send("live")
             }
         }
-        #expect(Set(report.unreproducible) == Set(reasons(of: record)), "\(report.unreproducible)")
+        #expect(Set(report.unreproducible) == Set(reasons(of: written)), "\(report.unreproducible)")
         #expect(again.lens.shade == 0.75, "載せない入り口の値は差し替えない")
         #expect(report.matched)
     }
@@ -318,9 +318,9 @@ struct ReplayExternalRunTests {
         sketch.input.send("early")
         try record(sketch, frames: 2, to: url)
         #expect(sketch.early == ["early"])
-        let record = try object(at: url)
-        #expect(reasons(of: record) == [ReplayRecorder.Reason.takenOutsideStep("eager")], "\(reasons(of: record))")
-        #expect(try externals(of: record).isEmpty)
+        let written = try object(at: url)
+        #expect(reasons(of: written) == [ReplayRecorder.Reason.takenOutsideStep("eager")], "\(reasons(of: written))")
+        #expect(try externals(of: written).isEmpty)
     }
 
     @Test("draw() の中で入れ物から直に取り出した値も、同じ決まりで載り、流すと同じフレームに返る")
@@ -341,8 +341,8 @@ struct ReplayExternalRunTests {
         try record(recorded, frames: 3, to: url) { frame in
             if frame == 2 { recorded.input.send(7) }
         }
-        let record = try object(at: url)
-        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
         let replayed = Direct()
         let report = try replay(replayed, url)
         #expect(report.matched && replayed.seen == [2: [7]], "\(replayed.seen)")
@@ -366,8 +366,8 @@ struct ReplayExternalRunTests {
             if frame == 3 { recorded.port?.input.send("0.3") }
         }
         #expect(recorded.opened == 1 && recorded.heard == [3: ["0.3"]])
-        let record = try object(at: url)
-        #expect(record["unreproducible"] == nil, "\(reasons(of: record))")
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
 
         // 記録の再生: 開く呼び出しは 0 回で、値は記録から同じフレームへ届く
         let replayed = Guest()
