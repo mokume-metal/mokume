@@ -353,6 +353,7 @@ struct StoppedSketchOutletTests {
         application.windowVisibilityForTesting = true
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         let window = try #require(application.window)
 
         func refresh(_ times: Int) {

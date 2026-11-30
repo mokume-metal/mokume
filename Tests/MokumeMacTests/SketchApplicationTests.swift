@@ -108,6 +108,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         #expect(!window.isReleasedWhenClosed)
@@ -117,6 +118,64 @@ struct SketchApplicationTests {
 
         window.close()
         #expect(!application.isWindowOnScreen)
+    }
+
+    /// **ウィンドウを開いた検査は、ウィンドウも位置の自動保存の名前も後の検査へ残さない** (#4237)。検査の抜け方は
+    /// ``SketchApplication/closeTestWindow()`` に寄せてある。閉じたウィンドウを手元に持ったまま、別のウィンドウが
+    /// 同じ名前 (``WindowPlacement/autosaveName``) を取れるかで見る。並んで走る検査のウィンドウが名前を持っていることが
+    /// あるので、開く前に取り戻し、確かめ終えるまで `await` を挟まない。
+    @Test("検査の抜け方は、実際の経路のウィンドウを閉じて名前を譲り、ウィンドウが無ければ何もしない")
+    func closingTheTestWindowLeavesNothingBehind() throws {
+        let idle = try makeApplication(Blank())
+        idle.closeTestWindow()
+        #expect(idle.window == nil)
+
+        let application = try makeApplication(Blank())
+        SketchApplication.releaseSketchWindowAutosaveName()
+        application.didFinishLaunching()
+        defer { application.willTerminate() }
+        let window = try #require(application.window)
+        #expect(window.isVisible, "検査の前提: ウィンドウが並んでいない")
+        try #require(window.frameAutosaveName == WindowPlacement.autosaveName, "検査の前提: 名前が付いていない")
+        application.closeTestWindow()
+        #expect(!window.isVisible)
+
+        let next = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 16, height: 8), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        next.isReleasedWhenClosed = false
+        defer { next.closeReleasingAutosaveName() }
+        withExtendedLifetime(window) {
+            #expect(
+                next.setFrameAutosaveName(WindowPlacement.autosaveName),
+                "閉じた検査のウィンドウが名前を持ったまま残っている")
+        }
+    }
+
+    /// 名前はプロセスの中で 1 枚のウィンドウにしか付かず、閉じても解放されるまで外れない。閉じたウィンドウを手元に
+    /// 持ったまま、同じ名前を次のウィンドウに付けられるかで見る。名前は検査ごとに別にする — ``WindowPlacement/autosaveName``
+    /// は並んで走る検査のウィンドウが持っていることがある。
+    @Test("名前を外して閉じたウィンドウは、手元に残っていても、同じ名前を次のウィンドウに譲る")
+    func aClosedWindowGivesUpItsAutosaveName() {
+        let name = "mokume.test.closeReleasingAutosaveName.\(UUID().uuidString)"
+        func makeWindow() -> NSWindow {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 16, height: 8), styleMask: [.titled],
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let first = makeWindow()
+        #expect(first.setFrameAutosaveName(name))
+        first.orderFrontRegardless()
+        first.closeReleasingAutosaveName()
+
+        let second = makeWindow()
+        withExtendedLifetime(first) {
+            #expect(second.setFrameAutosaveName(name), "閉じたウィンドウが名前を持ったまま残っている")
+        }
+        second.setFrameAutosaveName("")
+        UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(name)")
     }
 
     /// **スケッチ自身のウィンドウでも、キーは面へ届く。**
@@ -135,6 +194,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -157,6 +217,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -196,6 +257,7 @@ struct SketchApplicationTests {
         application.filePicker = picker
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         #expect(await eventually { application.displayLinkFired(); return !picker.shown.isEmpty })
         #expect(picker.shown.map(\.prompt) == ["pick"], "頼みのウィンドウに出ていない")
@@ -224,6 +286,7 @@ struct SketchApplicationTests {
         application.presentQuestion = { _, _, _ in asked += 1 }
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         #expect(await eventually { application.displayLinkFired(); return !picker.shown.isEmpty })
 
         let window = try #require(application.window)
@@ -253,6 +316,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -278,6 +342,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -299,6 +364,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -319,6 +385,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -365,6 +432,7 @@ struct SketchApplicationTests {
         let application = try makeApplication(Blank())
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         let window = try #require(application.window)
         let surface = try #require(window.contentView as? SketchSurface)
@@ -449,6 +517,7 @@ struct SketchApplicationTests {
         application.closeQuestion = nil
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         #expect(try #require(application.window).delegate == nil, "問いを持たないウィンドウが受け口を持つ")
         #expect(try asksToClose(application))
@@ -464,6 +533,7 @@ struct SketchApplicationTests {
         application.presentQuestion = { question, _, _ in asked = question }
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         #expect(try !asksToClose(application), "問いを出す前に閉じている")
         #expect(asked?.confirm == Self.question.confirm)
@@ -481,6 +551,7 @@ struct SketchApplicationTests {
             application.onCloseConfirmed = { ended += 1 }
             application.didFinishLaunching()
             defer { application.willTerminate() }
+            defer { application.closeTestWindow() }
 
             #expect(try !asksToClose(application))
             #expect(ended == (confirmed ? 1 : 0))
@@ -577,6 +648,7 @@ struct SketchApplicationTests {
         application.replyToTermination = {}
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         _ = SketchApplicationDelegate(application: application).applicationShouldTerminate(.shared)
 
@@ -601,6 +673,7 @@ struct SketchApplicationTests {
         application.replyToTermination = {}
         application.didFinishLaunching()
         defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
 
         #expect(try !asksToClose(application))
         _ = SketchApplicationDelegate(application: application).applicationShouldTerminate(.shared)

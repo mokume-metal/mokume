@@ -148,6 +148,8 @@ struct SetupThrowsTests {
         var statuses: [Int32] = []
         application.exitProcess = { statuses.append($0) }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         for _ in 0..<3 { application.displayLinkFired() }
         #expect(statuses == [1], "終了コードが 1 を 1 度だけ渡していない: \(statuses)")
         #expect(sketch.draws == 0, "draw() が呼ばれた")
@@ -374,6 +376,8 @@ struct SetupThrowsTests {
             closesWhenExiting.append(inlet.closes)
         }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(statuses == [1])
         #expect(closesWhenExiting == [1], "終わる前に差込口が閉じられていない: \(closesWhenExiting)")
@@ -391,6 +395,8 @@ struct SetupThrowsTests {
         }
         application.exitProcess = { _ in order.append("exit") }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(order == ["note", "exit"], "理由を渡してから終わっていない: \(order)")
         let note = try #require(notes.first)
@@ -434,6 +440,7 @@ struct SetupThrowsTests {
         application.markFirstFrame = { events.append("first") }
         application.exitProcess = { _ in }
         application.didFinishLaunching()
+        defer { application.closeTestWindow() }
         #expect(events.isEmpty, "最初の絵の前に印を消した: \(events)")
         application.displayLinkFired()
         application.displayLinkFired()
@@ -450,6 +457,8 @@ struct SetupThrowsTests {
         application.noteStartFailure = { _ in }
         application.exitProcess = { _ in events.append("exit") }
         application.didFinishLaunching()
+        defer { application.willTerminate() }
+        defer { application.closeTestWindow() }
         application.displayLinkFired()
         #expect(events == ["exit"], "印を消した: \(events)")
     }

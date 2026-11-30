@@ -325,7 +325,7 @@ struct FullScreenWindowTests {
         application.didFinishLaunching()
 
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
         #expect(looked == [SmallDisplays.second])
         #expect(asked.count == 1)
         #expect(asked.first === window)
@@ -350,7 +350,7 @@ struct FullScreenWindowTests {
         application.announce = { said.append($0) }
         application.didFinishLaunching()
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
 
         // ウィンドウの中身は描く大きさを画面の点へ直したもの — 合っているので何も言わない
         NotificationCenter.default.post(
@@ -369,6 +369,27 @@ struct FullScreenWindowTests {
     /// 組み立ての後、ウィンドウを出すまでの間にディスプレイが外れた。**黙って全画面にしない。**
     @Test("ウィンドウを出す前にディスプレイが外れていたら、ウィンドウで開くことを言い、全画面を頼まない")
     func fallsBackToAWindowWhenTheDisplayWentAway() throws {
+        try expectFallingBackToAWindow()
+    }
+
+    /// **並んで走る検査のウィンドウが名前を持っていても、順に依らない** (#4237)。`await` を挟む検査は待つ間ウィンドウを
+    /// 開いたままにするので、その形を検査の中で 1 枚立てて決定的に作る。
+    @Test("名前を持つ別のウィンドウが開いていても、ディスプレイが外れたら位置を覚えるウィンドウで開く")
+    func fallsBackToAWindowWhileAnotherWindowHoldsTheName() throws {
+        SketchApplication.releaseSketchWindowAutosaveName()
+        let holder = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 16, height: 8), styleMask: [.titled],
+            backing: .buffered, defer: false)
+        holder.isReleasedWhenClosed = false
+        try #require(holder.setFrameAutosaveName(WindowPlacement.autosaveName), "検査の前提: 名前を持てない")
+        holder.orderFrontRegardless()
+        defer { holder.closeReleasingAutosaveName() }
+        try expectFallingBackToAWindow()
+    }
+
+    /// ディスプレイが外れていたら、言ったうえで位置を覚えるウィンドウで開く。**開いてから名前を確かめるまで `await` を
+    /// 挟まない** — 先に生きているウィンドウから名前を外すので、間に他の検査が割り込まない限り名前は必ず付く。
+    private func expectFallingBackToAWindow() throws {
         let application = try makeApplication(display: 2)
         defer { application.willTerminate() }
         application.screenForDisplay = { _ in nil }
@@ -377,13 +398,15 @@ struct FullScreenWindowTests {
         var said: [String] = []
         application.announce = { said.append($0) }
 
+        SketchApplication.releaseSketchWindowAutosaveName()
         application.didFinishLaunching()
 
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
         #expect(asked == 0)
         #expect(said.count == 1)
         #expect(said.first?.contains("Display 2 (Projector) went away") == true)
+        #expect(!window.collectionBehavior.contains(.fullScreenPrimary), "全画面のウィンドウで開いた")
         #expect(window.frameAutosaveName == WindowPlacement.autosaveName)
     }
 }
