@@ -345,8 +345,8 @@ extension SketchPart {
     /// ピクセル密度や書き出しの倍率の扱いは ``get(_:_:_:_:)`` と同じ。
     ///
     /// - Returns: ``width`` × ``height`` の新しい `Image`。
-    /// - Throws: GPU に画像を置けないとき ``ImageFailure/unplaceable(width:height:)``。`setup()`・`draw()`・
-    ///   入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    /// - Throws: GPU に画像を置けないとき ``ImageFailure/unplaceable(width:height:)``。
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない。返す画像を走っている画面からしか作れない)。
     // shot: 後で撮る
     public func get() throws(ImageFailure) -> Image {

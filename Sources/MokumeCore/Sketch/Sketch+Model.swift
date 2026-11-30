@@ -196,7 +196,7 @@ extension SketchPart {
     /// - Throws: 見つからないとき・見つかったが開けないとき (ディレクトリだった・読む権利が無い。解けた
     ///   場所が載る ``ModelFailure/unopenable(path:location:reason:)``)・読めないとき・対応していない
     ///   形式のときに ``ModelFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ModelFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=15a796b3 image=172473c3a049fd1c
     // shot: 2 snippet=8e989fd9 image=a0443fbf8215c644
@@ -241,8 +241,8 @@ extension SketchPart {
     ///   理由と直し方は ``loadModel(_:normalize:)`` の 2 つ目の Note。
     ///
     /// - Throws: ``loadModel(_:normalize:)`` と同じ (``ModelFailure``)。
-    ///   実行中のスケッチから呼び出していない所 (`init`・後片付けの後・`Task.detached`) で呼ぶと
-    ///   ``ModelFailure/notRunning(call:)`` (プロセスは落ちない)。
+    ///   どの実行で読むかが決まらない所 (スケッチの `init` の中・後片付けの後など。``requestImage(_:)`` と同じ) で
+    ///   呼ぶと ``ModelFailure/notRunning(call:)`` (プロセスは落ちない)。
     ///
     /// [#2760]: https://github.com/mokume-metal/mokume/issues/2760
     // shot: 参照 loadModel(_:normalize:)
