@@ -11,6 +11,9 @@ import Foundation
 /// 決まるので、同じスケッチなら記録と再生で同じになる。入れ物を作った順を使わないのは、束 (`plugins`) の入り口の
 /// 入れ物が、実行が始まる前に作られるため。
 ///
+/// 見分けが記録と合っているかは、入れ物ごとの事実 (``Taken/firstFrame``・``Taken/valueType``) で確かめる。同じ名前の
+/// 入れ物どうしが、同じフレームで最初に取り出され、値の型も同じなら、順が入れ替わっても見分けられない。
+///
 /// 1 つの回 (`advance()` の 1 回) の中で同じ入れ物を 2 度以上取り出す使い方では、何回目の取り出しかも控える
 /// (``Taken/take``)。再生は同じ回の同じ取り出しへ返す。
 final class ExternalChannels {
@@ -39,21 +42,30 @@ final class ExternalChannels {
         let isNew: Bool
         /// 同じ回の中で、この入れ物を取り出した何回目か (0 から)。
         let take: Int
+        /// この実行がこの入れ物から最初に取り出したフレームの番号。
+        let firstFrame: Int
+        /// 入れ物の値の型の名前。
+        let valueType: String
     }
 
     private struct Entry {
         let key: Key
         let role: Role
-        /// 識別子 (``ObjectIdentifier``) が別の入れ物に使い回されないよう、実行の間は入れ物を持っておく。
-        let container: AnyObject
+        let firstFrame: Int
+        let valueType: String
+        /// 入れ物。**弱く持つ** — 台帳が入れ物 (と溜まった値) を実行の終わりまで生かさない。消えていれば、同じ識別子
+        /// (``ObjectIdentifier``) は別の入れ物に使い回されているので、初めての入れ物として数え直す。
+        weak var container: AnyObject?
         var step: Int?
         var takes = 0
     }
 
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var instances: [String: Int] = [:]
-    /// 追加されてから、まだ 1 度も供給されていない入り口 (``awaitFirstSupply(_:)``)。
-    private var awaiting: [AnyObject] = []
+    /// 供給のたびに、値を入れ物から取り出したかを見る入り口 (``watch(_:)``)。値はもう名乗ったか。
+    ///
+    /// 足されている入り口は実行の並びが持っているので、識別子は外す (``forget(_:)``) まで使い回されない。
+    private var watched: [ObjectIdentifier: Bool] = [:]
     /// 供給中の入り口が決めた扱い。供給の外・扱いを決めない入り口では `nil` で、値の型で決める。
     private var supplyRole: Role?
     private(set) var isSupplying = false
@@ -65,18 +77,25 @@ final class ExternalChannels {
     /// - Parameters:
     ///   - isCodable: 値の型が `Codable` か。
     ///   - step: 開いている回の通し番号。回の外なら `nil`。
-    func take(from container: AnyObject, named name: String, isCodable: Bool, step: Int?) -> Taken {
+    ///   - frame: 取り出したフレームの番号。
+    ///   - valueType: 値の型の名前。初めての入れ物でだけ読む。
+    func take(
+        from container: AnyObject, named name: String, isCodable: Bool, step: Int?, frame: Int,
+        valueType: @autoclosure () -> String
+    ) -> Taken {
         let id = ObjectIdentifier(container)
         var isNew = false
         var entry: Entry
-        if let known = entries[id] {
+        if let known = entries[id], known.container === container {
             entry = known
         } else {
             isNew = true
             let instance = instances[name, default: 0]
             instances[name] = instance + 1
             let role = supplyRole ?? (isCodable ? .recorded : .outside)
-            entry = Entry(key: Key(name: name, instance: instance), role: role, container: container)
+            entry = Entry(
+                key: Key(name: name, instance: instance), role: role, firstFrame: frame, valueType: valueType(),
+                container: container)
         }
         if entry.step != step {
             entry.step = step
@@ -89,15 +108,23 @@ final class ExternalChannels {
             takesInSupply += 1
             if entry.role == .outside { outsideInSupply = true }
         }
-        return Taken(key: entry.key, role: entry.role, isNew: isNew, take: take)
+        return Taken(
+            key: entry.key, role: entry.role, isNew: isNew, take: take, firstFrame: entry.firstFrame,
+            valueType: entry.valueType)
     }
 
     // MARK: - 入り口の供給
 
-    /// 追加された入り口を、最初の供給まで覚えておく。値を入れ物から取り出すかは、供給させるまで分からない。
-    func awaitFirstSupply(_ inlet: AnyObject) {
-        guard !awaiting.contains(where: { $0 === inlet }) else { return }
-        awaiting.append(inlet)
+    /// 足された入り口を、供給のたびに見る。値を入れ物から取り出すかは、供給させるまで分からない。
+    func watch(_ inlet: AnyObject) {
+        let id = ObjectIdentifier(inlet)
+        if watched[id] == nil { watched[id] = false }
+    }
+
+    /// 外された入り口を、見るのをやめる。**1 度も供給されずに外された入り口は名乗らない** — `Inlet` は値を
+    /// `supply()` で渡すので、供給されなかった入り口は何も持ち込んでいない。
+    func forget(_ inlet: AnyObject) {
+        watched[ObjectIdentifier(inlet)] = nil
     }
 
     /// 入り口の供給を始める。`role` は、その入り口の入れ物の扱いを入り口が決めるときに渡す。
@@ -110,17 +137,18 @@ final class ExternalChannels {
 
     /// 入り口の供給を終える。
     ///
-    /// - Returns: 最初の供給だった入り口が、記録に載らない値を持ち込むか — 入れ物から 1 度も取り出さなかった
-    ///   (値の出どころが分からない) か、記録に載せない入れ物から取り出した。2 度目からの供給と、
-    ///   ``awaitFirstSupply(_:)`` に渡していない入り口では `false`。
+    /// - Returns: 見ている入り口が、この供給で記録に載らない値を持ち込みうるか — 入れ物から 1 度も取り出さなかった
+    ///   (値の出どころが分からない) か、記録に載せない入れ物から取り出した。**入り口ごとに 1 度だけ `true`**。
+    ///   ``watch(_:)`` に渡していない入り口では `false`。
     func endSupply(of inlet: AnyObject) -> Bool {
         defer {
             supplyRole = nil
             isSupplying = false
         }
-        guard let index = awaiting.firstIndex(where: { $0 === inlet }) else { return false }
-        awaiting.remove(at: index)
-        return takesInSupply == 0 || outsideInSupply
+        let id = ObjectIdentifier(inlet)
+        guard watched[id] == false, takesInSupply == 0 || outsideInSupply else { return false }
+        watched[id] = true
+        return true
     }
 }
 

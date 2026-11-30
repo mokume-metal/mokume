@@ -121,7 +121,7 @@
           },
           "external": {
             "type": "array",
-            "description": "The values that arrived from outside the sketch and that the sketch took in this advance(), one item per value, in the order they were taken: the messages of a TCP, UDP or WebSocket port, and whatever an input source hands the sketch through `ExternalQueue` or `ExternalInput` when the value is `Codable`. They are kept **as the sketch received them** from `take()` (after a queue dropped what overflowed, and after an `ExternalInput` kept only the latest), each with the frame and the time it was taken at. A replay opens no port and no device: in the same advance(), the same take() of the same container returns these values, and anything that arrives while replaying is dropped. A value the replay never takes (the sketch no longer makes that input) is a mismatch of the step. Values of a source the record does not hold (a gamepad, MIDI, OSC, serial, microphone, camera, movie, hand pose; a value that is not `Codable`) are not here, and `unreproducible` names the source. A value taken outside an advance() (in setup(), or in a task that runs between frames) is not here either, and `unreproducible` says so. **The values are what arrived, as it arrived, and `name` can carry where it came from** (the host and port of `createTCPClient`, the URL of `createWebSocketClient`): look at them before handing the record to someone else. Omitted when the sketch took none.",
+            "description": "The values that arrived from outside the sketch and that the sketch took in this advance(), one item per value, in the order they were taken: the messages of a TCP, UDP or WebSocket port, and whatever an input source hands the sketch through `ExternalQueue` or `ExternalInput` when the value is `Codable`. They are kept **as the sketch received them** from `take()` (after a queue dropped what overflowed, and after an `ExternalInput` kept only the latest), each with the frame and the time it was taken at. A replay does not open a TCP, UDP or WebSocket port: in the same advance(), the same take() of the same container returns these values, and anything that arrives while replaying is dropped. A value the replay never takes (the sketch no longer makes that input) is a mismatch of the step, and so is a container the replay counts as the same one (`name` and `instance`) when it was first taken at another frame or holds another type than `firstFrame` and `type` say; the replay then hands it nothing. Two containers of the same name that the run first took at the same frame and that hold the same type cannot be told apart: if the sketch now takes from them in the other order, the values go to the other one, and only the exposed values or the picture show it. Values of a source the record does not hold (a gamepad, MIDI, OSC, serial, microphone, camera, movie, hand pose; a value that is not `Codable`) are not here, and `unreproducible` names the source. A value taken outside an advance() (in setup(), or in a task that runs between frames) is not here either, and `unreproducible` says so. **The values are what arrived, as it arrived, and `name` can carry where it came from** (the host and port of `createTCPClient`, the URL of `createWebSocketClient`): look at them before handing the record to someone else. Omitted when the sketch took none.",
             "items": {
               "type": "object",
               "required": ["name", "frame", "time", "value"],
@@ -152,6 +152,16 @@
                 },
                 "value": {
                   "description": "The value, as its type encodes itself to JSON (a message of a TCP, UDP or WebSocket port is a string). A float that is not finite is the string \"nan\", \"inf\" or \"-inf\"."
+                },
+                "firstFrame": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The frame number at which the run first took from this container (0 when it first took from it in setup()). Only on the first item of each container (`name` and `instance`) in the record; a replay checks it against the container it counts as the same one."
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The Swift type of the container's values, as Swift writes it (`String`, `Double`, `[Int]`). Only on the same item as `firstFrame`, and checked the same way."
                 }
               }
             }

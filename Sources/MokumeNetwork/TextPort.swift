@@ -80,8 +80,8 @@ import MokumeDiagnostics
 /// (`mokume replay`) では**ポートを開かず、繋ぎにも行かない** — 記録した実行が受けた文字列が、同じフレームの
 /// ``messages`` に入る。再生中に送っても何も出ない (1 度だけ警告する)。
 ///
-/// **記録に載るのは届いた文字列だけである。** ``state`` と `clientCount` は載らず、再生では ``SourceState/running`` と
-/// 0 を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と理由つきで名乗る。
+/// **記録に載るのは届いた文字列だけである。** ``state`` と `clientCount` (``report`` の状態も) は載らず、再生では
+/// ``SourceState/running`` と 0 を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と理由つきで名乗る。
 /// 記録した列を流している入力ソース (``Sketch/createTCPServer(messages:)`` ほか) は、状態がフレームの数え方だけで
 /// 決まるので名乗らない。``lastArrival`` の `frame` と `time` は再現するが、`hostTime` は再生した時点の値になる。
 ///
@@ -198,7 +198,14 @@ public class TextPort: Inlet {
         connectedNow = 0
     }
 
-    public var report: SourceReport? { input.report }
+    /// 入力元の名前と状態。
+    ///
+    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
+    /// 名乗る (型の説明の「記録と再生」)。
+    public var report: SourceReport? {
+        stateNotice?.noteRead()
+        return input.report
+    }
 
     // MARK: - 継ぐ型が足すもの
 

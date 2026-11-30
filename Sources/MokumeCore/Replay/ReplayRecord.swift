@@ -53,9 +53,14 @@ package struct ReplayRecord {
         let take: Int
         /// 値。**型を知るのは取り出す入れ物**なので、読む時点では JSON の木のまま持つ。
         let value: Fragment
+        /// 記録した実行がその入れ物から最初に取り出したフレームの番号 (``ExternalChannels/Taken/firstFrame``)。
+        /// 入れ物ごとに最初の 1 件にだけある。
+        let firstFrame: Int?
+        /// 入れ物の値の型の名前 (``ExternalChannels/Taken/valueType``)。``firstFrame`` と同じ 1 件にだけある。
+        let type: String?
 
         private enum CodingKeys: String, CodingKey {
-            case name, instance, take, value
+            case name, instance, take, value, firstFrame, type
         }
 
         init(from decoder: any Decoder) throws {
@@ -64,6 +69,8 @@ package struct ReplayRecord {
             instance = try container.decodeIfPresent(Int.self, forKey: .instance) ?? 0
             take = try container.decodeIfPresent(Int.self, forKey: .take) ?? 0
             value = try container.decode(Fragment.self, forKey: .value)
+            firstFrame = try container.decodeIfPresent(Int.self, forKey: .firstFrame)
+            type = try container.decodeIfPresent(String.self, forKey: .type)
         }
     }
 

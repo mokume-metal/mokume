@@ -20,8 +20,8 @@ import MokumeDiagnostics
 ///   外から書かれたつまみの値・時刻を指定した観測の秒。開始の状態 (つまみの値・作者の時計の秒と止めているか) は
 ///   `setup()` の前に当てる
 /// - **返す**: その回に外の入れ物 (``ExternalQueue``・``ExternalInput``) から取り出された値を、同じ入れ物の同じ
-///   取り出しへ (#3572)。流している間に届いた生の値は捨てる。記録にあるのに取り出されなかった値は、その回の
-///   食い違いと名乗る
+///   取り出しへ (#3572)。流している間に届いた生の値は捨てる。記録にあるのに取り出されなかった値と、記録の見分けの
+///   事実 (最初に取り出したフレーム・値の型) が流した側の入れ物と合わない値は、その回の食い違いと名乗る
 /// - **照らす**: その回のフレーム番号・描いたか・`expose` の値・画素のハッシュ (記録に在る枚だけ) を、**記録時の値と**
 ///   (ADR-0045 決定 10。流したものどうしを比べない)。最後に描いた枚の番号とハッシュも照らす
 ///
@@ -125,6 +125,10 @@ package final class ReplayPlayer: ExternalTaker {
     private var pendingExternal: [ExternalTake: [ReplayRecord.Fragment]] = [:]
     /// ``pendingExternal`` の鍵を、記録に出てきた順に並べたもの (食い違いを名乗る入れ物を、辞書の順に任せない)。
     private var pendingExternalOrder: [ExternalTake] = []
+    /// ``pendingExternal`` のうち、記録が入れ物の見分けの事実を書いた取り出し (入れ物ごとに最初の 1 件)。
+    private var pendingIdentity: [ExternalTake: ExternalIdentity] = [:]
+    /// 開いている回で、記録の見分けと流した側の入れ物が合わなかった最初のもの (回の終わりに食い違いと名乗る)。
+    private var identityMismatch: (name: String, recorded: String, replayed: String)?
     /// 書いた結果。**1 度だけ書く。**
     package private(set) var report: Report?
 
@@ -255,7 +259,8 @@ package final class ReplayPlayer: ExternalTaker {
     ) -> [Value]? {
         guard report == nil else { return nil }
         let taken = externalChannels.take(
-            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openOrdinal)
+            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openOrdinal,
+            frame: frame, valueType: String(describing: Value.self))
         switch taken.role {
         case .determinedByFrames:
             return nil
@@ -274,6 +279,16 @@ package final class ReplayPlayer: ExternalTaker {
         let slot = ExternalTake(key: taken.key, take: taken.take)
         guard let fragments = pendingExternal.removeValue(forKey: slot) else { return [] }
         pendingExternalOrder.removeAll { $0 == slot }
+        // 記録のこの見分けの入れ物と、流した側の入れ物が同じものか、記録が持つ事実で確かめる。違えば値を返さない
+        if let fact = pendingIdentity.removeValue(forKey: slot), !fact.matches(taken) {
+            if identityMismatch == nil {
+                identityMismatch = (
+                    name: name, recorded: fact.describe(),
+                    replayed: ExternalIdentity(firstFrame: taken.firstFrame, type: taken.valueType).describe()
+                )
+            }
+            return []
+        }
         guard let type = Value.self as? any Decodable.Type else { return [] }
         var values: [Value] = []
         values.reserveCapacity(fragments.count)
@@ -291,13 +306,41 @@ package final class ReplayPlayer: ExternalTaker {
 
     /// 記録のこの回の外の値を、取り出しごとに並べて待たせる。
     private func loadExternal(of step: ReplayRecord.Step) {
-        pendingExternal.removeAll(keepingCapacity: true)
-        pendingExternalOrder.removeAll(keepingCapacity: true)
+        clearExternal()
         for entry in step.external {
             let slot = ExternalTake(
                 key: ExternalChannels.Key(name: entry.name, instance: entry.instance), take: entry.take)
             if pendingExternal[slot] == nil { pendingExternalOrder.append(slot) }
             pendingExternal[slot, default: []].append(entry.value)
+            if entry.firstFrame != nil || entry.type != nil {
+                pendingIdentity[slot] = ExternalIdentity(firstFrame: entry.firstFrame, type: entry.type)
+            }
+        }
+    }
+
+    /// 開いている回の外の値と、その見分けの事実を捨てる。
+    private func clearExternal() {
+        pendingExternal.removeAll(keepingCapacity: true)
+        pendingExternalOrder.removeAll(keepingCapacity: true)
+        pendingIdentity.removeAll(keepingCapacity: true)
+        identityMismatch = nil
+    }
+
+    /// 入れ物の見分けの事実 (記録の `firstFrame`・`type`)。記録が書いたものだけを照らす。
+    private struct ExternalIdentity {
+        let firstFrame: Int?
+        let type: String?
+
+        func matches(_ taken: ExternalChannels.Taken) -> Bool {
+            (firstFrame.map { $0 == taken.firstFrame } ?? true) && (type.map { $0 == taken.valueType } ?? true)
+        }
+
+        /// 人に読む形 (食い違いの `recorded`・`replayed`)。
+        func describe() -> String {
+            var parts: [String] = []
+            if let firstFrame { parts.append("first taken at frame \(firstFrame)") }
+            if let type { parts.append("holds \(type)") }
+            return parts.joined(separator: ", ")
         }
     }
 
@@ -373,8 +416,8 @@ package final class ReplayPlayer: ExternalTaker {
         exposed.removeAll(keepingCapacity: true)
         // 取り出されなかった外の値は、次の回へ持ち越さない
         let untaken = pendingExternalOrder.first.map { (slot: $0, count: pendingExternal[$0]?.count ?? 0) }
-        pendingExternal.removeAll(keepingCapacity: true)
-        pendingExternalOrder.removeAll(keepingCapacity: true)
+        let misidentified = identityMismatch
+        clearExternal()
         guard problem == nil else { return }
         if drawFailed { Diagnostics.warn("Replaying: frame \(frame) failed to draw") }
         guard let expected = byOrdinal[ordinal] else {
@@ -400,6 +443,15 @@ package final class ReplayPlayer: ExternalTaker {
                 Mismatch(
                     step: ordinal, frame: expected.frame, what: "drew", name: nil, recorded: "\(expected.drew)",
                     replayed: "\(drew)"),
+                at: .step(ordinal))
+        }
+        // 記録の見分けの入れ物と、流した側で同じ見分けになった入れ物が違う (同じ名前の入れ物の順が入れ替わった・
+        // 値の型が変わった)。値は返していない
+        if let misidentified {
+            return differ(
+                Mismatch(
+                    step: ordinal, frame: expected.frame, what: "external", name: misidentified.name,
+                    recorded: misidentified.recorded, replayed: misidentified.replayed),
                 at: .step(ordinal))
         }
         // 記録の実行が取り出した値を、流した側は取り出さなかった (入り口を作らなくなった・供給の順が変わった)

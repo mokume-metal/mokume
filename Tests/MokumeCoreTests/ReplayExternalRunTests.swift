@@ -348,6 +348,150 @@ struct ReplayExternalRunTests {
         #expect(report.matched && replayed.seen == [2: [7]], "\(replayed.seen)")
     }
 
+    // MARK: - 入れ物の見分け
+
+    /// `draw()` で、名前が `level` の入れ物から `startFrame` 以降に取り出すスケッチ。値の型は `floats` で選ぶ。
+    final class Tapped: Sketch {
+        let doubles = ExternalQueue<Double>(name: "level", state: .running)
+        let floats = ExternalQueue<Float>(name: "level", state: .running)
+        var startFrame = 1
+        var takesFloats = false
+        private(set) var seen: [Int: Int] = [:]
+        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        func draw() {
+            background(0.1)
+            guard frameCount >= startFrame else { return }
+            let count = takesFloats ? floats.take().count : doubles.take().count
+            if count > 0 { seen[frameCount] = count }
+        }
+    }
+
+    /// 見分けの合わない入れ物の形。
+    enum Misfit: String, CaseIterable, CustomTestStringConvertible, Sendable {
+        /// 最初に取り出すフレームが記録と違う。
+        case laterFirstTake
+        /// 値の型が記録と違う (`Double` → `Float`。JSON の数としては読めてしまう)。
+        case otherType
+
+        var testDescription: String { rawValue }
+    }
+
+    @Test("記録は入れ物ごとに最初の 1 件だけへ、最初に取り出したフレームと値の型を書く")
+    func theFirstItemOfAContainerCarriesItsIdentity() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let recorded = Tapped()
+        try record(recorded, frames: 5, to: url) { frame in
+            if frame == 3 || frame == 4 { recorded.doubles.send(Double(frame)) }
+        }
+        let taken = try externals(of: written(url))
+        #expect(taken[3]?.first?["firstFrame"] as? Int == 1, "\(taken)")
+        #expect(taken[3]?.first?["type"] as? String == "Double", "\(taken)")
+        #expect(taken[4]?.first?["firstFrame"] == nil && taken[4]?.first?["type"] == nil, "2 件目からは書かない: \(taken)")
+        let report = try replay(Tapped(), url)
+        #expect(report.matched, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test(
+        "同じ見分けの入れ物が、記録と違うフレームで最初に取り出されたか、違う型を持つなら、値を返さずにその回の食い違いと名乗る",
+        arguments: Misfit.allCases)
+    func aContainerThatIsNotTheRecordedOneDiffers(_ misfit: Misfit) throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let recorded = Tapped()
+        try record(recorded, frames: 4, to: url) { frame in
+            if frame == 3 { recorded.doubles.send(0.5) }
+        }
+        let replayed = Tapped()
+        switch misfit {
+        case .laterFirstTake: replayed.startFrame = 2
+        case .otherType: replayed.takesFloats = true
+        }
+        let report = try replay(replayed, url)
+        #expect(!report.matched)
+        #expect(report.firstMismatch?.what == "external" && report.firstMismatch?.name == "level")
+        #expect(report.firstMismatch?.frame == 3)
+        let mismatch = String(describing: report.firstMismatch)
+        #expect(report.firstMismatch?.recorded == "first taken at frame 1, holds Double", "\(mismatch)")
+        let expected =
+            switch misfit {
+            case .laterFirstTake: "first taken at frame 2, holds Double"
+            case .otherType: "first taken at frame 1, holds Float"
+            }
+        #expect(report.firstMismatch?.replayed == expected, "\(mismatch)")
+        #expect(replayed.seen.isEmpty, "見分けの合わない入れ物へ記録の値を返した: \(replayed.seen)")
+    }
+
+    // MARK: - 名乗りの判定
+
+    @Test("最初の供給の後に入れ物から取り出さなくなった入り口も、その供給で 1 度だけ名乗る")
+    func anInletThatStopsTakingIsNamed() throws {
+        /// 3 枚目からは入れ物を通さない入り口。
+        final class Lapsing: Inlet {
+            let input = ExternalQueue<String>(name: "lapsing", state: .running)
+            private var supplied = 0
+            func supply() {
+                supplied += 1
+                if supplied < 3 { _ = input.take() }
+            }
+            var report: SourceReport? { input.report }
+        }
+        let url = try scratch().appendingPathComponent("take.json")
+        try record(Wired([Lapsing()]), frames: 5, to: url)
+        let written = try written(url)
+        #expect(reasons(of: written) == [ReplayRecorder.Reason.outsideInput("lapsing")], "\(reasons(of: written))")
+        let steps = try #require(written["unreproducible"] as? [[String: Any]])
+        #expect(steps.first?["step"] as? Int == 2, "名乗るのは取り出さなかった供給の回: \(steps)")
+    }
+
+    @Test("1 度も供給されずに外された入り口は名乗らない (値は supply() で渡るので、何も持ち込んでいない)")
+    func anInletDetachedBeforeItsFirstSupplyIsNotNamed() throws {
+        /// 入れ物から取り出さない入り口 (供給されれば名乗る)。
+        final class Idle: Inlet {
+            let input = ExternalInput<Float>(name: "idle", state: .running)
+            func supply() {}
+            var report: SourceReport? { input.report }
+        }
+        final class Brief: Sketch {
+            let idle = Idle()
+            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            func setup() {
+                attach(idle)
+                detach(idle)
+            }
+            func draw() { background(0.1) }
+        }
+        let url = try scratch().appendingPathComponent("take.json")
+        try record(Brief(), frames: 2, to: url)
+        let named = reasons(of: try written(url))
+        #expect(named.isEmpty, "\(named)")
+    }
+
+    @Test("台帳は、取り出した入れ物を実行の終わりまで生かさない")
+    func theLedgerDoesNotKeepContainersAlive() throws {
+        final class Churn: Sketch {
+            var input: ExternalQueue<Int>? = ExternalQueue(name: "churn", state: .running)
+            weak var dropped: ExternalQueue<Int>?
+            var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+            func draw() {
+                background(0.1)
+                if frameCount == 1 {
+                    _ = input?.take()
+                    dropped = input
+                    // 繋ぎ直す形: 前の入れ物を手放して、新しい入れ物を作る
+                    input = ExternalQueue(name: "churn", state: .running)
+                }
+            }
+        }
+        let url = try scratch().appendingPathComponent("take.json")
+        let sketch = Churn()
+        var alive: Bool?
+        try record(sketch, frames: 3, to: url) { frame in
+            if frame == 3 { alive = sketch.dropped != nil }
+        }
+        #expect(alive == false, "手放した入れ物を台帳が持ち続けた")
+    }
+
+    private func written(_ url: URL) throws -> [String: Any] { try object(at: url) }
+
     // MARK: - 再生の判定 (公開 API)
 
     @Test("公開 API だけで書いた入力ソースの同じ作る API が、ふつうの実行と記録では実物を 1 回開き、記録の再生では開かない")

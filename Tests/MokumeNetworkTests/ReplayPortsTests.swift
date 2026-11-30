@@ -283,6 +283,15 @@ struct ReplayPortsTests {
         let count = directory.appendingPathComponent("count.json")
         try record(frames: 3, to: count, setup: setup, draw: { sketch in sketch.expose("n", server?.clientCount ?? -1) })
         #expect(reasons(of: try object(at: count)) == [named])
+
+        // 報告 (状態を持つ) を読む
+        let report = directory.appendingPathComponent("report.json")
+        let readReport: (OSCSketch) -> Void = { sketch in
+            sketch.expose("running", server?.report?.state == .running)
+        }
+        try record(frames: 3, to: report, setup: setup, draw: readReport)
+        #expect(reasons(of: try object(at: report)) == [named])
+        #expect(try replay(report, setup: setup, draw: readReport).unreproducible == [named])
     }
 
     @Test("まだ記録に載せない入り口 (シリアル・OSC) は、いまどおり名乗り、値を記録に載せない")

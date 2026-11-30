@@ -165,6 +165,16 @@ package final class ReplayRecorder: ExternalTaker {
     let resourceDigests = ResourceDigests()
     /// 値を取り出された外の入れ物の台帳。
     let externalChannels = ExternalChannels()
+    /// 記録に見分けの事実 (`firstFrame`・`type`) を書き終えた入れ物。入れ物ごとに最初の 1 件にだけ書く。
+    private var describedChannels: Set<ExternalChannels.Key> = []
+    /// 記録の値を JSON に書く道具。**1 つを使い回す** — 外の入れ物の値は毎フレーム書くので、値ごとに作らない。
+    private let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(
+            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return encoder
+    }()
 
     /// 開始の状態。
     private struct Start {
@@ -333,7 +343,8 @@ package final class ReplayRecorder: ExternalTaker {
     ) -> [Value]? {
         guard !isFinished, !failed else { return nil }
         let taken = externalChannels.take(
-            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openStep?.ordinal)
+            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openStep?.ordinal,
+            frame: frame, valueType: String(describing: Value.self))
         switch taken.role {
         case .determinedByFrames:
             return nil
@@ -353,11 +364,19 @@ package final class ReplayRecorder: ExternalTaker {
         var prefix = "{\"name\":\(head)"
         if taken.key.instance > 0 { prefix += ",\"instance\":\(taken.key.instance)" }
         if taken.take > 0 { prefix += ",\"take\":\(taken.take)" }
-        prefix += ",\"frame\":\(frame),\"time\":\(seconds),\"value\":"
+        prefix += ",\"frame\":\(frame),\"time\":\(seconds)"
+        // 入れ物の最初の 1 件にだけ、再生が見分けを確かめる事実を書く
+        var description = ""
+        if !describedChannels.contains(taken.key) {
+            guard let type = encode(taken.valueType) else { return nil }
+            description = ",\"firstFrame\":\(taken.firstFrame),\"type\":\(type)"
+        }
         for value in live {
             guard let encodable = value as? any Encodable, let json = encode(encodable) else { return nil }
-            openStep?.external.append(prefix + json + "}")
+            openStep?.external.append(prefix + description + ",\"value\":" + json + "}")
+            description = ""
         }
+        describedChannels.insert(taken.key)
         return nil
     }
 
@@ -617,10 +636,6 @@ package final class ReplayRecorder: ExternalTaker {
     /// **書けなければ黙って `null` にせず、記録を止める** — `null` はスキーマに無い形で、そのまま完成品に
     /// なれば、読み手が壊れた記録を正しいものとして受け取る。
     private func encode<Value: Encodable>(_ value: Value) -> String? {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(
-            positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
         do {
             return String(decoding: try encoder.encode(value), as: UTF8.self)
         } catch {
