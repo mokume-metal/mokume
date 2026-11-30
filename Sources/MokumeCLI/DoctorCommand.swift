@@ -563,29 +563,11 @@ enum DoctorCommand {
                     + "not to a release"
             case .noPackage:
                 return prefix + "no Package.swift here to read it from"
-            // **パスで指していると言うのは、宣言でそう読めたときと、何も読む物が無いときだけ** (#4199)。fork や
-            // ミラーから引いて宣言で決められなかった回を、パスの依存のせいにしない。依存の名前は宣言から来るので
-            // 逃がして出す
-            case .notPinned(.declarationUnread):
-                return prefix + "Package.resolved has no pin for \(DependencyVersion.identity), and Package.swift "
-                    + "could not be read to tell whether another dependency (a fork or a mirror) provides "
-                    + "the `\(DependencyVersion.product)` library"
-            case .notPinned(.notDeclared):
-                return prefix + "no dependency in Package.swift provides the `\(DependencyVersion.product)` "
-                    + "library, and Package.resolved has no pin for \(DependencyVersion.identity)"
-            case .notPinned(.providerNotPinned(let provider, path: true)):
-                return prefix + "the `\(DependencyVersion.product)` library comes from a dependency pointed at "
-                    + "by path (`\(DependencyVersion.shown(provider))`), which has no pin"
-            case .notPinned(.providerNotPinned(let provider, path: false)):
-                return prefix + "Package.resolved has no pin for `\(DependencyVersion.shown(provider))`, "
-                    + "the dependency that provides the `\(DependencyVersion.product)` library "
-                    + "(`\(Command.name) run` resolves it)"
-            case .notPinned(.ambiguous(let providers)):
-                let named = providers.map { "`\(DependencyVersion.shown($0))`" }.joined(separator: ", ")
-                return prefix + "more than one dependency provides the `\(DependencyVersion.product)` library "
-                    + "(\(named)), so which pin is mokume's is not decided"
-            case .notPinned(.noPin), .version, nil:
-                return prefix + "no pin in Package.resolved (pointing at a path does this)"
+            // 理由の文は `DependencyVersion` の 1 か所が作る (MCP の案内と同じ文)。端末の `doctor` だけが依存の名前を出す
+            case .notPinned(let reason):
+                return prefix + DependencyVersion.explanation(of: reason, naming: true)
+            case .version, nil:
+                return prefix + DependencyVersion.explanation(of: .noPin, naming: true)
             }
         }
         guard let tool, !sameRelease(dependency, tool) else {
@@ -610,11 +592,11 @@ enum DoctorCommand {
     /// 食い違いが無い回と分ける** — SwiftPM は `Package.resolved` をその場で書き換えるので、書き換えの途中に
     /// 読むと壊れたファイルに見える。
     ///
-    /// - Parameter declared: 呼び手が既に読んだ宣言 (``DependencyVersion/state(forPackageAt:declared:)``)。
+    /// - Parameter declaration: 宣言をどう得るか (``DependencyVersion/state(forPackageAt:declaration:)``)。
     nonisolated static func mismatchReading(
-        forPackageAt directory: URL, tool: String?, declared: SwiftPM.Package? = nil
+        forPackageAt directory: URL, tool: String?, declaration: DependencyVersion.Declaration = .notRead()
     ) -> MismatchNotice.Reading {
-        let state = DependencyVersion.state(forPackageAt: directory, declared: declared)
+        let state = DependencyVersion.state(forPackageAt: directory, declaration: declaration)
         if state == .unreadable { return .unreadable }
         guard let tool, case .version(let dependency) = state, !sameRelease(dependency, tool) else {
             return .read(nil)
@@ -644,7 +626,7 @@ enum DoctorCommand {
         private let lock = NSLock()
         private let tool: String?
         private let say: @Sendable (String) -> Void
-        private let reading: @Sendable (URL, String?, SwiftPM.Package?) -> Reading
+        private let reading: @Sendable (URL, String?, DependencyVersion.Declaration) -> Reading
         /// 前に読めた内容。まだ読めていなければ外側の `nil`。
         private var last: String??
 
@@ -656,8 +638,8 @@ enum DoctorCommand {
         ///     通すために渡せる形にしてある。**
         init(
             tool: String?, say: @escaping @Sendable (String) -> Void,
-            reading: @escaping @Sendable (URL, String?, SwiftPM.Package?) -> Reading = {
-                mismatchReading(forPackageAt: $0, tool: $1, declared: $2)
+            reading: @escaping @Sendable (URL, String?, DependencyVersion.Declaration) -> Reading = {
+                mismatchReading(forPackageAt: $0, tool: $1, declaration: $2)
             }
         ) {
             self.tool = tool
@@ -667,9 +649,9 @@ enum DoctorCommand {
 
         /// いまの固定を読み、前に読めた内容から変わった食い違いだけを名乗る。
         ///
-        /// - Parameter declared: 呼び手が既に読んだ宣言 (``BuildContext/declared``)。渡せば宣言を読み直さない。
-        func check(in directory: URL, declared: SwiftPM.Package? = nil) {
-            guard case .read(let current) = reading(directory, tool, declared) else { return }
+        /// - Parameter declaration: 宣言をどう得るか。組む口は導きで読んだ (読もうとした) 宣言を渡す (``BuildContext/declared``)。
+        func check(in directory: URL, declaration: DependencyVersion.Declaration = .notRead()) {
+            guard case .read(let current) = reading(directory, tool, declaration) else { return }
             let changed: Bool = lock.withLock {
                 defer { last = .some(current) }
                 guard case .some(let previous) = last else { return true }

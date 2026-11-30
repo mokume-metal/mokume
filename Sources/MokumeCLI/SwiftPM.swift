@@ -438,16 +438,30 @@ nonisolated enum SwiftPM {
         /// **参照の `package:` を依存に突き合わせてから identity を取る** — 参照は identity の代わりに
         /// `.package(name:url:)` の名前を書くことがあり、そのまま pin の identity とは比べられない。
         /// 宣言のどの依存にも当たらない参照は数えない (道具立ても組めない)。
-        func providers(ofProduct product: String) -> [String: Bool] {
+        ///
+        /// **パッケージを名指さない参照は `unnamed` で返す** — `dependencies: ["mokume"]` (`byName`。同じ名前の target が
+        /// このパッケージに無ければ他のパッケージの product) と、`package:` の無い `.product(name: "mokume")` は、
+        /// どの依存から引くかを宣言だけでは決められない。
+        func providers(ofProduct product: String) -> (named: [String: Bool], unnamed: Bool) {
             var found: [String: Bool] = [:]
+            var unnamed = false
             for reference in targets.flatMap(\.productReferences) where reference.name == product {
+                guard let package = reference.package else {
+                    unnamed = true
+                    continue
+                }
                 guard
-                    let dependency = dependencies.first(where: { $0.isReferenced(as: reference.package) }),
+                    let dependency = dependencies.first(where: { $0.isReferenced(as: package) }),
                     let identity = dependency.identity
                 else { continue }
                 found[identity.lowercased()] = dependency.isFileSystem
             }
-            return found
+            if !targets.contains(where: { $0.name == product }),
+                targets.contains(where: { $0.byNameReferences.contains(product) })
+            {
+                unnamed = true
+            }
+            return (found, unnamed)
         }
     }
 
@@ -577,12 +591,17 @@ nonisolated enum SwiftPM {
         /// 決める根拠にしない (``Package/providers(ofProduct:)``)。
         let productReferences: [ProductReference]
 
+        /// `byName` で書いた依存の名前 (`dependencies: ["mokume"]`)。同じ名前の target が無ければ、他のパッケージの
+        /// product を指す。
+        let byNameReferences: [String]
+
         /// 他のパッケージの product の参照 1 件。
         struct ProductReference: Equatable {
             /// product の名前。
             let name: String
-            /// 引く先のパッケージ (依存の identity か、`.package(name:url:)` で付けた宣言の名前)。
-            let package: String
+            /// 引く先のパッケージ (依存の identity か、`.package(name:url:)` で付けた宣言の名前)。**書いていなければ
+            /// `nil`** (tools 5.1 までの `.product(name:)`)。
+            let package: String?
         }
 
         /// target の依存 1 件。種別は鍵で書き分けられ、値は配列で先頭が名前。**2 番目以降 (条件など) は
@@ -590,11 +609,10 @@ nonisolated enum SwiftPM {
         /// (`{"target": ["A", {"platformNames": ["macos"]}]}`・`{"target": ["C", {"platformNames": [],
         /// "traits": ["Extra"]}]}`)。条件つきの依存は、条件にかかわらず閉包に入れる (入れすぎる側へ倒す)。
         private enum Dependency: Decodable {
-            /// 同じパッケージの target を指しうるもの (`byName`・`target`)。
-            case local(String)
-            /// 他のパッケージの product (`product`)。値は `[名前, パッケージ, …]` で、パッケージが
-            /// 読めなければ参照は持たない。
-            case external(ProductReference?)
+            /// 同じパッケージの target を指しうるもの (`byName`・`target`)。`byName` は名前だけで書いた形。
+            case local(String, byName: Bool)
+            /// 他のパッケージの product (`product`)。値は `[名前, パッケージ, …]` で、パッケージは `null` のことがある。
+            case external(ProductReference)
             /// 知らない鍵・名前の読めない形。
             case unreadable
 
@@ -614,11 +632,11 @@ nonisolated enum SwiftPM {
                     return
                 }
                 guard key == .product else {
-                    self = .local(name)
+                    self = .local(name, byName: key == .byName)
                     return
                 }
                 let package = try? values.decode(String?.self)
-                self = .external(package.flatMap { $0 }.map { ProductReference(name: name, package: $0) })
+                self = .external(ProductReference(name: name, package: package.flatMap { $0 }))
             }
         }
 
@@ -646,13 +664,16 @@ nonisolated enum SwiftPM {
             resources = try container.decodeIfPresent([Resource].self, forKey: .resources) ?? []
             // 鍵が無ければ依存が無い。在るのに配列として読めなければ、読めない
             var references: [ProductReference] = []
+            var byName: [String] = []
             if container.contains(.dependencies) {
                 let read = try? container.decode([Dependency].self, forKey: .dependencies)
                 var names: [String]? = []
                 for dependency in read ?? [.unreadable] {
                     switch dependency {
-                    case .local(let name): names?.append(name)
-                    case .external(let reference): if let reference { references.append(reference) }
+                    case .local(let name, let isByName):
+                        names?.append(name)
+                        if isByName { byName.append(name) }
+                    case .external(let reference): references.append(reference)
                     case .unreadable: names = nil
                     }
                 }
@@ -661,6 +682,7 @@ nonisolated enum SwiftPM {
                 dependencies = []
             }
             productReferences = references
+            byNameReferences = byName
             kind = try? container.decodeIfPresent(String.self, forKey: .kind)
         }
     }

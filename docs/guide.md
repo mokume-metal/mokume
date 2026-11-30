@@ -212,6 +212,6 @@ claude mcp add mokume -- mokume mcp
 
 ### うまく動かないとき
 
-スケッチのディレクトリで `mokume doctor` を実行すると、環境 (`What the environment provides`) とスケッチの状態 (`What is here`) が表示されます。何も変更しないので、問題の切り分けに気軽に使えます。`Package.resolved` に `mokume` という名前の固定が無いとき (fork やミラーなど、別の名前のリポジトリから mokume を引いたとき) は、どの依存が mokume かを知るために `Package.swift` を評価します (`swift package dump-package`。SwiftPM のサンドボックスの中で動きます)。MCP サーバが公開 API の一覧の版を探すときも同じです。
+スケッチのディレクトリで `mokume doctor` を実行すると、環境 (`What the environment provides`) とスケッチの状態 (`What is here`) が表示されます。何も変更しないので、問題の切り分けに気軽に使えます。`Package.resolved` に `mokume` という名前の固定が無いとき (fork やミラーなど、別の名前のリポジトリから mokume を引いたとき) は、どの依存が mokume かを知るために `Package.swift` を評価します (`swift package dump-package`。SwiftPM のサンドボックスの中で動き、`Package.swift` のコンパイルは一時ディレクトリで行うので、スケッチの中には何も書きません)。MCP サーバが公開 API の一覧の版を探すときも同じです。
 
 `draw()` の途中で止めて変数を見たいときは、`mokume run -c debug` で起動して `lldb` をアタッチします。手順は [止めて変数を見る](https://mokume.org/documentation/mokume/#止めて変数を見る) にあります。

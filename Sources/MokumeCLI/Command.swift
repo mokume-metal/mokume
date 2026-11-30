@@ -249,7 +249,8 @@ enum Command {
                     """
                     List what the environment provides and what is here, for when things do not run.
                     When Package.resolved has no pin named mokume, it evaluates Package.swift
-                    (swift package dump-package, in SwiftPM's sandbox) to find which dependency provides mokume
+                    (swift package dump-package, in SwiftPM's sandbox) to find which dependency provides mokume;
+                    that compiles Package.swift in a temporary directory and leaves the sketch as it is
                     """
                 )
             case .help:
