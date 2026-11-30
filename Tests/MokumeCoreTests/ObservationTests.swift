@@ -7,6 +7,7 @@ import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 /// スケッチと繋いだ観測。GPU を要する。
 @Suite(

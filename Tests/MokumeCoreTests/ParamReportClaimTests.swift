@@ -6,6 +6,7 @@ import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 /// つまみの目録 (`params/report.json`) は、区画の権利 (`FacetClaim`) を持つ実行だけが書く
 /// ([#2227](https://github.com/mokume-metal/mokume/issues/2227))。

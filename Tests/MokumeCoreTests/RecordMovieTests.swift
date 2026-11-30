@@ -3,6 +3,7 @@
 
 import AVFoundation
 import Foundation
+import MokumeTestSupport
 import Testing
 import VideoToolbox
 
@@ -1299,17 +1300,6 @@ private func writeUntilFailed(
     }
     result.elapsed = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
     return result
-}
-
-/// 動画が閉じ終えているか。**末尾のメタデータ (`moov`) が書かれているかで見る。**
-///
-/// `AVAssetWriter` の .mov は、最終化を終えるまで `moov` を書かない (書いている途中・
-/// `finishWriting` を呼んだ直後・終えた後で手元で確かめた)。「閉じ終えた」と答えた瞬間に
-/// 同期で見たいときに使う — 読み戻し (``decodeMovie(_:)``) は `await` を挟むので、その間に
-/// 最終化が追いついてしまう。
-func movieHasClosed(_ path: String) -> Bool {
-    guard let data = FileManager.default.contents(atPath: path) else { return false }
-    return data.range(of: Data("moov".utf8)) != nil
 }
 
 /// 読み戻した動画。

@@ -37,8 +37,10 @@ struct SetupValueRangeTests {
     /// 1 を割る値。0 と、負の小さい値・大きい値。
     static let belowOne = [0, -1, -30, Int.min]
 
+    /// `MokumeCoreTests` の `CanvasFixture.make` と同じ組み方。
     private func makeCanvas() throws -> Canvas {
-        try CanvasFixture.make(gpu: RenderDevice(), width: 16, height: 16)
+        let gpu = try RenderDevice()
+        return try Canvas(target: RenderTarget(gpu: gpu, width: 16, height: 16), gpu: gpu)
     }
 
     // MARK: - frameRate

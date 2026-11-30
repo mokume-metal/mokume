@@ -6,6 +6,7 @@ import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 /// 投げる読む口は、GPU が仕上げなかった絵を成功として返さない
 /// ([#1932](https://github.com/mokume-metal/mokume/issues/1932))。
@@ -26,9 +27,8 @@ import Testing
     .enabled(if: RenderDevice.isAvailable, "GPU が無い環境ではスキップ"),
     .ownWarningDigest)
 struct DroppedWorkReadersTests {
-    /// #1812 の run 36463335392 で実際に届いた理由。
-    static let victim =
-        "Discarded (victim of GPU error/recovery) (00000005:kIOGPUCommandBufferCallbackErrorInnocentVictim)"
+    /// #1812 の run 36463335392 で実際に届いた理由。Core と外枠の検査が同じ綴りを使う (`DroppedWorkFixture`)。
+    static let victim = DroppedWorkFixture.victim
 
     static let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
     static let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)

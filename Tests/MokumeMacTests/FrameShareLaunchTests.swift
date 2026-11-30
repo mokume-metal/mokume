@@ -9,6 +9,7 @@ import Testing
 
 @testable import MokumeCore
 @testable import MokumeMac
+@testable import MokumeCoreTestSupport
 
 /// 見張りの子が道具へ渡す名乗りの中身を、面の属性に載せる ([#3919])。
 ///

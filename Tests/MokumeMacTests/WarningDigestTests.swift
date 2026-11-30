@@ -23,6 +23,9 @@ struct WarningDigestTests {
         return try Diagnostics.$digest.withValue(digest) { try body(digest) }
     }
 
+    /// 描画の API を、走っている実行の外から呼ぶための部品。
+    struct Painter: SketchPart {}
+
     @Test("言った順に返し、返したら空になる")
     func handsOutInOrderAndEmpties() {
         scoped { _ in
@@ -147,8 +150,8 @@ struct WarningDigestTests {
         let log = OutsideRun()
         try scoped { _ in
             try OutsideRun.$current.withValue(log) {
-                OutsideRunTests.Painter().circle(0, 0, 10)
-                OutsideRunTests.Painter().circle(0, 0, 10)
+                Painter().circle(0, 0, 10)
+                Painter().circle(0, 0, 10)
                 let taken = Diagnostics.takeUnreported()
                 #expect(taken.count == 1, "OutsideRun の 1 つの警告が \(taken.count) 行載った: \(taken)")
                 let line = try #require(taken.first)
