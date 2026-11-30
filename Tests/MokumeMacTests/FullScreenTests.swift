@@ -322,7 +322,7 @@ struct FullScreenWindowTests {
         application.didFinishLaunching()
 
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
         #expect(looked == [SmallDisplays.second])
         #expect(asked.count == 1)
         #expect(asked.first === window)
@@ -347,7 +347,7 @@ struct FullScreenWindowTests {
         application.announce = { said.append($0) }
         application.didFinishLaunching()
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
 
         // ウィンドウの中身は描く大きさを画面の点へ直したもの — 合っているので何も言わない
         NotificationCenter.default.post(
@@ -377,10 +377,16 @@ struct FullScreenWindowTests {
         application.didFinishLaunching()
 
         let window = try #require(application.window)
-        defer { window.close() }
+        defer { application.closeTestWindow() }
         #expect(asked == 0)
         #expect(said.count == 1)
         #expect(said.first?.contains("Display 2 (Projector) went away") == true)
-        #expect(window.frameAutosaveName == WindowPlacement.autosaveName)
+        #expect(!window.collectionBehavior.contains(.fullScreenPrimary), "全画面のウィンドウで開いた")
+        // 位置を覚えるウィンドウで開く。名前はプロセスの中で 1 枚にしか付かないので、並んで走る検査のウィンドウ
+        // (await を挟んで開いたままのもの) が持っている間は、付かないのが正しい (#4237)
+        let holder = NSApp.windows.first {
+            $0 !== window && $0.frameAutosaveName == WindowPlacement.autosaveName
+        }
+        #expect(window.frameAutosaveName == (holder == nil ? WindowPlacement.autosaveName : ""))
     }
 }

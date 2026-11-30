@@ -221,7 +221,7 @@ struct LaunchedByToolTests {
                 #expect(application.endsAfterLastWindowClosed, "ウィンドウの経路になっていない")
                 // ウィンドウを開く経路のウィンドウの層は、1 枚目の前に不透明な黒で塗られている (#2876)
                 application.didFinishLaunching()
-                defer { application.window?.close() }
+                defer { application.closeTestWindow() }
                 #expect(
                     OpaqueBlackLayer.problem(with: application.window?.contentView?.layer) == nil,
                     "自分のウィンドウの層")
@@ -342,7 +342,7 @@ struct LaunchedByToolTests {
         #expect(application.endsAfterLastWindowClosed, "目録を書けないのに共有面の経路になった")
         // ウィンドウへ倒れた子のウィンドウも、1 枚目の前に不透明な黒で塗られている (#2876)
         application.didFinishLaunching()
-        defer { application.window?.close() }
+        defer { application.closeTestWindow() }
         #expect(
             OpaqueBlackLayer.problem(with: application.window?.contentView?.layer) == nil,
             "ウィンドウへ倒れた子のウィンドウの層")

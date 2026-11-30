@@ -118,7 +118,7 @@ struct FrameShareLaunchTests {
         }
         application.resolveOutlet(at: missing, owner: nil)
         application.didFinishLaunching()
-        defer { application.window?.close() }
+        defer { application.closeTestWindow() }
         #expect(titles == ["Titled work"])
         #expect(FrameListing.entries(in: directory).map(\.title) == ["Titled work"])
         // **最初の 1 件から、送り手が受け付ける大きさ (描く解像度) が載る** (#3949)
@@ -173,7 +173,7 @@ struct FrameShareLaunchTests {
         application.resolveOutlet(at: missing, owner: nil)
         application.didFinishLaunching()
         defer {
-            application.window?.close()
+            application.closeTestWindow()
             application.willTerminate()
         }
         application.windowVisibilityForTesting = false
@@ -228,7 +228,7 @@ struct FrameShareLaunchTests {
         application.resolveOutlet(at: missing, owner: nil)
         application.didFinishLaunching()
         defer {
-            application.window?.close()
+            application.closeTestWindow()
             application.willTerminate()
         }
         let sender = try #require(application.frameAnnouncement?.sender, "送り手を起こしていない")
@@ -325,7 +325,7 @@ struct FrameShareLaunchTests {
 
         application.resolveOutlet(at: facet, owner: "mokume watch")
         application.didFinishLaunching()
-        defer { application.window?.close() }
+        defer { application.closeTestWindow() }
         #expect(application.window != nil, "検査の前提: 自分のウィンドウへ倒れていない")
         #expect(titles == ["Titled work"])
     }
@@ -345,7 +345,7 @@ struct FrameShareLaunchTests {
         application.resolveOutlet(at: missing, owner: nil)
         application.didFinishLaunching()
         defer {
-            application.window?.close()
+            application.closeTestWindow()
             application.willTerminate()
         }
         #expect(application.window != nil, "検査の前提: 自分のウィンドウを開いていない")
