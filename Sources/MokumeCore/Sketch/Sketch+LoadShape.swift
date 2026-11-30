@@ -328,7 +328,7 @@ extension SketchPart {
     ///   `encoding=""` など名前の形でない宣言は `malformed`)
     /// - XML として壊れている・ルートが `<svg>` でない: ``DataFailure/malformed(path:line:reason:)``
     ///   (壊れていた行が載る。行の終わりは LF・CRLF・CR のどれでもよく、捨てたものに添える行も同じ数え方)
-    /// - `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・後片付けの後・`Task` の中) で呼んだ:
+    /// - 実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など)で呼んだ:
     ///   ``DataFailure/notRunning(call:)``。ファイルを読んでから形を記録するキャンバスを取るので、読めない
     ///   ファイルなら上のどれかが先に投げられる
     ///
@@ -385,9 +385,9 @@ extension SketchPart {
     /// > 何枚目のフレームで届くかは SVG の大きさとフレームの間隔で変わり、同じ条件でも実行ごとに
     /// > ずれうるので、この API だけの絵は撮っていない。
     ///
-    /// - Throws: ``loadShape(_:)`` と同じ (``DataFailure``)。ただし走っていないときは、ファイルを
-    ///   読む前に投げる。実行中のスケッチから呼び出していない所 (`init`・後片付けの後・`Task.detached`)
-    ///   で呼ぶと ``DataFailure/notRunning(call:)`` (プロセスは落ちない)。
+    /// - Throws: ``loadShape(_:)`` と同じ (``DataFailure``)。どの実行で読むかが決まらない所 (スケッチの
+    ///   `init` の中・後片付けの後など。``requestImage(_:)`` と同じ) で呼ぶと、ファイルを読む前に
+    ///   ``DataFailure/notRunning(call:)`` を投げる (プロセスは落ちない)。
     ///
     /// [#2760]: https://github.com/mokume-metal/mokume/issues/2760
     // shot: 参照 loadShape(_:)
