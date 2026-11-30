@@ -28,7 +28,7 @@ struct RenderWithoutPersistenceTests {
     private final class Tuned: Sketch {
         @Param(0...1) var gain: Double = 0.5
         var gainAtSetup: Double?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         func setup() { gainAtSetup = gain }
         func draw() {
             background(Float(gain))

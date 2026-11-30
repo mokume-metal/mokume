@@ -9,7 +9,7 @@ import Testing
 /// 走っている最中の `settings.frameRate` への代入は、1 度だけ警告して断る
 /// ([#1323](https://github.com/mokume-metal/mokume/issues/1323))。
 ///
-/// 速さは起動のときに 1 度だけ読む。`var settings` と持てば代入は通り、読み返しても代入した
+/// 速さは起動のときに 1 度だけ読む。格納型の `static var settings = …` と持てば代入は通り、読み返しても代入した
 /// 値が返るので、黙っていると変えられたように見える。断るといっても枚数・`time`・`deltaTime`
 /// は起動のときのままで、変わっていないことを言うだけである。
 @Suite(
@@ -19,9 +19,9 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct FrameRateAssignmentTests {
-    /// 設定を `var` で持ち、指定の枚目に `frameRate` を代入するスケッチ。
+    /// 設定を格納型の `static var` で持ち、指定の枚目に `frameRate` を代入するスケッチ。
     final class Reassigning: Sketch {
-        var settings = SketchSettings(width: 32, height: 16, frameRate: 60)
+        static var settings = SketchSettings(width: 32, height: 16, frameRate: 60)
         /// 何枚目に何を代入するか。枚目は `frameCount`。
         var assignments: [Int: Int] = [:]
         /// `setup()` で代入する値。
@@ -31,10 +31,10 @@ struct FrameRateAssignmentTests {
 
         init() {}
         func setup() {
-            if let assignInSetup { settings.frameRate = assignInSetup }
+            if let assignInSetup { Self.settings.frameRate = assignInSetup }
         }
         func draw() {
-            if let value = assignments[frameCount] { settings.frameRate = value }
+            if let value = assignments[frameCount] { Self.settings.frameRate = value }
             seenDeltas.append(deltaTime)
             seenTimes.append(time)
             background(0)
@@ -42,6 +42,8 @@ struct FrameRateAssignmentTests {
     }
 
     private func run(_ sketch: Reassigning, frames: Int) throws -> SketchRuntime {
+        // 設定は型が持つので、前の検査が代入した値が残る。起動のときの値へ戻してから組む
+        Reassigning.settings = SketchSettings(width: 32, height: 16, frameRate: 60)
         // 時計を渡さないので、フレーム番号から導く既定の時計 (起動のときの 60) で刻む
         let runtime = try SketchRuntime(sketch: sketch, gpu: try RenderDevice(), clock: nil)
         for _ in 0..<frames { try runtime.advance() }
@@ -67,7 +69,7 @@ struct FrameRateAssignmentTests {
         #expect(sketch.seenDeltas.allSatisfy { $0 == Float(1.0 / 60) })
         #expect(abs((sketch.seenTimes.last ?? 0) - Float(59.0 / 60)) < 1e-6)
         // 読み返せば代入した値が返る (断るのは効かせることで、値を戻すことではない)
-        #expect(sketch.settings.frameRate == 5)
+        #expect(Reassigning.settings.frameRate == 5)
     }
 
     /// **繰り返さない。** 鍵が 1 つなので、別の値を代入し直しても 2 度目は言わない。

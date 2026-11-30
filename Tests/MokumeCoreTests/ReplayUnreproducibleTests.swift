@@ -112,7 +112,7 @@ struct ReplayUnreproducibleTests {
     final class Loader: Sketch {
         var kind: WaitingLoad?
         var loading: Task<Void, Never>?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ kind: WaitingLoad?) {
             self.init()
@@ -170,7 +170,7 @@ struct ReplayUnreproducibleTests {
     final class Rehearsal: Sketch {
         var url: String?
         var camera: Capture?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(url: String?) {
             self.init()
@@ -220,7 +220,7 @@ struct ReplayUnreproducibleTests {
 
     final class SurfaceFetcher: Sketch {
         var url = ""
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ url: String) {
             self.init()
@@ -258,7 +258,7 @@ struct ReplayUnreproducibleTests {
     final class Painted: Sketch {
         var path = ""
         var paint: Shader?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ path: String) {
             self.init()
@@ -304,7 +304,7 @@ struct ReplayUnreproducibleTests {
     final class PaintedAway: Sketch {
         var path = ""
         var paint: Shader?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ path: String) {
             self.init()
@@ -519,7 +519,7 @@ extension ReplayUnreproducibleTests {
         var everyFrame = false
         var loading: Task<Void, Never>?
         var picture: Image?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ kind: ResourceKind, path: String, draws: Bool = false, everyFrame: Bool = false) {
             self.init()
@@ -656,7 +656,7 @@ extension ReplayUnreproducibleTests {
         private(set) var finished = 0
         /// 投げたなら、その誤り。
         private(set) var failure: String?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ kind: ResourceKind, path: String) {
             self.init()
@@ -722,7 +722,7 @@ extension ReplayUnreproducibleTests {
         var url = ""
         var waits = false
         private(set) var finished = 0
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ url: String, waits: Bool) {
             self.init()
@@ -764,7 +764,7 @@ extension ReplayUnreproducibleTests {
         var lender: Loader?
         var path = ""
         private(set) var failure: String?
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(_ lender: Loader, path: String) {
             self.init()
@@ -809,7 +809,7 @@ extension ReplayUnreproducibleTests {
     /// 同じ断片を、断片の口とバイト列の口の両方で読むスケッチ。
     final class TwoWayReader: Sketch {
         var path = ""
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
         init() {}
         convenience init(path: String) {
             self.init()

@@ -26,7 +26,7 @@ import Testing
 struct ObservationWarningsTests {
     final class Talker: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
         var onSetup: (Talker) -> Void = { _ in }
         var onDraw: (Talker) -> Void = { _ in }
         var onPressed: (Talker) -> Void = { _ in }

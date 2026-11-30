@@ -26,7 +26,7 @@ struct ExposedValueTypeTests {
     /// 3 つの型を毎フレーム差し出し、**最初のフレームだけ** もう 1 つ差し出す。
     final class Exposing: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             // 2 進で割り切れる値を選ぶ。Float から Double へ移るだけで誤差が出る値だと、

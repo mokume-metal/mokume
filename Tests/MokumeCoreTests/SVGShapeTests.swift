@@ -62,7 +62,7 @@ struct SVGShapeTests {
 
     /// 読んだ形を (10, 10) に置くスケッチ。
     final class Loaded: Sketch {
-        var settings = SketchSettings(width: 220, height: 160)
+        static var settings = SketchSettings(width: 220, height: 160)
         var path = ""
         /// 待たない口で読むか。
         var requests = false
@@ -97,7 +97,7 @@ struct SVGShapeTests {
 
     /// 同じ形を、SVG の文字から手で起こした本体の口で描くスケッチ。
     final class HandDrawn: Sketch {
-        var settings = SketchSettings(width: 220, height: 160)
+        static var settings = SketchSettings(width: 220, height: 160)
         init() {}
 
         func draw() {
@@ -240,7 +240,7 @@ struct SVGShapeTests {
 
     /// 字と切り抜きを含む SVG を読むスケッチ。
     final class Partial: Sketch {
-        var settings = SketchSettings(width: 40, height: 40)
+        static var settings = SketchSettings(width: 40, height: 40)
         var path = ""
         var mark: Shape?
         init() {}
@@ -253,7 +253,7 @@ struct SVGShapeTests {
 
     /// 透明な背景に読んだ形を置くスケッチ (出力の不透明度を読むため)。
     final class OnTransparent: Sketch {
-        var settings = SketchSettings(width: 100, height: 100)
+        static var settings = SketchSettings(width: 100, height: 100)
         var path = ""
         var mark: Shape?
         init() {}

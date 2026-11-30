@@ -57,7 +57,7 @@ final class AttachingSketch: Sketch {
     nonisolated(unsafe) static var declared: [any Plugin] = []
 
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+    static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
     var plugins: [any Plugin] { Self.declared }
     func setup() { Self.onSetup(self) }
     func draw() {

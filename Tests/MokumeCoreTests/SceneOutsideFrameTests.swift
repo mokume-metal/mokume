@@ -322,7 +322,7 @@ struct SceneOutsideFrameTests {
     final class CallsInSetup: Sketch {
         var write: (CallsInSetup) -> Void = { _ in }
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func setup() { write(self) }
         func draw() {}
     }
@@ -349,7 +349,7 @@ struct SceneOutsideFrameTests {
     final class CallsInsideAShape: Sketch {
         var write: (CallsInsideAShape) -> Void = { _ in }
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() { _ = createShape { write(self) } }
     }
 
@@ -386,7 +386,7 @@ struct SceneOutsideFrameTests {
     ///
     /// [#2723]: https://github.com/mokume-metal/mokume/issues/2723
     final class PerspectivesWhenPressed: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         private(set) var presses = 0
         func setup() { noLoop() }
         func draw() {}

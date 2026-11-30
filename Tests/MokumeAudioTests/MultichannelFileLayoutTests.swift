@@ -454,7 +454,7 @@ struct MultichannelAnalysisTests {
     /// 口 `opener` で `path` を開くスケッチ。`SoundFile` は届いた後の最初の `draw()` で `LowPass` に通して
     /// ループさせる (届くフレームが口で違っても、鳴らし始めからの値が揃う)。
     final class Opening: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
         var opener = Opener.loadSound
         var path = ""
         var flow: SoundFlow?
@@ -593,7 +593,7 @@ struct MultichannelAnalysisTests {
 final class MultichannelSketch: Sketch {
     nonisolated(unsafe) static var onSetup: (MultichannelSketch) throws -> Void = { _ in }
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+    static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
     func setup() throws { try Self.onSetup(self) }
     func draw() { background(0, 0, 0) }
 }

@@ -195,7 +195,7 @@ struct HeadingEmissionTests {
 
     /// `toward` を省いた `emit` と、今までの `angle` の既定と同じ幅を渡した `emit`。
     final class OmittedHeading: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         var dots: Particles?
         init() {}
         func setup() {
@@ -209,7 +209,7 @@ struct HeadingEmissionTests {
     }
 
     final class WrittenHeading: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         var dots: Particles?
         init() {}
         func setup() {

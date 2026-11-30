@@ -854,7 +854,7 @@ struct ClockHandoverRuntimeTests {
         var setupTime: Float?
         var jumpsInSetup: Float?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
         func setup() {
             setupTime = time
             if let jumpsInSetup { jumpTime(jumpsInSetup) }
@@ -921,7 +921,7 @@ struct ClockHandoverRuntimeTests {
     final class Stopper: Sketch {
         var frames = 0
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
         func draw() {
             background(0)
             frames += 1

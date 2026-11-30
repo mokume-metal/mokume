@@ -26,7 +26,7 @@ struct ExposeNonFiniteTests {
     /// 有限の値 2 つの間に、非有限を 3 つ (Float の NaN・Double の無限・Float の負の無限) 差し出す。
     final class Exposing: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             expose("ratio", 0.25 as Double)
@@ -42,7 +42,7 @@ struct ExposeNonFiniteTests {
     /// 有限の値だけを差し出す。
     final class Finite: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             expose("ratio", 0.25 as Double)
@@ -53,7 +53,7 @@ struct ExposeNonFiniteTests {
     /// 1 枚目に `measure` で測り、2 枚目に同じ名前へ非有限を差し出す。
     final class Remeasuring: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             if frameCount == 1 {

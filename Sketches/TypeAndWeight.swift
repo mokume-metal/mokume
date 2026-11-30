@@ -17,7 +17,7 @@ import mokume
 /// 選ばれるので、100〜349 は軽い面、350〜549 は標準、550 から上は太字になる。ラベルの `W` が頼んだ太さ
 /// (説明の小さな字だけは `noTextFont()` で既定の書体へ戻している)。
 final class TypeAndWeight: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "type and weight")
     }
 

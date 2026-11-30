@@ -42,7 +42,7 @@ struct RecordStartFrameTests {
         var stillPath = ""
         var declared: [any Plugin] = []
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48, frameRate: 60) }
         var plugins: [any Plugin] { declared }
         func draw() {
             // 灰色は書いた数と書き出したバイトが一致する (``LinearRGBA/display(red:green:blue:alpha:)``)

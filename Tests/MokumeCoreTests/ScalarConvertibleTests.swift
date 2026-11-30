@@ -243,7 +243,7 @@ struct ScalarConvertibleSketchPortTests {
     /// 3 枚目の `draw()` で `jump` を呼び、次の枚の `time` を控える作品。
     final class Jumps: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
         var jump: ((Jumps) -> Void)?
         private(set) var times: [Float] = []
         private var drawn = 0
@@ -338,7 +338,7 @@ struct ScalarConvertibleSketchPortTests {
         var control: (Turning) -> Void = { $0.orbitControl() }
         var seen: Orbit?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             control(self)
@@ -404,7 +404,7 @@ struct ScalarConvertibleSketchPortTests {
         var write: (Emitting, Particles) -> Void = { _, _ in }
         var dust: Particles?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 32) }
         func setup() {
             randomSeed(2524)
             dust = creating({ try makeParticles(count: 256) })

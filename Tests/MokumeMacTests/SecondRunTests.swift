@@ -182,7 +182,7 @@ struct SecondRunTests {
 
         /// 撮りながら描き、途中で 2 つ目を呼ぶ 1 つ目。
         @MainActor final class Recording: Sketch {
-            var settings = SketchSettings(width: 64, height: 48, frameRate: 60, title: "second-run A")
+            static var settings = SketchSettings(width: 64, height: 48, frameRate: 60, title: "second-run A")
 
             func setup() { beginRecord(SecondRunChild.movie.path) }
 
@@ -235,7 +235,7 @@ struct SecondRunTests {
 
         /// 途中で 2 つ目を呼び、前後のプロセス全体の状態を比べる 1 つ目。
         @MainActor final class Watching: Sketch {
-            var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
+            static var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
 
             func draw() {
                 background(0, 120, 0)
@@ -259,14 +259,14 @@ struct SecondRunTests {
 
         /// 2 つ目。何も描かない (描かれないことを期待する)。
         @MainActor final class Second: Sketch {
-            var settings = SketchSettings(width: 64, height: 48, frameRate: 60, title: "second-run B")
+            static var settings = SketchSettings(width: 64, height: 48, frameRate: 60, title: "second-run B")
 
             func draw() { background(0, 0, 200) }
         }
 
         /// 組み立てが投げる 2 つ目 (速さ 0 は組み立てが断る・#1694)。
         @MainActor final class Unbuildable: Sketch {
-            var settings = SketchSettings(width: 64, height: 48, frameRate: 0, title: "second-run B")
+            static var settings = SketchSettings(width: 64, height: 48, frameRate: 0, title: "second-run B")
         }
 
         // MARK: - 止めて戻った後の run()
@@ -308,7 +308,7 @@ struct SecondRunTests {
 
         /// 3 枚目で実行ループを止める 1 つ目。
         @MainActor final class Stopping: Sketch {
-            var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
+            static var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
             private var stopped = false
 
             func draw() {

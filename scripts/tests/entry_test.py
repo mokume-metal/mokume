@@ -38,7 +38,7 @@ import mokume
 
 @main
 final class {{TYPE}}: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "{{NAME}}")
     }
 
@@ -246,15 +246,15 @@ class EntryTest(unittest.TestCase):
     def test_入口の例が格納型の_settings_なら赤い(self):
         self.write(
             ENTRY.replace(
-                'var settings: SketchSettings {\n'
+                'static var settings: SketchSettings {\n'
                 '        SketchSettings(width: 960, height: 540, title: "my-sketch")\n'
                 '    }',
-                'var settings = SketchSettings(width: 960, height: 540, title: "my-sketch")',
+                'static var settings = SketchSettings(width: 960, height: 540, title: "my-sketch")',
             )
         )
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("var settings = SketchSettings", result.stderr)
+        self.assertIn("static var settings = SketchSettings", result.stderr)
 
     def test_README_の例が雛形の出力と違えば赤い(self):
         self.readme.write_text(

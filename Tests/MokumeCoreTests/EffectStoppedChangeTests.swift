@@ -523,12 +523,12 @@ struct EffectStoppedChangeTests {
 
     /// 1 枚目に下地と効果を置いて止まり、キーを押されるたびに頼まれたことをするスケッチ。
     final class StoppedPainter: Sketch {
-        let density: Float
+        static var density: Float = 1
         /// 押されたキーの文字ごとに、コールバックの中ですること。
         var onKey: [String: (StoppedPainter) -> Void] = [:]
-        init(density: Float) { self.density = density }
+        init(density: Float) { Self.density = density }
         convenience init() { self.init(density: 1) }
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 160, height: 160, pixelDensity: density)
         }
         func setup() { noLoop() }

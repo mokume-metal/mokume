@@ -24,7 +24,7 @@ import Testing
 struct CaptureReplayTests {
     /// 機材のカメラを開いた (つもりの) スケッチ。
     final class Live: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         func setup() throws {
             attach(

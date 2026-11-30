@@ -25,7 +25,7 @@ struct ObservationBackgroundWriteTests {
     /// フレームごとに四角が動く。撮った絵が枚ごとに違うので、順序の取り違えが見える。
     final class Drifting: Sketch {
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
+        static var settings: SketchSettings { SketchSettings(width: 32, height: 24) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             fill(.display(red: 1, green: 1, blue: 1))

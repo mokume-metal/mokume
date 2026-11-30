@@ -175,7 +175,7 @@ import simd
     /// 理由が 1 度だけ診断に出る。送り元の解像度が変わったら ``Canvas/createImage(_:_:)``
     /// で作り直す — 毎フレーム触る API の中にテクスチャの作り直しを置かないためである。
     ///
-    /// <!-- example: 文脈 var settings = SketchSettings(width: 400, height: 300) -->
+    /// <!-- example: 文脈 static var settings = SketchSettings(width: 400, height: 300) -->
     /// ```swift
     /// private var video: Image?
     ///

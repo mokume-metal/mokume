@@ -184,7 +184,7 @@ struct FrameTimingTests {
 struct SketchRuntimeTests {
     /// 呼ばれた回数と、そのときのフレーム番号を数えるだけのスケッチ。
     final class CountingSketch: Sketch {
-        var settings = SketchSettings(width: 16, height: 16, frameRate: 60)
+        static var settings = SketchSettings(width: 16, height: 16, frameRate: 60)
         var setupCalls = 0
         var drawCalls = 0
         var seenFrameCounts: [Int] = []
@@ -260,7 +260,7 @@ struct SketchRuntimeTests {
     func setupTimeIsNotCountedOnTheWallClock() throws {
         /// `setup()` で時計を 2 秒進め (重い準備の代わり)、描いた枚の時刻と経過を控える。
         final class SlowSetup: Sketch {
-            var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+            static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
             var onSetup: () -> Void = {}
             var seen: [(time: Float, delta: Float)] = []
             init() {}
@@ -293,7 +293,7 @@ struct SketchRuntimeTests {
     ///
     /// [#2390]: https://github.com/mokume-metal/mokume/issues/2390
     private final class SlowSetupSketch: Sketch {
-        var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+        static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
         var onSetup: () -> Void = {}
         var seen: [(time: Float, delta: Float)] = []
         init() {}
@@ -364,7 +364,7 @@ struct SketchRuntimeTests {
     func firstDrawTimeLandsOnTheSecondFrame() throws {
         /// 最初の `draw()` で時計を 0.5 秒進め (重い準備の代わり)、描いた枚の時刻と経過を控える。
         final class HeavyFirstDraw: Sketch {
-            var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+            static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
             var onFirstDraw: () -> Void = {}
             var seen: [(time: Float, delta: Float)] = []
             init() {}
@@ -395,7 +395,7 @@ struct SketchRuntimeTests {
     func resumeResyncsTheClock() throws {
         /// 経過時間を記録するだけのスケッチ。
         final class DeltaSketch: Sketch {
-            var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
+            static var settings = SketchSettings(width: 8, height: 8, frameRate: 60)
             var seenDeltas: [Float] = []
             init() {}
             func draw() {
@@ -436,7 +436,7 @@ struct SketchRuntimeTests {
     func runningTheSameSketchTwiceProducesTheSameImage() throws {
         /// フレーム番号と時刻から絵が決まるスケッチ。
         final class MovingSketch: Sketch {
-            var settings = SketchSettings(width: 64, height: 64, frameRate: 60)
+            static var settings = SketchSettings(width: 64, height: 64, frameRate: 60)
             init() {}
             func draw() {
                 background(.display(red: 0.1, green: 0.1, blue: 0.1))

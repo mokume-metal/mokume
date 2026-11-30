@@ -486,7 +486,7 @@ struct UpscaleTests {
 
     /// 細かさを下げた作品。設定から通っていることを見るために置く。
     private final class HalfDensitySketch: Sketch {
-        var settings: SketchSettings {
+        static var settings: SketchSettings {
             SketchSettings(width: 128, height: 96, pixelDensity: 0.5)
         }
         func draw() {

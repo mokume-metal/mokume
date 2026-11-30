@@ -88,7 +88,7 @@ struct TemplateBuildTests {
 
             @main
             final class CalcSketch: Sketch {
-                var settings: SketchSettings { SketchSettings(width: 400, height: 300, title: "calc") }
+                static var settings: SketchSettings { SketchSettings(width: 400, height: 300, title: "calc") }
 
                 func draw() {
                     background(0)

@@ -522,7 +522,7 @@ struct CompositeSurfacePoolTests {
         /// 押したときに本体が置いた単位のうち、置き場が使用中で持った面の数。
         private(set) var pooledByMainOnPress = 0
         private(set) var watched: [Canvas.WeakCanvas] = []
-        var settings: SketchSettings { SketchSettings(width: 360, height: 240) }
+        static var settings: SketchSettings { SketchSettings(width: 360, height: 240) }
 
         private static func read(_ canvas: Canvas, _ body: String) -> Shape? {
             guard

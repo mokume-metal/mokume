@@ -23,7 +23,7 @@ import Testing
 )
 struct VectorArgumentsTests {
     final class Stage: Sketch {
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         var scene: (Stage) -> Void = { _ in }
         init() {}
         func draw() { scene(self) }

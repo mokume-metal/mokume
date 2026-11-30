@@ -22,7 +22,7 @@ private final class EmbeddedProbe: Sketch {
     private(set) var x = 0
     private(set) var draws = 0
 
-    var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
 
     init() {
         Self.initCount += 1
@@ -39,7 +39,7 @@ private final class EmbeddedProbe: Sketch {
 
 /// 全画面を頼むスケッチ。描く大きさは 64 × 36 (全画面ならディスプレイの大きさになる)。
 private final class FullScreenProbe: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         var settings = SketchSettings(width: 64, height: 36)
         settings.fullScreenDisplay = 1
         return settings
@@ -55,7 +55,7 @@ private final class FullScreenProbe: Sketch {
 /// `setup()` で投げるスケッチ。
 private final class ThrowingSetup: Sketch {
     struct Boom: Error, CustomStringConvertible { var description: String { "boom" } }
-    var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
     init() {}
     func setup() throws { throw Boom() }
     func draw() {}
@@ -64,7 +64,7 @@ private final class ThrowingSetup: Sketch {
 /// `setup()` で、矢印を隠す・ポインタを捕まえる・ファイルを選ばせるを頼んでから投げるスケッチ。
 private final class WishfulThenThrowing: Sketch {
     struct Boom: Error, CustomStringConvertible { var description: String { "boom" } }
-    var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
     init() {}
     func setup() throws {
         noCursor()
@@ -94,7 +94,7 @@ private struct CounterPlugin: Plugin {
 private final class WithCounter: Sketch {
     /// 検査が `init()` の前に差す。ホストの中で作られるので、ここから渡す。
     nonisolated(unsafe) static var counter = CloseCounter()
-    var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
     var plugins: [any Plugin] { [CounterPlugin(inlet: Self.counter)] }
     init() {}
     func draw() {}
@@ -102,7 +102,7 @@ private final class WithCounter: Sketch {
 
 /// `setup()` で選ばせるダイアログを頼む (`Task` から) スケッチ。既定は `selectInput` で、`kind` で保存先・フォルダに替える。
 private final class SelectAsker: Sketch {
-    var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
     var result: String??
     var kind: SelectionBroker.Kind = .file
     init() {}

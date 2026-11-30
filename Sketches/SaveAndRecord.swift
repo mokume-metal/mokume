@@ -44,7 +44,7 @@ import mokume
 ///
 /// [#3389]: https://github.com/mokume-metal/mokume/issues/3389
 final class SaveAndRecord: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "save and record")
     }
 

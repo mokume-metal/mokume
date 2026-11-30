@@ -443,7 +443,7 @@ struct ForgottenLayerFrameTests {
         init(opensInSetup: Bool) { self.opensInSetup = opensInSetup }
         convenience init() { self.init(opensInSetup: true) }
 
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
 
         private func openAndPlace() {
             guard let layer else { return }
@@ -507,7 +507,7 @@ struct ForgottenLayerFrameTests {
         init(forgets: Bool) { self.forgets = forgets }
         convenience init() { self.init(forgets: true) }
 
-        var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
 
         func setup() {
             noLoop()

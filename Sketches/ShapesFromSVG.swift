@@ -22,7 +22,7 @@ import mokume
 /// 枚数を増やすだけでは成功後を確認できない。失敗の切り分けには資源の診断も要る。
 ///
 final class ShapesFromSVG: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 600, title: "shapes from svg")
     }
 

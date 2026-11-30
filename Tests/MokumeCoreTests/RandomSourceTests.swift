@@ -149,7 +149,7 @@ struct SketchRandomSourceTests {
 
     /// 台本を `setup()` か最初の `draw()` の中で 1 度だけ走らせるスケッチ。
     final class Probe: Sketch {
-        var settings = SketchSettings(width: 16, height: 16)
+        static var settings = SketchSettings(width: 16, height: 16)
         var phase = Phase.draw
         var script: ((Probe) -> Void)?
 

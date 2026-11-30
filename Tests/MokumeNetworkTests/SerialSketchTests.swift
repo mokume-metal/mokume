@@ -11,7 +11,7 @@ final class SerialSketch: Sketch {
     nonisolated(unsafe) static var onSetup: (SerialSketch) -> Void = { _ in }
     nonisolated(unsafe) static var onDraw: (SerialSketch) -> Void = { _ in }
     init() {}
-    var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+    static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
     func setup() { Self.onSetup(self) }
     func draw() {
         background(0, 0, 0)

@@ -151,7 +151,7 @@ struct RandomPickTests {
 struct RandomPickSketchTests {
     /// 何も描かないスケッチ。乱数を引くためだけにランタイムを立てる。
     final class Blank: Sketch {
-        var settings = SketchSettings(width: 8, height: 8)
+        static var settings = SketchSettings(width: 8, height: 8)
         init() {}
         func draw() {}
     }

@@ -269,7 +269,7 @@ struct SketchScreenGetTests {
     final class Snapper: Sketch {
         var shot: Image?
         var region: Image?
-        var settings: SketchSettings { SketchSettings(width: 400, height: 300) }
+        static var settings: SketchSettings { SketchSettings(width: 400, height: 300) }
         func draw() {
             if frameCount == 1 {
                 background(LinearRGBA.linear(red: 0, green: 0, blue: 0))

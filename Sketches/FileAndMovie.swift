@@ -45,7 +45,7 @@ import mokume
 ///
 /// [#3391]: https://github.com/mokume-metal/mokume/issues/3391
 final class FileAndMovie: Sketch {
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 540, title: "file and movie")
     }
 

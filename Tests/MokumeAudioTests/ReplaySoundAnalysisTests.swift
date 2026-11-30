@@ -45,7 +45,7 @@ struct ReplaySoundAnalysisTests {
         var file: URL?
         var tone: TriOsc?
         var sound: SoundFile?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(_ source: Source, read: Read?, times: Int = 1, flow: SoundFlow?, file: URL?) {
             self.init()
@@ -199,7 +199,7 @@ struct ReplaySoundAnalysisTests {
         var file: URL?
         var tone: TriOsc?
         var sound: SoundFile?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(read: ClockRead?, flow: SoundFlow?, file: URL) {
             self.init()
@@ -318,7 +318,7 @@ struct ReplaySoundAnalysisTests {
         var sound: SoundFile?
         /// 回した先で読み終えた回数。検査はこれが揃うまで待つ。
         private(set) var finished = 0
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(_ away: Away, _ read: AwayRead, flow: SoundFlow?, file: URL) {
             self.init()
@@ -499,7 +499,7 @@ struct ReplaySoundAnalysisTests {
         var opener = SoundOpener.requestSound
         var path = ""
         var loading: Task<Void, Never>?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(_ opener: SoundOpener, path: String) {
             self.init()
@@ -593,7 +593,7 @@ struct ReplaySoundAnalysisTests {
         var path = ""
         var flow: SoundFlow?
         var sound: SoundFile?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(path: String, flow: SoundFlow) {
             self.init()
@@ -662,7 +662,7 @@ struct ReplaySoundAnalysisTests {
         var sound: SoundFile?
         /// 回した先で鳴らし終えた回数。検査はこれが揃うまで待つ。
         private(set) var finished = 0
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(path: String, flow: SoundFlow, away: Away) {
             self.init()
@@ -736,7 +736,7 @@ struct ReplaySoundAnalysisTests {
         var away = Away.mainQueue
         var sound: SoundFile?
         private(set) var finished = 0
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(file: URL, away: Away) {
             self.init()
@@ -817,7 +817,7 @@ struct ReplaySoundAnalysisTests {
         private(set) var waiting = 0
         /// 外で読み終えた回数。
         private(set) var finished = 0
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(file: URL) {
             self.init()
@@ -915,7 +915,7 @@ struct ReplaySoundAnalysisTests {
     /// 他のスケッチ (``lender``) が作った音を、自分の `draw()` の中で読むスケッチ。
     final class Borrower: Sketch {
         var lender: ClockReader?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         convenience init(_ lender: ClockReader) {
             self.init()
@@ -979,7 +979,7 @@ struct ReplaySoundAnalysisTests {
     /// `setup()` で起こした `Task` から、在らない音声ファイルを `requestSound(_:)` で頼むスケッチ。
     final class SoundRequester: Sketch {
         var loading: Task<Void, Never>?
-        var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8, frameRate: 60) }
         init() {}
         func setup() {
             // 在らない名前でよい。名乗るのは、待つ読み込みの API を使ったことである

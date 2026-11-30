@@ -29,7 +29,7 @@ struct OrbitControlTests {
         var seenOrbit: Orbit?
 
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
 
         func draw() {
             background(.display(red: 0.05, green: 0.06, blue: 0.08))
@@ -259,7 +259,7 @@ struct OrbitControlTests {
         final class Ortho: Sketch {
             var projection: Camera.Projection?
             init() {}
-            var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
+            static var settings: SketchSettings { SketchSettings(width: 64, height: 64) }
             func draw() {
                 background(.display(red: 0, green: 0, blue: 0))
                 ortho()
@@ -285,7 +285,7 @@ struct OrbitControlTests {
         var write: (inout Orbit) -> Void = { _ in }
         var seen: Orbit?
         init() {}
-        var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
+        static var settings: SketchSettings { SketchSettings(width: 64, height: 48) }
         func draw() {
             background(.display(red: 0, green: 0, blue: 0))
             var value = orbit

@@ -64,11 +64,12 @@ struct SketchApplicationRenderTests {
         /// **倍率が組み立てから描く面まで渡っているかは、PNG の大きさだけでなく作品の側からも見る** (#2441 の反証)。
         private(set) var sizes: [[Float]] = []
         /// 作品が宣言する速さ。書き出しの速さがこれに縛られないことを見る検査だけが下げる。
-        let declaredFrameRate: Int
+        /// 設定は型に書くので、どちらの `init` も型へ入れる (作った直後に組み立てる)。
+        static var declaredFrameRate = 60
 
-        init() { declaredFrameRate = 60 }
-        init(declaredFrameRate: Int) { self.declaredFrameRate = declaredFrameRate }
-        var settings: SketchSettings {
+        init() { Self.declaredFrameRate = 60 }
+        init(declaredFrameRate: Int) { Self.declaredFrameRate = declaredFrameRate }
+        static var settings: SketchSettings {
             SketchSettings(width: 48, height: 24, frameRate: declaredFrameRate)
         }
 

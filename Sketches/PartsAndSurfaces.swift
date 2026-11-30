@@ -21,7 +21,7 @@ final class PartsAndSurfaces: Sketch {
     private var retained = Shape.empty
     private var sourceFrame = 0
 
-    var settings: SketchSettings {
+    static var settings: SketchSettings {
         SketchSettings(width: 960, height: 560, title: "parts and surfaces")
     }
 
