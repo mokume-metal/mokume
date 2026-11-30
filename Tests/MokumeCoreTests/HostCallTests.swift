@@ -140,6 +140,29 @@ struct HostCallTests {
         #expect(log.messageForRead(of: "width") != nil, "\(log.messages)")
     }
 
+    /// 資源を作る口も同じ規則で実行を引く (``SketchPart/resourceCanvas(_:_:)`` の ``RunPurpose/make``)。実体は、走っている
+    /// 間はフレームの外からでも自分の実行の面で作り、後片付けの後は映している別の実行を拾わずに `notRunning` を投げる (#4196)。
+    @Test("スケッチの実体の資源の口は、フレームの外でも走っている間は作れ、後片付けの後は notRunning を投げる")
+    func instanceResourceFollowsItsOwnRun() throws {
+        let game = Game()
+        let runtime = try SketchRuntime(sketch: game, gpu: try RenderDevice())
+        try runtime.advance()
+        let log = OutsideRun()
+        let made = try OutsideRun.$current.withValue(log) { try game.createImage(4, 4) }
+        #expect(made.width == 4, "走っている間は作れる")
+        #expect(log.messages.isEmpty, "警告は出ない: \(log.messages)")
+
+        runtime.closePlugins()
+        try OutsideRun.$current.withValue(log) {
+            try presenting(Host()) {
+                #expect(throws: ImageFailure.notRunning(call: "createImage(_:_:)")) {
+                    try game.createImage(4, 4)
+                }
+            }
+        }
+        #expect(log.messages.count == 1, "投げる前に 1 度言う: \(log.messages)")
+    }
+
     /// ``activeRun(for:from:)`` の `receiver` は、差している実行が無い読み取り・資源の口でだけ、ちょうど 1 回評価する。
     /// 評価は展開しない関数 (`activeRunOutsideFrame`) へ移したので、フレームの中で評価する・2 回評価する誤りを
     /// 数で縛る ([#3082])。フレームの中の描く口は 1 回ごとにここを通るので、評価が混ざると負担が増える。

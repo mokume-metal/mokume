@@ -138,7 +138,7 @@ extension SketchPart {
     ///   (``RenderFailure/invalidSize(width:height:)``。1×1 へ丸めない)・書き出しの倍率を掛けた大きさが上限を越えるとき
     ///   (``RenderFailure/sizeBeyondOutputScale(width:height:scale:)``) に ``RenderFailure``。
     ///   **構築のときに投げる** ([ADR-0020] 決定 5) ので、`setup()` で作って持ち回る。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``RenderFailure/notRunning(call:)`` (プロセスは落ちない)。
     ///
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md

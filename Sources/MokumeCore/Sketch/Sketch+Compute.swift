@@ -65,7 +65,7 @@ extension SketchPart {
     ///
     /// - Throws: 領域を取れないときと、`count` が 1 を割るとき (``RenderFailure/invalidCount(_:)``。
     ///   1 個へ丸めない) に ``RenderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``RenderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=c489c9db
     public func makeNumbers(count: Int) throws(RenderFailure) -> Numbers {
@@ -224,7 +224,7 @@ extension SketchPart {
     /// 前のシェーダがそのまま残り、失敗の理由は観測の警告に出る。
     ///
     /// - Throws: 構築できないときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=7edab337
     // shot: 2 snippet=5fbcf78e
@@ -244,7 +244,7 @@ extension SketchPart {
     /// - Throws: 見つからないとき・見つかったが開けないとき (ディレクトリだった・読む権利が無い。解けた
     ///   場所が載る ``ShaderFailure/unopenable(path:location:reason:)``)・UTF-8 の文字として読めないとき
     ///   (``ShaderFailure/unreadable(path:)``)・構築できないときに ``ShaderFailure``。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 参照 makeComputation(_:name:values:)
     public func loadComputation(
