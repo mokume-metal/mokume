@@ -517,7 +517,7 @@ struct BuildPlacementTests {
 
         let context = try RunCommand.context(
             in: sketch, invocation: Invocation(place: sketch.path),
-            environment: [BuildDirectory.environmentKey: store.path], afterReading: { _ in })
+            environment: [BuildDirectory.environmentKey: store.path], resolver: { _, _ in }, afterReading: { _ in })
         guard case .outside(let url, given: false) = context.place else {
             Issue.record("fork の固定で共有の置き場を使っていない (導きの宣言を使っていない): \(context.place)")
             return
