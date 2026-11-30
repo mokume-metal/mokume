@@ -12,7 +12,7 @@ import mokume
 ///
 /// **ビルドの前に止まるべきものは、ビルドの前に止まる。** 引数の誤りを数分のビルドの後で
 /// 知らせると、直して打ち直すたびにまたビルドを待つことになる。子がウィンドウを開かずに書き出す
-/// ことは `SketchApplicationRenderTests` (MokumeCoreTests) が本物の GPU で見る。
+/// ことは `SketchApplicationRenderTests` (MokumeMacTests) が本物の GPU で見る。
 ///
 /// [#1282]: https://github.com/mokume-metal/mokume/issues/1282
 @Suite("固定の fps で書き出す口", .signalStateKept)

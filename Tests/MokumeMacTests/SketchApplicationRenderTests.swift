@@ -8,6 +8,7 @@ import Testing
 
 @testable import MokumeCore
 @testable import MokumeMac
+@testable import MokumeCoreTestSupport
 
 /// ウィンドウを開かずに、固定の fps で決めた枚数を書き出す経路 (`mokume render`・[#1282])。
 ///
@@ -74,7 +75,7 @@ struct SketchApplicationRenderTests {
         func draw() {
             canvas.failureForTesting = frameCount == failsAtFrame ? .timedOut(seconds: 5) : nil
             if frameCount == dropsAtFrame {
-                canvas.gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim
+                canvas.gpu.dropsNextSubmissionForTesting = DroppedWorkFixture.victim
             }
             seen.append(Moment(frame: frameCount, time: time, deltaTime: deltaTime))
             sizes.append([width, height, Float(pixelWidth), Float(pixelHeight)])

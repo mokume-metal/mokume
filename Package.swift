@@ -177,17 +177,30 @@ let package = Package(
         // 検査が一時の場所に作る区画の持ち主 (#3298)。product には含めない。検査の target だけが
         // 依存する (依存は足さず Foundation だけ)
         .target(name: "MokumeTestSupport", path: "Tests/MokumeTestSupport", swiftSettings: .mokume),
+        // 複数の検査の target が共有する、MokumeCore に触る手伝い (#4109)。product には含めない。
+        // MokumeCore は素の import で読む (`@testable` にすると、`-enable-testing` なしの release の
+        // `swift build` が組めなくなる)。要る内部の宣言は MokumeCore の側で `package` にする。
+        // 使う側は `@testable import MokumeCoreTestSupport` する (手伝いの宣言は internal のまま)
+        .target(
+            name: "MokumeCoreTestSupport", dependencies: ["MokumeCore"], path: "Tests/MokumeCoreTestSupport",
+            swiftSettings: .mokume),
         .testTarget(
             name: "MokumeCoreTests",
             dependencies: [
-                "mokume", "MokumeUI", "reference-sketches", "frame-receiver", "MokumeProbe", "MokumeTestSupport",
+                "mokume", "reference-sketches", "frame-receiver", "MokumeProbe", "MokumeTestSupport",
+                "MokumeCoreTestSupport",
             ],
             // 台帳は検査が自分の場所から読むテキストで、束ねる資源ではない
             exclude: ["scene-ledger.txt"], swiftSettings: .mokumeTests),
-        // macOS の単独のウィンドウの外枠 (MokumeMac) の検査 (#3804)。ウィンドウを開く検査の窓の透明化とアニメーションの
-        // 止めは、同じ検査のプロセスに載る MokumeCoreTests の読み込み時の初期化が掛ける
+        // macOS のウィンドウの外枠 (MokumeMac) と、それを包む SketchView の検査 (#3804・#4109)。ウィンドウを開く
+        // 検査はここにだけ在り、ウィンドウの透明化とアニメーションの止めは、この target の読み込み時の初期化が掛ける
+        // (TestWindowAnimations.swift)
         .testTarget(
-            name: "MokumeMacTests", dependencies: ["mokume", "MokumeMac", "MokumeTestSupport"],
+            name: "MokumeMacTests",
+            dependencies: [
+                "mokume", "MokumeMac", "MokumeUI", "reference-sketches", "frame-receiver", "MokumeTestSupport",
+                "MokumeCoreTestSupport",
+            ],
             swiftSettings: .mokumeTests),
         .testTarget(
             name: "MokumeCLITests", dependencies: ["MokumeCLI", "MokumeProbe", "MokumeTestSupport"],

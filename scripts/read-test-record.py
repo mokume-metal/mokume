@@ -168,9 +168,9 @@ GATE_FIRST = re.compile(r"\((the first was [^)]*)\)")
 # 関所の文面を扱う Suite がここに揃っていることは test_vanished_test.py が確かめる
 GATE_TEXT_SUITES = frozenset(
     {
-        "MokumeCoreTests.CommandQueueGateTests",
-        "MokumeCoreTests.CommandQueueGateWordingTests",
-        "MokumeCoreTests.StartupFailureTests",
+        "MokumeMacTests.CommandQueueGateTests",
+        "MokumeMacTests.CommandQueueGateWordingTests",
+        "MokumeMacTests.StartupFailureTests",
     }
 )
 # 1 本で長い検査の閾値の既定 (秒)。Makefile の TEST_SLOW_SECONDS が上書きする

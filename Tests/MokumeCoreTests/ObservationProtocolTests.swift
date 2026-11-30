@@ -6,6 +6,7 @@ import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
+@testable import MokumeCoreTestSupport
 
 /// 外とやりとりするファイルの規約 (ADR-0018)。GPU は要らない。
 @Suite("観測のファイルの往復")
