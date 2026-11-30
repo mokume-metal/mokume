@@ -126,7 +126,7 @@ enum Command {
                     is named under unreproducible with its reason, and mokume replay names it too: other
                     input from outside the sketch (a gamepad, MIDI, OSC, serial, a camera or microphone,
                     a movie; not the frames you give createCapture(frames:)), the state of a recorded
-                    port once the sketch reads it (state, clientCount), a dropped or chosen file, a
+                    port once the sketch reads it (state, clientCount, report), a dropped or chosen file, a
                     file fetched from a URL,
                     a request… load (the frame its result arrives at), a .metal fragment swapped in while
                     it runs, and in a window, reading a sound's analysis (level, spectrum, waveform,
@@ -230,9 +230,14 @@ enum Command {
                     window, at full speed, checking every frame against what the record holds: the values the
                     sketch exposed and the picture every 60 frames and at the end. It feeds the record's input,
                     knob writes and timed observations to the same frames, hands back the messages the record
-                    holds from a TCP, UDP or WebSocket port at the frame they arrived, starts from the record's
-                    knob values and clock, and opens no facets and none of those ports, so nothing from outside
-                    gets in. It reads records of the version this mokume writes. Ends with 0 when every
+                    holds from a TCP, UDP or WebSocket port at the frame they arrived without opening those
+                    ports, starts from the record's knob values and clock, and opens no facets. Other input from
+                    outside the sketch (OSC, MIDI, serial, a gamepad, a camera or microphone) still opens as in a
+                    run, so what it brings in reaches the sketch and OSC sends for real; the replay names such
+                    input as not promised to replay. A message goes back to the port with the same name that the
+                    sketch first took from in the same order; if the sketch now makes two ports of the same name
+                    in the other order, the replay notices only when they were first taken at different frames
+                    or carry different types. It reads records of the version this mokume writes. Ends with 0 when every
                     check matched; otherwise it names the first frame that differed and ends with 1. Either way
                     it writes .mokume/replay/report.json, with the time each frame took and the heaviest frame.
                     What is not promised to replay frame for frame (see run --record), as the record names it
