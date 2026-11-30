@@ -1200,12 +1200,15 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``GamepadButton``
 - ``GamepadInput``
 
-### MIDI 機器で動かす
+### MIDI 機器で動かす・MIDI を送る
 
 - ``Sketch/midiDevices()``
 - ``Sketch/createMIDI(_:)``
 - ``Sketch/createMIDI(messages:)``
+- ``Sketch/midiOutputs()``
+- ``Sketch/createMIDIOutput(_:)``
 - ``MIDIPort``
+- ``MIDIOutput``
 - ``MIDIDevice``
 - ``MIDIMessage``
 

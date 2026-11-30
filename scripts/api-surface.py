@@ -1100,6 +1100,8 @@ PORT_KINDS: dict[str, str | tuple[str, str]] = {
     "createMIDI": RESOURCE,
     "createHandPose": RESOURCE,
     "midiDevices": (READING, "繋がっている MIDI 機材の一覧を値で返す"),
+    "createMIDIOutput": RESOURCE,
+    "midiOutputs": (READING, "繋がっている MIDI の出力先の一覧を値で返す"),
     "gamepads": (RESOURCE, "繋がったパッドごとに入り口を作って走っているスケッチへ足し、一覧で返す"),
     "createShape": RESOURCE,
     "createPath": RESOURCE,

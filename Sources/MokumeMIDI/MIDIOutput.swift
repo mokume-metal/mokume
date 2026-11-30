@@ -1,0 +1,235 @@
+// SPDX-FileCopyrightText: 2026 mokume-metal
+// SPDX-License-Identifier: MIT
+
+import Darwin
+import MokumeCore
+import MokumeDiagnostics
+
+/// MIDI デバイス 1 台への出力。``Sketch/createMIDIOutput(_:)`` が作り、実行中のスケッチへ追加する。
+///
+/// ノートやコントロールチェンジを ``send(_:)`` で送り、``startClock(bpm:)`` で MIDI クロックを送る。DAW やシンセを
+/// mokume から鳴らしたり、DAW のテンポを mokume に追従させたりするのに使う。
+///
+/// <!-- example: 文脈 var out: MIDIOutput? -->
+/// ```swift
+/// // 真ん中の C を鳴らす (mousePressed() の中などで)
+/// out?.send(.noteOn(channel: 1, note: 60, velocity: 100))
+/// ```
+///
+/// ## 切断されたことが読める
+///
+/// | 状態 | いつ |
+/// | --- | --- |
+/// | ``SourceState/running`` | 接続されていて、送れる |
+/// | ``SourceState/disconnected`` | 切断された。送ったものは捨てる。再接続すれば戻る |
+/// | ``SourceState/unavailable`` | そのデバイスが一度も接続されていない・実行中でないスケッチから作った |
+/// | ``SourceState/stopped`` | スケッチから外した (``SketchPart/detach(_:)-(Inlet)``)。追加し直せば戻る |
+///
+/// 送れなかったことは ``state`` に出るほか、切断されている間に送ったときに 1 度だけ診断に出す。`observe` の応答の
+/// `inputs` には載らない (送る側で、外から届くものを受けないため)。
+///
+/// ## 止めたときに音とクロックを残さない
+///
+/// スケッチが終わるとき・外したときに、押したままのノートのノートオフと、送っているクロックの停止
+/// (``MIDIMessage/stop``) を送る。DAW の音が鳴りっぱなしにならず、再生も止まる。追加し直せば、クロックは
+/// 再開 (``MIDIMessage/continue``) を送って続ける。
+///
+/// 許可は要らない。
+public final class MIDIOutput: Inlet {
+    let id: String
+    private let hub: MIDIHub
+    private let now: () -> UInt64
+    private let warn: (String) -> Void
+    private var clock: MIDIClockSender
+
+    /// 押したままのノート (`(チャンネル - 1) × 128 + ノート`)。
+    private var held: Set<Int> = []
+    /// 追加されている (``open()`` の後で、``close()`` の前)。
+    private var isOpen = false
+    /// 外したときにクロックを送っていた。追加し直したら続ける。
+    private var clockSuspended = false
+    /// 送れずに捨てたと言った。送れたら戻す。
+    private var toldDropped = false
+    /// 範囲外のメッセージを送らなかったと言った。
+    private var toldInvalid = false
+    private var lastState: SourceState = .unavailable
+
+    init(
+        id: String, hub: MIDIHub, now: @escaping () -> UInt64 = mach_absolute_time,
+        ticksPerSecond: Double = MIDIClockSender.hostTicksPerSecond,
+        warn: @escaping (String) -> Void = Diagnostics.warn
+    ) {
+        self.id = id
+        self.hub = hub
+        self.now = now
+        self.warn = warn
+        clock = MIDIClockSender(bpm: 120, ticksPerSecond: ticksPerSecond)
+    }
+
+    /// 出力先の状態。
+    public var state: SourceState {
+        guard isOpen else { return lastState }
+        if hub.destination(for: id) != nil { return .running }
+        return hub.outputSlots.known.contains(id) ? .disconnected : .unavailable
+    }
+
+    /// メッセージを 1 つ、すぐに送る。
+    ///
+    /// <!-- example: 文脈 var out: MIDIOutput! -->
+    /// ```swift
+    /// out.send(.noteOn(channel: 1, note: 60, velocity: 100))      // 真ん中の C を押す
+    /// out.send(.noteOff(channel: 1, note: 60, velocity: 0))       // 離す
+    /// out.send(.controlChange(channel: 1, controller: 1, value: 64))
+    /// ```
+    ///
+    /// **投げない。** 範囲に収まらないメッセージ (チャンネルが 1〜16 の外・値が 0〜127 の外) は送らず、1 度だけ警告する。
+    /// 切断されている間・スケッチに追加されていない間に送ったものは捨て、1 度だけ診断に出す (送れたら、また出せるように戻る)。
+    ///
+    /// クロックは ``startClock(bpm:)`` に任せる。``MIDIMessage/clock`` もここから送れるが、フレームの間隔で送ることに
+    /// なり、テンポが揺れる。
+    public func send(_ message: MIDIMessage) {
+        guard let word = MIDIUMP.encode(message) else {
+            if !toldInvalid {
+                toldInvalid = true
+                warn("midi: \(id) did not send \(message): the channel must be 1...16 and the values 0...127")
+            }
+            return
+        }
+        guard deliver([MIDIScheduledWord(word: word, time: 0)]) else { return }
+        remember(message)
+    }
+
+    /// テンポ (1 分あたりの拍)。``startClock(bpm:)`` が設定し、送っている間に変えると、まだ送っていないクロックから
+    /// 新しい間隔になる。0 以下や数でない値は受け付けず、1 度だけ警告して前のままにする。
+    public var bpm: Float {
+        get { Float(clock.bpm) }
+        set {
+            guard newValue.isFinite, newValue > 0 else {
+                warn("midi: \(id) kept the tempo at \(bpm) bpm: \(newValue) is not a positive tempo")
+                return
+            }
+            if clock.setTempo(Double(newValue), now: now()) { hub.flush(id) }
+            scheduleClock()
+        }
+    }
+
+    /// MIDI クロックを送り始める。開始 (``MIDIMessage/start``) を送り、続けて **1 拍に 24 個** のクロックを
+    /// `bpm` のテンポで送る。DAW の「外部の MIDI クロックに同期」を入れると、DAW がこのテンポで再生する。
+    ///
+    /// <!-- example: 文脈 var out: MIDIOutput! -->
+    /// ```swift
+    /// out.startClock(bpm: 120)
+    /// ```
+    ///
+    /// **クロックの間隔はフレームの間隔に縛られない。** フレームごとに少し先 (0.5 秒) までのクロックを時刻付きで予約するので、
+    /// フレームが揺れても間隔は揺れない。代償として、フレームが 0.5 秒より長く止まると、クロックもそこで途切れる
+    /// (抜けた分を詰めて送らず、続きから等間隔で送る)。
+    ///
+    /// 送っている間に呼ぶと、開始を送り直して位置を 0 に戻す。テンポだけを変えるなら ``bpm`` に代入する。
+    public func startClock(bpm: Float) {
+        guard bpm.isFinite, bpm > 0 else {
+            warn("midi: \(id) did not start the clock: \(bpm) is not a positive tempo")
+            return
+        }
+        if clock.isRunning {
+            clock.stop()
+            hub.flush(id)
+        }
+        _ = clock.setTempo(Double(bpm), now: now())
+        guard deliver([Self.immediately(.start)]) else { return }
+        clock.start(at: now())
+        scheduleClock()
+    }
+
+    /// MIDI クロックを止める。予約していたクロックを取り消し、停止 (``MIDIMessage/stop``) を送る。送っていなければ何もしない。
+    public func stopClock() {
+        clockSuspended = false
+        guard clock.isRunning else { return }
+        clock.stop()
+        hub.flush(id)
+        _ = deliver([Self.immediately(.stop)])
+    }
+
+    // MARK: - Inlet
+
+    public func open() throws {
+        isOpen = true
+        lastState = state
+        if clockSuspended, hub.destination(for: id) != nil {
+            clockSuspended = false
+            if deliver([Self.immediately(.continue)]) {
+                clock.resume(at: now())
+                scheduleClock()
+            }
+        }
+    }
+
+    public func supply() {
+        let current = state
+        defer { lastState = current }
+        guard current == .running else { return }
+        if lastState != .running {
+            // 再接続した。押していたノートは、抜けている間に機材の側で離れている
+            held = []
+            toldDropped = false
+            if clock.isRunning { clock.resume(at: now()) }
+        }
+        scheduleClock()
+    }
+
+    public func close() {
+        guard isOpen else { return }
+        let releases = held.sorted().map { key in
+            Self.immediately(.noteOff(channel: key / 128 + 1, note: key % 128, velocity: 0))
+        }
+        held = []
+        _ = hub.send(releases, to: id)
+        if clock.isRunning {
+            clock.stop()
+            clockSuspended = true
+            hub.flush(id)
+            _ = hub.send([Self.immediately(.stop)], to: id)
+        }
+        isOpen = false
+        lastState = .stopped
+    }
+
+    // MARK: -
+
+    /// 送る。追加されていない・切断されているなら捨てて、1 度だけ言う。
+    private func deliver(_ events: [MIDIScheduledWord]) -> Bool {
+        guard isOpen, hub.send(events, to: id) else {
+            if !toldDropped {
+                toldDropped = true
+                warn(
+                    "midi: \(id) dropped what was sent while it is \(state): "
+                        + (isOpen ? "the device is not connected" : "it is not added to a running sketch"))
+            }
+            return false
+        }
+        toldDropped = false
+        return true
+    }
+
+    private func scheduleClock() {
+        guard isOpen, hub.destination(for: id) != nil else { return }
+        let word = Self.immediately(.clock).word
+        _ = hub.send(clock.schedule(now: now()).map { MIDIScheduledWord(word: word, time: $0) }, to: id)
+    }
+
+    private func remember(_ message: MIDIMessage) {
+        switch message.releasingZeroVelocity {
+        case .noteOn(let channel, let note, _): held.insert((channel - 1) * 128 + note)
+        case .noteOff(let channel, let note, _): held.remove((channel - 1) * 128 + note)
+        default: break
+        }
+    }
+
+    /// 範囲に収まったメッセージを、すぐに送る語にする (呼ぶ側が収まるものだけを渡す)。
+    private static func immediately(_ message: MIDIMessage) -> MIDIScheduledWord {
+        MIDIScheduledWord(word: MIDIUMP.encode(message) ?? 0, time: 0)
+    }
+
+    /// 送り始めてから予約したクロックの数 (検査が、受けた側の拍と突き合わせる)。
+    var clocksScheduled: Int { clock.total }
+}

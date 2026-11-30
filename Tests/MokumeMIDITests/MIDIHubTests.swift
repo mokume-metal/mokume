@@ -38,6 +38,24 @@ final class FakeMIDIBackend: MIDIBackend {
         handlers[source.uniqueID] = nil
     }
 
+    /// いま見えている出力。
+    var currentDestinations: [MIDISourceInfo] = []
+    /// 出力ごと (一意な番号) に送られた語と時刻。
+    private(set) var sent: [Int32: [MIDIScheduledWord]] = [:]
+    /// 取り消しを頼まれた回数 (一意な番号ごと)。
+    private(set) var flushed: [Int32: Int] = [:]
+
+    func destinations() -> [MIDISourceInfo] { currentDestinations }
+
+    func send(_ events: [MIDIScheduledWord], to destination: MIDISourceInfo) -> Bool {
+        sent[destination.uniqueID, default: []] += events
+        return true
+    }
+
+    func flush(_ destination: MIDISourceInfo) {
+        flushed[destination.uniqueID, default: 0] += 1
+    }
+
     /// 機材 `uniqueID` から、語が届いたことにする。
     func deliver(_ uniqueID: Int32, _ words: [UInt32]) {
         handlers[uniqueID]?(words, mach_absolute_time())

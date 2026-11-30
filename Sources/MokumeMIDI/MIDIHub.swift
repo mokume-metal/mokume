@@ -6,7 +6,7 @@ import Foundation
 import MokumeCore
 import Synchronization
 
-/// 見えている MIDI の入力 1 つ。
+/// 見えている MIDI の端点 1 つ (入力か出力)。
 nonisolated struct MIDISourceInfo: Sendable, Equatable {
     /// CoreMIDI が機材 (の端点) に振る一意な番号 (`kMIDIPropertyUniqueID`)。挿し直しても同じになりやすい。
     var uniqueID: Int32
@@ -32,12 +32,25 @@ protocol MIDIBackend: AnyObject {
     ) -> Bool
     /// 受けるのをやめる。
     func disconnect(_ source: MIDISourceInfo)
+
+    /// いま使える出力の一覧。外されている (オフラインの) 機材は含めない。
+    func destinations() -> [MIDISourceInfo]
+    /// UMP の語を 1 つずつ、`time` の host time に届くよう出力へ送る (`0` はすぐ)。送れたか。
+    func send(_ events: [MIDIScheduledWord], to destination: MIDISourceInfo) -> Bool
+    /// 出力へ予約して、まだ届いていないものを取り消す。
+    func flush(_ destination: MIDISourceInfo)
 }
 
-/// 実機の MIDI 入力を見張る係。
+/// 出力へ送る UMP の 1 語と、届ける時刻 (host time。`0` はすぐ)。
+nonisolated struct MIDIScheduledWord: Sendable, Equatable {
+    var word: UInt32
+    var time: UInt64
+}
+
+/// 実機の MIDI の入力と出力を見張る係。
 ///
-/// プロセスに 1 つ (``shared``) で、**最初に ``Sketch/midiDevices()`` か ``Sketch/createMIDI(_:)`` が呼ばれた
-/// ときに始まる**。`import mokume` しただけでは CoreMIDI に触れない ([ADR-0042] 決定 1)。
+/// プロセスに 1 つ (``shared``) で、**最初に ``Sketch/midiDevices()``・``Sketch/createMIDI(_:)``・``Sketch/midiOutputs()``・
+/// ``Sketch/createMIDIOutput(_:)`` のどれかが呼ばれたときに始まる**。`import mokume` しただけでは CoreMIDI に触れない ([ADR-0042] 決定 1)。
 ///
 /// ## 待ち行列は作らない
 ///
@@ -59,6 +72,10 @@ final class MIDIHub {
     /// 振った識別子と、いま繋がっているもの。
     private(set) var slots = MIDISlots()
     private var bound: [Int32: (source: MIDISourceInfo, id: String)] = [:]
+    /// 出力に振った識別子と、いま繋がっているもの。入力とは別に振る (CoreMIDI では入力と出力の端点が別で、
+    /// 一意な番号も別である)。
+    private(set) var outputSlots = MIDISlots()
+    private var boundOutputs: [Int32: (destination: MIDISourceInfo, id: String)] = [:]
     /// 見えているが繋げなかった機材 (一意な番号 → 識別子)。次の ``refresh()`` で繋ぎ直す。
     private var failed: [Int32: String] = [:]
     private var feeds: [String: MIDIFeed] = [:]
@@ -83,6 +100,61 @@ final class MIDIHub {
 
     /// 繋がっている一覧を引き直し、差を抜き差しとして入れる (検査は偽の機材を変えてから直に呼ぶ)。
     func refresh() {
+        refreshInputs()
+        refreshOutputs()
+    }
+
+    /// 出力の一覧を引き直す。出力は受け取り先を持たないので、識別子と端点を覚えるだけである。
+    private func refreshOutputs() {
+        var seen: Set<Int32> = []
+        let present = backend.destinations().filter { seen.insert($0.uniqueID).inserted }
+        // 抜かれた (端点が変わったものも、入力と同じく、いったん抜かれたことにする)
+        let gone = boundOutputs.filter { uid, entry in
+            !present.contains(where: { $0.uniqueID == uid && $0.endpoint == entry.destination.endpoint })
+        }
+        for (uid, entry) in gone.sorted(by: { $0.key < $1.key }) {
+            boundOutputs[uid] = nil
+            outputSlots.disconnect(entry.id)
+        }
+        for destination in present {
+            guard var entry = boundOutputs[destination.uniqueID], entry.destination.name != destination.name
+            else { continue }
+            entry.destination.name = destination.name
+            boundOutputs[destination.uniqueID] = entry
+            outputSlots.rename(entry.id, to: destination.name)
+        }
+        for destination in present.sorted(by: { $0.uniqueID < $1.uniqueID })
+        where boundOutputs[destination.uniqueID] == nil {
+            let id = outputSlots.connect(uniqueID: destination.uniqueID, name: destination.name)
+            boundOutputs[destination.uniqueID] = (destination, id)
+        }
+    }
+
+    /// 出力の一覧に載せる機材。初めて繋がった順で、抜かれたものも残る。
+    var outputDevices: [MIDIDevice] {
+        outputSlots.known.map { id in
+            MIDIDevice(id: id, name: outputSlots.name(of: id) ?? id, isConnected: outputSlots.isConnected(id))
+        }
+    }
+
+    /// 出力 `id` のいまの端点。抜かれている・一度も繋がっていなければ `nil`。
+    func destination(for id: String) -> MIDISourceInfo? {
+        boundOutputs.values.first(where: { $0.id == id })?.destination
+    }
+
+    /// 出力 `id` へ送る。抜かれていれば送らず `false`。
+    func send(_ events: [MIDIScheduledWord], to id: String) -> Bool {
+        guard !events.isEmpty else { return true }
+        guard let destination = destination(for: id) else { return false }
+        return backend.send(events, to: destination)
+    }
+
+    /// 出力 `id` へ予約した、まだ届いていないものを取り消す。
+    func flush(_ id: String) {
+        if let destination = destination(for: id) { backend.flush(destination) }
+    }
+
+    private func refreshInputs() {
         let current = backend.sources()
         var seen: Set<Int32> = []
         let present = current.filter { seen.insert($0.uniqueID).inserted }
