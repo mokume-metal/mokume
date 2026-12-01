@@ -22,6 +22,44 @@ struct InputStateTests {
         #expect(state.y == 20)
     }
 
+    @Test("流し込みは、出来事のあるフレームも無いフレームも、溜める置き場を確保し直さない。配る順は届いた順")
+    func beginFrameReusesThePendingStorage() {
+        let state = InputState()
+        func delivered() -> [InputCallback] {
+            var seen: [InputCallback] = []
+            state.beginFrame { seen.append($0) }
+            return seen
+        }
+        func scrolls(_ range: Range<Int>) -> [InputCallback] {
+            range.map { .mouseWheel(deltaX: Float($0), deltaY: 0) }
+        }
+
+        for index in 0..<3 { state.enqueue(.scrolled(dx: Float(index), dy: 0)) }
+        let storage = state.pendingStorageAddress
+        #expect(delivered() == scrolls(0..<3))
+        #expect(state.pendingStorageAddress == storage)
+        #expect(delivered().isEmpty)
+        #expect(state.pendingStorageAddress == storage)
+        for index in 0..<2 { state.enqueue(.scrolled(dx: Float(index), dy: 0)) }
+        #expect(delivered() == scrolls(0..<2))
+        #expect(state.pendingStorageAddress == storage)
+    }
+
+    @Test("配っている間に積まれた出来事は、そのフレームでは配らず次のフレームで配る")
+    func eventsQueuedWhileDeliveringWaitForTheNextFrame() {
+        let state = InputState()
+        state.enqueue(.scrolled(dx: 1, dy: 0))
+        var seen: [InputCallback] = []
+        state.beginFrame { callback in
+            seen.append(callback)
+            if seen.count == 1 { state.enqueue(.scrolled(dx: 2, dy: 0)) }
+        }
+        #expect(seen == [.mouseWheel(deltaX: 1, deltaY: 0)])
+        seen.removeAll()
+        state.beginFrame { seen.append($0) }
+        #expect(seen == [.mouseWheel(deltaX: 2, deltaY: 0)])
+    }
+
     @Test("前のフレームでの位置は、ちょうど 1 フレーム前を指す")
     func remembersWhereItWasLastFrame() {
         let state = InputState()

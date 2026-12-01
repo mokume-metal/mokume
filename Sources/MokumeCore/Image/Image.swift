@@ -439,9 +439,11 @@ import simd
         guard width > 0, height > 0 else { return }
         materializePixels()
         let source = cpuPixels
-        var result = source
         let columns = width
-        result.withUnsafeMutableBufferPointer { out in
+        let count = columns * height
+        precondition(source.count == count)
+        // 走査が全画素を 1 度ずつ書くので、元の画素を写さず、初期化しない並びへ書く
+        let result = [SIMD4<Float16>](unsafeUninitializedCapacity: count) { out, initialized in
             source.withUnsafeBufferPointer { input in
                 for y in 0..<height {
                     let row = y * columns
@@ -450,10 +452,11 @@ import simd
                         let color = LinearRGBA(
                             premultipliedRed: Float(texel.x), green: Float(texel.y),
                             blue: Float(texel.z), alpha: Float(texel.w))
-                        out[row + x] = HalfSurface.texel(transform(x, y, color))
+                        (out.baseAddress! + (row + x)).initialize(to: HalfSurface.texel(transform(x, y, color)))
                     }
                 }
             }
+            initialized = count
         }
         cpuPixels = result
         needsUpload = true

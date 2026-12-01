@@ -75,6 +75,18 @@ nonisolated struct TextDecodingTests {
         #expect(lines(splitter.append(bytes("fine\n"))) == ["fine"])
     }
 
+    @Test("長い行を切った後も、行を出すたびに切りかけの置き場を確保し直さない。出す行は同じ")
+    func reusesThePendingStorageAcrossLines() {
+        var splitter = LineSplitter(limit: 100_000)
+        let long = String(repeating: "x", count: 60_000)
+        #expect(lines(splitter.append(bytes(long + "\n"))) == [long])
+        let storage = splitter.pendingStorageAddress
+        #expect(lines(splitter.append(bytes("a\n"))) == ["a"])
+        #expect(splitter.pendingStorageAddress == storage)
+        #expect(lines(splitter.append(bytes("b\r\nc\n"))) == ["b", "c"])
+        #expect(splitter.pendingStorageAddress == storage)
+    }
+
     @Test("切った行をまとめて読み、読めない行と上限で捨てた行を合わせて数える")
     func readsCutLines() {
         let read = TextDecoding.lines([bytes("512"), [0x68, 0xFF], bytes(""), bytes("円")], overlong: 2)

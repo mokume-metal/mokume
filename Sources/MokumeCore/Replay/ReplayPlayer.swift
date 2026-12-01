@@ -106,6 +106,9 @@ package final class ReplayPlayer: ExternalTaker {
     private(set) var nextOrdinal = 0
     private var openOrdinal: Int?
     private var exposed: [String: ExposedValue] = [:]
+    /// ``exposed`` の置き場の番地 (辞書の格納は置き場への参照 1 語)。回をまたいで置き場が使い回され、
+    /// 確保し直していないことを検査が確かめるための読み口。
+    var exposedStorageAddress: UInt { unsafeBitCast(exposed, to: UInt.self) }
     private(set) var firstMismatch: Mismatch?
     private(set) var mismatches = 0
     private var advances = 0
@@ -412,8 +415,14 @@ package final class ReplayPlayer: ExternalTaker {
     func endStep(frame: Int, drew: Bool, drawFailed: Bool, hash: () -> String?) {
         guard let ordinal = openOrdinal else { return }
         openOrdinal = nil
-        let values = exposed
-        exposed.removeAll(keepingCapacity: true)
+        // 差し出された値を置き場ごと取り出す。回を閉じる間は値が差し出されないので、空にした置き場を戻して
+        // 次の回も同じ置き場に入れる (置き場を共有したまま空にすると、容量ぶんを確保し直す)
+        var values: [String: ExposedValue] = [:]
+        swap(&values, &exposed)
+        defer {
+            values.removeAll(keepingCapacity: true)
+            if exposed.isEmpty { swap(&values, &exposed) }
+        }
         // 取り出されなかった外の値は、次の回へ持ち越さない
         let untaken = pendingExternalOrder.first.map { (slot: $0, count: pendingExternal[$0]?.count ?? 0) }
         let misidentified = identityMismatch

@@ -46,6 +46,11 @@ package final class InputState {
     /// ``pending`` の先頭の添字。**溢れるたびに先頭を詰め直さず、添字を進めるだけにする。**
     /// 1 件ごとの詰め直しは上限ぶんの写しを毎回払い、溢れ続ける間は件数 × 上限で効く。
     private var pendingHead = 0
+    /// ``pending`` の置き場の番地。フレームをまたいで置き場が使い回され、確保し直していないことを
+    /// 検査が確かめるための読み口。
+    var pendingStorageAddress: UInt {
+        pending.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
+    }
     /// 溜めきれずに捨てた数。
     private(set) var droppedEvents = 0
 
@@ -222,10 +227,20 @@ package final class InputState {
         dragY = 0
         movedX = 0
         movedY = 0
-        let events = pending[pendingHead...]
-        pending.removeAll(keepingCapacity: true)
+        // 溜めた置き場ごと取り出して配る。配る間に積まれたものは空の ``pending`` に入り、次のフレームで配る
+        var events: [InputEvent] = []
+        swap(&events, &pending)
+        let head = pendingHead
         pendingHead = 0
-        for event in events {
+        defer {
+            // 配る間に何も積まれていなければ、空にした置き場を戻して次のフレームも同じ置き場に溜める。
+            // 置き場を共有したまま空にすると、容量ぶんを確保し直す
+            if pending.isEmpty {
+                events.removeAll(keepingCapacity: true)
+                swap(&events, &pending)
+            }
+        }
+        for event in events[head...] {
             // 判定に要る「適用する前」を控えてから状態を進め、**進めた後の値で**配る
             let before = Before(
                 pressedButtons: pressedButtons, keyWasPressed: wasPressed(event), x: x, y: y)
