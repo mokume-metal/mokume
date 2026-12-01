@@ -55,6 +55,11 @@ schedule) に限り、それぞれの理由を持つ。**どれも `if:` と権�
      (Makefile の METAL_VALIDATION)、`include-hidden-files` を落とすと `.build/` の記録が
      1 つも上がらない。違うべき部分 (artifact の名前・`if`・`concurrency`・`render-pr` の
      checkout の `with:` と末尾の 2 step・release の段) は比べない
+  14. `render-pr` の例の絵の描き比べ (`--drift HEAD^1`) は `continue-on-error` で merge を
+     止めないが、描き比べられなかった回は `::warning` と run の要約に終了コードつきで名乗り、
+     その終了コードで抜ける (#4247)。黙ると「変化が無かった」回と見分けが付かず、#4238 の
+     PR で落ちていたのに読まれなかった (#4246)。比べ終えた回・描画のパスに触れず比べなかった
+     回は名乗らない。`run:` を取り出し、`git` と `python3` をスタブにして走らせて確かめる
 
 5・6 は権限の置き場の方針で、ジョブが打つ書き込みと権限の対応 (要る権限を持つか・使わない
 権限を持たないか) は workflow_permissions_test.py が全 workflow ぶんを見る (#2675)。
@@ -64,7 +69,10 @@ PyYAML は入れていない (標準の Python だけで回す) ので、`jobs:`
 実行は make hooks-test (CI もこれを呼ぶ)。
 """
 
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -351,6 +359,70 @@ class RenderWorkflowTest(unittest.TestCase):
             self.jobs["render-pr"],
             r"(?m)^        continue-on-error: true\n        run: bash scripts/syphon-check-pr.sh$",
         )
+
+    # ---- 14. 例の絵の描き比べが落ちた回は名乗る (#4247)
+
+    def drift_step(self):
+        found = [s for s in steps(self.jobs["render-pr"]) if "example-shots.py --drift" in s]
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def run_drift_step(self, drift_status, touches=True, git_status=0, has_paths=True):
+        """step の `run:` を、drift と git の終了コード・描画のパスに触れたか・一覧の読み口の
+        有無を差し替えて走らせる。"""
+        lines = self.drift_step().splitlines()
+        start = lines.index("        run: |")
+        script = "\n".join(line[10:] for line in lines[start + 1 :])
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "scripts").mkdir()
+            if has_paths:
+                (work / "scripts" / "drawing-paths.sh").write_text(
+                    f"touches_drawing() {{ cat >/dev/null; {'true' if touches else 'false'}; }}\n"
+                )
+            bin_dir = work / "bin"
+            bin_dir.mkdir()
+            for name, body in (("git", f"echo Sources/MokumeCore/A.swift; exit {git_status}"), ("python3", f"exit {drift_status}")):
+                stub = bin_dir / name
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+            summary = work / "summary.md"
+            summary.write_text("")
+            env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "GITHUB_STEP_SUMMARY": str(summary)}
+            # GitHub の `shell: bash` と同じ起こし方 (bash -eo pipefail)
+            done = subprocess.run(
+                ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
+                cwd=work, env=env, capture_output=True, text=True,
+            )
+            return done.returncode, done.stdout, summary.read_text()
+
+    def test_例の絵の描き比べは_render_pr_にだけあり_merge_を止めない(self):
+        holders = [name for name, body in self.jobs.items() if "--drift HEAD^1" in body]
+        self.assertEqual(holders, ["render-pr"])
+        self.assertIn("        continue-on-error: true", self.drift_step())
+
+    def test_描き比べられなかった回は警告と要約に名乗り_終了コードを引き継ぐ(self):
+        """黙ると「変化が無かった」回と見分けが付かない (#4238 の PR で読まれなかった・#4246)。"""
+        code, out, summary = self.run_drift_step(3)
+        self.assertEqual(code, 3)
+        self.assertIn("::warning title=例の絵を描き比べられなかった::", out)
+        self.assertIn("終了コード 3", out)
+        self.assertIn("描き比べられなかった (終了コード 3)", summary)
+
+    def test_描き比べる手前で落ちた回も名乗る(self):
+        """`-e` で途中の行が落ちても、黙って success にしない (HEAD^1 が無い・一覧の読み口が無い)。"""
+        for case in ({"git_status": 128}, {"has_paths": False}):
+            code, out, summary = self.run_drift_step(0, **case)
+            self.assertNotEqual(code, 0, case)
+            self.assertIn("::warning title=例の絵を描き比べられなかった::", out, case)
+            self.assertIn(f"終了コード {code}", summary, case)
+
+    def test_比べ終えた回と比べなかった回は警告を出さない(self):
+        for status, touches in ((0, True), (1, False)):  # 触れていなければ drift を呼ばない
+            code, out, summary = self.run_drift_step(status, touches)
+            self.assertEqual(code, 0, (status, touches))
+            self.assertNotIn("::warning", out, (status, touches))
+            self.assertEqual(summary, "", (status, touches))
 
     def test_render_environment_report_は前検査で落ちた回にだけ走る(self):
         self.assertIn(

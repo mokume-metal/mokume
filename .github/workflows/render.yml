@@ -378,10 +378,25 @@ jobs:
       # **手前の検査が赤でも走らせる (`!cancelled()`)。** 実装で絵が変わる PR は、台帳や
       # 描画の検査も同じ根で赤くなる。そこで止めると、赤を直して push し直すまで名指しが
       # 出ず、専用機の 1 周 (7 分ほど) を余計に回すことになる
+      #
+      # **描き比べられなかった回は警告と要約に名乗る** (#4247)。continue-on-error で job は
+      # success のままなので、黙ると「変化が無かった」回と見分けが付かない (#4238 の PR で
+      # 落ちていたのに読まれず、merge 後の定期の検査で初めて見つかった・#4246)。名乗りは
+      # EXIT の trap に置く — `-e` で途中の行 (一覧の読み込み・HEAD^1 との差) が落ちた回も覆う
       - name: 例の絵を前後の木で描き比べる (警告のみ)
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: |
+          trap 'status=$?
+          if [ "$status" -ne 0 ]; then
+            message="例の絵を前後の木で描き比べられなかった (終了コード $status)。変化が無かったのではない — この step のログを読む"
+            echo "::warning title=例の絵を描き比べられなかった::$message"
+            printf "## 例の絵の前後の比較\n\n%s\n" "$message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit "$status"' EXIT
+          # 読む前に在ることを確かめる。/bin/bash (3.2) は無いファイルを `.` するとその場で 0 の
+          # まま抜け、黙って success になる
+          [ -r scripts/drawing-paths.sh ]
           . scripts/drawing-paths.sh
           files=$(git diff --name-only HEAD^1 HEAD)
           if ! touches_drawing <<<"$files"; then
