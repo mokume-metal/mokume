@@ -79,13 +79,14 @@ extension DisplayImage {
         var status: vImage_Error = kvImageNoError
         // 90° 単位の回転は出力の全画素を書くので、出力は初期化しない
         let rotated = [UInt8](unsafeUninitializedCapacity: bytes.count) { to, initialized in
-            var output = vImage_Buffer(
-                data: to.baseAddress, height: vImagePixelCount(outHeight),
-                width: vImagePixelCount(outWidth), rowBytes: outWidth * 4)
+            let destination = to.baseAddress
             func rotate(from: UnsafeMutableRawPointer?) -> vImage_Error {
                 var input = vImage_Buffer(
                     data: from, height: vImagePixelCount(height),
                     width: vImagePixelCount(width), rowBytes: width * 4)
+                var output = vImage_Buffer(
+                    data: destination, height: vImagePixelCount(outHeight),
+                    width: vImagePixelCount(outWidth), rowBytes: outWidth * 4)
                 if orientation.isMirrored {
                     // 反転は大きさが変わらないので、入力の写しの上で先に済ませる
                     let reflected = vImageHorizontalReflect_ARGB8888(&input, &input, vImage_Flags(kvImageNoFlags))
