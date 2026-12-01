@@ -18,11 +18,13 @@ git は一時リポジトリを本物で回す — 「前回のタグ以降に�
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 RELEASE = REPO / "scripts" / "release.py"
@@ -499,6 +501,14 @@ class PicturesTests(unittest.TestCase):
         fragment = self.root / "a.feature.md"
         fragment.write_text("足した\n", encoding="utf-8")
         self.assertEqual(release.notes([fragment], self.section()), "## 新機能\n\n足した\n")
+
+    def test_an_unreadable_drawing_paths_list_stops_the_notes(self):
+        """読めない一覧を「描画に触れた PR は無い」と読むと、この版の絵が黙って消える (#4249)。"""
+        self.merge(10, "Sources/MokumeCore/Circle.swift", "![絵](https://i.gyazo.com/a.png)")
+        with mock.patch.dict(os.environ, {"DRAWING_PATHS": str(self.root / "missing.txt")}):
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                self.section()
+        self.assertIn("描画のパスの一覧を読めない", caught.exception.stderr)
 
     def test_the_section_follows_the_fragments(self):
         self.merge(10, "Sources/MokumeCore/Circle.swift", "![絵](https://i.gyazo.com/a.png)")

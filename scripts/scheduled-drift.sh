@@ -120,11 +120,22 @@ if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
 fi
 
 files=$(git diff --name-only "$BASE" "$head_sha")
-if ! touches_drawing <<< "$files"; then
-  say "区間 \`${BASE:0:8}..${head_sha:0:8}\` に描画のパス (\`scripts/drawing-paths.txt\`) へ触れた変更が無いので、**例の絵は比べない**。"
-  emit_count 0
-  exit 0
-fi
+# `if !` で読まない — 2 (一覧を読めない) が「触れていない」に化け、比べないまま起点が進む (#4249)
+touches=0
+touches_drawing <<< "$files" || touches=$?
+case $touches in
+  0) ;;
+  1)
+    say "区間 \`${BASE:0:8}..${head_sha:0:8}\` に描画のパス (\`scripts/drawing-paths.txt\`) へ触れた変更が無いので、**例の絵は比べない**。"
+    emit_count 0
+    exit 0
+    ;;
+  *)
+    say "描画のパスの一覧 (\`scripts/drawing-paths.txt\`) を読めず、区間が描画に触れるかを決められない。**例の絵は比べない**。この job は赤で終わり、次の回の区間は今回の分を含めて伸びる。"
+    emit_count 0
+    exit 1
+    ;;
+esac
 
 python3 "$EXAMPLE_SHOTS" --drift "$BASE" --drift-record "$RECORD"
 

@@ -38,6 +38,12 @@ DRAWING_PATHS=${DRAWING_PATHS:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dra
 # 同じ向きで、後ろの語で狭く倒れると絵の退行が誰にも見られずに main へ入る
 drawing_files() {
   local file line prefix
+  # **一覧が読めなければ 2 を返して名乗る** (#4249)。黙って何も並べないと、読み手は
+  # 「描画に触れていない」と読み、絵の証跡も描き比べも要らないと通してしまう
+  if [ ! -r "$DRAWING_PATHS" ]; then
+    printf 'drawing-paths: 描画のパスの一覧を読めない: %s\n' "$DRAWING_PATHS" >&2
+    return 2
+  fi
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     while IFS= read -r line; do
@@ -52,9 +58,19 @@ drawing_files() {
   done
 }
 
-# 標準入力のファイル群のうち 1 つでも描画の場所に載っていれば 0。
+# 標準入力のファイル群のうち 1 つでも描画の場所に載っていれば 0、無ければ 1、
+# 一覧を読めず判定できなければ 2 (#4249)。
+#
+# **`if ! touches_drawing` で読まない。** 2 が「触れていない」に化ける。戻り値を拾って
+# 0 / 1 / それ以外で分ける:
+#   status=0; touches_drawing <<<"$files" || status=$?
+#   case $status in 0) …触れる… ;; 1) …触れない… ;; *) …止める… ;; esac
 #
 # 早く打ち切る書き方 (grep -q / head -1) は取らない — 読み手は set -o pipefail の
 # 下で呼ぶので、絞り込み側が SIGPIPE で落ちると「見つかった」が偽に化ける。
 # 突き合わせるのは PR の変更ファイル一覧の長さなので、全部読んでも安い
-touches_drawing() { [ -n "$(drawing_files)" ]; }
+touches_drawing() {
+  local found
+  found=$(drawing_files) || return 2
+  [ -n "$found" ]
+}

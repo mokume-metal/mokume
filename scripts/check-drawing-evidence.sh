@@ -26,9 +26,11 @@
 #   bash scripts/check-drawing-evidence.sh [PR番号]   # 省略時は PR_NUMBER → 現ブランチ
 #   bash scripts/check-drawing-evidence.sh --issue-body <本文のファイル>   # Issue の本文 (#2195)
 #
-# 終了コードは 2 つ。**赤くするのは「描画に触れているのに絵が無い」ときだけ**で、
-# 判定できない事情 (PR がまだ無い・認証が無い) は理由を述べて 0 で抜ける。手元では
-# PR を作る前に make ci-check を打つこともあり、そこで赤くすると入口が塞がる。
+# **PR の中身で赤くするのは「描画に触れているのに絵が無い」ときだけ**で、判定できない
+# 手元の事情 (PR がまだ無い・認証が無い) は理由を述べて 0 で抜ける。手元では PR を作る前に
+# make ci-check を打つこともあり、そこで赤くすると入口が塞がる。**判定の道具そのものが
+# 壊れている (描画のパスの一覧を読めない) ときは 2 で止める** (#4249) — 0 で抜けると、
+# CI でも「描画に触れていない」と同じ緑になり、絵の要求が黙って外れる。
 #
 # **PR がまだ無いブランチでは、作る前に要否を知らせる** (#2153)。origin/main との差を
 # 描画のパスに当て、触れるなら絵を本文に載せて作る (絵が変わらないならラベルを付けて
@@ -36,6 +38,7 @@
 #
 #   0  通過・判定できず・PR を作る前の案内
 #   1  描画に触れているのに絵が無い
+#   2  判定の道具が壊れている (描画のパスの一覧を読めない)
 set -euo pipefail
 
 # 「描画に触れているか」の判定は #304 と共有する (照合の実体は 1 つ・ADR-0001 原則 9)
@@ -58,6 +61,8 @@ REPO=${GITHUB_REPOSITORY:-}
 
 say() { echo "drawing-evidence: $*"; }
 give_up() { say "判定しない — $1"; exit 0; }
+# 一覧を読めないのは手元の事情ではなくリポジトリの道具の故障なので、0 にしない (#4249)
+broken() { say "判定できない — 描画のパスの一覧 ($DRAWING_PATHS) を読めない。scripts/drawing-paths.txt を確かめる"; exit 2; }
 
 # 本文に絵の参照があるか (標準入力)。人間の経路 (入力欄へ落とすと GitHub が
 # user-attachments の URL を返す) とエージェントの経路 (.claude/skills/
@@ -105,7 +110,7 @@ preview_without_pr() {
       git -c core.quotePath=false ls-files --others --exclude-standard --full-name -- ':/'
   } 2>/dev/null) \
     || give_up "このブランチに PR が無く、origin/main との差を読めなかった"
-  touched=$(printf '%s\n' "$files" | drawing_files)
+  touched=$(printf '%s\n' "$files" | drawing_files) || broken
   if [ -z "$touched" ]; then
     say "このブランチに PR はまだ無い。origin/main との差は描画に触れない — このまま出すなら絵もラベルも要らない"
     exit 0
@@ -154,7 +159,11 @@ mentioned_drawing_files() { # 標準入力 = 本文
   root=$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null) || return 0
   tracked=$(mktemp) inside=$(mktemp) names=$(mktemp)
   git -C "$root" -c core.quotePath=false ls-files > "$tracked"
-  drawing_files < "$tracked" > "$inside"
+  # コマンド置換の中で呼ばれるので -e は効かない。失敗は戻り値で返す (#4249)
+  if ! drawing_files < "$tracked" > "$inside"; then
+    rm -f "$tracked" "$inside" "$names"
+    return 2
+  fi
   # 名前ごとに「描画の下に居る」「外に居る」を数え、下にだけ居る名前を残す
   awk 'FNR == NR { inside[$0] = 1; next }
        { name = $0; sub(/.*\//, "", name); if ($0 in inside) yes[name] = 1; else no[name] = 1 }
@@ -208,7 +217,7 @@ drawing-evidence: 差し戻し — 「${DECLARATION}」の宣言に理由が無�
 EOF
     exit 1
   fi
-  mentioned=$(mentioned_drawing_files <<<"$body")
+  mentioned=$(mentioned_drawing_files <<<"$body") || broken
   if [ -z "$mentioned" ]; then
     say "描画のファイルを名指ししていない Issue — 絵は要らない"
     exit 0
@@ -293,10 +302,17 @@ number=$(jq -r '.number' <<<"$pr_json")
 pr_paths=$(pr_files "$REPO" "$number") \
   || give_up "PR #$number の変更ファイルを読めなかった"
 
-if ! printf '%s\n' "$pr_paths" | touches_drawing; then
-  say "描画に触れていない PR — 絵は要らない"
-  exit 0
-fi
+# `if !` で読まない — 2 (一覧を読めない) が「触れていない」に化ける (#4249)
+touches=0
+printf '%s\n' "$pr_paths" | touches_drawing || touches=$?
+case $touches in
+  0) ;;
+  1)
+    say "描画に触れていない PR — 絵は要らない"
+    exit 0
+    ;;
+  *) broken ;;
+esac
 
 if jq -r '.body // ""' <<<"$pr_json" | has_evidence; then
   say "ok: 描画に触れる PR に絵がある"

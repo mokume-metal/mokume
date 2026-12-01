@@ -437,6 +437,21 @@ class DrawingEvidenceTest(unittest.TestCase):
         self.assertIn("描画に触れる", out)
         self.assertIn("Sources/MokumeCore/New.swift", out)
 
+    def test_描画のパスの一覧を読めなければ_2_で止まる(self):
+        """0 で抜けると CI でも「描画に触れていない」と同じ緑になり、絵の要求が黙って外れる (#4249)。"""
+        missing = str(self.root / "missing.txt")
+        repo = self.branch_repo()
+        self.put(repo, DRAWING_FILES[0], "// changed\n")
+        for name, kwargs in (
+            ("PR", {}),
+            ("PR の無いブランチ", {"args": (), "cwd": repo, "GH_NO_PR": "1"}),
+        ):
+            with self.subTest(name):
+                r = self.run_script(DRAWING_PATHS=missing, **kwargs)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn("描画のパスの一覧", r.stdout)
+                self.assertNotIn("絵は要らない", r.stdout)
+
     def test_PRの無いブランチで描画に触れなければそう言う(self):
         repo = self.branch_repo()
         self.put(repo, "docs/note.md", "changed\n")
@@ -520,11 +535,12 @@ class IssueBodyTest(unittest.TestCase):
     gh は呼ばないので偽物は要らない。
     """
 
-    def check(self, body):
+    def check(self, body, **extra):
         with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as f:
             f.write(body)
         self.addCleanup(os.unlink, f.name)
         env = {k: v for k, v in os.environ.items() if k != "DRAWING_PATHS"}
+        env.update(extra)
         return subprocess.run(
             ["/bin/bash", str(SCRIPT), "--issue-body", f.name], cwd=REPO, env=env,
             capture_output=True, text=True, encoding="utf-8"
@@ -542,6 +558,12 @@ class IssueBodyTest(unittest.TestCase):
     def test_描画のパスを名指しして絵が無ければ赤い(self):
         r = self.check("Sources/MokumeCore/Drawing/Canvas.swift:42 で落ちる")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+
+    def test_描画のパスの一覧を読めなければ_2_で止まる(self):
+        """本文の照合はコマンド置換の中で -e が効かず、黙って「名指ししていない」で通っていた (#4249)。"""
+        r = self.check("`Shapes.metal` の漏れ", DRAWING_PATHS="/nonexistent/paths.txt")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertNotIn("絵は要らない", r.stdout)
 
     def test_絵があれば通る(self):
         r = self.check("`Shapes.metal` の漏れ\n\n<img src=\"https://i.gyazo.com/abc.png\" width=\"480\">")
