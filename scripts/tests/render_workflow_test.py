@@ -367,20 +367,22 @@ class RenderWorkflowTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         return found[0]
 
-    def run_drift_step(self, drift_status, touches=True):
-        """step の `run:` を、drift の終了コードと描画のパスに触れたかを差し替えて走らせる。"""
+    def run_drift_step(self, drift_status, touches=True, git_status=0, has_paths=True):
+        """step の `run:` を、drift と git の終了コード・描画のパスに触れたか・一覧の読み口の
+        有無を差し替えて走らせる。"""
         lines = self.drift_step().splitlines()
         start = lines.index("        run: |")
         script = "\n".join(line[10:] for line in lines[start + 1 :])
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
             (work / "scripts").mkdir()
-            (work / "scripts" / "drawing-paths.sh").write_text(
-                f"touches_drawing() {{ cat >/dev/null; {'true' if touches else 'false'}; }}\n"
-            )
+            if has_paths:
+                (work / "scripts" / "drawing-paths.sh").write_text(
+                    f"touches_drawing() {{ cat >/dev/null; {'true' if touches else 'false'}; }}\n"
+                )
             bin_dir = work / "bin"
             bin_dir.mkdir()
-            for name, body in (("git", "echo Sources/MokumeCore/A.swift"), ("python3", f"exit {drift_status}")):
+            for name, body in (("git", f"echo Sources/MokumeCore/A.swift; exit {git_status}"), ("python3", f"exit {drift_status}")):
                 stub = bin_dir / name
                 stub.write_text(f"#!/bin/bash\n{body}\n")
                 stub.chmod(0o755)
@@ -406,6 +408,14 @@ class RenderWorkflowTest(unittest.TestCase):
         self.assertIn("::warning title=例の絵を描き比べられなかった::", out)
         self.assertIn("終了コード 3", out)
         self.assertIn("描き比べられなかった (終了コード 3)", summary)
+
+    def test_描き比べる手前で落ちた回も名乗る(self):
+        """`-e` で途中の行が落ちても、黙って success にしない (HEAD^1 が無い・一覧の読み口が無い)。"""
+        for case in ({"git_status": 128}, {"has_paths": False}):
+            code, out, summary = self.run_drift_step(0, **case)
+            self.assertNotEqual(code, 0, case)
+            self.assertIn("::warning title=例の絵を描き比べられなかった::", out, case)
+            self.assertIn(f"終了コード {code}", summary, case)
 
     def test_比べ終えた回と比べなかった回は警告を出さない(self):
         for status, touches in ((0, True), (1, False)):  # 触れていなければ drift を呼ばない
