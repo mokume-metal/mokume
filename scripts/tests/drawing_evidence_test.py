@@ -449,7 +449,7 @@ class DrawingEvidenceTest(unittest.TestCase):
             with self.subTest(name):
                 r = self.run_script(DRAWING_PATHS=missing, **kwargs)
                 self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-                self.assertIn("描画のパスの一覧", r.stdout)
+                self.assertIn("scripts/drawing-paths.txt を確かめる", r.stderr)
                 self.assertNotIn("絵は要らない", r.stdout)
 
     def test_PRの無いブランチで描画に触れなければそう言う(self):
@@ -563,6 +563,8 @@ class IssueBodyTest(unittest.TestCase):
         """本文の照合はコマンド置換の中で -e が効かず、黙って「名指ししていない」で通っていた (#4249)。"""
         r = self.check("`Shapes.metal` の漏れ", DRAWING_PATHS="/nonexistent/paths.txt")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        # 本文を照合するフックは標準エラーだけを拾うので、案内もそちらへ出す
+        self.assertIn("scripts/drawing-paths.txt を確かめる", r.stderr)
         self.assertNotIn("絵は要らない", r.stdout)
 
     def test_絵があれば通る(self):

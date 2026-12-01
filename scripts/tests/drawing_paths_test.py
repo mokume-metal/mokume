@@ -59,10 +59,10 @@ class DrawingPathsTest(unittest.TestCase):
         )
         return proc.returncode == 0
 
-    def run_missing(self, fn, *inputs):
-        """一覧が無いファイルを指すときの (終了コード, 標準エラー)。"""
+    def run_missing(self, fn, *inputs, paths=None):
+        """一覧が読めない (既定は無いファイル) ときの (終了コード, 標準エラー)。"""
         script = f'. "{LIB}"\nprintf \'%s\\n\' "$@" | {fn}\n'
-        missing = Path(self.tmp.name) / "missing.txt"
+        missing = paths or Path(self.tmp.name) / "missing.txt"
         proc = subprocess.run(
             ["/bin/bash", "-c", "set -o pipefail\n" + script, "bash", *inputs],
             capture_output=True, text=True, encoding="utf-8",
@@ -80,6 +80,17 @@ class DrawingPathsTest(unittest.TestCase):
                 self.assertEqual(code, 2, err)
                 self.assertIn("描画のパスの一覧を読めない", err)
                 self.assertIn("missing.txt", err)
+
+    def test_前置きを_1_行も読めない一覧も_2_を返す(self):
+        """開けるだけで足りるとすると、ディレクトリ・空・コメントだけの一覧が「触れていない」に倒れる。"""
+        root = Path(self.tmp.name)
+        (root / "empty.txt").write_text("")
+        (root / "comments.txt").write_text("# 見出しだけ\n\n")
+        for paths in (root, root / "empty.txt", root / "comments.txt"):
+            with self.subTest(paths=paths.name):
+                code, err = self.run_missing("touches_drawing", "Sources/MokumeCore/Canvas.swift", paths=paths)
+                self.assertEqual(code, 2, err)
+                self.assertIn("前置きが 1 行も無い", err)
 
     # --- 行は前置きとして読む --------------------------------------------
 

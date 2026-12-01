@@ -62,7 +62,8 @@ REPO=${GITHUB_REPOSITORY:-}
 say() { echo "drawing-evidence: $*"; }
 give_up() { say "判定しない — $1"; exit 0; }
 # 一覧を読めないのは手元の事情ではなくリポジトリの道具の故障なので、0 にしない (#4249)
-broken() { say "判定できない — 描画のパスの一覧 ($DRAWING_PATHS) を読めない。scripts/drawing-paths.txt を確かめる"; exit 2; }
+# 案内は標準エラーへ — Issue の本文を照合するフックは標準エラーだけを拾う
+broken() { say "判定できない — 描画のパスの一覧 ($DRAWING_PATHS) を読めない。scripts/drawing-paths.txt を確かめる" >&2; exit 2; }
 
 # 本文に絵の参照があるか (標準入力)。人間の経路 (入力欄へ落とすと GitHub が
 # user-attachments の URL を返す) とエージェントの経路 (.claude/skills/

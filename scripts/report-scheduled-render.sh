@@ -146,7 +146,7 @@ BODY
   case "$DRIFT_RESULT" in
     failure | cancelled)
       printf '### 例の絵の前後の比較 (`scheduled-drift`・#2706)\n\n'
-      printf '結論: `%s` — 前回までに比べ終えた main の SHA から今の main までの区間で、例の絵の画素のずれを描き比べる job (`scripts/scheduled-drift.sh`) が、比べ終えずに終わった。**この回の区間は閉じていない。次の回の区間が今回の分まで伸びる** (起点は success で終わった回から引く・`scripts/drift-base.sh`)。run の画面の `scheduled-drift` の要約に理由が出る: 起点を API から読めなかった・起点を前の job から受け取れなかった・起点の commit を取り寄せられなかった (取得の失敗)・build か描画で落ちた・30 分で切れた (`cancelled`)。\n\n' "$DRIFT_RESULT"
+      printf '結論: `%s` — 前回までに比べ終えた main の SHA から今の main までの区間で、例の絵の画素のずれを描き比べる job (`scripts/scheduled-drift.sh`) が、比べ終えずに終わった。**この回の区間は閉じていない。次の回の区間が今回の分まで伸びる** (起点は success で終わった回から引く・`scripts/drift-base.sh`)。run の画面の `scheduled-drift` の要約に理由が出る: 起点を API から読めなかった・起点を前の job から受け取れなかった・起点の commit を取り寄せられなかった (取得の失敗)・描画のパスの一覧を読めなかった (`scripts/drawing-paths.txt`・#4249)・build か描画で落ちた・30 分で切れた (`cancelled`)。\n\n' "$DRIFT_RESULT"
       ;;
   esac
   cat <<'BODY'
