@@ -701,14 +701,16 @@ class DriftTest(unittest.TestCase):
         shot = self.shots[0]
         write_png(self.base_out / f"{shot.name}.png", grey_rows(4, 3))
         write_png(self.head_out / f"{shot.name}.png", grey_rows(2, 2))
-        with contextlib.redirect_stdout(io.StringIO()) as printed:
-            drift = shots.measure_drift(self.base_out, self.head_out, shot)
+        drift = shots.measure_drift(self.base_out, self.head_out, shot)
         self.assertEqual((drift.pixels, drift.total, drift.largest), (4, 4, 255))
-        self.assertIn("大きさが前後で違う", printed.getvalue())
+        # 画素のずれと取り違えないよう、大きさの違いを名指しの行と要約の表に出す
+        self.assertEqual(drift.resized, ((4, 3), (2, 2)))
+        self.assertIn("大きさ 4×3 → 2×2", shots.drift_message(drift))
+        self.assertIn("大きさ 4×3 → 2×2", shots.drift_summary(1, [drift], {}, "BASE"))
 
     # ---- base は base の木の撮る道具で描く (#4246)
 
-    def run_drift(self, base_writes):
+    def run_drift(self, base_writes, record=None):
         """`drift()` を GPU なしで回す。base の木のスクリプトを起こす呼び出しだけが `base_writes` の絵を書く。"""
         calls, rendered = [], []
 
@@ -740,7 +742,7 @@ class DriftTest(unittest.TestCase):
                 mock.patch.object(shots, "compare_trees", side_effect=compare), \
                 mock.patch.object(shots, "_remove_worktree"), \
                 contextlib.redirect_stdout(io.StringIO()):
-            code = shots.drift(self.root, self.shots, "BASE", self.root / "out")
+            code = shots.drift(self.root, self.shots, "BASE", self.root / "out", record)
         return code, calls, rendered, compared
 
     def test_base_は_base_の木のスクリプトで描き_head_の包みを使わない(self):
@@ -758,9 +760,18 @@ class DriftTest(unittest.TestCase):
 
     def test_base_に絵の無い指紋は比べない(self):
         """指紋の作り方が区間の中で変わると名前が揃わない。欠けた絵を読んで落とさない。"""
-        code, _, _, compared = self.run_drift(self.shots[:1])
+        record = self.root / "rec"
+        code, _, _, compared = self.run_drift(self.shots[:1], record)
         self.assertEqual(code, 0)
         self.assertEqual(compared, [[self.shots[0].name]])
+        # 比べていない本数を、変化が無かった本数と見分けられるように要約へ出す
+        self.assertIn("1 本は base の木の撮る道具が", (record / "summary.md").read_text(encoding="utf-8"))
+
+    def test_base_の絵が_1_本も揃わない回は赤にして起点を進めない(self):
+        """黙って「変化なし」にすると起点が進み、区間が読まれずに消える。"""
+        with self.assertRaises(SystemExit) as caught:
+            self.run_drift([])
+        self.assertIn("どの指紋の名前でも絵を書かなかった", str(caught.exception))
 
     # ---- 撮り直し済みの絵は名指しから外す (#3445)
 
