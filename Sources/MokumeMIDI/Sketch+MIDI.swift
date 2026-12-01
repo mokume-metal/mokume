@@ -3,7 +3,7 @@
 
 import MokumeCore
 
-// MIDI の入力。**説明文の正本はこちら** ([ADR-0020] 決定 4)。
+// MIDI の入力と出力。**説明文の正本はこちら** ([ADR-0020] 決定 4)。
 //
 // 呼べば使える標準の機能である ([ADR-0041] の地図の「連携の口 (標準)」)。`plugins` には何も書かない —
 // 作る口が、走っているスケッチへ自分で入り口を足す (``Sketch/attach(_:)-(Inlet)``)。
@@ -12,8 +12,8 @@ import MokumeCore
 // 一覧と作る口はカメラ・シリアルの口 (`captureDevices()`・`serialPorts()`・`createSerial`) に揃える。
 // 記録を流す口の `messages:` は、通信の `createOSC(messages:)` と揃える。
 //
-// 入力 (ノート・コントロールチェンジ・拍を数えるクロックの受け) だけで、出力 (ノートを送る・クロックを送る) は
-// 持たない。それは #1963 の続きで、作例と一緒に足す ([ADR-0041] 決定 3)。
+// 出力は入力とは別の型 (`MIDIOutput`) で、一覧と作る口も分ける (`midiOutputs()`・`createMIDIOutput(_:)`)。
+// CoreMIDI では入力と出力の端点が別で、入力と出力で機材が違うときの組み合わせを公開の面に出さないため (#4244)。
 //
 // [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
 // [ADR-0041]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0041-standard-scope-map.md
@@ -130,5 +130,53 @@ extension Sketch {
             source: RecordedMIDISource(frames: messages, owner: self))
         attach(port, calledAs: #function, returning: "a MIDI port that never receives anything")
         return port
+    }
+
+    /// 接続されている MIDI の出力先の一覧。``createMIDIOutput(_:)`` で 1 台を選ぶのに使う。初めて接続された順に並ぶ。
+    ///
+    /// ```swift
+    /// func setup() {
+    ///     for device in midiOutputs() { print(device.id, device.isConnected) }
+    /// }
+    /// ```
+    ///
+    /// 入力の一覧 (``midiDevices()``) と同じ形で、識別子の振り方・切断したデバイスが残ること・毎回引き直すことも同じである。
+    /// **入力と出力は別に数える。** 同じデバイスの入力と出力 (IAC バスの同じバスなど) は、両方の一覧に同じ名前で並ぶ。
+    public func midiOutputs() -> [MIDIDevice] {
+        let hub = MIDIHub.shared
+        hub.start()
+        hub.refresh()
+        return hub.outputDevices
+    }
+
+    /// 出力先を 1 台選んで、そこへ送る口を作る。送り方は ``MIDIOutput`` を見る。
+    ///
+    /// ```swift
+    /// final class Note: Sketch {
+    ///     var out: MIDIOutput?
+    ///     func setup() {
+    ///         if let first = midiOutputs().first { out = createMIDIOutput(first) }
+    ///         out?.startClock(bpm: 120)     // DAW がこのテンポに追従する
+    ///     }
+    ///     func draw() { background(0) }
+    ///     func mousePressed() { out?.send(.noteOn(channel: 1, note: 60, velocity: 100)) }
+    ///     func mouseReleased() { out?.send(.noteOff(channel: 1, note: 60, velocity: 0)) }
+    /// }
+    /// ```
+    ///
+    /// - **デバイスが接続されていなくても作れる。** ``MIDIOutput/state`` が ``SourceState/unavailable`` か
+    ///   ``SourceState/disconnected`` になり、その間に送ったものは捨てる。接続されたら送れるようになる
+    /// - OS の許可は要らない
+    ///
+    /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
+    /// 返る ``MIDIOutput`` は実行中のスケッチに追加されず、何も送らない。この API の名前で 1 度だけ警告する。
+    ///
+    /// - Parameter device: 送るデバイス (``midiOutputs()`` から選ぶ)。
+    public func createMIDIOutput(_ device: MIDIDevice) -> MIDIOutput {
+        let hub = MIDIHub.shared
+        let output = MIDIOutput(id: device.id, hub: hub)
+        // 足せたときだけ見張りを始める (外で呼んだ回に CoreMIDI へ触れない)。状態は次のフレームの頭で読み直す
+        if attach(output, calledAs: #function, returning: "a MIDI output that never sends anything") { hub.start() }
+        return output
     }
 }

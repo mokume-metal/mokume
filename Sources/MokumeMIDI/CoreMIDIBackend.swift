@@ -9,8 +9,8 @@ import Synchronization
 
 /// 実機の CoreMIDI。**CoreMIDI に触れるのはこの型だけ**である (継ぎ目 ``MIDIBackend`` の本物)。
 ///
-/// UMP の口 (`MIDIInputPortCreateWithProtocol`・MIDI 1.0 の写像) で受ける。古い口 (`MIDIInputPortCreate`)
-/// は使わない。許可は要らない。
+/// UMP の口 (`MIDIInputPortCreateWithProtocol`・MIDI 1.0 の写像) で受け、UMP の口 (`MIDISendEventList`) で
+/// 送る。古い口 (`MIDIInputPortCreate`・`MIDISend`) は使わない。許可は要らない。
 ///
 /// 受け取りの口 (入力ポートのブロック) は CoreMIDI が呼ぶスレッドで走るので、**`@Sendable` にして
 /// main actor へ隔離しない** (動的な隔離の検査で落ちない・[ADR-0042] 決定 7)。機材ごとの受け取り先は、
@@ -22,7 +22,11 @@ final class CoreMIDIBackend: MIDIBackend {
 
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
+    private var outputPort = MIDIPortRef()
     private var ready = false
+    private var outputReady = false
+    /// 送れなかったと言った出力。
+    private var warnedOutputs: Set<Int32> = []
     /// 接続の番号から受け取り先を引く表。受け取りの口 (任意のスレッド) が読む。
     private let handlers = HandlerTable()
     /// 接続している端点ごとの接続の番号。
@@ -55,31 +59,74 @@ final class CoreMIDIBackend: MIDIBackend {
             return
         }
         ready = true
+        let output = MIDIOutputPortCreate(client, "mokume output" as CFString, &outputPort)
+        guard output == noErr else {
+            Diagnostics.warn("midi: could not open an output port (error \(output)); no MIDI will be sent")
+            return
+        }
+        outputReady = true
     }
 
     func sources() -> [MIDISourceInfo] {
         guard ready else { return [] }
-        return (0..<MIDIGetNumberOfSources()).compactMap { index in
-            let endpoint = MIDIGetSource(index)
-            guard endpoint != 0 else { return nil }
-            // 外されている機材 (挿していないが設定には残っているもの) は使えない。読めなければ、外されていないものとして扱う
-            var offline: Int32 = 0
-            if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline) != noErr { offline = 0 }
-            guard offline == 0 else { return nil }
-            // 一意な番号が読めない端点を 0 に潰すと、複数の機材が 1 台にまとまる。端点そのものの番号で代える
-            // (挿し直すと変わるので、挿し直しは別の機材に見えるが、まとまるよりよい)
-            var uniqueID: Int32 = 0
-            if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uniqueID) != noErr {
-                uniqueID = Int32(bitPattern: endpoint)
-            }
-            var name: Unmanaged<CFString>?
-            let display: String? =
-                MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr
-                ? name?.takeRetainedValue() as String? : nil
-            return MIDISourceInfo(
-                uniqueID: uniqueID, name: display.flatMap { $0.isEmpty ? nil : $0 } ?? "MIDI source",
-                endpoint: endpoint)
+        return (0..<MIDIGetNumberOfSources()).compactMap { Self.info(MIDIGetSource($0), fallback: "MIDI source") }
+    }
+
+    func destinations() -> [MIDISourceInfo] {
+        guard outputReady else { return [] }
+        return (0..<MIDIGetNumberOfDestinations()).compactMap {
+            Self.info(MIDIGetDestination($0), fallback: "MIDI destination")
         }
+    }
+
+    func send(_ events: [MIDIScheduledWord], to destination: MIDISourceInfo) -> Bool {
+        guard outputReady else { return false }
+        var status = noErr
+        for event in events where status == noErr {
+            // 1 つのリストに 1 語ずつ入れる。時刻の違う語を 1 つのパケットにまとめない
+            var list = MIDIEventList()
+            let packet = MIDIEventListInit(&list, ._1_0)
+            var word = event.word
+            // 1 語は空のリストに必ず収まる
+            _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, event.time, 1, &word)
+            status = MIDISendEventList(outputPort, destination.endpoint, &list)
+        }
+        guard status == noErr else {
+            // 抜かれた端点へ送ると失敗する。同じ機材のことは、送れるまで 1 度だけ言う
+            if warnedOutputs.insert(destination.uniqueID).inserted {
+                Diagnostics.warn("midi: could not send to \"\(destination.name)\" (error \(status))")
+            }
+            return false
+        }
+        warnedOutputs.remove(destination.uniqueID)
+        return true
+    }
+
+    func flush(_ destination: MIDISourceInfo) {
+        guard outputReady else { return }
+        MIDIFlushOutput(destination.endpoint)
+    }
+
+    /// 端点 1 つの一覧に載せる情報。外されている・読めない端点は `nil`。
+    private static func info(_ endpoint: MIDIEndpointRef, fallback: String) -> MIDISourceInfo? {
+        guard endpoint != 0 else { return nil }
+        // 外されている機材 (挿していないが設定には残っているもの) は使えない。読めなければ、外されていないものとして扱う
+        var offline: Int32 = 0
+        if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyOffline, &offline) != noErr { offline = 0 }
+        guard offline == 0 else { return nil }
+        // 一意な番号が読めない端点を 0 に潰すと、複数の機材が 1 台にまとまる。端点そのものの番号で代える
+        // (挿し直すと変わるので、挿し直しは別の機材に見えるが、まとまるよりよい)
+        var uniqueID: Int32 = 0
+        if MIDIObjectGetIntegerProperty(endpoint, kMIDIPropertyUniqueID, &uniqueID) != noErr {
+            uniqueID = Int32(bitPattern: endpoint)
+        }
+        var name: Unmanaged<CFString>?
+        let display: String? =
+            MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &name) == noErr
+            ? name?.takeRetainedValue() as String? : nil
+        return MIDISourceInfo(
+            uniqueID: uniqueID, name: display.flatMap { $0.isEmpty ? nil : $0 } ?? fallback,
+            endpoint: endpoint)
     }
 
     func connect(_ source: MIDISourceInfo, handler: @escaping Handler) -> Bool {

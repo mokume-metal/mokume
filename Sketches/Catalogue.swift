@@ -77,6 +77,7 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "osc-and-reply", reachesOutside: true) { OSCAndReply() },
     ReferenceSketch(name: "net-and-reply", reachesOutside: true) { NetAndReply() },
     ReferenceSketch(name: "serial-and-knob", reachesOutside: true) { SerialAndKnob() },
+    ReferenceSketch(name: "midi-and-note", reachesOutside: true) { MIDIAndNote() },
     ReferenceSketch(name: "parts-and-surfaces") { PartsAndSurfaces() },
     ReferenceSketch(name: "effects-and-custom") { EffectsAndCustom() },
     ReferenceSketch(name: "echo-and-feedback") { EchoAndFeedback() },

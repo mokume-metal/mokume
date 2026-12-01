@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
-/// UMP (Universal MIDI Packet) の語の並びを、メッセージへ読む。**CoreMIDI にも機材にも触れない**
+/// UMP (Universal MIDI Packet) の語の並びを、メッセージへ読む (送るときは ``encode(_:)`` で書く)。**CoreMIDI にも機材にも触れない**
 /// 純粋な関数で、検査が語を直に渡して回す。
 ///
 /// CoreMIDI を `MIDIInputPortCreateWithProtocol` の MIDI 1.0 の写像で開くと、機材が MIDI 2.0 でも
@@ -53,6 +53,31 @@ nonisolated enum MIDIUMP {
             }
         }
         return result
+    }
+
+    /// メッセージ 1 つを、MIDI 1.0 の写像の UMP 1 語 (group 0) へ書く。``decode(_:)`` の逆。
+    ///
+    /// 範囲に収まらないメッセージ (``MIDIMessage/isValid`` が `false`) は `nil`。
+    static func encode(_ message: MIDIMessage) -> UInt32? {
+        guard message.isValid else { return nil }
+        switch message {
+        case .noteOn(let channel, let note, let velocity):
+            return channelVoice(0x90, channel, note, velocity)
+        case .noteOff(let channel, let note, let velocity):
+            return channelVoice(0x80, channel, note, velocity)
+        case .controlChange(let channel, let controller, let value):
+            return channelVoice(0xB0, channel, controller, value)
+        case .clock: return 0x10F8_0000
+        case .start: return 0x10FA_0000
+        case .continue: return 0x10FB_0000
+        case .stop: return 0x10FC_0000
+        case .songPosition(let sixteenths):
+            return 0x10F2_0000 | UInt32(sixteenths & 0x7F) << 8 | UInt32((sixteenths >> 7) & 0x7F)
+        }
+    }
+
+    private static func channelVoice(_ status: UInt32, _ channel: Int, _ first: Int, _ second: Int) -> UInt32 {
+        0x2000_0000 | (status | UInt32(channel - 1)) << 16 | UInt32(first) << 8 | UInt32(second)
     }
 
     /// メッセージ種別ごとの語の数 (UMP の仕様の表)。
