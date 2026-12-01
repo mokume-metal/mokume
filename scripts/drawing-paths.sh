@@ -16,7 +16,7 @@
 #
 # 使い方 (source する側):
 #   . "$(dirname "${BASH_SOURCE[0]}")/drawing-paths.sh"
-#   printf '%s\n' "${files[@]}" | touches_drawing && …
+#   status=0; printf '%s\n' "${files[@]}" | touches_drawing || status=$?   # 0 / 1 / 2 (下の注記)
 #   printf '%s\n' "${files[@]}" | drawing_files          # 絞り込んで並べる
 #
 # テストは、照合そのものを scripts/tests/drawing_paths_test.py が、証跡の判定を
@@ -37,24 +37,46 @@ DRAWING_PATHS=${DRAWING_PATHS:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/dra
 # いても、その行は外れずに効く — 一覧の冒頭が言う「迷ったら広く取る」と
 # 同じ向きで、後ろの語で狭く倒れると絵の退行が誰にも見られずに main へ入る
 drawing_files() {
-  local file line prefix
+  local file line prefix prefixes=()
+  # **一覧から前置きを 1 つも読めなければ 2 を返して名乗る** (#4249)。黙って何も並べないと、
+  # 読み手は「描画に触れていない」と読み、絵の証跡も描き比べも要らないと通してしまう。
+  # 開けるかだけでは足りない — ディレクトリ・空・コメントだけの一覧も、何も並べずに終わる。
+  # 無い・読めない・ディレクトリならリダイレクトか read が失敗して前置きは 0 本のまま残り、
+  # 下の確かめが 2 にする (確かめは前置きの本数の 1 か所に集める)
+  while IFS= read -r line; do
+    case "$line" in '' | '#'*) continue ;; esac
+    prefixes+=("${line%%[[:space:]]*}")
+  done < "$DRAWING_PATHS"
+  if [ "${#prefixes[@]}" -eq 0 ]; then
+    printf 'drawing-paths: 描画のパスの一覧を読めない (読めるファイルでないか、前置きが 1 行も無い): %s\n' \
+      "$DRAWING_PATHS" >&2
+    return 2
+  fi
   while IFS= read -r file; do
     [ -n "$file" ] || continue
-    while IFS= read -r line; do
-      case "$line" in '' | '#'*) continue ;; esac
-      prefix=${line%%[[:space:]]*}
+    for prefix in "${prefixes[@]}"; do
       case "$file" in "$prefix"*)
         printf '%s\n' "$file"
         break
         ;;
       esac
-    done < "$DRAWING_PATHS"
+    done
   done
 }
 
-# 標準入力のファイル群のうち 1 つでも描画の場所に載っていれば 0。
+# 標準入力のファイル群のうち 1 つでも描画の場所に載っていれば 0、無ければ 1、
+# 一覧を読めず判定できなければ 2 (#4249)。
+#
+# **`if ! touches_drawing` で読まない。** 2 が「触れていない」に化ける。戻り値を拾って
+# 0 / 1 / それ以外で分ける:
+#   status=0; touches_drawing <<<"$files" || status=$?
+#   case $status in 0) …触れる… ;; 1) …触れない… ;; *) …止める… ;; esac
 #
 # 早く打ち切る書き方 (grep -q / head -1) は取らない — 読み手は set -o pipefail の
 # 下で呼ぶので、絞り込み側が SIGPIPE で落ちると「見つかった」が偽に化ける。
 # 突き合わせるのは PR の変更ファイル一覧の長さなので、全部読んでも安い
-touches_drawing() { [ -n "$(drawing_files)" ]; }
+touches_drawing() {
+  local found
+  found=$(drawing_files) || return 2
+  [ -n "$found" ]
+}

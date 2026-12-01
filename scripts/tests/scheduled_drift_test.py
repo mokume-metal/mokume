@@ -214,7 +214,7 @@ class ScheduledDriftTest(unittest.TestCase):
         self.git("commit", "-q", "-m", f"change {path}")
         return self.git("rev-parse", "HEAD")
 
-    def run_drift(self, base="", reason="", rows="", expect=0):
+    def run_drift(self, base="", reason="", rows="", expect=0, **extra):
         env = {
             **os.environ,
             "DRIFT_BASE": base,
@@ -224,6 +224,7 @@ class ScheduledDriftTest(unittest.TestCase):
             "FAKE_DRIFT_ROWS": rows,
             "GITHUB_OUTPUT": str(self.output),
             "GITHUB_STEP_SUMMARY": str(self.summary),
+            **extra,
         }
         self.output.write_text("")
         self.summary.write_text("")
@@ -306,6 +307,16 @@ class ScheduledDriftTest(unittest.TestCase):
         self.assertEqual(len((record / "drifts.tsv").read_text().splitlines()), 2)
         # 起票の本文が区間の比較の URL を作る材料
         self.assertEqual((record / "range.txt").read_text().split()[0], base)
+
+    def test_描画のパスの一覧を読めなければ比べずに赤で終わる(self):
+        """「触れていない」と取り違えると、比べないまま success で起点が進む (#4249)。"""
+        base = self.commits[0]
+        self.commit("Sources/MokumeCore/A.swift", "x\n")
+        count, summary, _ = self.run_drift(base=base, expect=1, DRAWING_PATHS=str(self.dir / "missing.txt"))
+        self.assertEqual(count, "0")
+        self.assertFalse(self.called.exists())
+        self.assertIn("一覧", summary)
+        self.assertNotIn("触れた変更が無い", summary)
 
     def test_描いて変わった絵が無ければ_0_を出す(self):
         base = self.commits[0]

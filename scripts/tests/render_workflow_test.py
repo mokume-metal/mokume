@@ -377,8 +377,10 @@ class RenderWorkflowTest(unittest.TestCase):
             work = Path(tmp)
             (work / "scripts").mkdir()
             if has_paths:
+                # touches は真偽か、touches_drawing の戻り値そのもの (2 = 一覧を読めない・#4249)
+                code = {True: 0, False: 1}.get(touches, touches)
                 (work / "scripts" / "drawing-paths.sh").write_text(
-                    f"touches_drawing() {{ cat >/dev/null; {'true' if touches else 'false'}; }}\n"
+                    f"touches_drawing() {{ cat >/dev/null; return {code}; }}\n"
                 )
             bin_dir = work / "bin"
             bin_dir.mkdir()
@@ -411,7 +413,7 @@ class RenderWorkflowTest(unittest.TestCase):
 
     def test_描き比べる手前で落ちた回も名乗る(self):
         """`-e` で途中の行が落ちても、黙って success にしない (HEAD^1 が無い・一覧の読み口が無い)。"""
-        for case in ({"git_status": 128}, {"has_paths": False}):
+        for case in ({"git_status": 128}, {"has_paths": False}, {"touches": 2}):
             code, out, summary = self.run_drift_step(0, **case)
             self.assertNotEqual(code, 0, case)
             self.assertIn("::warning title=例の絵を描き比べられなかった::", out, case)
