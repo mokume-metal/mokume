@@ -348,31 +348,45 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
         }
       }
 
-      /* ---- 三本柱 ---- */
+      /* ---- 部の見出し (ライブラリ / 道具) ---- */
 
-      .pillars {
+      .part-head h2 {
+        font-size: clamp(2rem, 5.5vw, 3rem);
+      }
+
+      /* ---- 道具のコマンド ---- */
+
+      .tools {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
         gap: 1rem;
-        margin: 0;
-        padding: 2rem 0 0;
+        margin: 2.5rem 0 0;
+        padding: 0;
         list-style: none;
       }
 
-      .pillars li {
+      .tools li {
         padding: 1.25rem 1.3rem;
         background: var(--panel);
         border: 1px solid var(--line);
         border-radius: 12px;
       }
 
-      .pillars strong {
+      .tools li > code:first-child,
+      .tools li > code:first-child + code {
+        color: var(--accent);
+        font: 600 0.85rem var(--mono);
+        background: none;
+        padding: 0;
+      }
+
+      .tools strong {
         display: block;
-        margin-bottom: 0.35rem;
+        margin: 0.5rem 0 0.35rem;
         font-size: 1.05rem;
       }
 
-      .pillars span {
+      .tools span {
         color: var(--ink-dim);
         font-size: 0.92rem;
       }
@@ -415,6 +429,13 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
       h2 {
         margin: 0 0 0.8rem;
         font-size: clamp(1.6rem, 4vw, 2.2rem);
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+
+      .feature-text h3 {
+        margin: 0 0 0.8rem;
+        font-size: clamp(1.45rem, 3.6vw, 1.95rem);
         line-height: 1.25;
         letter-spacing: -0.02em;
       }
@@ -765,31 +786,251 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
       </section>
 
       <div class="wrap">
-        <ul class="pillars">
-          <li>
-            <strong>1 つの <code>Sketch</code> に全部</strong>
-            <span>2D の図形と文字、立体と光、粒と力、画素の読み書き、GPU の計算とポストエフェクトを、同じ 1 ファイルの中で書く。</span>
-          </li>
-          <li>
-            <strong>細かさと座標が別</strong>
-            <span>座標は出す細かさのままなので、描く解像度を落としても本文は 1 文字も変わらない。</span>
-          </li>
-          <li>
-            <strong>外から観測できる</strong>
-            <span>撮る・作り直しの結果を読む・入力を送る、がエージェントからも同じ口で使える。</span>
-          </li>
-        </ul>
+        <div class="section-head part-head">
+          <p class="tag" translate="no">// mokume</p>
+          <h2 id="part-library">書けること</h2>
+          <p>
+            ライブラリ <code translate="no">mokume</code> が持つもの。どれも 1 つの <code translate="no">Sketch</code> の中で、同じ書き味のまま使える。
+          </p>
+        </div>
+
+        <section class="feature" aria-labelledby="f-first">
+          <div class="feature-text">
+            <p class="tag" translate="no">// 01 · draw</p>
+            <h3 id="f-first">短い命令で、すぐ絵が出る</h3>
+            <p>
+              <code>draw()</code> は毎フレーム呼ばれる。円を 24 個、経った時間 <code>time</code> に合わせて少しずつずらして置くだけで、
+              8 の字を進む列になる。色と大きさは番号 <code>i</code> で変えている。隣の絵は、このコードがそのまま描いたもの。
+            </p>
+            <div class="code" data-lang="swift" translate="no"><pre><code>func draw() {
+    background(15, 18, 23)
+    noStroke()
+    for i in 0..&lt;24 {
+        let angle = time * 2 + Float(i) * 0.12
+        let x = width / 2 + cos(angle) * 300
+        let y = height / 2 + sin(angle * 2) * 150
+        fill(242, 115 + i * 5, 51, 200)
+        circle(x, y, 20 + i * 3)
+    }
+}</code></pre></div>
+            <p class="source">
+              Processing や p5.js から来たなら:
+              <a href="documentation/mokume/#Swift-で-3-つだけ違うこと">Swift で 3 つだけ違うこと</a>
+            </p>
+          </div>
+          <figure class="window">
+            <div class="window-bar" aria-hidden="true" translate="no">
+              <i></i><i></i><i></i><span>my-sketch</span><b>960×540</b>
+            </div>
+            <img
+              src="https://i.gyazo.com/13568947320962e6bbf5de97c479681f.webp"
+              width="960"
+              height="540"
+              alt="暗い地を、24 個の円がつながった列が 8 の字を描いて進む。先頭ほど大きく黄色く、尾ほど小さく橙になる" />
+          </figure>
+        </section>
+
+        <section class="feature wide" aria-labelledby="f-range">
+          <div class="feature-text">
+            <p class="tag" translate="no">// 02 · 3D · particles · GPU</p>
+            <h3 id="f-range">2D から 3D・粒・GPU まで、同じ書き味で</h3>
+            <p>
+              立体と光も、粒と力も、GPU で計算した場も、仕上げのにじみも、2D と同じ <code>fill</code> と
+              <code>push</code> / <code>pop</code> のまま書き足せる。下の絵は、どれも 1 ファイルの参照スケッチが描いたもの。
+            </p>
+          </div>
+          <ul class="sketchbook">
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SolidsAndLight.swift">
+                <img
+                  src="https://i.gyazo.com/a1df70eb0294c3ee5aa50a930e898e1a.webp"
+                  width="480"
+                  height="270"
+                  alt="床の上に円柱・円錐・輪・箱・球が並び、視点が回るにつれて光の当たる面と影の向きが変わる" />
+                <span class="label">立体と光 <code translate="no">SolidsAndLight</code></span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SparksAndForces.swift">
+                <img
+                  src="https://i.gyazo.com/e3407232bafed2fe7f49bdfef740a29e.webp"
+                  width="480"
+                  height="270"
+                  alt="円の上を向かい合って回る 2 つの噴き口から橙の粒が出て、2 本の腕のような渦を描く" />
+                <span class="label">粒と力 <code translate="no">SparksAndForces</code></span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/FieldAndFlow.swift">
+                <img
+                  src="https://i.gyazo.com/b31b34d167a305a409b771281a2251d8.webp"
+                  width="640"
+                  height="360"
+                  alt="光を受けた起伏のように青緑の谷と琥珀の尾根が流れて形を変え、その上を等高線が走る。頂に照準が置かれ、下の帯がその行の断面を描く" />
+                <span class="label">GPU で計算した場 <code translate="no">FieldAndFlow</code></span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/GlowAndDetail.swift">
+                <img
+                  src="https://i.gyazo.com/c4b16442441d68c13a63ae69b4db81fc.gif"
+                  width="480"
+                  height="270"
+                  alt="放射状の線が回りながら、にじみの強さが周期的に強くなったり弱くなったりする" />
+                <span class="label">にじみと細かさ <code translate="no">GlowAndDetail</code></span>
+              </a>
+            </li>
+            <li>
+              <a class="more" href="https://github.com/mokume-metal/mokume/tree/main/Sketches">
+                <strong>Sketches/ →</strong>
+                <span>文字・画像・音・通信ほか、領域ごとの参照スケッチ</span>
+              </a>
+            </li>
+          </ul>
+        </section>
+
+        <section class="feature" aria-labelledby="f-react">
+          <div class="feature-text">
+            <p class="tag" translate="no">// 03 · hands · sound · MIDI</p>
+            <h3 id="f-react">手・音・MIDI・ゲームパッドに反応させる</h3>
+            <p>
+              カメラに映った手の関節、マイクの音量や帯域、MIDI のノート、ゲームパッドのスティックを、
+              同じスケッチの中で値として受け取れる。別のライブラリを探して繋ぐ手間は要らない。
+            </p>
+            <div class="code" data-lang="swift" translate="no"><pre><code>func draw() {
+    background(18, 18, 24)
+    guard let hand = hands?.hands.first else { return }
+    let tip = hand[.indexTip].position
+    trail.append(tip)
+
+    noFill()
+    stroke(255, 170, 40)
+    strokeWeight(4)
+    beginShape()
+    for point in trail.suffix(90) {
+        vertex(point.x, point.y)
+    }
+    endShape()
+
+    noStroke()
+    fill(240, 240, 255)
+    for joint in hand.joints {
+        circle(joint.position.x, joint.position.y, 9)
+    }
+    fill(255, 170, 40)
+    circle(tip.x, tip.y, 14)
+}</code></pre></div>
+            <p class="source">
+              手は <code>createHandPose(camera.image)</code> で受け取る。隣の絵は、カメラの代わりに記録した手の動きを流して、このコードで描いたもの
+              (<a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/AirDraw.swift">Sketches/AirDraw.swift</a> も参照)
+            </p>
+          </div>
+          <figure class="window">
+            <div class="window-bar" aria-hidden="true" translate="no">
+              <i></i><i></i><i></i><span>hands</span><b>640×480</b>
+            </div>
+            <img
+              src="https://i.gyazo.com/f1551dd744af2767f99ddc924927afbc.webp"
+              width="640"
+              height="480"
+              alt="暗い地に手の形に並んだ 21 の白い点が 8 の字を描いて動き、人差し指の先の橙の点が通った跡を橙の線で残す" />
+          </figure>
+        </section>
+
+        <section class="feature wide" aria-labelledby="f-knobs">
+          <div class="feature-text">
+            <p class="tag" translate="no">// 04 · knobs</p>
+            <h3 id="f-knobs">値をつまみにして、走らせたまま探る</h3>
+            <p>
+              変数に <code>@Param</code> を付けると、つまみが出る。並べ方は書かなくていい。
+              範囲を書けばスライダーに、<code>Bool</code> ならチェックになる。隣の絵は、このコードのつまみを動かしたところ
+              (<code>mokume watch</code> では、つまみは絵の横の列に並ぶ)。
+            </p>
+            <div class="code" data-lang="swift" translate="no"><pre><code>@Param(3...16) var count: Int = 8
+@Param(10...90) var size: Float = 40
+@Param(-2...2) var spin: Float = 0.5
+@Param var filled: Bool = true
+
+func draw() {
+    background(15, 18, 23)
+    stroke(242, 115, 51)
+    strokeWeight(3)
+    if filled { fill(242, 115, 51) } else { noFill() }
+    for i in 0..&lt;count {
+        let angle = Float(i) / Float(count) * 2 * .pi + time * spin
+        let x = width / 2 + cos(angle) * 170
+        let y = height / 2 + sin(angle) * 170
+        circle(x, y, size)
+    }
+}</code></pre></div>
+            <p class="source">
+              つまみの種類 (<code>enum</code> から選ぶ・色・2 次元の値) は
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/KnobsAndValues.swift">Sketches/KnobsAndValues.swift</a>
+            </p>
+          </div>
+          <figure class="window">
+            <div class="window-bar" aria-hidden="true" translate="no">
+              <i></i><i></i><i></i><span>knobs — mokume watch</span><b>960×540</b>
+            </div>
+            <img
+              src="https://i.gyazo.com/7c1cb73eb1767696e09522a26071a8dd.webp"
+              width="720"
+              height="274"
+              alt="左の列のつまみで数を 8 から 12 に、大きさを 40 から 70 に、回る向きを逆に変え、塗りを外すと、右の輪に並んだ橙の円が増え、大きくなり、逆に回り、輪郭だけになる" />
+          </figure>
+        </section>
+
+        <section class="feature" aria-labelledby="f-game">
+          <div class="feature-text">
+            <p class="tag" translate="no">// 05 · games</p>
+            <h3 id="f-game">ゲームまで書ける</h3>
+            <p>
+              当たり判定つきの図形の値・キーボードの問い合わせ・フレームで刻む時計で、ブロック崩しが 1 ファイルに収まる。
+              場面の切り替え・アーケード物理・2D カメラは <code translate="no">MokumeGame</code> にある。
+            </p>
+            <div class="code" data-lang="swift" translate="no"><pre><code>if keyboard.isPressed(.arrowLeft) { paddle.move(by: Vector2(-5, 0)) }
+if keyboard.isPressed(.arrowRight) { paddle.move(by: Vector2(5, 0)) }
+
+ball.move(by: velocity)
+if ball.intersects(paddle) { velocity.y = -abs(velocity.y) }
+if let i = bricks.firstIndex(where: { ball.intersects($0) }) {
+    bricks.remove(at: i)
+    velocity.y = -velocity.y
+    score += 10
+}</code></pre></div>
+            <p class="source">
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/BricksAndBall.swift">Sketches/BricksAndBall.swift</a>
+              から抜粋 (一部を短縮)
+            </p>
+          </div>
+          <figure class="window">
+            <div class="window-bar" aria-hidden="true" translate="no">
+              <i></i><i></i><i></i><span>bricks and ball</span><b>480×270</b>
+            </div>
+            <img
+              src="https://i.gyazo.com/2b25b1e3eac3ad42160fdf84c3a7286b.webp"
+              width="480"
+              height="270"
+              alt="5 段の色とりどりのブロックの下で白いパドルが左右に動いて球を打ち返し、球が当たったブロックが消えてスコアが増えていく" />
+          </figure>
+        </section>
+
+        <div class="section-head part-head">
+          <p class="tag" translate="no">// mokume-cli</p>
+          <h2 id="part-cli">書く・見る・持ち出す道具</h2>
+          <p>
+            コマンド <code translate="no">mokume</code> は、スケッチを作って走らせ、作品として持ち出すまでを受け持つ。
+          </p>
+        </div>
 
         <section class="feature wide" aria-labelledby="f-reload">
           <div class="feature-text">
-            <p class="tag" translate="no">// 01 · live reload</p>
-            <h2 id="f-reload">保存すると、その場で差し替わる</h2>
+            <p class="tag" translate="no">// watch</p>
+            <h3 id="f-reload">保存すると、その場で差し替わる</h3>
             <p>
               <code>mokume watch</code> で走らせたまま書く。保存するたびに作り直して、ウィンドウの中身だけを入れ替える。
-              ウィンドウを閉じて開き直す手間が無いので、数字を 1 つ変えて見る、を何十回でも繰り返せる。
+              ビルドに失敗しても、直前の絵は動き続ける。数字を 1 つ変えて見る、を何十回でも繰り返せる。
             </p>
-            <div class="code" data-lang="shell" translate="no"><pre><code>mokume watch           # 保存したら作り直して差し替える
-mokume mcp             # 走っているスケッチを、エージェントから撮る・読む・操作する</code></pre></div>
           </div>
           <figure class="window">
             <div class="window-bar" aria-hidden="true" translate="no">
@@ -803,203 +1044,28 @@ mokume mcp             # 走っているスケッチを、エージェントか�
           </figure>
         </section>
 
-        <section class="feature" aria-labelledby="f-solids">
-          <div class="feature-text">
-            <p class="tag" translate="no">// 02 · 3D &amp; light</p>
-            <h2 id="f-solids">立体と光を、同じ書き味で</h2>
-            <p>
-              視点を置き、光を置き、塗って形を呼ぶ。2D と同じ <code>fill</code> と <code>push</code> / <code>pop</code> のまま、
-              影も輪郭線も付く。
-            </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>let angle = time * 0.5
-camera(
-    center.x + sin(angle) * distance, center.y - 210, cos(angle) * distance,
-    center.x, center.y + 110, 0,
-    0, 1, 0)
-ambientLight(111, 115, 129)
-directionalLight(.linear(red: 0.9, green: 0.86, blue: 0.78), -0.45, 0.85, -0.35)
-shadows(true)
-
-fill(242, 115, 76)
-box(90)</code></pre></div>
-            <p class="source">
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SolidsAndLight.swift">Sketches/SolidsAndLight.swift</a>
-              から抜粋 (一部を短縮)
-            </p>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>solids and light</span><b>960×540</b>
-            </div>
-            <img
-              src="https://i.gyazo.com/a1df70eb0294c3ee5aa50a930e898e1a.webp"
-              width="480"
-              height="270"
-              alt="床の上に円柱・円錐・輪・箱・球が並び、視点が回るにつれて光の当たる面と影の向きが変わる" />
-          </figure>
-        </section>
-
-        <section class="feature flip" aria-labelledby="f-sparks">
-          <div class="feature-text">
-            <p class="tag" translate="no">// 03 · particles &amp; forces</p>
-            <h2 id="f-sparks">粒を撒いて、力で曲げる</h2>
-            <p>
-              渦を描く命令はどこにも無い。でたらめな向きに出した粒に 4 つの力を足すと、
-              2 本の腕が巻いて出てくる。どれか 1 つを外すと、絵はまったく別のものになる。
-            </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>emit(
-    sparks, from: .point(eye.x + cos(angle) * ring, eye.y + sin(angle) * ring),
-    toward: .plane(0...(2 * Float.pi)), rate: 800, speed: 30...90, life: 2.4...4,
-    size: 1.5...4, color: color(255, 173, 71))
-
-force(
-    sparks,
-    .attract(eye.x, eye.y, strength: 420),
-    .swirl(eye.x, eye.y, strength: 350),
-    .drag(1.2),
-    .gravity(0, 60))
-particles(sparks)</code></pre></div>
-            <p class="source">
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SparksAndForces.swift">Sketches/SparksAndForces.swift</a>
-              から抜粋
-            </p>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>sparks and forces</span><b>960×540</b>
-            </div>
-            <img
-              src="https://i.gyazo.com/e3407232bafed2fe7f49bdfef740a29e.webp"
-              width="480"
-              height="270"
-              alt="円の上を向かい合って回る 2 つの噴き口から橙の粒が出て、2 本の腕のような渦を描く" />
-          </figure>
-        </section>
-
-        <section class="feature" aria-labelledby="f-field">
-          <div class="feature-text">
-            <p class="tag" translate="no">// 04 · GPU compute</p>
-            <h2 id="f-field">GPU で場を計算し、そのまま塗る</h2>
-            <p>
-              計算のシェーダで場を毎フレーム書き換え、同じ場を塗りのシェーダで読む。
-              CPU へ読み戻すのは、要るときだけでいい。
-            </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>stir.set("time", time)
-compute(stir, over: columns, by: rows, writes: [field])
-
-numbers(field)
-shader(paint)
-rect(0, 0, width, height)
-resetShader()</code></pre></div>
-            <p class="source">
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/FieldAndFlow.swift">Sketches/FieldAndFlow.swift</a>
-              から抜粋
-            </p>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>field and flow</span><b>960×540</b>
-            </div>
-            <img
-              src="https://i.gyazo.com/b31b34d167a305a409b771281a2251d8.webp"
-              width="640"
-              height="360"
-              alt="光を受けた起伏のように青緑の谷と琥珀の尾根が流れて形を変え、その上を等高線が走る。頂に照準が置かれ、下の帯がその行の断面を描く" />
-          </figure>
-        </section>
-
-        <section class="feature flip" aria-labelledby="f-glow">
-          <div class="feature-text">
-            <p class="tag" translate="no">// 05 · density &amp; effects</p>
-            <h2 id="f-glow">描く細かさを落として、効果を重ねる</h2>
-            <p>
-              描く細かさを半分と指定して拡大し、描き終えた絵ににじみ・色ずれ・周辺減光を重ねる。
-              指定するのは細かさだけで、コードに拡大は 1 行も出てこない。
-            </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>static var settings: SketchSettings {
-    SketchSettings(
-        width: 960, height: 540, title: "glow and detail", pixelDensity: 0.5)
-}
-
-effects([
-    .bloom(amount: 0.45 + 0.35 * (0.5 + 0.5 * sin(time * 1.1)), threshold: 0.4, radius: 14),
-    .fringe(amount: 0.55),
-    .vignette(amount: 0.6),
-])</code></pre></div>
-            <p class="source">
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/GlowAndDetail.swift">Sketches/GlowAndDetail.swift</a>
-              から抜粋
-            </p>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>glow and detail</span><b>480×270 → 960×540</b>
-            </div>
-            <img
-              src="https://i.gyazo.com/c4b16442441d68c13a63ae69b4db81fc.gif"
-              width="480"
-              height="270"
-              alt="放射状の線が回りながら、にじみの強さが周期的に強くなったり弱くなったりする" />
-          </figure>
-        </section>
-
-        <section aria-labelledby="sketchbook">
-          <div class="section-head">
-            <p class="tag" translate="no">// sketchbook</p>
-            <h2 id="sketchbook">スケッチ帳</h2>
-            <p>
-              上の絵はすべて参照スケッチが描いたもの。どれも 1 ファイルで、そのまま走らせられる。
-            </p>
-          </div>
-          <ul class="sketchbook">
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/ShapesAndStyle.swift">
-                <img
-                  src="https://i.gyazo.com/34337801ec22c3d5f82c6abe5b24b453.png"
-                  width="960"
-                  height="540"
-                  alt="濃い灰の地に、橙・水色・青緑・白の小さな図形が面いっぱいに並んだ見本板" />
-                <span class="label">図形とスタイル <code translate="no">ShapesAndStyle</code></span>
-              </a>
-            </li>
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SolidsAndLight.swift">
-                <img
-                  src="https://i.gyazo.com/f9e73e08d339f1f5280c65fa673371f9.png"
-                  width="960"
-                  height="540"
-                  alt="暗い地の下半分に、光を受けた立体がいくつも並び、面ごとに明るさが変わっている" />
-                <span class="label">立体と光 <code translate="no">SolidsAndLight</code></span>
-              </a>
-            </li>
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/FieldAndFlow.swift">
-                <img
-                  src="https://i.gyazo.com/3a713a04778d99669d43e4bc4b3a23fb.png"
-                  width="960"
-                  height="540"
-                  alt="光を受けた起伏のような地形図。青緑の谷と琥珀の尾根に等高線が走り、頂に照準と値の札、下に断面の帯がある" />
-                <span class="label">場と流れ <code translate="no">FieldAndFlow</code></span>
-              </a>
-            </li>
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/GlowAndDetail.swift">
-                <img
-                  src="https://i.gyazo.com/f7c28eb4c8f3251a8934729267de57ff.png"
-                  width="960"
-                  height="540"
-                  alt="濃い紺の地に、中心から放射状に伸びる無数の細い線。中心へ向かうほど明るく、周辺は暗く落ちている" />
-                <span class="label">にじみと細かさ <code translate="no">GlowAndDetail</code></span>
-              </a>
-            </li>
-            <li>
-              <a class="more" href="https://github.com/mokume-metal/mokume/tree/main/Sketches">
-                <strong>Sketches/ →</strong>
-                <span>文字・音・カメラ・通信・ゲームパッドほか、領域ごとの参照スケッチ</span>
-              </a>
-            </li>
-          </ul>
-        </section>
+        <ul class="tools">
+          <li>
+            <code translate="no">mokume examples</code>
+            <strong>作例から始める</strong>
+            <span>同梱の作例を一覧し、<code translate="no">mokume new my-shape --from triangle</code> のように API の名前で 1 本を開く。</span>
+          </li>
+          <li>
+            <code translate="no">mokume watch --remote</code>
+            <strong>スマホでつまみを回す</strong>
+            <span>QR コードを読むと、同じネットワークのスマホのブラウザに <code translate="no">@Param</code> のつまみが並ぶ。</span>
+          </li>
+          <li>
+            <code translate="no">mokume render</code> · <code translate="no">bundle</code>
+            <strong>動画・GIF・アプリにして持ち出す</strong>
+            <span>ウィンドウを開かずに MP4・GIF・連番画像へ書き出す。配布用の macOS アプリにもまとめられる。</span>
+          </li>
+          <li>
+            <code translate="no">mokume mcp</code>
+            <strong>AI エージェントと一緒に書く</strong>
+            <span>走っているスケッチを、エージェントが撮る・値を読む・入力を送る。</span>
+          </li>
+        </ul>
 
         <section id="start" aria-labelledby="start-title">
           <div class="section-head">
