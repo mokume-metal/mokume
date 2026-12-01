@@ -152,6 +152,9 @@ package final class ReplayRecorder: ExternalTaker {
     private var pendingParams: [NamedParamValue] = []
     private var pendingObserveTime: Float?
     private var exposed: [String: ExposedValue] = [:]
+    /// ``exposed`` の置き場の番地 (辞書の格納は置き場への参照 1 語)。回をまたいで置き場が使い回され、
+    /// 確保し直していないことを検査が確かめるための読み口。
+    var exposedStorageAddress: UInt { unsafeBitCast(exposed, to: UInt.self) }
     private var notes: [Note] = []
     /// ``notes`` の理由。同じ理由を書き重ねないかを、並びを走査せずに見る。
     private var notedReasons: Set<String> = []
@@ -405,8 +408,14 @@ package final class ReplayRecorder: ExternalTaker {
     func endStep(frame: Int, drew: Bool, drawFailed: Bool = false, hash: () -> String?) {
         guard let step = openStep else { return }
         openStep = nil
-        let values = exposed
-        exposed.removeAll(keepingCapacity: true)
+        // 差し出された値を置き場ごと取り出す。回を閉じる間は値が差し出されないので、空にした置き場を戻して
+        // 次の回も同じ置き場に入れる (置き場を共有したまま空にすると、容量ぶんを確保し直す)
+        var values: [String: ExposedValue] = [:]
+        swap(&values, &exposed)
+        defer {
+            values.removeAll(keepingCapacity: true)
+            if exposed.isEmpty { swap(&values, &exposed) }
+        }
         guard !isFinished, !failed else { return }
         let hasContent =
             drew || drawFailed || !step.inputs.isEmpty || !step.params.isEmpty || step.observeTime != nil

@@ -11,17 +11,18 @@ extension DisplayImage {
     /// 同じ所で当てる** ので、注入した絵で鏡像を機材なしに確かめられる。行の中の画素の並びだけを
     /// 反転し、色は動かさない (4 バイトの画素をそのまま入れ替える)。
     nonisolated func horizontallyReflected() -> DisplayImage {
-        var source = bytes
-        var reflected = [UInt8](repeating: 0, count: bytes.count)
-        let status = source.withUnsafeMutableBytes { from in
-            reflected.withUnsafeMutableBytes { to in
+        var status: vImage_Error = kvImageNoError
+        // vImage の反転は入力を読むだけなので、元の並びを写さずに渡す。出力は全画素を書くので初期化しない
+        let reflected = bytes.withUnsafeBytes { from in
+            [UInt8](unsafeUninitializedCapacity: from.count) { to, initialized in
                 var input = vImage_Buffer(
-                    data: from.baseAddress, height: vImagePixelCount(height),
+                    data: UnsafeMutableRawPointer(mutating: from.baseAddress), height: vImagePixelCount(height),
                     width: vImagePixelCount(width), rowBytes: width * 4)
                 var output = vImage_Buffer(
                     data: to.baseAddress, height: vImagePixelCount(height),
                     width: vImagePixelCount(width), rowBytes: width * 4)
-                return vImageHorizontalReflect_ARGB8888(&input, &output, vImage_Flags(kvImageNoFlags))
+                status = vImageHorizontalReflect_ARGB8888(&input, &output, vImage_Flags(kvImageNoFlags))
+                initialized = status == kvImageNoError ? to.count : 0
             }
         }
         // vImage が断ったときは、同じ結果を出す手で写す (毎フレーム呼ぶ口で、落とさない)

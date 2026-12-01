@@ -82,6 +82,12 @@ nonisolated struct LineSplitter: Sendable {
     /// 長すぎる行を捨てている途中か (次の改行まで読み飛ばす)。
     private var skipping = false
 
+    /// 切りかけの行の置き場の番地。行を出しても置き場が使い回され、確保し直していないことを
+    /// 検査が確かめるための読み口。
+    var pendingStorageAddress: UInt {
+        pending.withUnsafeBufferPointer { UInt(bitPattern: $0.baseAddress) }
+    }
+
     init(limit: Int) {
         self.limit = limit
     }
@@ -121,7 +127,11 @@ nonisolated struct LineSplitter: Sendable {
         return Self.trimmed(pending)
     }
 
+    /// 行の終わりの `\r` を落とした写し。**渡した並びと置き場を共有しない** — 共有したまま
+    /// ``pending`` を空にすると、容量ぶんを確保し直す。全体を覆うスライスからの `Array(_:)` は置き場を
+    /// 共有したまま返すので、バッファから写す。
     private static func trimmed(_ line: [UInt8]) -> [UInt8] {
-        line.last == TextDecoding.carriageReturn ? Array(line.dropLast()) : line
+        let count = line.last == TextDecoding.carriageReturn ? line.count - 1 : line.count
+        return line.withUnsafeBufferPointer { Array(UnsafeBufferPointer(rebasing: $0[..<count])) }
     }
 }

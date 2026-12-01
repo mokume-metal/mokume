@@ -75,16 +75,17 @@ extension DisplayImage {
     /// 画素をそのまま入れ替えるだけで、色は動かさない (4 バイトの画素を 1 つの単位として動かす)。
     nonisolated func oriented(_ orientation: VideoOrientation) -> DisplayImage {
         guard orientation != .identity else { return self }
-        var source = bytes
         let (outWidth, outHeight) = orientation.size(width: width, height: height)
-        var rotated = [UInt8](repeating: 0, count: bytes.count)
-        let status = source.withUnsafeMutableBytes { from in
-            rotated.withUnsafeMutableBytes { to in
+        var status: vImage_Error = kvImageNoError
+        // 90° 単位の回転は出力の全画素を書くので、出力は初期化しない
+        let rotated = [UInt8](unsafeUninitializedCapacity: bytes.count) { to, initialized in
+            let destination = to.baseAddress
+            func rotate(from: UnsafeMutableRawPointer?) -> vImage_Error {
                 var input = vImage_Buffer(
-                    data: from.baseAddress, height: vImagePixelCount(height),
+                    data: from, height: vImagePixelCount(height),
                     width: vImagePixelCount(width), rowBytes: width * 4)
                 var output = vImage_Buffer(
-                    data: to.baseAddress, height: vImagePixelCount(outHeight),
+                    data: destination, height: vImagePixelCount(outHeight),
                     width: vImagePixelCount(outWidth), rowBytes: outWidth * 4)
                 if orientation.isMirrored {
                     // 反転は大きさが変わらないので、入力の写しの上で先に済ませる
@@ -97,6 +98,15 @@ extension DisplayImage {
                     &input, &output, counterClockwise, [0, 0, 0, 0],
                     vImage_Flags(kvImageNoFlags))
             }
+            if orientation.isMirrored {
+                // 入力の上で反転するので、元の並びを写してから渡す
+                var source = bytes
+                status = source.withUnsafeMutableBytes { rotate(from: $0.baseAddress) }
+            } else {
+                // 回すだけなら vImage は入力を読むだけなので、写さずに渡す
+                status = bytes.withUnsafeBytes { rotate(from: UnsafeMutableRawPointer(mutating: $0.baseAddress)) }
+            }
+            initialized = status == kvImageNoError ? to.count : 0
         }
         // vImage が断ったときは、同じ結果を出す手で写す (毎フレーム呼ぶ口で、落とさない)
         guard status == kvImageNoError else { return orientedByHand(orientation) }

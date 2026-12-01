@@ -279,4 +279,46 @@ struct ReplayExternalFormatTests {
         #expect(try fragments[2].decoded(as: Float.self) == -3)
         #expect(throws: (any Error).self) { try fragments[5].decoded(as: Int.self) }
     }
+
+    // MARK: - 差し出された値の置き場
+
+    @Test("記録する係は、回を閉じても差し出された値の置き場を確保し直さない。書く値は回ごとのまま")
+    func recorderReusesTheExposedStorage() throws {
+        let destination = try scratch().appendingPathComponent("take.json")
+        let recorder = try openRecorder(at: destination)
+        recorder.beginStep()
+        recorder.noteExposed("v", .int(1))
+        let storage = recorder.exposedStorageAddress
+        recorder.endStep(frame: 1, drew: true) { nil }
+        #expect(recorder.exposedStorageAddress == storage)
+        recorder.beginStep()
+        recorder.noteExposed("v", .int(2))
+        #expect(recorder.exposedStorageAddress == storage)
+        recorder.endStep(frame: 2, drew: true) { nil }
+        #expect(recorder.exposedStorageAddress == storage)
+        recorder.finish(last: nil)
+
+        let steps = try #require(try object(at: destination)["steps"] as? [[String: Any]])
+        let exposed = steps.map { ($0["expose"] as? [String: [String: Any]])?["v"]?["value"] as? Int }
+        #expect(exposed == [1, 2])
+    }
+
+    @Test("流す係は、回を閉じても差し出された値の置き場を確保し直さない。照らす値は回ごとのまま")
+    func playerReusesTheExposedStorage() throws {
+        let player = try makePlayer(
+            steps: #"{"step":0,"frame":1,"drew":true,"expose":{"v":{"type":"int","value":1}}},"#
+                + #"{"step":1,"frame":2,"drew":true,"expose":{"v":{"type":"int","value":2}}}"#)
+        begin(player)
+        player.noteExposed("v", .int(1))
+        let storage = player.exposedStorageAddress
+        player.endStep(frame: 1, drew: true, drawFailed: false) { nil }
+        #expect(player.exposedStorageAddress == storage)
+        begin(player)
+        player.noteExposed("v", .int(2))
+        #expect(player.exposedStorageAddress == storage)
+        player.endStep(frame: 2, drew: true, drawFailed: false) { nil }
+        #expect(player.exposedStorageAddress == storage)
+        let report = player.finish(frame: 2, lastHash: { nil }, now: 0)
+        #expect(report.matched && report.mismatches == 0)
+    }
 }
