@@ -642,46 +642,53 @@ extension Canvas {
         let points = outline.points
         guard points.count >= 3 else { return }
         let fillColor = fillVertexColor
+        let colors = (fillColor, fillColor, fillColor)
+        // 変換は 1 度だけ読み、下準備も積む三角形があると決まってから 1 度だけ通す (#4253)
+        let transform = flatTransform
         if let triangles = outline.fillTriangles {
             let uvOf = fillReadsUV ? Self.boxUV(of: points) : nil
+            guard !triangles.isEmpty, beginFlatTriangles(readsUV: uvOf != nil) else { return }
+            let white = whiteUV
             for (a, b, c) in triangles {
                 // `Optional.map` に閉包を渡さない — 三角形ごとに隔離の実行時検査を払う (#1779)
-                var uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)?
+                var uvs = (white, white, white)
                 if let uvOf { uvs = (uvOf(a), uvOf(b), uvOf(c)) }
-                appendTriangle(
-                    flatTransform.placed(x: a.x, y: a.y), flatTransform.placed(x: b.x, y: b.y),
-                    flatTransform.placed(x: c.x, y: c.y),
-                    colors: (fillColor, fillColor, fillColor), uvs: uvs)
+                Self.pushTriangle(
+                    into: &vertices, transform.placed(x: a.x, y: a.y),
+                    transform.placed(x: b.x, y: b.y), transform.placed(x: c.x, y: c.y),
+                    colors: colors, uvs: uvs)
             }
             return
         }
         let pivot = outline.fanCenter ?? points[0]
-        let center = flatTransform.placed(x: pivot.x, y: pivot.y)
+        let center = transform.placed(x: pivot.x, y: pivot.y)
         // 中心を持つ図形は全周を扇に分け、持たない図形は最初の点から分ける
         let ring = outline.fanCenter == nil ? Array(points.dropFirst()) : points
         guard ring.count >= 2 else { return }
 
         // 箱は**周そのもの**から作る。扇の中心は周の内側にあるので、含めても広がらない
         let uvOf = fillReadsUV ? Self.boxUV(of: points) : nil
+        guard beginFlatTriangles(readsUV: uvOf != nil) else { return }
+        let white = whiteUV
 
         func place(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ bSource: SIMD2<Float>,
             _ c: SIMD2<Float>, _ cSource: SIMD2<Float>)
         {
-            var uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)?
+            var uvs = (white, white, white)
             if let uvOf { uvs = (uvOf(pivot), uvOf(bSource), uvOf(cSource)) }
-            appendTriangle(a, b, c, colors: (fillColor, fillColor, fillColor), uvs: uvs)
+            Self.pushTriangle(into: &vertices, a, b, c, colors: colors, uvs: uvs)
         }
 
-        var previous = flatTransform.placed(x: ring[0].x, y: ring[0].y)
+        var previous = transform.placed(x: ring[0].x, y: ring[0].y)
         var previousSource = ring[0]
         for point in ring.dropFirst() {
-            let current = flatTransform.placed(x: point.x, y: point.y)
+            let current = transform.placed(x: point.x, y: point.y)
             place(center, previous, previousSource, current, point)
             previous = current
             previousSource = point
         }
         if outline.fanCenter != nil, outline.isClosed {
-            let first = flatTransform.placed(x: ring[0].x, y: ring[0].y)
+            let first = transform.placed(x: ring[0].x, y: ring[0].y)
             place(center, previous, previousSource, first, ring[0])
         }
     }

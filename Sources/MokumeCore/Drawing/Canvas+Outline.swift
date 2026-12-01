@@ -358,9 +358,9 @@ extension Canvas {
     ///   - half: 太さの半分
     nonisolated static func joinRim(
         toward first: SIMD2<Float>, _ second: SIMD2<Float>, half: Float, join: StrokeJoin
-    ) -> [SIMD2<Float>] {
+    ) -> JoinRim {
         let inward = first + second
-        guard inward != .zero else { return [] }
+        guard inward != .zero else { return JoinRim() }
         // 外側の縁の法線は、二等分線の外向き (−inward) の側を向く。同じ向きへ折り返す
         // (法線が inward と直交する) ときは、1 本目が左・2 本目が右へ分かれる
         var outer1 = SIMD2(-first.y, first.x)
@@ -383,12 +383,47 @@ extension Canvas {
         let inner = inward * (half / 64 / (inward.x * inward.x + inward.y * inward.y).squareRoot())
         if cosine >= sharpest {
             let tip = (outer1 + outer2) * (half / (1 + cosine))
-            return [inner, edge1, tip, edge2]
+            return JoinRim(inner, edge1, tip, edge2)
         }
         let halfCosine = ((1 + cosine) / 2).squareRoot()
         let halfSine = ((1 - cosine) / 2).squareRoot()
         let extent = half * (reach - halfCosine) / halfSine
-        return [inner, edge1, edge1 - first * extent, edge2 - second * extent, edge2]
+        return JoinRim(inner, edge1, edge1 - first * extent, edge2 - second * extent, edge2)
+    }
+
+    /// 折れ目の形の周 (``joinRim(toward:_:half:join:)``)。高々 5 点を固定長で持ち、角ごとに配列を確保しない (#4253)。
+    nonisolated struct JoinRim: RandomAccessCollection {
+        private var points = InlineArray<5, SIMD2<Float>>(repeating: .zero)
+        private(set) var count = 0
+
+        /// 空の周 (一直線の角)。
+        init() {}
+
+        /// 尖りを置く周 (角のすぐ内側・1 本目の縁の角・尖り・2 本目の縁の角)。
+        init(_ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>) {
+            points[0] = a
+            points[1] = b
+            points[2] = c
+            points[3] = d
+            count = 4
+        }
+
+        /// 切り口を置く周 (尖りの代わりに 2 つの切り口)。
+        init(
+            _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>, _ e: SIMD2<Float>
+        ) {
+            self.init(a, b, c, d)
+            points[4] = e
+            count = 5
+        }
+
+        var startIndex: Int { 0 }
+        var endIndex: Int { count }
+
+        subscript(position: Int) -> SIMD2<Float> {
+            precondition(position >= 0 && position < count, "a join rim has \(count) points: \(position)")
+            return points[position]
+        }
     }
 
     /// 端を仕上げる。
@@ -903,38 +938,60 @@ extension Canvas {
             (carving, offset) = makeCarving(
                 outline, half: half, chamfers: chamfers, discSegments: discSegments)
         }
-        let inverse = thin?.inverse ?? matrix_identity_float2x2
-        let mapsBack = thin != nil
-        func place(_ point: SIMD2<Float>) -> SIMD2<Float> {
-            let moved = (mapsBack ? inverse * point : point) + offset
-            return strokePoint(x: moved.x, y: moved.y)
-        }
+        let place = PiecePlacer(
+            inverse: thin?.inverse ?? matrix_identity_float2x2, mapsBack: thin != nil, offset: offset,
+            stroke: strokePlacer)
         func emit(
             _ polygon: [SIMD2<Float>], _ range: Range<Int>, _ hub: SIMD2<Float>?, _ coverage: Float
         ) {
             let start = vertices.count
             defer { noteCoverage(coverage, in: start..<vertices.count) }
-            guard let hub else {
-                let first = place(polygon[range.lowerBound])
-                var previous = place(polygon[range.lowerBound + 1])
-                for index in (range.lowerBound + 2)..<range.upperBound {
-                    let current = place(polygon[index])
-                    appendTriangle(first, previous, current, color: style.stroke)
-                    previous = current
-                }
-                return
-            }
-            let center = place(hub)
-            let first = place(polygon[range.lowerBound])
-            var previous = first
-            for index in (range.lowerBound + 1)..<range.upperBound {
-                let current = place(polygon[index])
-                appendTriangle(center, previous, current, color: style.stroke)
-                previous = current
-            }
-            appendTriangle(center, previous, first, color: style.stroke)
+            // 要の無い扇は 3 点から三角形になる。積むものが無ければ下準備も通さない
+            guard hub != nil || range.count >= 3, beginFlatTriangles(readsUV: false) else { return }
+            Self.pushPieceFan(
+                into: &vertices, polygon, range, hub: hub, place: place, color: style.stroke,
+                uv: whiteUV)
         }
         if stacked { carving.stacked(emit) } else { carving.carved(emit) }
+    }
+
+    /// 片を描画先へ写す置き方 (細い片なら形自身の座標へ戻し、置き場所ぶんずらして ``StrokePlacer`` で写す)。
+    private struct PiecePlacer {
+        let inverse: simd_float2x2
+        let mapsBack: Bool
+        let offset: SIMD2<Float>
+        let stroke: StrokePlacer
+
+        func callAsFunction(_ point: SIMD2<Float>) -> SIMD2<Float> {
+            let moved = (mapsBack ? inverse * point : point) + offset
+            return stroke(x: moved.x, y: moved.y)
+        }
+    }
+
+    /// 片 1 つを扇に割って積む。`hub` が無ければ最初の点を要にする。
+    private static func pushPieceFan(
+        into vertices: inout [ShapeVertex], _ polygon: [SIMD2<Float>], _ range: Range<Int>,
+        hub: SIMD2<Float>?, place: PiecePlacer, color: LinearRGBA, uv: SIMD2<Float>
+    ) {
+        guard let hub else {
+            let first = place(polygon[range.lowerBound])
+            var previous = place(polygon[range.lowerBound + 1])
+            for index in (range.lowerBound + 2)..<range.upperBound {
+                let current = place(polygon[index])
+                pushTriangle(into: &vertices, first, previous, current, color: color, uv: uv)
+                previous = current
+            }
+            return
+        }
+        let center = place(hub)
+        let first = place(polygon[range.lowerBound])
+        var previous = first
+        for index in (range.lowerBound + 1)..<range.upperBound {
+            let current = place(polygon[index])
+            pushTriangle(into: &vertices, center, previous, current, color: color, uv: uv)
+            previous = current
+        }
+        pushTriangle(into: &vertices, center, previous, first, color: color, uv: uv)
     }
 
     /// 片を集める。引くのは ``StrokeCarving/carved(_:)`` が行い、集めた値は Canvas の状態を
@@ -1046,7 +1103,7 @@ extension Canvas {
     fileprivate static func joinOffsets(
         at corner: SIMD2<Float>, from previous: SIMD2<Float>, to next: SIMD2<Float>,
         half: Float, join: StrokeJoin
-    ) -> [SIMD2<Float>]? {
+    ) -> JoinRim? {
         let back = previous - corner
         let ahead = next - corner
         let backLength = (back.x * back.x + back.y * back.y).squareRoot()
@@ -1083,9 +1140,23 @@ extension Canvas {
     ///   (`Canvas.place(_:of:at:)`)
     ///
     /// [ADR-0039]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0039-pixel-grid-and-edge-antialiasing.md
-    func strokePoint(x: Float, y: Float) -> SIMD2<Float> {
-        let placed = flatTransform.placed(x: x, y: y)
-        return buildingFlatTemplate || recordingShape ? placed : placed + 0.5
+    func strokePoint(x: Float, y: Float) -> SIMD2<Float> { strokePlacer(x: x, y: y) }
+
+    /// いまの ``strokePoint(x:y:)`` の写し方。**変換と寄せるかを 1 度だけ読む** — 頂点ごとに読むと、
+    /// 置き方の控え (``currentFlatView``) を頂点ごとに写す。三角形を積む間、変換も 2 つの旗も変わらない。
+    var strokePlacer: StrokePlacer {
+        StrokePlacer(transform: flatTransform, shifts: !(buildingFlatTemplate || recordingShape))
+    }
+
+    /// 輪郭の頂点を描画先へ写す (``strokePoint(x:y:)``)。`shifts` なら画面で (+0.5, +0.5) 画素寄せる。
+    struct StrokePlacer {
+        let transform: Transform
+        let shifts: Bool
+
+        func callAsFunction(x: Float, y: Float) -> SIMD2<Float> {
+            let placed = transform.placed(x: x, y: y)
+            return shifts ? placed + 0.5 : placed
+        }
     }
 
     /// 線分 1 本を帯にする。
@@ -1094,12 +1165,28 @@ extension Canvas {
         let length = (delta.x * delta.x + delta.y * delta.y).squareRoot()
         guard length > 0 else { return }
         let normal = SIMD2(-delta.y / length * half, delta.x / length * half)
-        let p1 = strokePoint(x: a.x + normal.x, y: a.y + normal.y)
-        let p2 = strokePoint(x: b.x + normal.x, y: b.y + normal.y)
-        let p3 = strokePoint(x: b.x - normal.x, y: b.y - normal.y)
-        let p4 = strokePoint(x: a.x - normal.x, y: a.y - normal.y)
-        appendTriangle(p1, p2, p3, color: style.stroke)
-        appendTriangle(p1, p3, p4, color: style.stroke)
+        let place = strokePlacer
+        let p1 = place(x: a.x + normal.x, y: a.y + normal.y)
+        let p2 = place(x: b.x + normal.x, y: b.y + normal.y)
+        let p3 = place(x: b.x - normal.x, y: b.y - normal.y)
+        let p4 = place(x: a.x - normal.x, y: a.y - normal.y)
+        appendStrokeQuad(p1, p2, p3, p4)
+    }
+
+    /// 4 隅を 2 つの三角形 (1-2-3・1-3-4) として、線の色で積む。下準備は 1 度だけ通す。
+    private func appendStrokeQuad(
+        _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, _ d: SIMD2<Float>
+    ) {
+        guard beginFlatTriangles(readsUV: false) else { return }
+        Self.pushQuad(into: &vertices, a, b, c, d, color: style.stroke, uv: whiteUV)
+    }
+
+    private static func pushQuad(
+        into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>,
+        _ c: SIMD2<Float>, _ d: SIMD2<Float>, color: LinearRGBA, uv: SIMD2<Float>
+    ) {
+        pushTriangle(into: &vertices, a, b, c, color: color, uv: uv)
+        pushTriangle(into: &vertices, a, c, d, color: color, uv: uv)
     }
 
     /// 線の向きに沿った正方形を置く (出っ張らせる端 — #1535)。
@@ -1120,12 +1207,12 @@ extension Canvas {
         guard length > 0 else { return appendSquare(at: center, half: half) }
         let along = delta / length * half
         let across = SIMD2(-along.y, along.x)
-        let a = strokePoint(x: center.x - along.x - across.x, y: center.y - along.y - across.y)
-        let b = strokePoint(x: center.x + along.x - across.x, y: center.y + along.y - across.y)
-        let c = strokePoint(x: center.x + along.x + across.x, y: center.y + along.y + across.y)
-        let d = strokePoint(x: center.x - along.x + across.x, y: center.y - along.y + across.y)
-        appendTriangle(a, b, c, color: style.stroke)
-        appendTriangle(a, c, d, color: style.stroke)
+        let place = strokePlacer
+        let a = place(x: center.x - along.x - across.x, y: center.y - along.y - across.y)
+        let b = place(x: center.x + along.x - across.x, y: center.y + along.y - across.y)
+        let c = place(x: center.x + along.x + across.x, y: center.y + along.y + across.y)
+        let d = place(x: center.x - along.x + across.x, y: center.y - along.y + across.y)
+        appendStrokeQuad(a, b, c, d)
     }
 
     /// 円板の周のずれ。半径 `half` の円を、一周で `segments` 個に刻む。
@@ -1158,18 +1245,28 @@ extension Canvas {
     /// [#1645]: https://github.com/mokume-metal/mokume/issues/1645
     private func appendDisc(at center: SIMD2<Float>, half: Float, segments: Int) {
         let offsets = discRim(half: half, segments: segments)
-        guard let start = offsets.first else { return }
-        let hub = strokePoint(x: center.x, y: center.y)
-        let firstPoint = center + start
-        var previous = strokePoint(x: firstPoint.x, y: firstPoint.y)
+        guard !offsets.isEmpty, beginFlatTriangles(readsUV: false) else { return }
+        Self.pushDisc(
+            into: &vertices, at: center, offsets: offsets, place: strokePlacer, color: style.stroke,
+            uv: whiteUV)
+    }
+
+    /// 円板を中心を要にした扇として積む。`offsets` は空でない。
+    private static func pushDisc(
+        into vertices: inout [ShapeVertex], at center: SIMD2<Float>, offsets: [SIMD2<Float>],
+        place: StrokePlacer, color: LinearRGBA, uv: SIMD2<Float>
+    ) {
+        let hub = place(x: center.x, y: center.y)
+        let firstPoint = center + offsets[0]
+        var previous = place(x: firstPoint.x, y: firstPoint.y)
         for offset in offsets.dropFirst() {
             let point = center + offset
-            let current = strokePoint(x: point.x, y: point.y)
-            appendTriangle(hub, previous, current, color: style.stroke)
+            let current = place(x: point.x, y: point.y)
+            pushTriangle(into: &vertices, hub, previous, current, color: color, uv: uv)
             previous = current
         }
-        let first = strokePoint(x: firstPoint.x, y: firstPoint.y)
-        appendTriangle(hub, previous, first, color: style.stroke)
+        let first = place(x: firstPoint.x, y: firstPoint.y)
+        pushTriangle(into: &vertices, hub, previous, first, color: color, uv: uv)
     }
 
     /// 丸めない折れ目の形を置く (``joinRim(toward:_:half:join:)``・#1644)。周の最初の点
@@ -1182,24 +1279,35 @@ extension Canvas {
             let rim = Self.joinOffsets(
                 at: corner, from: previous, to: next, half: half, join: style.strokeJoin)
         else { return appendSquare(at: corner, half: half) }
-        guard rim.count >= 3 else { return }
-        let hub = strokePoint(x: corner.x + rim[0].x, y: corner.y + rim[0].y)
-        var previousPoint = strokePoint(x: corner.x + rim[1].x, y: corner.y + rim[1].y)
-        for offset in rim.dropFirst(2) {
-            let current = strokePoint(x: corner.x + offset.x, y: corner.y + offset.y)
-            appendTriangle(hub, previousPoint, current, color: style.stroke)
+        guard rim.count >= 3, beginFlatTriangles(readsUV: false) else { return }
+        Self.pushJoin(
+            into: &vertices, at: corner, rim: rim, place: strokePlacer, color: style.stroke,
+            uv: whiteUV)
+    }
+
+    /// 折れ目の形を、周の最初の点を要にした扇として積む。`rim` は 3 点以上。
+    private static func pushJoin(
+        into vertices: inout [ShapeVertex], at corner: SIMD2<Float>, rim: JoinRim,
+        place: StrokePlacer, color: LinearRGBA, uv: SIMD2<Float>
+    ) {
+        let hub = place(x: corner.x + rim[0].x, y: corner.y + rim[0].y)
+        var previousPoint = place(x: corner.x + rim[1].x, y: corner.y + rim[1].y)
+        for index in 2..<rim.count {
+            let offset = rim[index]
+            let current = place(x: corner.x + offset.x, y: corner.y + offset.y)
+            pushTriangle(into: &vertices, hub, previousPoint, current, color: color, uv: uv)
             previousPoint = current
         }
     }
 
     /// 正方形を置く (向きの無い点の四角い端点)。
     private func appendSquare(at center: SIMD2<Float>, half: Float) {
-        let a = strokePoint(x: center.x - half, y: center.y - half)
-        let b = strokePoint(x: center.x + half, y: center.y - half)
-        let c = strokePoint(x: center.x + half, y: center.y + half)
-        let d = strokePoint(x: center.x - half, y: center.y + half)
-        appendTriangle(a, b, c, color: style.stroke)
-        appendTriangle(a, c, d, color: style.stroke)
+        let place = strokePlacer
+        let a = place(x: center.x - half, y: center.y - half)
+        let b = place(x: center.x + half, y: center.y - half)
+        let c = place(x: center.x + half, y: center.y + half)
+        let d = place(x: center.x - half, y: center.y + half)
+        appendStrokeQuad(a, b, c, d)
     }
 
     /// 矩形の直角の角を、45° で削いで埋める (#1506)。
@@ -1217,18 +1325,29 @@ extension Canvas {
         at corner: SIMD2<Float>, outward: SIMD2<Float>, half: Float
     ) {
         let cut = (Float(2).squareRoot() - 1) * half
-        let hub = strokePoint(x: corner.x, y: corner.y)
-        let offsets = [
+        let place = strokePlacer
+        let hub = place(x: corner.x, y: corner.y)
+        let offsets: InlineArray<4, SIMD2<Float>> = [
             SIMD2(outward.x * half, 0),
             SIMD2(outward.x * half, outward.y * cut),
             SIMD2(outward.x * cut, outward.y * half),
             SIMD2(0, outward.y * half),
         ]
-        var rim: [SIMD2<Float>] = []
-        rim.reserveCapacity(offsets.count)
-        for offset in offsets { rim.append(strokePoint(x: corner.x + offset.x, y: corner.y + offset.y)) }
+        var rim = InlineArray<4, SIMD2<Float>>(repeating: .zero)
+        for index in offsets.indices {
+            rim[index] = place(x: corner.x + offsets[index].x, y: corner.y + offsets[index].y)
+        }
+        guard beginFlatTriangles(readsUV: false) else { return }
+        Self.pushFan(into: &vertices, hub: hub, rim: rim, color: style.stroke, uv: whiteUV)
+    }
+
+    /// 要 `hub` から周 `rim` の隣り合う 2 点へ三角形を張る (閉じない扇)。
+    private static func pushFan(
+        into vertices: inout [ShapeVertex], hub: SIMD2<Float>, rim: InlineArray<4, SIMD2<Float>>,
+        color: LinearRGBA, uv: SIMD2<Float>
+    ) {
         for index in 0..<(rim.count - 1) {
-            appendTriangle(hub, rim[index], rim[index + 1], color: style.stroke)
+            pushTriangle(into: &vertices, hub, rim[index], rim[index + 1], color: color, uv: uv)
         }
     }
 }

@@ -473,6 +473,8 @@ extension Canvas {
                 }
             }
         }
+        // 丸める角の円板の周。半径が直前と同じなら作り直さない (#1785 の ``discRim(half:segments:)`` と同じ・#4253)
+        var discMemo: (radius: Float, offsets: [SIMD2<Float>])?
         /// 角を埋める。`join` が `nil` なら丸める角 (円板と三角形)。
         func addJoin(_ index: Int, previous: Int, next: Int, join: StrokeJoin?) {
             let (beforeBand, afterBand) = bands(at: index)
@@ -495,8 +497,14 @@ extension Canvas {
             let small = min(hBefore, hAfter)
             func disc() {
                 // 描く画素の空間で組むので、拡大率は 1 (画面の大きさがそのまま半径)
-                let rim = Self.arcOffsets(
-                    radiusX: small, radiusY: small, from: 0, sweep: 2 * .pi, scale: 1)
+                let rim: [SIMD2<Float>]
+                if let discMemo, discMemo.radius.bitPattern == small.bitPattern {
+                    rim = discMemo.offsets
+                } else {
+                    rim = Self.arcOffsets(
+                        radiusX: small, radiusY: small, from: 0, sweep: 2 * .pi, scale: 1)
+                    discMemo = (small, rim)
+                }
                 carving.addPoint(index, coverage: coverage) { polygon in
                     for offset in rim { polygon.append(center + offset) }
                 }
@@ -557,6 +565,14 @@ extension Canvas {
                     let length = simd_length(delta)
                     guard length > 0 else { return }
                     let normal = SIMD2(-delta.y, delta.x) / length * half
+                    // 切らない帯は 4 隅を直に積む (配列を作らない)
+                    guard startCut != nil || endCut != nil else {
+                        polygon.append(start + normal)
+                        polygon.append(end + normal)
+                        polygon.append(end - normal)
+                        polygon.append(start - normal)
+                        return
+                    }
                     var corners = [start + normal, end + normal, end - normal, start - normal]
                     if let startCut { corners = startCut.trimmed(corners) }
                     if let endCut { corners = endCut.trimmed(corners) }

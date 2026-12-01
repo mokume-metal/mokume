@@ -1335,33 +1335,47 @@ extension Canvas {
                 SIMD2(points[index].position.x, points[index].position.y))
         }
 
-        for triangle in triangles {
-            if shapeHasDepth {
-                for index in [triangle.0, triangle.1, triangle.2] {
-                    let vertex = placed[index]
-                    // **変換を焼き込む前の座標と向きも渡す。** 断片へ届くのはそちらで、
-                    // 組み込みの立体と同じく「回しても模様が形に留まる」ようにする
-                    if shapeIndices.isEmpty {
-                        appendSolidVertex(
-                            position: vertex.position, shapePosition: points[index].position,
-                            normal: vertex.normal, shapeNormal: vertex.shapeNormal,
-                            isDerived: vertex.isDerived, uv: uv(index), color: vertex.color)
-                    } else {
-                        appendSharedSolidVertex(
-                            slot: index,
-                            position: vertex.position, shapePosition: points[index].position,
-                            normal: vertex.normal, shapeNormal: vertex.shapeNormal,
-                            isDerived: vertex.isDerived, uv: uv(index), color: vertex.color)
-                    }
-                }
-            } else {
-                let (a, b, c) = triangle
-                appendTriangle(
-                    flatTransform.placed(x: points[a].position.x, y: points[a].position.y),
-                    flatTransform.placed(x: points[b].position.x, y: points[b].position.y),
-                    flatTransform.placed(x: points[c].position.x, y: points[c].position.y),
+        guard shapeHasDepth else {
+            // 平面の三角形は、下準備と変換の読み出しを 1 度だけ通す (#4253)
+            guard !triangles.isEmpty, beginFlatTriangles(readsUV: readsUV) else { return }
+            let transform = flatTransform
+            let white = whiteUV
+            for (a, b, c) in triangles {
+                Self.pushTriangle(
+                    into: &vertices,
+                    transform.placed(x: points[a].position.x, y: points[a].position.y),
+                    transform.placed(x: points[b].position.x, y: points[b].position.y),
+                    transform.placed(x: points[c].position.x, y: points[c].position.y),
                     colors: (points[a].fill, points[b].fill, points[c].fill),
-                    uvs: readsUV ? (uv(a)!, uv(b)!, uv(c)!) : nil)
+                    uvs: readsUV ? (uv(a)!, uv(b)!, uv(c)!) : (white, white, white))
+            }
+            return
+        }
+        // **変換を焼き込む前の座標と向きも渡す。** 断片へ届くのはそちらで、
+        // 組み込みの立体と同じく「回しても模様が形に留まる」ようにする
+        func solidVertex(_ index: Int) -> SolidVertex {
+            let vertex = placed[index]
+            return SolidVertex(
+                position: vertex.position, shapePosition: points[index].position,
+                normal: vertex.normal, shapeNormal: vertex.shapeNormal,
+                isDerived: vertex.isDerived, uv: uv(index) ?? whiteUV, color: vertex.color)
+        }
+        func sharedVertex(_ index: Int) {
+            let vertex = placed[index]
+            appendSharedSolidVertex(
+                slot: index,
+                position: vertex.position, shapePosition: points[index].position,
+                normal: vertex.normal, shapeNormal: vertex.shapeNormal,
+                isDerived: vertex.isDerived, uv: uv(index), color: vertex.color)
+        }
+        for (a, b, c) in triangles {
+            if shapeIndices.isEmpty {
+                beginSolidTriangle(readsUV: readsUV)
+                pushSolidTriangle(solidVertex(a), solidVertex(b), solidVertex(c))
+            } else {
+                sharedVertex(a)
+                sharedVertex(b)
+                sharedVertex(c)
             }
         }
     }

@@ -5101,8 +5101,22 @@ public final class Canvas {
     /// 渡さずに回す — 渡すと列ごとに隔離の実行時検査を払う (#1779)。
     private var batchesOwnVertices: Bool {
         guard !batches.isEmpty else { return false }
-        for batch in batches where batch.ownVertices != nil { return true }
+        for index in batches.indices where batches[index].ownVertices != nil { return true }
         return false
+    }
+
+    /// 型板で重なりを落とす線の列を、立体 (GPU で広げない線)・平面・骨の線の 3 種ごとに持つか。1 度の走査で
+    /// 3 つとも数える。列は添字で読み、閉包を標準ライブラリへ渡さない (列ごとに隔離の実行時検査を払う・#1779)。
+    private func strokeErasingKinds() -> (solid: Bool, flat: Bool, bone: Bool) {
+        var kinds = (solid: false, flat: false, bone: false)
+        for index in batches.indices where !batches[index].strokeStencilSections.isEmpty {
+            let source = batches[index].source
+            let hasBone = batches[index].strokeGeometry != nil
+            if source == .solid && !hasBone { kinds.solid = true }
+            if source == .flat { kinds.flat = true }
+            if hasBone { kinds.bone = true }
+        }
+        return kinds
     }
 
     /// 描画先の絵を変えるものを、最後に描き切ってから溜めたか。
@@ -5739,17 +5753,16 @@ public final class Canvas {
         }
         // **置き場は積む前に全部取る。** 番地を束ねたあとに取り直すと、束ねた先が
         // 死んだ置き場を指す (``GrowableBuffer/buffer(holding:)``)
+        let erases = strokeErasingKinds()
         return PreparedBatches(
             geometry: try uploadGeometry(reusing: bakedShadow?.solidUploads),
             perBatch: try uploadPerBatch(shadow: bakedShadow, drawingInFrame: drawingInFrame),
             sweeps: try uploadSweeps(), solidVariantStates: variants.states,
-            strokeEraseState: batches.contains {
-                $0.source == .solid && $0.strokeGeometry == nil && !$0.strokeStencilSections.isEmpty
-            } ? try pipeline.strokeEraseState() : nil,
-            flatStrokeEraseState: batches.contains { $0.source == .flat && !$0.strokeStencilSections.isEmpty }
+            strokeEraseState: erases.solid ? try pipeline.strokeEraseState() : nil,
+            flatStrokeEraseState: erases.flat
                 ? try pipeline.strokeEraseState(vertexFunctionName: ShapePipeline.flatVertexFunctionName)
                 : nil,
-            boneStrokeEraseState: batches.contains { $0.strokeGeometry != nil && !$0.strokeStencilSections.isEmpty }
+            boneStrokeEraseState: erases.bone
                 ? try pipeline.strokeEraseState(vertexFunctionName: ShapePipeline.solidStrokeVertexFunctionName)
                 : nil,
             shaderStrokeEraseStates: try shaderStrokeEraseStates(),
@@ -6518,9 +6531,10 @@ public final class Canvas {
         // 飛ばして詰めた番号で、画面の列と同じ置き場を同じ位置へ書く
         let values = try valuesStorage.buffer(holding: detailRegionCount)
         var detailIndex = 0
-        for batch in batches where batch.readsDetail {
+        // 列は添字で読む (``detailRegionCount`` と同じ)。値で取り出すと、飛ばす列まで参照ごと写す
+        for index in batches.indices where batches[index].readsDetail {
             writeValues(
-                of: batch, into: values.contents().advanced(by: detailIndex * Self.valuesStride))
+                of: batches[index], into: values.contents().advanced(by: detailIndex * Self.valuesStride))
             detailIndex += 1
         }
         return values
@@ -6744,7 +6758,7 @@ public final class Canvas {
     private func keepCasters(into kept: inout FrameCasters) {
         guard isDrawing, shadowsEverEnabled else { return }
         var compacted: [CompactCaster] = []
-        for batch in batches where batch.castsShadow { compacted.append(compact(batch)) }
+        for index in batches.indices where batches[index].castsShadow { compacted.append(compact(batches[index])) }
         guard !compacted.isEmpty else { return }
         let vertexStride = MemoryLayout<SolidVertex>.stride
         let indexStride = MemoryLayout<UInt32>.stride
@@ -6852,7 +6866,7 @@ public final class Canvas {
     ) throws(RenderFailure) -> BakedShadow? {
         guard let matrix = shadowMatrix, hasPendingGeometry else { return nil }
         var casting: [Batch] = []
-        for batch in batches where batch.castsShadow { casting.append(batch) }
+        for index in batches.indices where batches[index].castsShadow { casting.append(batches[index]) }
         // **途中の描き切りが既に描いた落とす側も焼く** ([#1656])。この回に落とす列が無くても、
         // 区切りより前に置いた立体の影を、この回に描く面が受ける
         //
@@ -6861,7 +6875,7 @@ public final class Canvas {
         // **この回に影を受ける立体が無ければ焼かない** ([#1656])。平面は影を読まないので、区切りの
         // 後が手元の表示 (2D) だけのフレームで、終わりの焼き付けを払わない
         var receives = false
-        for batch in batches where batch.source == .solid && batch.material.receivesShadow {
+        for index in batches.indices where batches[index].source == .solid && batches[index].material.receivesShadow {
             receives = true
             break
         }
@@ -6948,10 +6962,11 @@ public final class Canvas {
         // 値の区画は基本図形を飛ばして詰めた番号 (``detailRegionCount``)。落とす列は立体か平面で、
         // 基本図形は影へ焼かない (`Canvas.form` が `castsShadow` を偽にする)
         var detailIndex = 0
-        for batch in batches where batch.readsDetail {
+        for index in batches.indices where batches[index].readsDetail {
             let detailOffset = UInt64(detailIndex * Self.valuesStride)
             detailIndex += 1
-            guard batch.castsShadow else { continue }
+            guard batches[index].castsShadow else { continue }
+            let batch = batches[index]
             encodeCaster(
                 batch,
                 from: CasterSource(
