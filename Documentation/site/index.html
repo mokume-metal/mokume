@@ -897,51 +897,86 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
               カメラに映った手の関節、マイクの音量や帯域、MIDI のノート、ゲームパッドのスティックを、
               同じスケッチの中で値として受け取れる。別のライブラリを探して繋ぐ手間は要らない。
             </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>if let hand = hands.hands.first {
-    trail.append(hand[.indexTip].position)
+            <div class="code" data-lang="swift" translate="no"><pre><code>func draw() {
+    background(18, 18, 24)
+    guard let hand = hands?.hands.first else { return }
+    let tip = hand[.indexTip].position
+    trail.append(tip)
+
+    noFill()
+    stroke(255, 170, 40)
+    strokeWeight(4)
+    beginShape()
+    for point in trail.suffix(90) {
+        vertex(point.x, point.y)
+    }
+    endShape()
+
+    noStroke()
+    fill(240, 240, 255)
+    for joint in hand.joints {
+        circle(joint.position.x, joint.position.y, 9)
+    }
+    fill(255, 170, 40)
+    circle(tip.x, tip.y, 14)
 }</code></pre></div>
             <p class="source">
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/AirDraw.swift">Sketches/AirDraw.swift</a>
-              から抜粋。絵は記録した手の動きを流したもの
+              手は <code>createHandPose(camera.image)</code> で受け取る。隣の絵は、カメラの代わりに記録した手の動きを流して、このコードで描いたもの
+              (<a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/AirDraw.swift">Sketches/AirDraw.swift</a> も参照)
             </p>
           </div>
           <figure class="window">
             <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>air draw</span><b>640×480</b>
+              <i></i><i></i><i></i><span>hands</span><b>640×480</b>
             </div>
             <img
-              src="https://i.gyazo.com/f14a2f822b7c9fc94fd88006a3042a1a.webp"
+              src="https://i.gyazo.com/f1551dd744af2767f99ddc924927afbc.webp"
               width="640"
               height="480"
               alt="暗い地に手の形に並んだ 21 の白い点が 8 の字を描いて動き、人差し指の先の橙の点が通った跡を橙の線で残す" />
           </figure>
         </section>
 
-        <section class="feature flip" aria-labelledby="f-knobs">
+        <section class="feature wide" aria-labelledby="f-knobs">
           <div class="feature-text">
             <p class="tag" translate="no">// 04 · knobs</p>
             <h3 id="f-knobs">値をつまみにして、走らせたまま探る</h3>
             <p>
-              変数に <code>@Param</code> を付けると、ウィンドウにつまみが出る。並べ方は書かなくていい。
-              範囲を書けばスライダーに、<code>Bool</code> ならチェックに、<code>enum</code> なら選ぶ形になる。
+              変数に <code>@Param</code> を付けると、つまみが出る。並べ方は書かなくていい。
+              範囲を書けばスライダーに、<code>Bool</code> ならチェックになる。隣の絵は、このコードのつまみを動かしたところ
+              (<code>mokume watch</code> では、つまみは絵の横の列に並ぶ)。
             </p>
-            <div class="code" data-lang="swift" translate="no"><pre><code>@Param(1...12) var columns: Int = 6
-@Param(-2...2) var spin: Double = 0.35
-@Param var shape: Figure = .square</code></pre></div>
+            <div class="code" data-lang="swift" translate="no"><pre><code>@Param(3...16) var count: Int = 8
+@Param(10...90) var size: Float = 40
+@Param(-2...2) var spin: Float = 0.5
+@Param var filled: Bool = true
+
+func draw() {
+    background(15, 18, 23)
+    stroke(242, 115, 51)
+    strokeWeight(3)
+    if filled { fill(242, 115, 51) } else { noFill() }
+    for i in 0..&lt;count {
+        let angle = Float(i) / Float(count) * 2 * .pi + time * spin
+        let x = width / 2 + cos(angle) * 170
+        let y = height / 2 + sin(angle) * 170
+        circle(x, y, size)
+    }
+}</code></pre></div>
             <p class="source">
+              つまみの種類 (<code>enum</code> から選ぶ・色・2 次元の値) は
               <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/KnobsAndValues.swift">Sketches/KnobsAndValues.swift</a>
-              から抜粋
             </p>
           </div>
           <figure class="window">
             <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>knobs and values</span><b>1280×1000</b>
+              <i></i><i></i><i></i><span>knobs — mokume watch</span><b>960×540</b>
             </div>
             <img
-              src="https://i.gyazo.com/177d82f2e2535cac023e802528cc5937.webp"
+              src="https://i.gyazo.com/7c1cb73eb1767696e09522a26071a8dd.webp"
               width="720"
-              height="562"
-              alt="左のつまみの列で並びの数・大きさ・回る速さ・形を変えると、右の橙の図形の並びが四角から三角、円へと変わっていく" />
+              height="274"
+              alt="左の列のつまみで数を 8 から 12 に、大きさを 40 から 70 に、回る向きを逆に変え、塗りを外すと、右の輪に並んだ橙の円が増え、大きくなり、逆に回り、輪郭だけになる" />
           </figure>
         </section>
 
@@ -955,7 +990,14 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
             </p>
             <div class="code" data-lang="swift" translate="no"><pre><code>if keyboard.isPressed(.arrowLeft) { paddle.move(by: Vector2(-5, 0)) }
 if keyboard.isPressed(.arrowRight) { paddle.move(by: Vector2(5, 0)) }
-if ball.intersects(paddle) { velocity.y = -abs(velocity.y) }</code></pre></div>
+
+ball.move(by: velocity)
+if ball.intersects(paddle) { velocity.y = -abs(velocity.y) }
+if let i = bricks.firstIndex(where: { ball.intersects($0) }) {
+    bricks.remove(at: i)
+    velocity.y = -velocity.y
+    score += 10
+}</code></pre></div>
             <p class="source">
               <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/BricksAndBall.swift">Sketches/BricksAndBall.swift</a>
               から抜粋 (一部を短縮)
