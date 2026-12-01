@@ -799,13 +799,19 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
             <p class="tag" translate="no">// 01 · draw</p>
             <h3 id="f-first">短い命令で、すぐ絵が出る</h3>
             <p>
-              <code>draw()</code> に <code>background</code>・<code>fill</code>・<code>circle</code> を書けば、もう絵が動く。
-              ウィンドウを作る手続きも、描く準備も書かなくていい。
+              <code>draw()</code> は毎フレーム呼ばれる。円を 24 個、経った時間 <code>time</code> に合わせて少しずつずらして置くだけで、
+              8 の字を進む列になる。色と大きさは番号 <code>i</code> で変えている。隣の絵は、このコードがそのまま描いたもの。
             </p>
             <div class="code" data-lang="swift" translate="no"><pre><code>func draw() {
     background(15, 18, 23)
-    fill(242, 115, 51)
-    circle(mouseX, mouseY, 80)
+    noStroke()
+    for i in 0..&lt;24 {
+        let angle = time * 2 + Float(i) * 0.12
+        let x = width / 2 + cos(angle) * 300
+        let y = height / 2 + sin(angle * 2) * 150
+        fill(242, 115 + i * 5, 51, 200)
+        circle(x, y, 20 + i * 3)
+    }
 }</code></pre></div>
             <p class="source">
               Processing や p5.js から来たなら:
@@ -814,13 +820,13 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
           </div>
           <figure class="window">
             <div class="window-bar" aria-hidden="true" translate="no">
-              <i></i><i></i><i></i><span>shapes and style</span>
+              <i></i><i></i><i></i><span>my-sketch</span><b>960×540</b>
             </div>
             <img
-              src="https://i.gyazo.com/34337801ec22c3d5f82c6abe5b24b453.png"
+              src="https://i.gyazo.com/13568947320962e6bbf5de97c479681f.webp"
               width="960"
               height="540"
-              alt="濃い灰の地に、橙・水色・青緑・白の小さな図形が面いっぱいに並んだ見本板" />
+              alt="暗い地を、24 個の円がつながった列が 8 の字を描いて進む。先頭ほど大きく黄色く、尾ほど小さく橙になる" />
           </figure>
         </section>
 
