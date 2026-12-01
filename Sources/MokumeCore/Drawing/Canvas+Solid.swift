@@ -386,10 +386,14 @@ extension Canvas {
             parts, vertices: vertices, indices: indices, base: base,
             tinted: showsBackFaces ?? placementShowsBackFaces(placement, styled: false))
         notePlacedStrokeSections(strokeSections, vertices: vertices, indices: indices, base: base)
-        // 閉包を標準ライブラリの高階関数へ渡さずにループで回す。main actor の文脈の閉包は
-        // 要素ごとに隔離の実行時検査を払う (#1779)
-        solidVertices.reserveCapacity(base + vertices.count)
-        for vertex in vertices { solidVertices.append(placement.placing(vertex)) }
+        // **まとめて写してから、その場で移す** (平面の ``place(_:of:at:)`` と同じ)。1 頂点ずつ足すと、足す
+        // たびに排他と伸長の検査を払う (#4253)。単位の置き場所でも掛ける — 飛ばすと `-0.0` が `+0.0` に
+        // ならず、置いた後のビットが変わる
+        solidVertices.append(contentsOf: vertices)
+        let end = solidVertices.count
+        solidVertices.withUnsafeMutableBufferPointer { buffer in
+            for index in base..<end { buffer[index] = placement.placing(buffer[index]) }
+        }
         openSolid?.vertexCount += vertices.count
         let rewinds = mirrored ?? placement.isMirrored
         if let indices {
@@ -397,8 +401,11 @@ extension Canvas {
             // 末尾が手前のことがある)
             let shift = base - vertices.startIndex
             let indexBase = solidIndices.count
-            solidIndices.reserveCapacity(indexBase + indices.count)
-            for index in indices { solidIndices.append(UInt32(Int(index) + shift)) }
+            solidIndices.append(contentsOf: indices)
+            let indexEnd = solidIndices.count
+            solidIndices.withUnsafeMutableBufferPointer { buffer in
+                for index in indexBase..<indexEnd { buffer[index] = UInt32(Int(buffer[index]) + shift) }
+            }
             if rewinds { Self.reverseTriangles(in: &solidIndices, from: indexBase) }
             return
         }
@@ -406,8 +413,11 @@ extension Canvas {
         if openSolid?.indexStart != nil {
             // **添字の列では、並べただけの頂点も自分の番号を名乗る** — 名乗らないと誰からも
             // 参照されず、黙って消える (``appendSolidVertex`` と同じ理由)
-            solidIndices.reserveCapacity(solidIndices.count + solidVertices.count - base)
-            for index in base..<solidVertices.count { solidIndices.append(UInt32(index)) }
+            let indexBase = solidIndices.count
+            solidIndices.append(contentsOf: repeatElement(0, count: end - base))
+            solidIndices.withUnsafeMutableBufferPointer { buffer in
+                for offset in 0..<(end - base) { buffer[indexBase + offset] = UInt32(base + offset) }
+            }
         }
     }
 
@@ -561,6 +571,32 @@ extension Canvas {
         // 描くときに誰からも参照されず、その頂点だけが黙って消える (輪郭の帯と
         // 端点は共有できないので、必ずこちらを通る)
         if openSolid?.indexStart != nil { solidIndices.append(UInt32(solidVertices.count - 1)) }
+    }
+
+    /// 立体の三角形を 1 つ積む下準備 (``appendSolidVertex(position:shapePosition:normal:shapeNormal:isDerived:uv:isStroke:strokeCoverage:color:)``
+    /// と同じ順で、面を切り替えてから列を開く)。**頂点を 3 つ積む間、2 度目以降は何もしないので 1 度にまとめる** (#4253)。
+    /// 頂点の `uv` は、この後に読む (``whiteUV``)。
+    func beginSolidTriangle(readsUV: Bool) {
+        if readsUV { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
+        openFreeformSolid()
+    }
+
+    /// 下準備 (``beginSolidTriangle(readsUV:)``) の済んだ列へ三角形を積む。添字の列なら、3 つとも自分の番号を名乗る。
+    func pushSolidTriangle(_ a: SolidVertex, _ b: SolidVertex, _ c: SolidVertex) {
+        let base = solidVertices.count
+        Self.push(into: &solidVertices, a, b, c)
+        openSolid?.vertexCount += 3
+        if openSolid?.indexStart != nil {
+            Self.push(into: &solidIndices, UInt32(base), UInt32(base + 1), UInt32(base + 2))
+        }
+    }
+
+    private static func push<Element>(
+        into elements: inout [Element], _ a: Element, _ b: Element, _ c: Element
+    ) {
+        elements.append(a)
+        elements.append(b)
+        elements.append(c)
     }
 
     /// 添字の列へ、形の点番号で頂点を積む。**同じ点は 1 度しか積まない。**
@@ -1467,10 +1503,13 @@ extension Canvas {
         // 外側の縁の角は、帯の縁の角と同じ式で置く
         let side1 = dot(rim[1], onScreen(across1)) > 0 ? across1 : -across1
         let side2 = dot(lastOffset, onScreen(across2)) > 0 ? across2 : -across2
-        var corners: [SIMD3<Float>] = [placed(rim[0]), center + side1 * radius]
-        for offset in rim.dropFirst(2).dropLast() { corners.append(placed(offset)) }
-        corners.append(center + side2 * radius)
-        for index in 1..<(corners.count - 1) {
+        // 周と同じ数の角を固定長で持つ (角ごとに配列を確保しない)
+        var corners = InlineArray<5, SIMD3<Float>>(repeating: .zero)
+        corners[0] = placed(rim[0])
+        corners[1] = center + side1 * radius
+        for index in 2..<(rim.count - 1) { corners[index] = placed(rim[index]) }
+        corners[rim.count - 1] = center + side2 * radius
+        for index in 1..<(rim.count - 1) {
             appendSolidStrokeTriangle(
                 corners[0], corners[index], corners[index + 1], shape: (shape, shape, shape),
                 camera: camera)
@@ -1579,15 +1618,14 @@ extension Canvas {
         // 被覆を兼ねる (細い線を広げたとき 1 未満・#1637)
         let coverage = solidStrokeCoverage
         defer { if coverage < 1 { openBatchHasThinCoverage = true } }
-        appendSolidVertex(
-            position: liftedTowardViewer(a, camera: camera), shapePosition: shape.0, normal: .zero,
-            isStroke: true, strokeCoverage: coverage, color: style.stroke)
-        appendSolidVertex(
-            position: liftedTowardViewer(b, camera: camera), shapePosition: shape.1, normal: .zero,
-            isStroke: true, strokeCoverage: coverage, color: style.stroke)
-        appendSolidVertex(
-            position: liftedTowardViewer(c, camera: camera), shapePosition: shape.2, normal: .zero,
-            isStroke: true, strokeCoverage: coverage, color: style.stroke)
+        beginSolidTriangle(readsUV: false)
+        let (uv, color) = (whiteUV, style.stroke)
+        func vertex(_ position: SIMD3<Float>, _ shapePosition: SIMD3<Float>) -> SolidVertex {
+            SolidVertex(
+                position: liftedTowardViewer(position, camera: camera), shapePosition: shapePosition,
+                normal: .zero, uv: uv, isStroke: true, strokeCoverage: coverage, color: color)
+        }
+        pushSolidTriangle(vertex(a, shape.0), vertex(b, shape.1), vertex(c, shape.2))
     }
 
     /// 線の頂点を、**見ている側へ視線に沿って**わずかに寄せる。

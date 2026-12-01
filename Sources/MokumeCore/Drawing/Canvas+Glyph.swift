@@ -723,16 +723,49 @@ extension Canvas {
         colors: (LinearRGBA, LinearRGBA, LinearRGBA),
         uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)? = nil
     ) {
+        guard beginFlatTriangles(readsUV: uvs != nil) else { return }
+        Self.pushTriangle(
+            into: &vertices, a, b, c, colors: colors, uvs: uvs ?? (whiteUV, whiteUV, whiteUV))
+    }
+
+    /// 平面の三角形を積む下準備。置けない (区間の外) なら注意して `false` を返す。
+    ///
+    /// **三角形を続けて積むときは、1 つ目の前に 1 度だけ通す** (#4253)。2 度目以降は何もしない — 列も読む面も
+    /// 変わらず、置き方の控え (``flatViewMemo``) を外すのは変換・視点・形の組み立ての旗の書き換えだけである。
+    /// **積む三角形が無い経路では通さない** (``beginFlat()`` は前の列を閉じうる)。
+    func beginFlatTriangles(readsUV: Bool) -> Bool {
         // 区間の外では、読む面も切り替えない (``Canvas/canPlace``・#1672)
-        guard canPlace else { return warnOutsideFrame(.placing) }
+        guard canPlace else {
+            warnOutsideFrame(.placing)
+            return false
+        }
         // **図形は白い区画を読む。** 直前に画像を描いていたら、その面を読んだままに
         // なるので戻す (変わらなければ何も起きない)
         beginFlat()
-        if uvs != nil { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
-        let uv = uvs ?? (whiteUV, whiteUV, whiteUV)
-        vertices.append(ShapeVertex(position: a, uv: uv.0, color: colors.0))
-        vertices.append(ShapeVertex(position: b, uv: uv.1, color: colors.1))
-        vertices.append(ShapeVertex(position: c, uv: uv.2, color: colors.2))
+        if readsUV { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
+        return true
+    }
+
+    /// 三角形 1 つを積む。下準備 (``beginFlatTriangles(readsUV:)``) は呼ぶ側が済ませる。
+    ///
+    /// 並びを `inout` で 1 度だけ受ける (#1783 の ``appendQuad(into:_:_:_:_:uvMin:uvMax:color:)`` と同じ)。
+    static func pushTriangle(
+        into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
+        colors: (LinearRGBA, LinearRGBA, LinearRGBA), uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)
+    ) {
+        vertices.append(ShapeVertex(position: a, uv: uvs.0, color: colors.0))
+        vertices.append(ShapeVertex(position: b, uv: uvs.1, color: colors.1))
+        vertices.append(ShapeVertex(position: c, uv: uvs.2, color: colors.2))
+    }
+
+    /// 1 色で、焼き場の白い区画を読む三角形 1 つを積む (輪郭・端点・角)。
+    static func pushTriangle(
+        into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
+        color: LinearRGBA, uv: SIMD2<Float>
+    ) {
+        vertices.append(ShapeVertex(position: a, uv: uv, color: color))
+        vertices.append(ShapeVertex(position: b, uv: uv, color: color))
+        vertices.append(ShapeVertex(position: c, uv: uv, color: color))
     }
 
     /// 点の囲みの箱 (xy が下限・zw が上限)。点が無ければ下限が無限・上限が負の無限になるので、呼ぶ側は

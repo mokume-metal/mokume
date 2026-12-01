@@ -710,15 +710,19 @@ extension Canvas {
         let uvOf = fillReadsUV ? Self.boxUV(of: outline.points) : nil
         let fillColor = fillVertexColor
         let colors = (fillColor, fillColor, fillColor)
+        // 変換は 1 度だけ読み、下準備も積む片があると決まってから 1 度だけ通す (#4253)
+        guard !pieces.isEmpty, beginFlatTriangles(readsUV: uvOf != nil) else { return }
+        let transform = flatTransform
+        let white = (whiteUV, whiteUV, whiteUV)
         for piece in pieces {
             let start = vertices.count
             let (a, b, c, d) = piece.corners
-            let placedA = flatTransform.placed(x: a.x, y: a.y)
-            let placedB = flatTransform.placed(x: b.x, y: b.y)
-            let placedC = flatTransform.placed(x: c.x, y: c.y)
-            let placedD = flatTransform.placed(x: d.x, y: d.y)
-            var first: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)?
-            var second: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)?
+            let placedA = transform.placed(x: a.x, y: a.y)
+            let placedB = transform.placed(x: b.x, y: b.y)
+            let placedC = transform.placed(x: c.x, y: c.y)
+            let placedD = transform.placed(x: d.x, y: d.y)
+            var first = white
+            var second = white
             if let uvOf {
                 let (uvA, uvB, uvC, uvD) = (
                     Self.clampedUV(uvOf(a)), Self.clampedUV(uvOf(b)), Self.clampedUV(uvOf(c)),
@@ -727,8 +731,8 @@ extension Canvas {
                 first = (uvA, uvB, uvC)
                 second = (uvA, uvC, uvD)
             }
-            appendTriangle(placedA, placedB, placedC, colors: colors, uvs: first)
-            appendTriangle(placedA, placedC, placedD, colors: colors, uvs: second)
+            Self.pushTriangle(into: &vertices, placedA, placedB, placedC, colors: colors, uvs: first)
+            Self.pushTriangle(into: &vertices, placedA, placedC, placedD, colors: colors, uvs: second)
             noteCoverage(piece.coverage, in: start..<vertices.count)
         }
     }

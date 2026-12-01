@@ -210,11 +210,11 @@ nonisolated enum Triangulation {
         var lapStart = ear
 
         while ring.count > 3, ear >= 0, attemptsLeft > 0 {
-            let previous = ring.previous[ear]
-            let next = ring.next[ear]
+            let previous = ring.nodes[ear].previous
+            let next = ring.nodes[ear].next
             attemptsLeft -= 1
             guard ring.isEar(previous, ear, next, comparisons: &comparisons) else {
-                ear = ring.nextConvex[ear]
+                ear = ring.nodes[ear].nextConvex
                 // 切れる角が 1 つも無い = 単純な多角形ではない。そこで止める
                 if ear == lapStart { break }
                 continue
@@ -227,7 +227,7 @@ nonisolated enum Triangulation {
         var isComplete = ring.count <= 3
         if ring.count == 3 {
             let last = ring.entry
-            let tip = (ring.vertex[ring.previous[last]], ring.vertex[last], ring.vertex[ring.next[last]])
+            let tip = (ring.vertex[ring.nodes[last].previous], ring.vertex[last], ring.vertex[ring.nodes[last].next])
             triangles.append(tip)
             // 最後に残った 3 点が裏返っているのは、途中で耳を取り違えた跡 (面積 0 に近いものは、
             // 一直線に潰れた残りで、そのまま返してよい)
@@ -826,19 +826,25 @@ extension Triangulation {
     }
 
     nonisolated fileprivate struct EarRing<Margin: EarMargin> {
+        /// 角 1 つのつながり。凸な角のリストに居ないときの前後は -1。
+        struct Node {
+            var previous: Int
+            var next: Int
+            var isConvex: Bool
+            var nextConvex: Int
+            var previousConvex: Int
+        }
+
         let points: [SIMD2<Float>]
         /// 位置ごとの点の番号。
         let vertex: [Int]
-        private(set) var previous: [Int]
-        private(set) var next: [Int]
+        /// 位置ごとのつながり。前後の角と、凸な角のリストでの前後を 1 つの要素にまとめて持つ (#4253)。
+        private(set) var nodes: [Node]
         /// 残っている角の数。
         private(set) var count: Int
         /// 残っている角のどれか。
         private(set) var entry = 0
 
-        private var isConvex: [Bool]
-        private(set) var nextConvex: [Int]
-        private var previousConvex: [Int]
         private var concave: ConcaveCorners
         /// 耳を塞ぐ点の数え方。
         private let margin: Margin
@@ -848,12 +854,12 @@ extension Triangulation {
             self.points = points
             self.margin = margin
             vertex = order
-            previous = (0..<total).map { ($0 + total - 1) % total }
-            next = (0..<total).map { ($0 + 1) % total }
+            nodes = (0..<total).map {
+                Node(
+                    previous: ($0 + total - 1) % total, next: ($0 + 1) % total, isConvex: false,
+                    nextConvex: -1, previousConvex: -1)
+            }
             count = total
-            isConvex = Array(repeating: false, count: total)
-            nextConvex = Array(repeating: -1, count: total)
-            previousConvex = Array(repeating: -1, count: total)
             concave = ConcaveCorners()
 
             var corners: [Int] = []
@@ -864,27 +870,27 @@ extension Triangulation {
                     corners.append(node)
                     continue
                 }
-                isConvex[node] = true
+                nodes[node].isConvex = true
                 if lastConvex >= 0 {
-                    nextConvex[lastConvex] = node
-                    previousConvex[node] = lastConvex
+                    nodes[lastConvex].nextConvex = node
+                    nodes[node].previousConvex = lastConvex
                 } else {
                     firstConvex = node
                 }
                 lastConvex = node
             }
             if firstConvex >= 0 {
-                nextConvex[lastConvex] = firstConvex
-                previousConvex[firstConvex] = lastConvex
+                nodes[lastConvex].nextConvex = firstConvex
+                nodes[firstConvex].previousConvex = lastConvex
             }
             concave = ConcaveCorners(corners: corners, total: total, vertex: vertex, points: points)
         }
 
         /// 出っ張った角か。**一直線の角と、数でない座標の角は凸と数えない。**
         private func turnsLeft(_ node: Int) -> Bool {
-            let a = points[vertex[previous[node]]]
+            let a = points[vertex[nodes[node].previous]]
             let b = points[vertex[node]]
-            let c = points[vertex[next[node]]]
+            let c = points[vertex[nodes[node].next]]
             return Triangulation.cross(b - a, c - b) > 0
         }
 
@@ -892,8 +898,8 @@ extension Triangulation {
         func firstConvex(from start: Int) -> Int {
             var node = start
             for _ in 0..<count {
-                if isConvex[node] { return node }
-                node = next[node]
+                if nodes[node].isConvex { return node }
+                node = nodes[node].next
             }
             return -1
         }
@@ -903,19 +909,19 @@ extension Triangulation {
         /// 見るのは**切り口の次の角を飛ばした先**である (earcut と同じ)。すぐ次の角を見ると、
         /// 同じ点から扇状に細い三角形を並べていく。
         mutating func cut(_ tip: Int) -> Int {
-            let before = previous[tip]
-            let after = next[tip]
-            let following = nextConvex[tip]
+            let before = nodes[tip].previous
+            let after = nodes[tip].next
+            let following = nodes[tip].nextConvex
             remove(tip)
             // 切った跡で面積を持たない角が生まれうるのは、切り口の前後だけ
             let (resume, dropped) = dropFlatCorners(from: before, untilClean: 2)
             if !dropped {
                 // 切り口の次の角 `after` より先で、いちばん近い凸な角
                 let candidate =
-                    isConvex[after]
-                    ? nextConvex[after]
-                    : isConvex[before] ? nextConvex[before] : following
-                if isConvex[candidate] { return candidate }
+                    nodes[after].isConvex
+                    ? nodes[after].nextConvex
+                    : nodes[before].isConvex ? nodes[before].nextConvex : following
+                if nodes[candidate].isConvex { return candidate }
                 // 凸な角が `tip` しか無かったか、`before` が凸でなくなった (自己交差した形)
             }
             return firstConvex(from: resume)
@@ -923,19 +929,19 @@ extension Triangulation {
 
         /// 角を周から外す。前後の角は形が変わるので、凸かどうかを見直す。
         private mutating func remove(_ node: Int) {
-            let before = previous[node]
-            let after = next[node]
-            next[before] = after
-            previous[after] = before
+            let before = nodes[node].previous
+            let after = nodes[node].next
+            nodes[before].next = after
+            nodes[after].previous = before
             count -= 1
             if entry == node { entry = after }
             // 外す角がまだ凸な角のリストにいるうちに見直す。凸になった前後の角は、
             // 外す角のすぐ前とすぐ後ろに入る
             reclassify(before, beside: node, ahead: true)
             reclassify(after, beside: node, ahead: false)
-            if isConvex[node] {
+            if nodes[node].isConvex {
                 unlinkConvex(node)
-                isConvex[node] = false
+                nodes[node].isConvex = false
             } else {
                 concave.remove(node)
             }
@@ -948,43 +954,43 @@ extension Triangulation {
         ///   - ahead: この角が `removed` の前にあるか。
         private mutating func reclassify(_ node: Int, beside removed: Int, ahead: Bool) {
             let convex = turnsLeft(node)
-            guard convex != isConvex[node] else { return }
-            isConvex[node] = convex
+            guard convex != nodes[node].isConvex else { return }
+            nodes[node].isConvex = convex
             guard convex else {
                 unlinkConvex(node)
                 concave.insert(node)
                 return
             }
             concave.remove(node)
-            if isConvex[removed] {
-                linkConvex(node, after: ahead ? previousConvex[removed] : removed)
+            if nodes[removed].isConvex {
+                linkConvex(node, after: ahead ? nodes[removed].previousConvex : removed)
                 return
             }
             // 外れる角が凸でなければ、周を遡って凸な角を探す。面積を持たない角を
             // 外したときにしか起きない
-            var search = previous[node]
-            while search != node, !isConvex[search] { search = previous[search] }
+            var search = nodes[node].previous
+            while search != node, !nodes[search].isConvex { search = nodes[search].previous }
             linkConvex(node, after: search)
         }
 
         private mutating func linkConvex(_ node: Int, after anchor: Int) {
             guard anchor != node else {
-                nextConvex[node] = node
-                previousConvex[node] = node
+                nodes[node].nextConvex = node
+                nodes[node].previousConvex = node
                 return
             }
-            let successor = nextConvex[anchor]
-            nextConvex[anchor] = node
-            previousConvex[node] = anchor
-            nextConvex[node] = successor
-            previousConvex[successor] = node
+            let successor = nodes[anchor].nextConvex
+            nodes[anchor].nextConvex = node
+            nodes[node].previousConvex = anchor
+            nodes[node].nextConvex = successor
+            nodes[successor].previousConvex = node
         }
 
         private mutating func unlinkConvex(_ node: Int) {
-            let before = previousConvex[node]
-            let after = nextConvex[node]
-            nextConvex[before] = after
-            previousConvex[after] = before
+            let before = nodes[node].previousConvex
+            let after = nodes[node].nextConvex
+            nodes[before].nextConvex = after
+            nodes[after].previousConvex = before
         }
 
         /// 面積を持たない角を、三角形を出さずに周から外す。返すのは見終えた次の位置と、
@@ -1007,18 +1013,18 @@ extension Triangulation {
             var clean = 0
             var dropped = false
             while count > 3, clean < run {
-                let a = points[vertex[previous[node]]]
+                let a = points[vertex[nodes[node].previous]]
                 let b = points[vertex[node]]
-                let c = points[vertex[next[node]]]
+                let c = points[vertex[nodes[node].next]]
                 if Triangulation.cross(b - a, c - b) == 0, dot(b - a, c - b) <= 0 {
-                    let before = previous[node]
+                    let before = nodes[node].previous
                     remove(node)
                     dropped = true
                     // 外した跡で、1 つ前の角が新たに潰れていないかを見直す
                     node = before
                     clean = 0
                 } else {
-                    node = next[node]
+                    node = nodes[node].next
                     clean += 1
                 }
             }

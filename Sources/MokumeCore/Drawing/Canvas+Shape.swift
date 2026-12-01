@@ -977,9 +977,10 @@ extension Canvas {
             }
             // 1 つの領域として引けない輪郭で、重なりが絵に出る置き方なら、型板の区間に入れる (記録のときに
             // 引かずに積んである・``Canvas/strokeOutlineAsStyled(_:discSegments:)``)
-            let stroke = shape.strokeRanges[index]
+            // `stacked` だけを読む (区間を丸ごと写さない)
+            let stacked = shape.strokeRanges[index].stacked
             let stencils =
-                !placed.isEmpty && stroke.stacked
+                !placed.isEmpty && stacked
                 && (rebuiltThin
                     || Self.overlapsShow(
                         blendMode: run.mode, shaded: run.paint.shader != nil,
