@@ -1466,7 +1466,11 @@ def image_difference(base: pathlib.Path, head: pathlib.Path) -> tuple[int, int, 
     base_size, base_pixels = decode_rgba(base)
     head_size, head_pixels = decode_rgba(head)
     if base_size != head_size:
-        raise SystemExit(f"{base.name} の大きさが前後で違う: {base_size} と {head_size}")
+        # **区間ごと止めずに、この 1 枚を全部違う絵として名指しする** (#4246)。止めると起点が
+        # 進まず、次の回も同じ区間で落ち続ける。画素を重ねられないので、差の大きさは測らない
+        print(f"{base.name} の大きさが前後で違う: {base_size} と {head_size} — 全画素を違うと数える")
+        count = len(head_pixels) // 4
+        return count, count, 255
     difference = absolute_difference(base_pixels, head_pixels)
     pixels, largest = difference_stats(difference)
     return pixels, len(difference) // 4, largest
@@ -1760,9 +1764,12 @@ def drift(
 ) -> int:
     """base の木を取り出し、両方で例の絵を描いて比べる。
 
-    **撮る経路 (`render`) をそのまま 2 回使う** — 撮る側と比べる側で描き方が割れると、
-    比べた絵が手元で撮る絵と別物になる。base は `git worktree` で `.build/` の下へ
-    取り出す (追跡されず、専用機の作業ディレクトリごと次のジョブが消す)。
+    **どちらの木も、その木の撮る経路 (`render`) で描く** — 撮る側と比べる側で描き方が割れると、
+    比べた絵が手元で撮る絵と別物になる。包み (`wrap` が足す `settings` など) は木の公開 API に
+    合わせた生成コードなので、head の包みで base を組むと、API の変わった区間で base の絵が
+    別物になる (#4238 の後に base が既定の大きさで描かれた・#4246)。base は `render_base` が
+    base の木のスクリプトで描く。base は `git worktree` で `.build/` の下へ取り出す
+    (追跡されず、専用機の作業ディレクトリごと次のジョブが消す)。
     """
     base_root = root / ".build" / "example-shots-base"
     _remove_worktree(root, base_root)
@@ -1789,8 +1796,10 @@ def drift(
         # OS の版の違いが誤報になる (冒頭の「指紋が見ていない範囲」)
         base_out, head_out = out / "base", out / "head"
         started = time.monotonic()
-        render(base_root, base_shots, base_out, bundle=False)
+        render_base(base_root, base_out)
         timings["base の build+render"] = time.monotonic() - started
+        # base の木の指紋で書かれた絵だけを比べる。指紋の作り方が区間の中で変わると名前が揃わない
+        base_shots = [shot for shot in base_shots if _rendered(base_out, shot)]
         started = time.monotonic()
         render(root, head_shots, head_out, bundle=False)
         timings["head の build+render"] = time.monotonic() - started
@@ -1804,6 +1813,36 @@ def drift(
         summary = drift_summary(compared, drifts, timings, base_rev, skipped)
         write_drift_record(record, summary, drifts)
     return 0
+
+
+# base の木のスクリプトを読み、その木の `collect` と `render` で描く。別のプロセスで走らせるのは、
+# スクリプトが兄弟 (`example_wrapping`) を `sys.path` から読むためで、同じプロセスでは読み込み済みの
+# head の兄弟が使い回される
+_RENDER_BASE = """
+import importlib.util, pathlib, sys
+root, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+spec = importlib.util.spec_from_file_location("example_shots_base", root / "scripts" / "example-shots.py")
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+module.render(root, module.collect(root), out, bundle=False)
+"""
+
+
+def render_base(base_root: pathlib.Path, out: pathlib.Path) -> None:
+    """base の木の絵を、**base の木の撮る道具**で `out` へ描く (#4246)。
+
+    木をまたいで保つ契約は `collect(root)` と `render(root, shots, out, bundle=…)` の 2 つだけ。
+    変えるときは、変える前の木を起点にした drift が 1 区間読めなくなることを踏まえる。
+    `--render` の口は使わない — ffmpeg の確認・GIF への束ね・止まった動きでの終了まで連れてくる。
+    """
+    subprocess.run(
+        [sys.executable, "-c", _RENDER_BASE, str(base_root), str(out)], cwd=base_root, check=True
+    )
+
+
+def _rendered(out: pathlib.Path, shot: Shot) -> bool:
+    return (out / shot.name).is_dir() if shot.is_motion else (out / f"{shot.name}.png").is_file()
 
 
 def _remove_worktree(root: pathlib.Path, path: pathlib.Path) -> None:

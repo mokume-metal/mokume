@@ -696,6 +696,72 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(compared, 1)
         self.assertEqual(asked, [self.shots[0].name])
 
+    def test_大きさが前後で違う絵は止めずに全画素違うと名指しする(self):
+        """止めると起点が進まず、次の回も同じ区間で落ち続ける (#4246)。"""
+        shot = self.shots[0]
+        write_png(self.base_out / f"{shot.name}.png", grey_rows(4, 3))
+        write_png(self.head_out / f"{shot.name}.png", grey_rows(2, 2))
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            drift = shots.measure_drift(self.base_out, self.head_out, shot)
+        self.assertEqual((drift.pixels, drift.total, drift.largest), (4, 4, 255))
+        self.assertIn("大きさが前後で違う", printed.getvalue())
+
+    # ---- base は base の木の撮る道具で描く (#4246)
+
+    def run_drift(self, base_writes):
+        """`drift()` を GPU なしで回す。base の木のスクリプトを起こす呼び出しだけが `base_writes` の絵を書く。"""
+        calls, rendered = [], []
+
+        def run(argv, **kwargs):
+            calls.append((argv, kwargs))
+            if "-c" in argv:
+                out = Path(argv[-1])
+                out.mkdir(parents=True, exist_ok=True)
+                for shot in base_writes:
+                    write_png(out / f"{shot.name}.png", grey_rows())
+            return subprocess.CompletedProcess(argv, 0)
+
+        def render(root, shots_, out, bundle=True):
+            rendered.append(root)
+            out.mkdir(parents=True, exist_ok=True)
+            for shot in shots_:
+                write_png(out / f"{shot.name}.png", grey_rows())
+
+        compared = []
+        real_compare = shots.compare_trees
+
+        def compare(base_shots, head_shots, base_out, head_out):
+            compared.append([shot.name for shot in base_shots])
+            return real_compare(base_shots, head_shots, base_out, head_out)
+
+        with mock.patch.object(shots.subprocess, "run", side_effect=run), \
+                mock.patch.object(shots, "collect", return_value=self.shots), \
+                mock.patch.object(shots, "render", side_effect=render), \
+                mock.patch.object(shots, "compare_trees", side_effect=compare), \
+                mock.patch.object(shots, "_remove_worktree"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            code = shots.drift(self.root, self.shots, "BASE", self.root / "out")
+        return code, calls, rendered, compared
+
+    def test_base_は_base_の木のスクリプトで描き_head_の包みを使わない(self):
+        """head の包みで base を組むと、API の変わった区間で base の絵が別物になる (#4238 の後)。"""
+        code, calls, rendered, _ = self.run_drift(self.shots)
+        self.assertEqual(code, 0)
+        base_root = self.root / ".build" / "example-shots-base"
+        self.assertEqual(rendered, [self.root])  # head の道具で描くのは head だけ
+        scripted = [(argv, kwargs) for argv, kwargs in calls if "-c" in argv]
+        self.assertEqual(len(scripted), 1)
+        argv, kwargs = scripted[0]
+        self.assertEqual(argv[-2], str(base_root))
+        self.assertEqual(kwargs.get("cwd"), base_root)
+        self.assertIn('root / "scripts" / "example-shots.py"', argv[argv.index("-c") + 1])
+
+    def test_base_に絵の無い指紋は比べない(self):
+        """指紋の作り方が区間の中で変わると名前が揃わない。欠けた絵を読んで落とさない。"""
+        code, _, _, compared = self.run_drift(self.shots[:1])
+        self.assertEqual(code, 0)
+        self.assertEqual(compared, [[self.shots[0].name]])
+
     # ---- 撮り直し済みの絵は名指しから外す (#3445)
 
     def changed_shot(self, record_image):
