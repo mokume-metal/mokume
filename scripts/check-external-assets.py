@@ -291,11 +291,18 @@ def probe(url: str) -> Failure | None:
 
     **HEAD ではなく GET で引く。** HEAD に 405 を返す配信があり、その 405 を死活の
     判定に混ぜると生きている資産まで赤くなる。本文は読み捨てる。
+
+    **HTML を返す指し先は、引けても画像として死んでいる** (#4261)。Gyazo の閲覧ページ
+    (`https://gyazo.com/<id>`) は 200 で HTML を返し、GitHub は画像を描かない。転送の後の
+    応答の型を見るので、画像へ転送する URL (`gyazo.com/<id>.png`) は通る。HTML だけを赤に
+    するのは、画像や動画を `application/octet-stream` で返す配信があるため。
     """
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
             response.read(1)
+            if response.headers.get_content_type() == "text/html":
+                return Failure("画像でなく HTML のページ (text/html) を返す", False)
         return None
     except urllib.error.HTTPError as error:
         # 例外そのものが応答なので閉じる (site_source.py の Source.read と同じ理由)

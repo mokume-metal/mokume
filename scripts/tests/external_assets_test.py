@@ -26,6 +26,7 @@
 import importlib.util
 import subprocess
 import contextlib
+import email.message
 import io
 import ssl
 import tempfile
@@ -150,6 +151,26 @@ class ProbeTest(unittest.TestCase):
         failure = assets.probe("https://mokume-does-not-exist.invalid/a.png")
         self.assertIsNotNone(failure)
         self.assertTrue(failure.transient)
+
+    def answer(self, content_type):
+        response = mock.MagicMock()
+        response.__enter__.return_value = response
+        response.headers = email.message.Message()
+        response.headers["Content-Type"] = content_type
+        return mock.patch.object(assets.urllib.request, "urlopen", return_value=response)
+
+    def test_HTML_を返す指し先は画像として死んでいる(self):
+        """Gyazo の閲覧ページは 200 で HTML を返し、ノートで画像が出なかった (#4261)。"""
+        with self.answer("text/html; charset=utf-8"):
+            failure = assets.probe("https://gyazo.com/21340d2c71923b61beca3c80236180fe")
+        self.assertIsNotNone(failure)
+        self.assertIn("HTML", failure.reason)
+        self.assertFalse(failure.transient)
+
+    def test_画像と型の曖昧な応答は生きている(self):
+        for content_type in ("image/png", "video/mp4", "application/octet-stream"):
+            with self.subTest(content_type), self.answer(content_type):
+                self.assertIsNone(assets.probe("https://i.gyazo.com/a.png"))
 
 
 def http_error(url, code, headers=None):

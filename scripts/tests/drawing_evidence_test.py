@@ -242,6 +242,63 @@ class DrawingEvidenceTest(unittest.TestCase):
         r = self.run_script(body=body)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
+    # --- 画像の記法が Gyazo の閲覧ページを指す (#4261) ------------------------
+    #
+    # 閲覧ページは HTML を返し、GitHub は画像を描かない。release.py がそのまま「この版の絵」へ
+    # 写すので、v0.51.0・v0.54.0 のノートで絵が出なかった
+
+    PAGE = "https://gyazo.com/21340d2c71923b61beca3c80236180fe"
+
+    def test_閲覧ページを指す画像の記法は赤く_直し先を示す(self):
+        forms = {
+            "markdown": f"![midi-and-note]({self.PAGE})",
+            "表の中": f"| before | ![before]({self.PAGE}) 左上が隠れる |",
+            "img タグ": f'<img src="{self.PAGE}" width="480">',
+            "www": "![a](https://www.gyazo.com/abc)",
+            "クエリ付き": f"![a]({self.PAGE}?t=1)",
+            "山括弧": f"![a](<{self.PAGE}>)",
+            "video タグ": f'<video src="{self.PAGE}" controls></video>',
+            "source タグ": f'<video controls>\n<source src="{self.PAGE}" type="video/mp4">\n</video>',
+            "参照形式": f"![after][shot]\n\n[shot]: {self.PAGE}",
+            "参照形式 (省略)": f"![Shot][]\n\n[shot]: {self.PAGE}",
+        }
+        for name, body in forms.items():
+            with self.subTest(name):
+                r = self.run_script(body=f"## 絵\n\n{body}\n")
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("閲覧ページ", r.stderr)
+                self.assertIn("i.gyazo.com", r.stderr)
+                self.assertNotIn("ok:", r.stdout)
+        r = self.run_script(body=f"![a]({self.PAGE})")
+        self.assertIn(self.PAGE, r.stderr)
+
+    def test_閲覧ページを指す画像の記法は_描画に触れなくても_ラベルがあっても赤い(self):
+        for name, kw in {"描画の外": {"files": OTHER_FILES}, "ラベル": {"labels": ["no-visual-change"]}}.items():
+            with self.subTest(name):
+                r = self.run_script(body=f"![a]({self.PAGE})", **kw)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("閲覧ページ", r.stderr)
+
+    def test_画像の実体_閲覧ページへのリンク_コードブロックの中の見本は止めない(self):
+        forms = {
+            "画像の実体": "![a](https://i.gyazo.com/21340d2c71923b61beca3c80236180fe.png)",
+            "リンク": f"![a](https://i.gyazo.com/x.png) [元のページ]({self.PAGE})",
+            "裸の URL": f"![a](https://i.gyazo.com/x.png) {self.PAGE}",
+            "見本": f"![a](https://i.gyazo.com/x.png)\n\n```\n![悪い例]({self.PAGE})\n```",
+            # release.py もコメントを除いてから絵を拾うので、ノートへは写らない
+            "コメントの中": f"![a](https://i.gyazo.com/x.png)\n<!--\n![旧]({self.PAGE})\n-->",
+            # 画像へ転送される形 (301 / 302 で i.gyazo.com の image/png に着く)
+            "raw": f"![a]({self.PAGE}/raw)",
+            "拡張子付き": f"![a]({self.PAGE}.png)",
+            "max_size": f"![a]({self.PAGE}/max_size/400)",
+            # 参照形式でもリンクとして使うだけなら絵ではない
+            "参照形式のリンク": f"![a](https://i.gyazo.com/x.png) [元][p]\n\n[p]: {self.PAGE}",
+        }
+        for name, body in forms.items():
+            with self.subTest(name):
+                r = self.run_script(body=body)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     # --- 赤くしてはいけないとき -------------------------------------------
 
     def test_逃がしのラベルが付いていれば通る(self):
@@ -569,6 +626,14 @@ class IssueBodyTest(unittest.TestCase):
 
     def test_絵があれば通る(self):
         r = self.check("`Shapes.metal` の漏れ\n\n<img src=\"https://i.gyazo.com/abc.png\" width=\"480\">")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_閲覧ページを指す画像の記法は_描画を名指ししなくても赤い(self):
+        """#4261。宣言があっても、画像として壊れた記法は直させる。"""
+        r = self.check("設定の話\n\n![a](https://gyazo.com/abc)\n\n絵: なし — 描画に関わらない")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("閲覧ページ", r.stderr)
+        r = self.check("設定の話\n\n![a](https://i.gyazo.com/abc.png)")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_宣言があれば通る(self):

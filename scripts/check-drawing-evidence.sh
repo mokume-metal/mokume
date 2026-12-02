@@ -37,7 +37,7 @@
 # 作る) よう案内する。これも 0 で抜ける — 案内であって判定ではない。
 #
 #   0  通過・判定できず・PR を作る前の案内
-#   1  描画に触れているのに絵が無い
+#   1  描画に触れているのに絵が無い・画像の記法が Gyazo の閲覧ページを指している (#4261)
 #   2  判定の道具が壊れている (描画のパスの一覧を読めない)
 set -euo pipefail
 
@@ -83,6 +83,49 @@ has_evidence() {
     -e 'https?://[^[:space:])"]+\.(png|jpe?g|gif|webp|avif|mp4|mov|webm)' \
     -e 'https?://(i\.)?gyazo\.com/' \
     -e 'https://github\.com/user-attachments/' <<<"$live"
+}
+
+# 画像の記法が Gyazo の閲覧ページ (https://gyazo.com/<id>) を指していれば、その URL を並べて
+# 1 で止める (#4261)。閲覧ページは text/html を返すので GitHub は画像を描かないが、has_evidence は
+# 絵として数え、release.py はそのまま「この版の絵」へ写す。閲覧ページも 200 を返すので死活の
+# 検査 (check-external-assets.py) にも掛からない。**描画に触れるか・逃がしのラベルかに関わらず
+# 止める** — 画像として壊れているのは同じで、絵の担い手は貼られた絵しか見られない。
+# 画像の記法でないリンク ([見る](https://gyazo.com/<id>)) と裸の URL は、開けば絵に届くので止めない
+reject_gyazo_pages() { # 標準入力 = 本文
+  local live pages
+  live=$(markdown_live_lines)
+  # 閲覧ページは `gyazo.com/<id>` の後ろに何も無いか、? / # だけが続く形。`/raw`・`.png`・
+  # `/max_size/…` は画像へ転送されるので数えない。拾うのは画像の記法・img / video / source の
+  # src・参照形式の画像 (`![a][ref]` の定義) で、HTML コメントの中は release.py と同じく見ない
+  pages=$(perl -0777 -ne '
+    s/<!--.*?-->//gs;
+    my $page = qr{https?://(?:www\.)?gyazo\.com/[0-9A-Za-z]+(?:[?#][^\s)"\x27>]*)?(?=[\s)"\x27>]|\z)}i;
+    my (%found, %defs);
+    $found{$1} = 1 while /!\[[^\]]*\]\(\s*<?($page)/g;
+    $found{$1} = 1 while /<(?:img|video|source)\b[^>]*?\bsrc\s*=\s*["\x27]?($page)/gi;
+    $defs{lc $1} = $2 while /^[ ]{0,3}\[([^\]]+)\]:[ \t]*<?($page)/mg;
+    while (/!\[([^\]]*)\](?!\()(?:\[([^\]]*)\])?/g) {
+      my $label = lc(defined $2 && length $2 ? $2 : $1);
+      $found{$defs{$label}} = 1 if exists $defs{$label};
+    }
+    print "$_\n" for sort keys %found;
+  ' <<<"$live")
+  [ -z "$pages" ] && return 0
+  cat >&2 <<EOF
+drawing-evidence: 差し戻し — 画像の記法が Gyazo の閲覧ページを指していて、画像として表示されない
+
+閲覧ページ (https://gyazo.com/<id>) は HTML を返します。画像は https://i.gyazo.com/<id>.<拡張子> です:
+
+$(sed 's/^/  /' <<<"$pages")
+
+拡張子は oEmbed で引けます (返る url が thumb なら、拡張子を .png から順に HEAD で確かめる):
+
+  curl -s 'https://api.gyazo.com/api/oembed?url=https://gyazo.com/<id>'
+
+本文を直すと pr-gate が付け直します。撮って上げる道具 (example-shots.py --upload・
+.claude/skills/visual-evidence/) は最初から i.gyazo.com の URL を返します。
+EOF
+  exit 1
 }
 
 # PR がまだ無いブランチで、作る前に絵とラベルの要否を知らせる (#2153)。
@@ -180,6 +223,7 @@ mentioned_drawing_files() { # 標準入力 = 本文
 check_issue_body() { # $1=本文のファイル
   local body live mentioned declared
   body=$(cat "$1" 2>/dev/null) || give_up "本文 $1 を読めなかった"
+  reject_gyazo_pages <<<"$body"
   if has_evidence <<<"$body"; then
     say "ok: Issue の本文に絵がある"
     exit 0
@@ -288,6 +332,8 @@ fi
 # 成功した回の stderr も捨てない — 事前取得が効かず取り直した警告 (pr_view_json) はここに出る
 if [ -s "$pr_err" ]; then cat "$pr_err" >&2; fi
 rm -f "$pr_err"
+
+jq -r '.body // ""' <<<"$pr_json" | reject_gyazo_pages
 
 if jq -e --arg l "$ESCAPE_LABEL" '.labels[]? | select(.name == $l)' >/dev/null <<<"$pr_json"; then
   say "$ESCAPE_LABEL による例外 PR (絵は変わらないという申告)"
