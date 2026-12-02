@@ -94,11 +94,22 @@ has_evidence() {
 reject_gyazo_pages() { # 標準入力 = 本文
   local live pages
   live=$(markdown_live_lines)
-  # 該当が無いときの grep の 1 を、set -e と pipefail の下で落ちに化かさない
-  pages=$(grep -oEi \
-    -e '!\[[^]]*\]\([[:space:]]*<?https?://(www\.)?gyazo\.com/[^)[:space:]>]+' \
-    -e '<img[^>]*src=["'\'']?https?://(www\.)?gyazo\.com/[^"'\''[:space:]>]+' <<<"$live" \
-    | grep -oEi 'https?://(www\.)?gyazo\.com/[^)"'\''[:space:]>]+' | sort -u) || true
+  # 閲覧ページは `gyazo.com/<id>` の後ろに何も無いか、? / # だけが続く形。`/raw`・`.png`・
+  # `/max_size/…` は画像へ転送されるので数えない。拾うのは画像の記法・img / video / source の
+  # src・参照形式の画像 (`![a][ref]` の定義) で、HTML コメントの中は release.py と同じく見ない
+  pages=$(perl -0777 -ne '
+    s/<!--.*?-->//gs;
+    my $page = qr{https?://(?:www\.)?gyazo\.com/[0-9A-Za-z]+(?:[?#][^\s)"\x27>]*)?(?=[\s)"\x27>]|\z)}i;
+    my (%found, %defs);
+    $found{$1} = 1 while /!\[[^\]]*\]\(\s*<?($page)/g;
+    $found{$1} = 1 while /<(?:img|video|source)\b[^>]*?\bsrc\s*=\s*["\x27]?($page)/gi;
+    $defs{lc $1} = $2 while /^[ ]{0,3}\[([^\]]+)\]:[ \t]*<?($page)/mg;
+    while (/!\[([^\]]*)\](?!\()(?:\[([^\]]*)\])?/g) {
+      my $label = lc(defined $2 && length $2 ? $2 : $1);
+      $found{$defs{$label}} = 1 if exists $defs{$label};
+    }
+    print "$_\n" for sort keys %found;
+  ' <<<"$live")
   [ -z "$pages" ] && return 0
   cat >&2 <<EOF
 drawing-evidence: 差し戻し — 画像の記法が Gyazo の閲覧ページを指していて、画像として表示されない

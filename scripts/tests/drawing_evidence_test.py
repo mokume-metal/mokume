@@ -254,7 +254,13 @@ class DrawingEvidenceTest(unittest.TestCase):
             "markdown": f"![midi-and-note]({self.PAGE})",
             "表の中": f"| before | ![before]({self.PAGE}) 左上が隠れる |",
             "img タグ": f'<img src="{self.PAGE}" width="480">',
-            "www": f"![a](https://www.gyazo.com/abc)",
+            "www": "![a](https://www.gyazo.com/abc)",
+            "クエリ付き": f"![a]({self.PAGE}?t=1)",
+            "山括弧": f"![a](<{self.PAGE}>)",
+            "video タグ": f'<video src="{self.PAGE}" controls></video>',
+            "source タグ": f'<video controls>\n<source src="{self.PAGE}" type="video/mp4">\n</video>',
+            "参照形式": f"![after][shot]\n\n[shot]: {self.PAGE}",
+            "参照形式 (省略)": f"![Shot][]\n\n[shot]: {self.PAGE}",
         }
         for name, body in forms.items():
             with self.subTest(name):
@@ -279,6 +285,14 @@ class DrawingEvidenceTest(unittest.TestCase):
             "リンク": f"![a](https://i.gyazo.com/x.png) [元のページ]({self.PAGE})",
             "裸の URL": f"![a](https://i.gyazo.com/x.png) {self.PAGE}",
             "見本": f"![a](https://i.gyazo.com/x.png)\n\n```\n![悪い例]({self.PAGE})\n```",
+            # release.py もコメントを除いてから絵を拾うので、ノートへは写らない
+            "コメントの中": f"![a](https://i.gyazo.com/x.png)\n<!--\n![旧]({self.PAGE})\n-->",
+            # 画像へ転送される形 (301 / 302 で i.gyazo.com の image/png に着く)
+            "raw": f"![a]({self.PAGE}/raw)",
+            "拡張子付き": f"![a]({self.PAGE}.png)",
+            "max_size": f"![a]({self.PAGE}/max_size/400)",
+            # 参照形式でもリンクとして使うだけなら絵ではない
+            "参照形式のリンク": f"![a](https://i.gyazo.com/x.png) [元][p]\n\n[p]: {self.PAGE}",
         }
         for name, body in forms.items():
             with self.subTest(name):
