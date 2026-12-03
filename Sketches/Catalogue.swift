@@ -110,4 +110,8 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "jump-and-scroll") { JumpAndScroll() },
     // シーンごとの値の束を、いまの見た目から次へ移す作例。書き出しはキーを押す前の (シーン 1 の) 1 枚で、台帳には「走っても落ちない」として載る
     ReferenceSketch(name: "scenes-and-looks") { ScenesAndLooks() },
+    // 入門の 2D。README とトップページの作例に載せる (#4264)
+    ReferenceSketch(name: "dots-and-ripples") { DotsAndRipples() },
+    ReferenceSketch(name: "noise-and-threads") { NoiseAndThreads() },
+    ReferenceSketch(name: "branches-and-wind") { BranchesAndWind() },
 ]
