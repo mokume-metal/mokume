@@ -13,8 +13,8 @@ SPDX-License-Identifier: MIT
 写さない。重ねる量を増やすと二重管理になる (ADR-0001 原則 9)。API の説明は参照の面
 (documentation/mokume/) が持ち、ここは入口に徹する (#3412)。
 
-  README と共有: 34337801 (図形とスタイル)・c4b16442 (ポストエフェクト)・
-  a1df70eb (立体と光)・e3407232 (粒と力)・b31b34d1 (GPU の場)・bf9796f5 (保存で差し替わる)
+  README と共有: 34337801 (図形とスタイル)・6bdc7377 (波紋の点)・3fe9b820 (ノイズの糸)・
+  ce34f6d1 (再帰の木)・a1df70eb (立体と光)・bf9796f5 (保存で差し替わる)
 
 **節に置くコード片は参照スケッチ (Sketches/) からの抜粋で、出典へリンクする。** 抜粋に
 `@main` を含めない — check-entry.py は `@main` を持つ塊を「最初の 1 本」として雛形と
@@ -832,14 +832,46 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
 
         <section class="feature wide" aria-labelledby="f-range">
           <div class="feature-text">
-            <p class="tag" translate="no">// 02 · 3D · particles · GPU</p>
-            <h3 id="f-range">2D から 3D・粒・GPU まで、同じ書き味で</h3>
+            <p class="tag" translate="no">// 02 · 2D · noise · recursion · 3D</p>
+            <h3 id="f-range">はじめの 1 本から 3D まで、同じ書き味で</h3>
             <p>
-              立体と光も、粒と力も、GPU で計算した場も、仕上げのにじみも、2D と同じ <code>fill</code> と
-              <code>push</code> / <code>pop</code> のまま書き足せる。下の絵は、どれも 1 ファイルの参照スケッチが描いたもの。
+              <code>for</code> と <code>sin</code> だけで描ける波紋から、<code>noise</code> の流れに沿って積もる糸、
+              自分を呼んで枝分かれする木、光の当たる立体まで、2D と同じ <code>fill</code> と
+              <code>push</code> / <code>pop</code> のまま書き足せる。粒・GPU の計算・仕上げのにじみも同じ形で書ける。
+              下の絵は、どれも 1 ファイルの参照スケッチが描いたもの。
             </p>
           </div>
           <ul class="sketchbook">
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/DotsAndRipples.swift">
+                <img
+                  src="https://i.gyazo.com/6bdc7377d8f3bb2ca9e5669caeb52825.webp"
+                  width="480"
+                  height="270"
+                  alt="格子に並んだ点が、中心から外へ広がる波紋に合わせてふくらんだりしぼんだりし、輪ごとに青から紫へ色が移ろう" />
+                <span class="label">波紋の点 <code translate="no">DotsAndRipples</code></span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/NoiseAndThreads.swift">
+                <img
+                  src="https://i.gyazo.com/3fe9b8205db55f0714adab7727c08b0f.webp"
+                  width="480"
+                  height="270"
+                  alt="暗い背景に、青緑から紫の細い線が流れに沿って積もり、絹糸のような模様が育っていく" />
+                <span class="label">ノイズの流れと糸 <code translate="no">NoiseAndThreads</code></span>
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/BranchesAndWind.swift">
+                <img
+                  src="https://i.gyazo.com/ce34f6d11049445bedeab8c3f312174d.webp"
+                  width="480"
+                  height="270"
+                  alt="生成りの背景に、枝分かれを繰り返した木が立ち、桃色の花をつけた梢が風に揺れる" />
+                <span class="label">再帰の木と風 <code translate="no">BranchesAndWind</code></span>
+              </a>
+            </li>
             <li>
               <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SolidsAndLight.swift">
                 <img
@@ -851,39 +883,9 @@ JS や WebGL が無ければ飾りを出さず、文字とリンクだけで読�
               </a>
             </li>
             <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/SparksAndForces.swift">
-                <img
-                  src="https://i.gyazo.com/e3407232bafed2fe7f49bdfef740a29e.webp"
-                  width="480"
-                  height="270"
-                  alt="円の上を向かい合って回る 2 つの噴き口から橙の粒が出て、2 本の腕のような渦を描く" />
-                <span class="label">粒と力 <code translate="no">SparksAndForces</code></span>
-              </a>
-            </li>
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/FieldAndFlow.swift">
-                <img
-                  src="https://i.gyazo.com/b31b34d167a305a409b771281a2251d8.webp"
-                  width="640"
-                  height="360"
-                  alt="光を受けた起伏のように青緑の谷と琥珀の尾根が流れて形を変え、その上を等高線が走る。頂に照準が置かれ、下の帯がその行の断面を描く" />
-                <span class="label">GPU で計算した場 <code translate="no">FieldAndFlow</code></span>
-              </a>
-            </li>
-            <li>
-              <a href="https://github.com/mokume-metal/mokume/blob/main/Sketches/GlowAndDetail.swift">
-                <img
-                  src="https://i.gyazo.com/c4b16442441d68c13a63ae69b4db81fc.gif"
-                  width="480"
-                  height="270"
-                  alt="放射状の線が回りながら、にじみの強さが周期的に強くなったり弱くなったりする" />
-                <span class="label">にじみと細かさ <code translate="no">GlowAndDetail</code></span>
-              </a>
-            </li>
-            <li>
               <a class="more" href="https://github.com/mokume-metal/mokume/tree/main/Sketches">
                 <strong>Sketches/ →</strong>
-                <span>文字・画像・音・通信ほか、領域ごとの参照スケッチ</span>
+                <span>粒・GPU の計算・にじみ・文字・画像・音・通信ほか、領域ごとの参照スケッチ</span>
               </a>
             </li>
           </ul>

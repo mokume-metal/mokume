@@ -25,8 +25,8 @@ Swift と Metal で、絵と動きをつくるクリエイティブコーディ�
 
 | | |
 | --- | --- |
-| <img src="https://i.gyazo.com/c4b16442441d68c13a63ae69b4db81fc.gif" width="400" alt="放射状の線が回りながら、にじみの強さが周期的に強くなったり弱くなったりする"><br>ポストエフェクト | <img src="https://i.gyazo.com/a1df70eb0294c3ee5aa50a930e898e1a.webp" width="400" alt="床の上に円柱・円錐・輪・箱・球が並び、視点が回るにつれて光の当たる面と影の向きが変わる"><br>3D とライティング |
-| <img src="https://i.gyazo.com/e3407232bafed2fe7f49bdfef740a29e.webp" width="400" alt="円の上を向かい合って回る 2 つのエミッターから橙のパーティクルが出て、2 本の腕のような渦を描く"><br>パーティクルと力 | <img src="https://i.gyazo.com/b31b34d167a305a409b771281a2251d8.webp" width="400" alt="光を受けた起伏のように青緑の谷と琥珀の尾根が流れて形を変え、その上を等高線が走る。頂に照準が置かれ、下の帯がその行の断面を描く"><br>GPU で計算した場 |
+| <img src="https://i.gyazo.com/6bdc7377d8f3bb2ca9e5669caeb52825.webp" width="400" alt="格子に並んだ点が、中心から外へ広がる波紋に合わせてふくらんだりしぼんだりし、輪ごとに青から紫へ色が移ろう"><br>波紋の点 (はじめての 1 本に) | <img src="https://i.gyazo.com/3fe9b8205db55f0714adab7727c08b0f.webp" width="400" alt="暗い背景に、青緑から紫の細い線が流れに沿って積もり、絹糸のような模様が育っていく"><br>ノイズの流れと糸 |
+| <img src="https://i.gyazo.com/ce34f6d11049445bedeab8c3f312174d.webp" width="400" alt="生成りの背景に、枝分かれを繰り返した木が立ち、桃色の花をつけた梢が風に揺れる"><br>再帰の木と風 | <img src="https://i.gyazo.com/a1df70eb0294c3ee5aa50a930e898e1a.webp" width="400" alt="床の上に円柱・円錐・輪・箱・球が並び、視点が回るにつれて光の当たる面と影の向きが変わる"><br>3D とライティング |
 
 ソースは [Sketches](Sketches) にあります。短い API の例は `mokume examples` で探せます。
 
