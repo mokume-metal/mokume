@@ -126,6 +126,11 @@ nonisolated struct SVGNestedViewportTests {
         "overflow='hidden'", "overflow='scroll'", "overflow='clip'", "overflow='HIDDEN'", "style='overflow: hidden'",
         "overflow='visible' style='overflow: hidden'", "overflow='hidden visible'", "overflow='revert'",
         "style='overflow: revert-layer'",
+        // 2 値と個別の性質は、最初の値 = `overflow-x` で両方の軸を決める (Chrome・WebKit と同じ・#4218)
+        "style='overflow: hidden visible'", "style='overflow-x: hidden'", "overflow='visible' style='overflow-x: hidden'",
+        "style='overflow-x: visible; overflow: hidden'", "style='overflow-y: visible'", "style='overflow-x: revert'",
+        // `overflow-x` は CSS の性質で、表示属性ではない (ブラウザも属性を読まず、既定の hidden のまま)
+        "overflow-x='visible'",
     ])
     func clippingOverflowValuesClip(written: String) throws {
         let drawing = try document(
@@ -142,6 +147,24 @@ nonisolated struct SVGNestedViewportTests {
         let visible = try document(
             "<style>.panel { overflow: visible }</style>\(overflowing.replacingOccurrences(of: "<svg ", with: "<svg class='panel' "))")
         #expect(visible.viewportClips.isEmpty)
+        let visibleX = try document(
+            "<style>.panel { overflow-x: visible }</style>\(overflowing.replacingOccurrences(of: "<svg ", with: "<svg class='panel' "))")
+        #expect(visibleX.viewportClips.isEmpty, "規則の overflow-x も読む (#4218)")
+    }
+
+    @Test("overflow-x の読めない値は捨てたと名乗り、下の宣言 (既定の hidden) のまま切る")
+    func unreadableOverflowXIsNamed() throws {
+        let drawing = try document(
+            "<svg x='40' y='40' width='80' height='60' style='overflow-x: hidden visible'><rect x='-20' y='-20' width='120' height='100' fill='white'/></svg>")
+        #expect(clips(drawing) == 1)
+        #expect(!drawing.skipped.isEmpty, "2 語は overflow-x の文法の外")
+    }
+
+    @Test("overflow-x: inherit は親の値を取る")
+    func inheritedOverflowX() throws {
+        let drawing = try document(
+            "<svg x='0' y='0' width='240' height='160' overflow='visible'><svg x='40' y='40' width='80' height='60' style='overflow-x: inherit'><rect x='-20' y='-20' width='120' height='100' fill='white'/></svg></svg>")
+        #expect(drawing.viewportClips.isEmpty)
     }
 
     // MARK: - 切り抜きの範囲を持たない
@@ -163,6 +186,11 @@ nonisolated struct SVGNestedViewportTests {
         "overflow='visible'", "overflow='auto'", "style='overflow: visible'", "style='overflow: auto'",
         "overflow='hidden' style='overflow: visible'", "style='overflow: initial'", "style='overflow: unset'",
         "overflow='auto visible'",
+        // 最初の値 = `overflow-x` が切らない値なら、`overflow-y` が切る値でも切らない (#4218)
+        "overflow='visible hidden'", "style='overflow: visible hidden'", "style='overflow: auto clip'",
+        "style='overflow-x: visible; overflow-y: hidden'", "overflow='visible' style='overflow-y: hidden'",
+        "style='overflow-x: visible'", "style='overflow-x: auto'", "style='overflow: hidden; overflow-x: visible'",
+        "style='overflow-x: initial'",
     ])
     func visibleOverflowIsQuiet(written: String) throws {
         let drawing = try document(

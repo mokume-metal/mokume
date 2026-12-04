@@ -776,13 +776,18 @@ nonisolated enum SVGFile {
                     sizes[property, default: []].append(value)
                     continue
                 }
-                guard SVGFile.properties.contains(property) else { continue }
+                guard SVGFile.properties.contains(property) || SVGFile.cssProperties.contains(property) else { continue }
+                // 表示枠の切り抜きは矩形 1 つで、`overflow-x` が両方の軸を決める (Chrome・WebKit と同じ)。`overflow-y` は
+                // 絵に効かないので、読んで捨てる (#4218)
+                if property == "overflow-y" { continue }
                 let reading = read(property, value, in: inherited)
                 if case .unreadable = reading {
                     unreadable.append(SVGFile.valueNote(property, value))
                     continue
                 }
-                for longhand in property == "marker" ? SVGFile.markerLonghands : [property] {
+                // `overflow` と `overflow-x` は同じ値を決めるので、後に勝った宣言が残るよう同じ所へ置く
+                let slots = property == "overflow-x" ? ["overflow"] : [property]
+                for longhand in property == "marker" ? SVGFile.markerLonghands : slots {
                     winners[longhand] = reading
                 }
             }
@@ -832,7 +837,7 @@ nonisolated enum SVGFile {
             case "initial": return Self.initial(of: property)
             case "unset", "revert", "revert-layer":
                 // `overflow` の `revert` は UA の規則に戻る。入れ子の `svg` では `hidden` なので切る (#2879)
-                if property == "overflow", lowered != "unset" { return .set { _, own in own.clipsOverflow = true } }
+                if property == "overflow" || property == "overflow-x", lowered != "unset" { return .set { _, own in own.clipsOverflow = true } }
                 return SVGFile.inheritedProperties.contains(property) ? .inherit : Self.initial(of: property)
             default: break
             }
@@ -923,16 +928,12 @@ nonisolated enum SVGFile {
                 guard let isDisplayed = SVGFile.parseDisplay(value) else { return .unreadable }
                 return .set { _, own in own.isDisplayed = isDisplayed }
             case "overflow":
-                // 切る値は `hidden`・`scroll`・`clip`。`visible`・`auto` は切らない。2 つ書く形 (`hidden visible`) は、
-                // どちらかの軸が切るなら両方の軸で切る (表示枠の切り抜きは 4 隅の四角形で、軸ごとには切らない)。
-                // 値の外は無かったものとして、下の宣言のまま (#2879)
-                let words = lowered.split(whereSeparator: \.isWhitespace)
-                let known: Set<String> = ["visible", "hidden", "clip", "scroll", "auto"]
-                guard (1...2).contains(words.count), words.allSatisfy({ known.contains(String($0)) }) else {
-                    return .unreadable
-                }
-                let clips = words.contains { ["hidden", "clip", "scroll"].contains(String($0)) }
-                return .set { _, own in own.clipsOverflow = clips }
+                // 切る値は `hidden`・`scroll`・`clip`。`visible`・`auto` は切らない。2 つ書く形 (`visible hidden`) は、
+                // 最初の値 (= `overflow-x`) で両方の軸を決める。表示枠の切り抜きは 4 隅の四角形で、Chrome と WebKit も
+                // 軸ごとには切らず `overflow-x` で決める (#4218)。値の外は無かったものとして、下の宣言のまま (#2879)
+                return Self.readOverflow(lowered, maxWords: 2)
+            case "overflow-x":
+                return Self.readOverflow(lowered, maxWords: 1)
             case _ where SVGFile.effectProperties.contains(property) || property == "marker":
                 // 文法の外の値を「効果あり」へ倒さず、無かったものとして名乗る (#2410)
                 guard let present = SVGFile.parseEffect(property, value) else { return .unreadable }
@@ -941,6 +942,17 @@ nonisolated enum SVGFile {
                 // 読む性質 (`properties`) の外は `resolve` が弾くので、ここへは来ない
                 return .set { _, _ in }
             }
+        }
+
+        /// `overflow` (`maxWords` が 2) と `overflow-x` (1) の値を読む。切るかは最初の語で決める。
+        private static func readOverflow(_ lowered: String, maxWords: Int) -> Reading {
+            let words = lowered.split(whereSeparator: \.isWhitespace).map(String.init)
+            let known: Set<String> = ["visible", "hidden", "clip", "scroll", "auto"]
+            guard (1...maxWords).contains(words.count), words.allSatisfy(known.contains), let first = words.first else {
+                return .unreadable
+            }
+            let clips = ["hidden", "clip", "scroll"].contains(first)
+            return .set { _, own in own.clipsOverflow = clips }
         }
 
         /// 性質の初めの値 (`initial`)。描けない効果は `none` (`mix-blend-mode` は `normal`) で、効果なし。
@@ -968,7 +980,7 @@ nonisolated enum SVGFile {
             case "stroke-dasharray": return .set { context, _ in context.isDashed = false }
             case "visibility": return .set { context, _ in context.isVisible = true }
             case "display": return .set { _, own in own.isDisplayed = true }
-            case "overflow": return .set { _, own in own.clipsOverflow = false }
+            case "overflow", "overflow-x": return .set { _, own in own.clipsOverflow = false }
             default: return .effect(false)  // `clip-path`・`mask`・`filter`・`marker*`・`mix-blend-mode`
             }
         }
@@ -1425,6 +1437,9 @@ nonisolated enum SVGFile {
         "display", "overflow", "clip-path", "mask", "filter", "marker", "marker-start", "marker-mid",
         "marker-end", "mix-blend-mode",
     ]
+
+    /// CSS (規則・`style` 属性) からだけ読む性質。SVG の表示属性ではないので、属性に書いてもブラウザは読まない。
+    private static let cssProperties: Set<String> = ["overflow-x", "overflow-y"]
 
     /// 要素の `transform` 属性を読んで掛ける要素 (`svg` は読まない)。
     private static let transformedElements: Set<String> = [
