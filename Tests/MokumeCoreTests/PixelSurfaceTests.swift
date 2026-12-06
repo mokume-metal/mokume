@@ -317,6 +317,21 @@ struct ColorTableTests {
         #expect(image.workingPixels == expected(frame))
     }
 
+    @Test("カメラの形の 640×480 の CVPixelBuffer を書いた絵と、100 万画素以上で CPU へ写した絵が、8 bit の並びを経た値とビットまで同じ (#4252)")
+    func cameraSizedFramesKeepTheirBits() throws {
+        let gpu = try RenderDevice()
+        let canvas = try CanvasFixture.make(gpu: gpu, width: 32, height: 32)
+        for (width, height) in [(640, 480), (side, side)] {
+            let frame = try PixelSurfaceDecodeTests.cameraFrame(width: width, height: height)
+            let image = try canvas.createImage(width, height)
+            image.write(frame)
+            #expect((image.surfaceInput != nil) == (width * height >= Image.metalInputMinimumPixels))
+            #expect(
+                PixelSurfaceDecodeTests.bits(image.workingPixels)
+                    == PixelSurfaceDecodeTests.bits(expected(frame)), "\(width)×\(height)")
+        }
+    }
+
     @Test("GPU の準備が使えなくても、表を CPU で引いて同じ値を届ける")
     func preparationFallback() throws {
         let gpu = try RenderDevice()
@@ -341,5 +356,73 @@ struct ColorTableTests {
         image.write(try #require(PixelSurface(try Self.surface(width: 8, height: 8), conversion: table)))
         #expect(image.surfaceInput == nil)
         #expect(image.uploadGeneration == generation)
+    }
+}
+
+/// 面を CPU で作業空間へ戻す (#4252)。8 bit の並びを経ずに 1 回の走査で引いて線形にした値が、8 bit の並び
+/// (`converted()`) を経て戻した値とビットまで同じこと。GPU は要らない。
+@Suite("面を CPU で作業空間へ戻す")
+struct PixelSurfaceDecodeTests {
+    /// 面の裏付きの BGRA の `CVPixelBuffer` (カメラが渡すのと同じ形) を作り、位置から決めた色で塗る。
+    /// アルファのバイトは `alpha(x, y)` (既定は 255)。
+    static func cameraFrame(
+        width: Int, height: Int, alpha: (Int, Int) -> UInt8 = { _, _ in 255 }
+    ) throws -> PixelSurface {
+        var made: CVPixelBuffer?
+        let properties: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()]
+        #expect(
+            CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, properties as CFDictionary, &made)
+                == kCVReturnSuccess)
+        let buffer = try #require(made)
+        CVPixelBufferLockBaseAddress(buffer, [])
+        let base = try #require(CVPixelBufferGetBaseAddress(buffer)).assumingMemoryBound(to: UInt8.self)
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        for y in 0..<height {
+            for x in 0..<width {
+                let pixel = base + y * rowBytes + x * 4
+                pixel[0] = UInt8(TableMapping.hash(x, y, 0, 5) & 255)
+                pixel[1] = UInt8(TableMapping.hash(x, y, 0, 6) & 255)
+                pixel[2] = UInt8(TableMapping.hash(x, y, 0, 7) & 255)
+                pixel[3] = alpha(x, y)
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, [])
+        let surface = try #require(CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue())
+        return try #require(
+            PixelSurface(unsafeBitCast(surface, to: IOSurface.self), conversion: TableMapping.scrambledTable))
+    }
+
+    static func bits(_ texels: [SIMD4<Float16>]) -> [UInt64] {
+        texels.map { unsafeBitCast($0, to: UInt64.self) }
+    }
+
+    @Test("640×480・行に詰め物のある 13×7・1×1 の面で、書き先へ戻す形も確保して返す形も、8 bit の並びを経た値とビットまで同じ")
+    func matchesTheEightBitRoute() throws {
+        for (width, height) in [(640, 480), (13, 7), (1, 1)] {
+            let surface = try Self.cameraFrame(width: width, height: height)
+            if width == 13 { #expect(surface.lease.surface.bytesPerRow > width * 4, "行の詰め物が無く、行の間隔を確かめられない") }
+            let expected = Self.bits(OutputStage.decode(surface.converted()))
+            #expect(Self.bits(surface.decoded()) == expected, "\(width)×\(height) 確保して返す")
+            var pixels = [SIMD4<Float16>](repeating: SIMD4(repeating: .nan), count: width * height)
+            surface.decode(into: &pixels)
+            #expect(Self.bits(pixels) == expected, "\(width)×\(height) 書き先へ戻す")
+        }
+    }
+
+    @Test("アルファのバイトが 255 でない面 (0・128 ほかの混在) も読まずに不透明として戻し、アルファのバイトが 255 の面とビットまで同じ")
+    func ignoresTheAlphaByte() throws {
+        let (width, height) = (13, 7)
+        let opaque = try Self.cameraFrame(width: width, height: height)
+        let translucent = try Self.cameraFrame(width: width, height: height) { x, y in
+            [0, 128, 1, 254, 77][(x + y * width) % 5]
+        }
+        let expected = Self.bits(opaque.decoded())
+        #expect(Self.bits(translucent.decoded()) == expected, "確保して返す")
+        var pixels = [SIMD4<Float16>](repeating: SIMD4(repeating: .nan), count: width * height)
+        translucent.decode(into: &pixels)
+        #expect(Self.bits(pixels) == expected, "書き先へ戻す")
+        #expect(pixels.allSatisfy { $0.w == 1 }, "アルファが 1 でない画素がある")
+        // 規範の 8 bit の並びも、アルファのバイトを読まずに 255 を置く
+        #expect(translucent.converted().bytes == opaque.converted().bytes)
     }
 }
