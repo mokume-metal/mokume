@@ -172,9 +172,10 @@ nonisolated final class ListenerStatus: Sendable {
                 + "about 1 ms) may have been dropped. Said once per sender")
     }
 
-    private func tellOnce(_ key: String, _ message: String) {
+    /// 理由 `key` ごとに 1 度だけ知らせる。文面 `message` は、知らせるときだけ組み立てる。
+    func tellOnce(_ key: String, _ message: @autoclosure () -> String) {
         let first = told.withLock { $0.insert(key).inserted }
-        if first { warn(message) }
+        if first { warn(message()) }
     }
 }
 

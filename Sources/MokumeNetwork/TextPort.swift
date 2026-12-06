@@ -264,10 +264,10 @@ public class TextPort: Inlet {
         clients.broadcast(text)
     }
 
-    /// 理由ごとに 1 度だけ知らせる。
-    func tellOnce(_ key: String, _ message: String) {
+    /// 理由 `key` ごとに 1 度だけ知らせる。文面 `message` は、知らせるときだけ組み立てる。
+    func tellOnce(_ key: String, _ message: @autoclosure () -> String) {
         guard told.insert(key).inserted else { return }
-        warn(message)
+        warn(message())
     }
 
     /// 知らせた理由を忘れる。次に同じことが起きたら、また知らせる。
