@@ -119,7 +119,8 @@ nonisolated enum DecimalText {
 
     /// 前後の空白 (改行を含む) を落とした文字。
     ///
-    /// 両端が落とす空白でないと分かる綴り (``skipsTrimming(_:)``) は、新しい文字を作らずそのまま返す。
+    /// 両端が落とす空白でないと分かる綴り (``skipsTrimming(_:)``) は、空白を落とす処理 (`trimmingCharacters`) を
+    /// 通さずにそのまま返す。落とすものが無くても、その処理を通すと時間がかかる。
     static func trimmed(_ text: String) -> String {
         skipsTrimming(text) ? text : text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
