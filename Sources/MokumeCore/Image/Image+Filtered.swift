@@ -115,14 +115,15 @@ extension Image {
         }
         if let failure { throw failure }
         let filtered = try canvas.target.readPixels()
-        var pixels: [SIMD4<Float16>] = []
-        pixels.reserveCapacity(width * height)
-        for index in 0..<(width * height) {
-            let base = index * 4
-            pixels.append(
-                SIMD4(
-                    filtered.components[base], filtered.components[base + 1],
-                    filtered.components[base + 2], filtered.components[base + 3]))
+        let count = width * height
+        // 成分の並びは画素ごとに RGBA の順で、半精度のビットのまま画素の並びへ写す。足りなければ止める
+        precondition(filtered.components.count >= count * 4, "filtered: the workspace returned too few pixels")
+        let pixels = [SIMD4<Float16>](unsafeUninitializedCapacity: count) { buffer, initialized in
+            filtered.components.withUnsafeBytes { source in
+                UnsafeMutableRawPointer(buffer.baseAddress!)
+                    .copyMemory(from: source.baseAddress!, byteCount: count * MemoryLayout<SIMD4<Float16>>.stride)
+            }
+            initialized = count
         }
         return try Image(width: width, height: height, pixels: pixels, gpu: gpu)
     }
