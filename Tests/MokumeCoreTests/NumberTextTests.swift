@@ -91,6 +91,48 @@ struct NumberTextTests {
         #expect(read.said?.contains("not a number") == true, "\(door) \(text.debugDescription): 知らせが無い")
     }
 
+    // MARK: - 空白を落とす近道 (#4255)
+
+    /// 前後に空白の無い綴りは、新しい文字を作る `trimmingCharacters` を通らない。通っても通らなくても、
+    /// 読んだ値は空白を落としてから読んだものと同じ。
+    @Test(
+        "float は前後の空白の有無にかかわらず、空白を落としてから読んだのと同じ値を返す",
+        arguments: [
+            "1", "+1e3", "-0.0", "9007199254740993.0", "2.5", "abc", "", "3\u{0}abc",
+            " 7", "7 ", "\t-3\n", "\r\n42\r\n", "\u{3000}12\u{3000}", "\u{3000}12", "12\u{3000}",
+            "\u{2028}5", "5\u{85}", " ", "\u{3000}", "1\u{301}", "\u{A0}1e3\u{A0}",
+        ])
+    func floatMatchesTrimmedReading(text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(
+            DecimalText.float(text).map(\.bitPattern) == DecimalText.spelled(trimmed).map(\.bitPattern),
+            "\(text.debugDescription)")
+    }
+
+    @Test(
+        "int は前後の空白の有無にかかわらず、綴りの値を桁のまま返す",
+        arguments: [
+            ("+1e3", 1000), (" +1e3 ", 1000), ("\u{3000}+1e3\t", 1000), ("-0.0", 0), ("\n-0.0\r\n", 0),
+            ("9007199254740993.0", 9_007_199_254_740_993), (" 9007199254740993.0\u{3000}", 9_007_199_254_740_993),
+            ("100e-2", 1), ("00120.500e1", 1205), (".5e1", 5), ("5.", 5), ("0.0e999", 0),
+            ("-9223372036854775808", Int.min), ("9223372036854775807", Int.max),
+            ("9223372036854775808", nil), ("1e19", nil), ("2.5", nil), ("1.0000000000000001", nil),
+            ("12\u{301}", nil), ("", nil), (" ", nil), ("\u{3000}", nil), ("abc", nil),
+        ] as [(String, Int?)])
+    func intKeepsDigits(text: String, value: Int?) {
+        #expect(DecimalText.int(text) == value, "\(text.debugDescription)")
+    }
+
+    @Test("空白を落とす処理を飛ばすのは、両端のバイトが ASCII の図形文字の綴りだけ")
+    func skipsTrimmingOnlyForGraphicEdges() {
+        for text in ["1", "+1e3", "-0.0", "9007199254740993.0", "abc", "1 2", "~!"] {
+            #expect(DecimalText.skipsTrimming(text), "\(text.debugDescription)")
+        }
+        for text in ["", " 1", "1 ", "\t1", "1\n", "\r1", "\u{3000}1", "1\u{3000}", "1\u{301}", "\u{85}1", "\u{7F}1"] {
+            #expect(!DecimalText.skipsTrimming(text), "\(text.debugDescription)")
+        }
+    }
+
     // MARK: - ファイルから
 
     /// 検査ごとに別の置き場。終わったら消す。
