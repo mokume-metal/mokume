@@ -126,6 +126,14 @@ nonisolated enum CommandFailure: Error, Equatable {
     /// 起動することになる ([#1055](https://github.com/mokume-metal/mokume/issues/1055))。
     case productNotBuilt(product: String, path: String)
     case toolchainMissing(String)
+    /// `swift` (xcrun の代理) が、Command Line Tools を使えずに答えなかった。`said` は xcrun / xcode-select が
+    /// 標準エラーで名乗った 1 行 (``Toolchain/unavailability(in:)`` が当てたもの)、`developerDirectory` は
+    /// 子の環境の `DEVELOPER_DIR` (立っていなければ `nil`)。
+    ///
+    /// **``toolchainMissing(_:)`` と分ける。** macOS では `/usr/bin/swift` が常に在るので、Command Line
+    /// Tools が無くても `env` は 127 にならない。**``toolchainFailed(command:status:)`` へ落とさない** —
+    /// そちらは打ち直せば理由が読めるとしか言えず、直し方を名乗らない (#4263)。
+    case toolchainUnavailable(said: String, developerDirectory: String?)
     /// 子 (`swift`・スケッチ) を起こす場所が使えなかった — 無い・ディレクトリでない・入れない。
     /// **子が無いのではない。**
     ///
@@ -494,6 +502,11 @@ nonisolated enum CommandFailure: Error, Equatable {
             """
         case .toolchainMissing(let tool):
             "Cannot find \(tool). Install the Xcode command line tools"
+        case .toolchainUnavailable(let said, let developerDirectory):
+            """
+            The Xcode command line tools cannot be used: \(said)
+            \(Self.toolchainUnavailableAdvice(developerDirectory: developerDirectory).joined(separator: "\n"))
+            """
         case .placeUnusable(let tool, let place, let presence):
             """
             Could not start \(tool) in \(place): \(presence.reason)
@@ -513,6 +526,20 @@ nonisolated enum CommandFailure: Error, Equatable {
             It said why on standard error; run that command in the sketch's directory to see it again
             """
         }
+    }
+
+    /// Command Line Tools を使えないときの直し方。`run` / `watch` の失敗と `doctor` の行が共有する。
+    ///
+    /// `DEVELOPER_DIR` が立っていれば、xcode-select の選択より先に効くことも言う — そのときは入れ直しても直らない。
+    /// 文ごとに返す (`run` は行に、`doctor` は 1 行に並べる)。
+    static func toolchainUnavailableAdvice(developerDirectory: String?) -> [String] {
+        let advice = "`xcode-select --install` installs them, and `xcode-select -p` shows which ones are in use"
+        guard let developerDirectory else { return [advice] }
+        return [
+            advice,
+            "DEVELOPER_DIR is set (\(developerDirectory)) and takes precedence over what xcode-select chose"
+                + " — point it at the tools, or unset it",
+        ]
     }
 
     /// ``renderOutputShort(destination:expected:shortfall:)`` の、何が足りなかったかの 1 行。
