@@ -298,9 +298,10 @@ public final class OSCPort: Inlet {
         }
     }
 
-    private func tellOnce(_ key: String, _ message: String) {
+    /// 理由 `key` ごとに 1 度だけ知らせる。文面 `message` は、知らせるときだけ組み立てる。
+    func tellOnce(_ key: String, _ message: @autoclosure () -> String) {
         guard toldSending.insert(key).inserted else { return }
-        warn(message)
+        warn(message())
     }
 
     /// 送れる OSC のパケットの最大 (バイト)。パケットは 4 バイトの倍数なので、datagram の上限

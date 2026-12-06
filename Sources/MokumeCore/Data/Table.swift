@@ -618,8 +618,8 @@ public struct TableRow: Sendable {
         return cells[column]
     }
 
-    private func number(_ column: Int?, named name: String) -> Float {
-        TableValues.number(cell(column), row: index, named: name)
+    private func number(_ column: Int?, named name: @autoclosure () -> String) -> Float {
+        TableValues.number(cell(column), row: index, named: name())
     }
 }
 
@@ -648,10 +648,12 @@ enum TableValues {
     }
 
     /// セルの文字を数にする (`getFloat` の口が共有する)。`text` が `nil` (無い列・表の外の行) なら、
-    /// 解く側が既に知らせているので黙って NaN。数でない文字は、列ごとに 1 度知らせて NaN。
-    static func number(_ text: String?, row: Int, named name: String) -> Float {
+    /// 解く側が既に知らせているので黙って NaN。数でない文字は、列ごとに 1 度知らせて NaN。列の名前 `name` は、
+    /// 知らせるときだけ組み立てる。
+    static func number(_ text: String?, row: Int, named name: @autoclosure () -> String) -> Float {
         guard let text else { return .nan }
         if let value = DecimalText.float(text) { return value }
+        let name = name()
         warnOnce(
             .notANumber(column: name),
             "getFloat(): row \(row), column \(name) holds \"\(text)\", which is not a number. "
@@ -661,10 +663,11 @@ enum TableValues {
 
     /// セルの文字を整数にする (`getInt` の口が共有する)。丸めずに、綴りの値が整数で `Int` に収まる
     /// ときだけ読む (``DecimalText/int(_:)``)。`text` が `nil` なら黙って 0、読めなければ列ごとに
-    /// 1 度知らせて 0。
-    static func integer(_ text: String?, row: Int, named name: String) -> Int {
+    /// 1 度知らせて 0。列の名前 `name` は、知らせるときだけ組み立てる。
+    static func integer(_ text: String?, row: Int, named name: @autoclosure () -> String) -> Int {
         guard let text else { return 0 }
         if let value = DecimalText.int(text) { return value }
+        let name = name()
         warnOnce(
             .notAnInteger(column: name),
             "getInt(): row \(row), column \(name) holds \"\(text)\", which is not an integer that "

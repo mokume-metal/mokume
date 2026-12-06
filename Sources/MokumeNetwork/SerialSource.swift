@@ -149,8 +149,8 @@ nonisolated enum SerialDevice {
 ///
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
 nonisolated final class SerialReader: @unchecked Sendable {
-    // `@unchecked Sendable`: 可変の状態 (``reading``・``lines``・``hasRun``・``stopped``・``told``) は
-    // ``queue`` の上でだけ触る。
+    // `@unchecked Sendable`: 可変の状態 (``reading``・``lines``・``hasRun``・``stopped``・``told``・
+    // ``buffer``) は ``queue`` の上でだけ触る。
 
     /// 1 行のバイト数の上限。TCP の行と同じ。
     static let lineLimit = 65536
@@ -176,6 +176,8 @@ nonisolated final class SerialReader: @unchecked Sendable {
     private var told: Set<String> = []
     /// 開いている番号を閉じ終えたか (読み取りの知らせを畳むと閉じる)。
     private let closing = DispatchGroup()
+    /// 読み取りに使い回す置き場 (``chunk`` バイト)。
+    private var buffer = [UInt8](repeating: 0, count: SerialReader.chunk)
 
     /// - Parameters:
     ///   - path: ポートの経路。
@@ -260,9 +262,8 @@ nonisolated final class SerialReader: @unchecked Sendable {
     /// 読めるものが無くなるまで読む。終わり (0) か転んだら、抜かれたとみなす。
     private func drain(_ descriptor: Int32) {
         guard !stopped, reading != nil else { return }
-        var buffer = [UInt8](repeating: 0, count: Self.chunk)
         while true {
-            let count = read(descriptor, &buffer, buffer.count)
+            let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
             if count > 0 {
                 deliver(buffer[..<count])
                 continue
@@ -272,6 +273,20 @@ nonisolated final class SerialReader: @unchecked Sendable {
             if count < 0, code == EAGAIN { return }
             lost()
             return
+        }
+    }
+
+    /// 読みに行く回を `times` 回、知らせを待たずに待ち行列の上で続けて起こす。検査が、読むたびの確保を数える口。
+    /// 開いていなければ何もしない。
+    func drainNow(times: Int) {
+        queue.sync {
+            guard let reading else { return }
+            let descriptor = Int32(reading.handle)
+            var done = 0
+            while done < times {
+                drain(descriptor)
+                done += 1
+            }
         }
     }
 
