@@ -513,6 +513,24 @@ nonisolated final class FileVoice: @unchecked Sendable {
         let since = count - anchorElapsed
         let end = Double(length)
         var made = 0
+        if copied <= 2 {
+            // よくある 1〜2 チャンネルは、出力と器のポインタをループの外で引く
+            let anchorPosition = self.anchorPosition
+            let rate = self.rate
+            let looping = self.looping
+            let first = copied > 0 ? output[0].mData?.assumingMemoryBound(to: Float.self) : nil
+            let second = copied > 1 ? output[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            let firstSource = channels[0]
+            let secondSource = channels[copied > 1 ? 1 : 0]
+            while made < frames {
+                let place = FileRate.position(from: anchorPosition, elapsed: since + made, rate: rate)
+                if !looping, place >= end { break }
+                if let first { first[made] = read(firstSource, at: place) }
+                if let second { second[made] = read(secondSource, at: place) }
+                made += 1
+            }
+            return made
+        }
         while made < frames {
             let place = FileRate.position(from: anchorPosition, elapsed: since + made, rate: rate)
             if !looping, place >= end { break }
@@ -659,6 +677,18 @@ nonisolated final class FileVoice: @unchecked Sendable {
         _ output: UnsafeMutableAudioBufferListPointer, channels copied: Int, made: Int,
         by envelope: FileEnvelope
     ) {
+        if copied <= 2 {
+            // よくある 1〜2 チャンネルは、出力のポインタをループの外で引く
+            let first = copied > 0 ? output[0].mData?.assumingMemoryBound(to: Float.self) : nil
+            let second = copied > 1 ? output[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            let count = self.count
+            for index in 0..<made {
+                let gain = envelope.gain(atPlayed: count + index)
+                if let first { first[index] *= gain }
+                if let second { second[index] *= gain }
+            }
+            return
+        }
         for index in 0..<made {
             let gain = envelope.gain(atPlayed: count + index)
             for channel in 0..<copied {
