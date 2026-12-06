@@ -283,6 +283,52 @@ nonisolated struct PathValueTests {
         let near = try #require(lines.nearestPoint(to: [offset + 5, offset]))
         #expect(near == Vector2(offset + 5, offset - 0.3), "off=\(offset): \(near)")
     }
+
+    @Test("円の中心から問うと、中心と半径によらず最初の辺の中点を返す (頂点の丸めは半径の大きさで効く)")
+    func nearestPointTieAtCircleCentreForAnyCircle() throws {
+        func firstEdgeIsNearest(_ centre: Vector2, _ radius: Float) throws -> Bool {
+            let circle = Path(Circle(center: centre, radius: radius))
+            let points = circle.subpaths[0].points
+            // 最初の辺だけの道で問うた答え (その辺の上の最寄り) と同じ点か
+            let firstEdge = Path(subpaths: [
+                Path.Subpath(points: [points[0], points[1]], isClosed: false, isCurveStep: [true, true])
+            ])
+            return try circle.nearestPoint(to: centre) == #require(firstEdge.nearestPoint(to: centre))
+        }
+        // 中心の座標が 0 に近い頂点を作る円: 頂点の座標は小さくても、丸めは中心と半径の大きさで効く
+        for centre in [Vector2(-50, 0), Vector2(-100, 0), Vector2(-200, 0)] {
+            #expect(try firstEdgeIsNearest(centre, abs(centre.x)), "中心 \(centre)")
+        }
+        // 中心と半径を振る (決め打ちの種の線形合同法)
+        var state: UInt64 = 4286
+        func next(_ range: ClosedRange<Double>) -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            return range.lowerBound + (range.upperBound - range.lowerBound) * Double(state >> 11) / Double(UInt64(1) << 53)
+        }
+        // 半径が中心の座標より大きい円 (頂点と中心の差が座標より大きい) を後半に厚く
+        var missed: [String] = []
+        for (count, exponents) in [(1000, -1.0...4.0), (2000, 2.0...4.0)] {
+            for _ in 0..<count {
+                let centre = Vector2(Float(next(-1000...1000)), Float(next(-1000...1000)))
+                let radius = Float(pow(10, next(exponents)))
+                if try !firstEdgeIsNearest(centre, radius) { missed.append("中心 \(centre) 半径 \(radius)") }
+            }
+        }
+        #expect(missed.isEmpty, "\(missed.count) 回: \(missed.prefix(3))")
+    }
+
+    @Test("片方の軸だけ座標が大きくても、もう一方の軸の向きで本当に近いほうを返す")
+    func nearestPointTieMarginIsPerAxis() throws {
+        func lines(_ x: Float, _ above: Float, _ below: Float) -> Path {
+            Path(subpaths: [
+                Path.Subpath(points: [[x, above], [x + 10, above]], isClosed: false, isCurveStep: [false, false]),
+                Path.Subpath(points: [[x, below], [x + 10, below]], isClosed: false, isCurveStep: [false, false]),
+            ])
+        }
+        // x は 1e6 (刻み 0.0625) でも、y の差 0.05 は y の刻みより十分大きい本物の差
+        #expect(lines(1e6, 0.1, -0.05).nearestPoint(to: [1e6 + 5, 0]) == Vector2(1e6 + 5, -0.05))
+        #expect(lines(1e4, 1e-3, -5e-4).nearestPoint(to: [1e4 + 5, 0]) == Vector2(1e4 + 5, -5e-4))
+    }
 }
 
 /// `createPath { }` で道を記録し、`shape(_:)` で描く (#3561)。
