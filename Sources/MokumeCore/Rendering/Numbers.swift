@@ -323,7 +323,8 @@ import MokumeDiagnostics
             readbackAllocations += 1
         }
         let contents = self.contents
-        for index in 0..<count { readback[index] = contents[index] }
+        // 要素数は直前で count に揃えてあり、面も count 個の Float を持つ
+        readback.withUnsafeMutableBufferPointer { $0.baseAddress!.update(from: contents, count: $0.count) }
         return readback
     }
 
