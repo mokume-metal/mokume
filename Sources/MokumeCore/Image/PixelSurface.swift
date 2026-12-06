@@ -99,7 +99,11 @@ public nonisolated struct PixelSurface: Sendable {
         }
     }
 
-    /// 表を CPU で引いて、``DisplayImage`` にする。GPU で引いた結果と bit が同じ。
+    /// 表を CPU で引いた色を、8 bit の ``DisplayImage`` で返す。アルファのバイトは読まず、いつも 255 を置く。
+    ///
+    /// 絵へ書く道はこれを通らない (``decode(into:)``・``decoded()`` を使う)。この結果を
+    /// ``OutputStage/decode(_:into:)`` に通した値は ``decode(into:)``・``decoded()`` の結果とも、GPU で表を
+    /// 引いた結果とも bit が同じなので、検査の規範として残す。
     func converted() -> DisplayImage {
         let surface = lease.surface
         let (width, height, rowBytes) = (surface.width, surface.height, surface.bytesPerRow)
