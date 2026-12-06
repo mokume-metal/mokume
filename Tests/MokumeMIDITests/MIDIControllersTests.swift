@@ -106,4 +106,33 @@ struct MIDIControllersTests {
         // 送った表は最後に入れた値を持つ
         #expect(table.value(controller: 999 % 128, channel: 999 % 16 + 1) == 999 % 128)
     }
+
+    @Test("受け口 (MIDIInbox.receive) に CC を 1 件ずつ入れても、受けるスレッドで確保が起きない")
+    @MainActor
+    func receivingControlChangesDoesNotAllocate() throws {
+        // 出来事の列は上限まで埋まると古いものを捨てて入れ替えるので、先に上限を超えるまで入れて、列と表の置き場を
+        // 作り終えておく
+        let inbox = MIDIInbox(name: "cc", state: .running, capacity: 16)
+        var index = 0
+        while index < 64 {
+            inbox.receive(.controlChange(channel: 1, controller: index % 128, value: 1), hostTime: UInt64(index))
+            index += 1
+        }
+        let allocations = try #require(
+            ThreadAllocations.count {
+                var index = 0
+                while index < 1000 {
+                    inbox.receive(
+                        .controlChange(channel: index % 16 + 1, controller: index % 128, value: index % 128),
+                        hostTime: UInt64(index))
+                    index += 1
+                }
+            }, "確保を数える口が無い")
+        #expect(allocations == 0, "確保 \(allocations) 回")
+        // 表は受けた CC を持ち、列は上限まで溜めて古いものを捨てている
+        let taken = inbox.take()
+        #expect(taken.controllers?.value(controller: 999 % 128, channel: 999 % 16 + 1) == 999 % 128)
+        #expect(taken.messages.count == 16)
+        #expect(inbox.messages.overflowed == 64 + 1000 - 16)
+    }
 }
