@@ -811,17 +811,20 @@ import MokumeDiagnostics
         if let pixelMirror, pixelMirror.holdsWrittenBackPixels { try judgeDroppedWork() }
         let mirror = try mirrorForReading()
         try judgeDroppedWork()
-        let componentsPerRow = width * 4
-        var components = [Float16](repeating: 0, count: componentsPerRow * height)
+        let count = width * 4 * height
+        let rowBytes = width * Self.bytesPerPixel
         let source = mirror.storage.contents()
-        components.withUnsafeMutableBytes { destination in
-            let base = destination.baseAddress!
+        precondition(
+            MemoryLayout<Float16>.stride * 4 == Self.bytesPerPixel && mirror.bytesPerRow >= rowBytes
+                && mirror.storage.length >= (height - 1) * mirror.bytesPerRow + rowBytes)
+        // 全行を写して全要素を初期化するので、0 で埋めずに確保する
+        let components = [Float16](unsafeUninitializedCapacity: count) { buffer, initialized in
+            let destination = UnsafeMutableRawPointer(buffer.baseAddress!)
             for row in 0..<height {
-                base.advanced(by: row * componentsPerRow * 2)
-                    .copyMemory(
-                        from: source.advanced(by: row * mirror.bytesPerRow),
-                        byteCount: width * Self.bytesPerPixel)
+                destination.advanced(by: row * rowBytes)
+                    .copyMemory(from: source.advanced(by: row * mirror.bytesPerRow), byteCount: rowBytes)
             }
+            initialized = count
         }
         return PixelBuffer(width: width, height: height, components: components)
     }

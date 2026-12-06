@@ -1093,9 +1093,42 @@ enum RunCommand {
         if process.executableURL == envURL, ending == .exited(commandNotFound) {
             throw .toolchainMissing(toolName(of: process))
         }
+        if let failure = toolchainFailure(of: process, ending: ending) {
+            // **掴んで混ぜた出力 (作り直しの記録 ``BuildReport/output``) は捨てない。** 道具立ての理由を後ろに足し、
+            // 終了コードもそのまま返す — 投げると、SwiftPM が書いた全文と元の終了コードが記録から消える
+            guard capturing, case .merge = errors else { throw failure }
+            let separator = output.isEmpty || output.hasSuffix("\n") ? "" : "\n"
+            return (ending.shellStatus, output + separator + failure.message + "\n")
+        }
         // **合図で落ちた子は `128 + 番号` で返す** (#2315)。呼び手は終了コードとして名乗り・記録する
         // (`buildFailed`・`build-status` の `status`)。合図の番号のままだと、5 で終わった回と区別がつかない
         return (ending.shellStatus, output)
+    }
+
+    /// `env` 越しの `swift` が 0 以外で終わった理由が、道具立てが使えない・古いことなら、その失敗。
+    ///
+    /// macOS の `/usr/bin/swift` は xcrun の代理で、Command Line Tools が無い・向き先が壊れていると
+    /// 0 以外で終わる (`env` の 127 にはならない)。標準エラーは呼び手の行き先へ流すので、**終わった後に
+    /// 聞き直す** (``Toolchain/diagnose(asking:developerDirectory:)``)。聞き直すのは、走った `swift` が
+    /// xcrun の代理のときだけ。道具立てが使えて古くもない回 (宣言が読めない・ビルドの失敗) は `nil` を返し、
+    /// 呼び手は終了コードで今までどおり読む。
+    ///
+    /// - Parameters:
+    ///   - deadline: 聞き直し全体の締め切り。呼び手が自分の期限を持つなら、その残りを渡す。
+    ///   - diagnose: 聞き直す口 (子の環境・作業ディレクトリ・締め切りを受ける)。**検査が差し替えられる形にしてある。**
+    nonisolated static func toolchainFailure(
+        of process: Process, ending: ChildEnding,
+        deadline: DispatchTime = .now() + Toolchain.askTimeout,
+        diagnosing diagnose: ([String: String]?, URL?, DispatchTime) -> CommandFailure? =
+            Toolchain.diagnose(environment:in:deadline:)
+    ) -> CommandFailure? {
+        guard process.executableURL == envURL, toolName(of: process) == "swift",
+            case .exited(let status) = ending, status != 0,
+            Toolchain.pathFindsXcrunShim(
+                environment: process.environment ?? ProcessInfo.processInfo.environment,
+                in: process.currentDirectoryURL)
+        else { return nil }
+        return diagnose(process.environment, process.currentDirectoryURL, deadline)
     }
 
     /// 管を終わりまで読み、段数の行を読むたびに `progress` を呼ぶ。返すのは読んだすべてのバイト。

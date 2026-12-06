@@ -210,6 +210,39 @@ nonisolated final class MicrophoneSource: AudioSource, @unchecked Sendable {
         let stamp = timestamp.pointee
         let hostTime =
             stamp.mFlags.contains(.hostTimeValid) ? stamp.mHostTime : mach_absolute_time()
+        // よくある形 (1 つの置き場に 1〜2 チャンネル・1 チャンネルずつの 2 つの置き場) は、ポインタをループの外で
+        // 引く。和は下の一般の形と同じく 0 から同じ順に足す (`a + b` で始めると、-0 だけの所の符号が変わる)
+        if buffers.count == 1, let data = buffers[0].mData?.assumingMemoryBound(to: Float.self) {
+            if channels == 1 {
+                ring.write(count: frames, hostTime: hostTime) { frame in
+                    var sum: Float = 0
+                    sum += data[frame]
+                    return sum * scale
+                }
+                return
+            }
+            if channels == 2 {
+                ring.write(count: frames, hostTime: hostTime) { frame in
+                    var sum: Float = 0
+                    sum += data[2 * frame]
+                    sum += data[2 * frame + 1]
+                    return sum * scale
+                }
+                return
+            }
+        }
+        if buffers.count == 2, buffers[0].mNumberChannels == 1, buffers[1].mNumberChannels == 1,
+            let left = buffers[0].mData?.assumingMemoryBound(to: Float.self),
+            let right = buffers[1].mData?.assumingMemoryBound(to: Float.self)
+        {
+            ring.write(count: frames, hostTime: hostTime) { frame in
+                var sum: Float = 0
+                sum += left[frame]
+                sum += right[frame]
+                return sum * scale
+            }
+            return
+        }
         ring.write(count: frames, hostTime: hostTime) { frame in
             var sum: Float = 0
             for buffer in buffers {

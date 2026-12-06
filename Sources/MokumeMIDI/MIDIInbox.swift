@@ -9,17 +9,28 @@ import Synchronization
 ///
 /// 最新の 1 つの入れ物 (``ExternalInput``) に、表ごと入れる。1 フレームに別々のつまみが何本動いても、
 /// 取り出した表がどれの最新も持つ。
+///
+/// 表は値の中に持つ (参照を持たない)。受けるスレッドで 1 件ごとに入れて送っても、写しの確保が起きない。
 nonisolated struct MIDIControllers: Sendable, Equatable {
     /// まだ届いていない印。
     private static let unset: UInt8 = 255
 
     /// チャンネル (0〜15) × 番号 (0〜127) の表。
-    private var byChannel = [UInt8](repeating: unset, count: 16 * 128)
+    private var byChannel = InlineArray<2048, UInt8>(repeating: unset)
     /// 番号ごとに、チャンネルを問わず最後に届いた値。
-    private var latest = [UInt8](repeating: unset, count: 128)
+    private var latest = InlineArray<128, UInt8>(repeating: unset)
 
     /// 何も届いていない。
-    var isEmpty: Bool { latest.allSatisfy { $0 == Self.unset } }
+    var isEmpty: Bool {
+        for index in latest.indices where latest[index] != Self.unset { return false }
+        return true
+    }
+
+    static func == (lhs: MIDIControllers, rhs: MIDIControllers) -> Bool {
+        for index in lhs.latest.indices where lhs.latest[index] != rhs.latest[index] { return false }
+        for index in lhs.byChannel.indices where lhs.byChannel[index] != rhs.byChannel[index] { return false }
+        return true
+    }
 
     /// 値を入れる。`channel` は 1〜16、`controller` と `value` は 0〜127 (呼ぶ側が確かめる)。
     mutating func set(channel: Int, controller: Int, value: Int) {

@@ -40,7 +40,7 @@
 **囲みがあるなら正しいか、だけでは足りない。囲みの無い口を名指しして赤にする。** 見るのは
 `Sources/MokumeCore/Sketch/Sketch+*.swift` の `extension Sketch` / `extension SketchPart` に書かれた公開メンバと、
 `Sources/MokumeCore/Geometry/*.swift` の値型 (`Vector2`・`Circle`・`Rect`) の `struct` / `extension` の
-本体に書かれた公開メンバで (#2600)、数える単位は **overload ごと = 参照の面の 1 ページ**。
+本体に書かれた公開メンバで (#2600)、数える単位は **overload ごと = API リファレンスの 1 ページ**。
 値型の口は型の名前を前に付けて数える (`Circle.draw()`) — 型をまたいで同じ名前の口
 (`draw()`・`intersects(_:)`) があるので、付けないと参照の行き先が型を取り違える。各メンバは次のどれかを持つ。
 
@@ -66,7 +66,7 @@
   (理由は空にできない)。書けるのは「絵として示せない理由」(機材や外の資源に依る・
   結果がファイルになる・値を返すだけ) で、足すのが面倒なだけのものは理由にならない
 - **参照 <口>** — 同じ例で足りる overload が、別の overload の絵を指す
-  (`fill(_ gray:)` が `fill(_:_:_:_:)` を指す)。`<口>` は参照の面の見出しと同じ
+  (`fill(_ gray:)` が `fill(_:_:_:_:)` を指す)。`<口>` は API リファレンスの見出しと同じ
   `fill(_:_:_:_:)` の綴りで、同名の口が複数ある (`fill(_:_:)` は 2 本ある) ときは、
   引数の型を添えた `fill(_:_:) (LinearRGBA, some ScalarConvertible)` で指す。
   **参照先が無い・複数ある・絵を持たない (別の宣言だけを持つ) と赤**
@@ -670,7 +670,7 @@ class Statement:
 
 @dataclasses.dataclass
 class Member:
-    """`Sketch` の公開メンバ 1 本 (overload ごと = 参照の面の 1 ページ)。"""
+    """`Sketch` の公開メンバ 1 本 (overload ごと = API リファレンスの 1 ページ)。"""
 
     path: pathlib.Path  # 根からの相対
     line: int  # 宣言の行 (0 起点)
@@ -1196,7 +1196,7 @@ def render(
 
 
 def _bundle_gif(out: pathlib.Path, shot: Shot) -> None:
-    """連番を GIF へ束ねる。**参照の面は WebP を無言で落とす**ので GIF に限る。"""
+    """連番を GIF へ束ねる。**API リファレンスは WebP を無言で落とす**ので GIF に限る。"""
     folder = out / shot.name
     palette = folder / "palette.png"
     target = out / f"{shot.name}.gif"
@@ -2134,7 +2134,7 @@ def write_back(
 #
 # - 書き方は説明文の例と同じ (`level_of` が draw() の本体か setup() / draw() の段かを見分ける)
 # - `--zoom K` は最近傍で K 倍に拡げる。1 画素の継ぎ目・透けは原寸では見えない
-# - `--frames N` は動きにする。束ねるのは Issue / PR 向けの可逆 WebP で、参照の面向けの
+# - `--frames N` は動きにする。束ねるのは Issue / PR 向けの可逆 WebP で、API リファレンス向けの
 #   GIF (`_bundle_gif`) ではない (visual-evidence「動きをエンコードする」)
 # - 上げるのは `--upload` を付けたときだけ。付けなければ手元の場所を出して終わるので、
 #   送る前に写り込みを検められる (撮るのは mokume の絵だけなので、写り込みは構造的に無い)

@@ -736,7 +736,7 @@ struct ForkedDependencyVersionTests {
         // 持ち回りに読める答えを先に置く。読めなかった宣言を読み直す (持ち回りを引く) と、版が読めてしまう
         let fork = try Readers(answering: Dump.fork)
         _ = DependencyVersion.declaredProvider(forPackageAt: sketch, makeProcess: { fork($0) })
-        #expect(DependencyVersion.state(forPackageAt: sketch, declaration: .unreadable) == .notPinned(.declarationUnread))
+        #expect(DependencyVersion.state(forPackageAt: sketch, declaration: .unreadable) == .notPinned(.declarationUnread(toolchain: nil)))
         #expect(DependencyVersion.Declaration(nil).isUnreadable)
     }
 
@@ -755,7 +755,7 @@ struct ForkedDependencyVersionTests {
             DependencyVersion.declaredProvider(
                 forPackageAt: sketch, timeout: 0.2, makeProcess: { readers($0) }, now: { clock.now() })
         }
-        for _ in 0..<3 { #expect(read() == .unread) }
+        for _ in 0..<3 { #expect(read() == .unread(toolchain: nil)) }
         #expect(readers.count == 1, "間の内に読み直した")
         #expect(readers.processes.allSatisfy { !$0.isRunning }, "期限を越えた子が残った")
 
@@ -776,7 +776,7 @@ struct ForkedDependencyVersionTests {
         let silent = Readers.silent
         #expect(
             DependencyVersion.declaredProvider(
-                forPackageAt: sketch, timeout: 0.2, makeProcess: { silent($0) }, now: { clock.now() }) == .unread)
+                forPackageAt: sketch, timeout: 0.2, makeProcess: { silent($0) }, now: { clock.now() }) == .unread(toolchain: nil))
         clock.advance(.seconds(31))
         let fork = try Readers(answering: Dump.fork)
         for _ in 0..<2 {
@@ -877,7 +877,7 @@ struct ForkedDependencyVersionTests {
     /// 来るので、`doctor` は逃がして出し、MCP の案内には出さない。
     @Test("pin が引けない理由ごとに、doctor は読めた事実だけを言う")
     func theDoctorSaysWhyTheForkIsNotPinned() {
-        let unread = DoctorCommand.dependencyLine(nil, state: .notPinned(.declarationUnread))
+        let unread = DoctorCommand.dependencyLine(nil, state: .notPinned(.declarationUnread(toolchain: nil)))
         #expect(unread.contains("Package.swift could not be read"), "\(unread)")
         #expect(!unread.contains("pointing at a path"))
 

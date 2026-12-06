@@ -19,7 +19,7 @@ import Foundation
 ///
 /// ## 引き方
 ///
-/// 綴りは**参照の面の見出しと同じ** (`fill(_:_:_:_:)`・`Circle.draw()`)。同じ綴りに例が複数ある口は、
+/// 綴りは**API リファレンスの見出しと同じ** (`fill(_:_:_:_:)`・`Circle.draw()`)。同じ綴りに例が複数ある口は、
 /// 束を作るときに `#1`・`#2` と番号を添える。**引数のラベルを省いた短い名前** (`triangle`) でも、
 /// 1 本に決まるなら引ける。決まらない名前は候補の綴りを並べて断り、知らない名前は一覧を案内して
 /// 断る — どちらも**何も作る前に**断る。
@@ -33,7 +33,7 @@ nonisolated enum Examples {
         /// 説明文の最初の 1 文。
         let summary: String
 
-        /// 番号を除いた綴り (参照の面の見出しと同じ)。
+        /// 番号を除いた綴り (API リファレンスの見出しと同じ)。
         var heading: String {
             guard let hash = spelling.range(of: #"#[0-9]+$"#, options: .regularExpression) else {
                 return spelling

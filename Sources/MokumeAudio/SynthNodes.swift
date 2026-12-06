@@ -194,6 +194,11 @@ nonisolated final class SourceNode: RackNode {
     /// `current` を `target` へ 1 標本ぶん近づける。**十分近づいたら (浮動小数で刻めなくなったら)
     /// `target` に揃える** — 揃えないと、1 付近では差が 1e-5 のあたりで止まって届かない。
     private func approach(_ current: Float, _ target: Float) -> Float {
+        Self.approach(current, target, smoothing: smoothing)
+    }
+
+    @inline(__always)
+    fileprivate static func approach(_ current: Float, _ target: Float, smoothing: Float) -> Float {
         let next = current + (target - current) * smoothing
         return next == current || abs(target - next) < 1e-6 ? target : next
     }
@@ -206,20 +211,54 @@ nonisolated final class SourceNode: RackNode {
             return
         }
         let step = Double(frequency) / sampleRate
-        for index in 0..<frames {
-            gate = approach(gate, gateTarget)
-            amplitudeNow = approach(amplitudeNow, amplitude)
-            offsetNow = approach(offsetNow, offset)
-            var value: Float
-            switch kind {
-            case .wave(let waveform):
-                value = WaveShape.sample(waveform, phase: phase, step: step)
+        // 1 標本ごとに読み書きする状態は、ローカルに写してから回し、最後に書き戻す
+        var level = Level(
+            gate: gate, gateTarget: gateTarget, amplitudeNow: amplitudeNow, amplitude: amplitude,
+            offsetNow: offsetNow, offset: offset, smoothing: smoothing, shaped: shaped,
+            shapeActive: shapeActive, shapePosition: shapePosition, shape: shape)
+        switch kind {
+        case .wave(let waveform):
+            var phase = self.phase
+            for index in 0..<frames {
+                let value = WaveShape.sample(waveform, phase: phase, step: step)
                 phase += step
                 if phase >= 1 { phase -= 1 }
-            case .noise(let color):
-                value = noise.next(color)
+                output[index] = level.next(value)
             }
-            value = value * amplitudeNow + offsetNow
+            self.phase = phase
+        case .noise(let color):
+            var noise = self.noise
+            for index in 0..<frames { output[index] = level.next(noise.next(color)) }
+            self.noise = noise
+        }
+        gate = level.gate
+        amplitudeNow = level.amplitudeNow
+        offsetNow = level.offsetNow
+        shapeActive = level.shapeActive
+        shapePosition = level.shapePosition
+    }
+
+    /// 音源の値に、音量・ずれ・立ち上がりと包絡を掛ける状態。どの値の追い方も音源の値とは独立で、1 標本ごとに
+    /// 音源の値を作ってから掛けても、追ってから作っても同じ値になる。
+    private struct Level {
+        var gate: Float
+        let gateTarget: Float
+        var amplitudeNow: Float
+        let amplitude: Float
+        var offsetNow: Float
+        let offset: Float
+        let smoothing: Float
+        let shaped: Bool
+        var shapeActive: Bool
+        var shapePosition: Int
+        let shape: EnvelopeShape
+
+        @inline(__always)
+        mutating func next(_ source: Float) -> Float {
+            gate = SourceNode.approach(gate, gateTarget, smoothing: smoothing)
+            amplitudeNow = SourceNode.approach(amplitudeNow, amplitude, smoothing: smoothing)
+            offsetNow = SourceNode.approach(offsetNow, offset, smoothing: smoothing)
+            let value = source * amplitudeNow + offsetNow
             var level = gate
             if shaped {
                 if shapeActive, let gain = shape.gain(at: shapePosition) {
@@ -230,7 +269,7 @@ nonisolated final class SourceNode: RackNode {
                     level = 0
                 }
             }
-            output[index] = value * level
+            return value * level
         }
     }
 
@@ -308,7 +347,9 @@ nonisolated final class FilterNode: RackNode {
     override func render(
         frames: Int, input: UnsafePointer<Float>, output: UnsafeMutablePointer<Float>
     ) {
+        var biquad = self.biquad
         for index in 0..<frames { output[index] = biquad.process(input[index]) }
+        self.biquad = biquad
     }
 }
 
@@ -341,7 +382,7 @@ nonisolated final class ReverbNode: RackNode {
     override func render(
         frames: Int, input: UnsafePointer<Float>, output: UnsafeMutablePointer<Float>
     ) {
-        for index in 0..<frames { output[index] = kernel.process(input[index]) }
+        kernel.process(input, into: output, frames: frames)
     }
 }
 

@@ -69,7 +69,7 @@ brew install mokume-metal/tap/mokume
     + """\
 ```
 
-書ける口の説明は**参照の面**にある: <https://mokume.org/documentation/mokumecore/>
+書ける口の説明は**API リファレンス**にある: <https://mokume.org/documentation/mokumecore/>
 """
 )
 
@@ -96,7 +96,7 @@ ENTRY = (
     <pre><code>"""
     + SKETCH.rstrip("\n")
     + """</code></pre>
-    <a href="documentation/mokumecore/">参照の面</a>
+    <a href="documentation/mokumecore/">API リファレンス</a>
   </body>
 </html>
 """
@@ -178,7 +178,7 @@ class EntryTest(unittest.TestCase):
     def test_README_に面の_URL_が無ければ赤い(self):
         self.readme.write_text(
             README.replace(
-                "書ける口の説明は**参照の面**にある: <https://mokume.org/documentation/mokumecore/>",
+                "書ける口の説明は**API リファレンス**にある: <https://mokume.org/documentation/mokumecore/>",
                 "",
             ),
             encoding="utf-8",
@@ -188,7 +188,7 @@ class EntryTest(unittest.TestCase):
     # --- 行き来が切れる ---------------------------------------------------
 
     def test_面へのリンクが無ければ赤い(self):
-        self.write(ENTRY.replace('<a href="documentation/mokumecore/">参照の面</a>', ""))
+        self.write(ENTRY.replace('<a href="documentation/mokumecore/">API リファレンス</a>', ""))
         result = self.run_check()
         self.assertEqual(result.returncode, 1)
         self.assertIn("面へ入れない", result.stderr)
@@ -334,7 +334,7 @@ class EntryTest(unittest.TestCase):
         base = f"http://127.0.0.1:{server.server_address[1]}"
         self.assertEqual(self.run_check(target=base).returncode, 0)
 
-        self.write(ENTRY.replace('<a href="documentation/mokumecore/">参照の面</a>', ""))
+        self.write(ENTRY.replace('<a href="documentation/mokumecore/">API リファレンス</a>', ""))
         self.assertEqual(self.run_check(target=base).returncode, 1)
 
 

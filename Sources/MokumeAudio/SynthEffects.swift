@@ -168,31 +168,41 @@ nonisolated final class EchoKernel {
 /// 長さは 44.1 kHz で決められたものを、標本化率に比例して直す。置き場は作るときに 1 度だけ
 /// 確保する。
 nonisolated final class ReverbKernel {
-    private static let combLengths = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
-    private static let allpassLengths = [556, 441, 341, 225]
+    private static let combLengths: InlineArray<8, Int> = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
+    private static let allpassLengths: InlineArray<4, Int> = [556, 441, 341, 225]
     /// 入力を絞る (櫛形を 8 本足すと大きくなりすぎるため)。
     private static let inputGain: Float = 0.015
     /// 残響の音を、入力と同じくらいの大きさへ戻す。
     private static let wetGain: Float = 3
+    /// まとめて処理する標本の数の上限 (``tank`` の長さ)。
+    private static let block = 512
 
-    private let combs: [Comb]
-    private let allpasses: [Allpass]
+    private var combs: InlineArray<8, Comb>
+    private var allpasses: InlineArray<4, Allpass>
     private var wet: Float = 0.5
+    /// まとめて処理するときの、櫛形の和 (と全域通過を通した値) の置き場。
+    private let tank: UnsafeMutablePointer<Float>
 
     init(sampleRate: Double) {
         let scale = sampleRate / 44_100
-        combs = Self.combLengths.map { Comb(length: Int((Double($0) * scale).rounded())) }
-        allpasses = Self.allpassLengths.map { Allpass(length: Int((Double($0) * scale).rounded())) }
+        combs = InlineArray { Comb(length: Int((Double(Self.combLengths[$0]) * scale).rounded())) }
+        allpasses = InlineArray { Allpass(length: Int((Double(Self.allpassLengths[$0]) * scale).rounded())) }
+        tank = .allocate(capacity: Self.block)
+        tank.initialize(repeating: 0, count: Self.block)
         configure(room: 0.5, damp: 0.5, wet: 0.5)
+    }
+
+    deinit {
+        tank.deallocate()
     }
 
     /// 部屋の大きさ・高い音の吸われ方・残響の割合 (どれも 0〜1。範囲の外は端へ丸める)。
     func configure(room: Float, damp: Float, wet: Float) {
         let size = min(max(room, 0), 1)
         let damping = min(max(damp, 0), 1) * 0.4
-        for comb in combs {
-            comb.feedback = size * 0.28 + 0.7
-            comb.damping = damping
+        for index in combs.indices {
+            combs[index].feedback = size * 0.28 + 0.7
+            combs[index].damping = damping
         }
         self.wet = min(max(wet, 0), 1)
     }
@@ -200,18 +210,38 @@ nonisolated final class ReverbKernel {
     func process(_ input: Float) -> Float {
         let scaled = input * Self.inputGain
         var tank: Float = 0
-        for comb in combs { tank += comb.process(scaled) }
-        for allpass in allpasses { tank = allpass.process(tank) }
+        for index in combs.indices { tank += combs[index].process(scaled) }
+        for index in allpasses.indices { tank = allpasses[index].process(tank) }
         return input * (1 - wet) + tank * Self.wetGain * wet
     }
 
-    func reset() {
-        for comb in combs { comb.reset() }
-        for allpass in allpasses { allpass.reset() }
+    /// `frames` 標本を処理する。``process(_:)`` を 1 標本ずつ呼ぶのと同じ値になる — 各濾波器の状態は互いに
+    /// 独立なので、濾波器ごとにまとめて進めても、1 標本の中で足す順 (櫛形 0→7、全域通過 0→3) は変わらない。
+    func process(_ input: UnsafePointer<Float>, into output: UnsafeMutablePointer<Float>, frames: Int) {
+        var done = 0
+        while done < frames {
+            let count = min(Self.block, frames - done)
+            let source = input + done
+            tank.update(repeating: 0, count: count)
+            for index in combs.indices {
+                combs[index].accumulate(source, gain: Self.inputGain, into: tank, count: count)
+            }
+            for index in allpasses.indices { allpasses[index].process(tank, count: count) }
+            let wet = self.wet
+            for offset in 0..<count {
+                output[done + offset] = source[offset] * (1 - wet) + tank[offset] * Self.wetGain * wet
+            }
+            done += count
+        }
     }
 
-    /// 高い音を吸いながら戻る櫛形濾波器。
-    private nonisolated final class Comb {
+    func reset() {
+        for index in combs.indices { combs[index].reset() }
+        for index in allpasses.indices { allpasses[index].reset() }
+    }
+
+    /// 高い音を吸いながら戻る櫛形濾波器。置き場は自分だけが持ち、捨てるときに解放する。
+    private struct Comb: ~Copyable {
         private let storage: UnsafeMutablePointer<Float>
         private let length: Int
         private var index = 0
@@ -229,7 +259,8 @@ nonisolated final class ReverbKernel {
             storage.deallocate()
         }
 
-        func process(_ input: Float) -> Float {
+        @inline(__always)
+        mutating func process(_ input: Float) -> Float {
             let output = storage[index]
             store = output * (1 - damping) + store * damping
             storage[index] = input + store * feedback
@@ -237,15 +268,22 @@ nonisolated final class ReverbKernel {
             return output
         }
 
-        func reset() {
+        /// `count` 標本の `input × gain` を通し、出口を `sum` へ足す。
+        mutating func accumulate(
+            _ input: UnsafePointer<Float>, gain: Float, into sum: UnsafeMutablePointer<Float>, count: Int
+        ) {
+            for offset in 0..<count { sum[offset] += process(input[offset] * gain) }
+        }
+
+        mutating func reset() {
             storage.update(repeating: 0, count: length)
             index = 0
             store = 0
         }
     }
 
-    /// 全域通過濾波器。残響の粒を滑らかにする。
-    private nonisolated final class Allpass {
+    /// 全域通過濾波器。残響の粒を滑らかにする。置き場は自分だけが持ち、捨てるときに解放する。
+    private struct Allpass: ~Copyable {
         private let storage: UnsafeMutablePointer<Float>
         private let length: Int
         private var index = 0
@@ -260,7 +298,8 @@ nonisolated final class ReverbKernel {
             storage.deallocate()
         }
 
-        func process(_ input: Float) -> Float {
+        @inline(__always)
+        mutating func process(_ input: Float) -> Float {
             let buffered = storage[index]
             let output = buffered - input
             storage[index] = input + buffered * 0.5
@@ -268,7 +307,12 @@ nonisolated final class ReverbKernel {
             return output
         }
 
-        func reset() {
+        /// `count` 標本を、置き場の中で通す。
+        mutating func process(_ values: UnsafeMutablePointer<Float>, count: Int) {
+            for offset in 0..<count { values[offset] = process(values[offset]) }
+        }
+
+        mutating func reset() {
             storage.update(repeating: 0, count: length)
             index = 0
         }

@@ -63,6 +63,33 @@ nonisolated enum Wire {
         Malformed(what: "束の時刻が途中で尽きる", bytes: join(string("#bundle"), [0, 0, 0])),
         Malformed(what: "空", bytes: []),
     ]
+
+    /// 書けるメッセージ。この suite の他の検査が書く例と、宛名・文字列・blob の埋めの境目 (#4255)。
+    static let writable: [OSCMessage] = [
+        OSCMessage("/size", Float(0.5)),
+        OSCMessage(
+            "/all",
+            arguments: [
+                .int(-7), .float(1.25), .string("fade"), .blob([1, 2, 3, 4, 5]), .int64(1 << 40),
+                .double(0.1), .bool(true), .bool(false), .null, .impulse,
+            ]),
+        OSCMessage("/edge", arguments: [.blob([]), .int(.min), .int(.max), .blob([9])]),
+        OSCMessage("/", arguments: []), OSCMessage("/a", arguments: []), OSCMessage("/abc", arguments: []),
+        OSCMessage("/abcd", arguments: []),
+        OSCMessage("/t", "", 1), OSCMessage("/t", "a", 1), OSCMessage("/t", "abc", 1), OSCMessage("/t", "abcd", 1),
+        OSCMessage("/t", "abcdefg", 1), OSCMessage("/t", "abcdefgh", 1), OSCMessage("/日本", "日本語", 2),
+        OSCMessage("/b", arguments: [.blob([1]), .blob([1, 2]), .blob([1, 2, 3]), .blob([1, 2, 3, 4])]),
+        OSCMessage("/many", arguments: (0..<9).map { .int(Int32($0)) }),
+        OSCMessage("/x", arguments: [.int64(.min), .int64(.max), .double(-.infinity), .float(.nan)]),
+    ]
+
+    /// 書けないメッセージ。宛名・引数の文字列の 0 が重なる例で、投げる順も見る (#4255)。
+    static let unwritable: [OSCMessage] = [
+        OSCMessage("size", 1), OSCMessage("size\u{0}", "a\u{0}"), OSCMessage("/s", "a\u{0}b"),
+        OSCMessage("/a\u{0}b", arguments: []), OSCMessage("/a\u{0}", "x\u{0}"),
+        OSCMessage("/a", arguments: [.string("ok"), .string("b\u{0}"), .string("c\u{0}")]),
+        OSCMessage("/a\u{0}", arguments: [.int(1), .blob([1, 2]), .bool(true)]),
+    ]
 }
 
 /// OSC のバイト列とメッセージの行き来 (#1962)。GPU も通信も要らない。
@@ -238,5 +265,82 @@ nonisolated struct OSCCodecTests {
         #expect(throws: OSCCodec.EncodingProblem.zeroInString("a\u{0}b")) {
             try OSCCodec.encode(OSCMessage("/s", "a\u{0}b"))
         }
+    }
+
+    // MARK: - 書き方を変えても同じバイト列 (#4255)
+
+    @Test("書けるメッセージは、引数ごとに配列を作って連結していた頃と同じバイト列になる", arguments: Wire.writable)
+    func encodingMatchesConcatenation(message: OSCMessage) throws {
+        #expect(try OSCCodec.encode(message) == Concatenating.encode(message))
+    }
+
+    /// 投げる順は、宛名が `/` で始まるか → 引数を前から → 宛名の中の 0。
+    @Test("書けないメッセージは、連結していた頃と同じ問題を同じ順で投げる", arguments: Wire.unwritable)
+    func encodingThrowsLikeConcatenation(message: OSCMessage) {
+        let expected: OSCCodec.EncodingProblem
+        do {
+            _ = try Concatenating.encode(message)
+            Issue.record("書けない例になっていない: \(message)")
+            return
+        } catch {
+            expected = error
+        }
+        #expect(throws: expected) { try OSCCodec.encode(message) }
+    }
+}
+
+/// 引数ごとに配列を作って最後に連結していた頃の書き方 (#4255 の前)。1 本の配列へ直に書く今の書き方と、
+/// バイト列と投げる問題が同じかを突き合わせる参照。
+private nonisolated enum Concatenating {
+    static func encode(_ message: OSCMessage) throws(OSCCodec.EncodingProblem) -> [UInt8] {
+        guard message.address.hasPrefix("/") else { throw .address(message.address) }
+        var tags = ","
+        var payload: [UInt8] = []
+        for value in message.arguments {
+            switch value {
+            case .int(let number):
+                tags += "i"
+                payload += bigEndian(UInt32(bitPattern: number))
+            case .float(let number):
+                tags += "f"
+                payload += bigEndian(number.bitPattern)
+            case .string(let text):
+                tags += "s"
+                payload += try padded(text)
+            case .blob(let bytes):
+                guard let size = Int32(exactly: bytes.count) else { throw .blobTooLarge(bytes.count) }
+                tags += "b"
+                payload += bigEndian(UInt32(bitPattern: size))
+                payload += bytes
+                payload += Array(repeating: 0, count: (4 - bytes.count % 4) % 4)
+            case .int64(let number):
+                tags += "h"
+                payload += bigEndian(UInt64(bitPattern: number))
+            case .double(let number):
+                tags += "d"
+                payload += bigEndian(number.bitPattern)
+            case .bool(let flag):
+                tags += flag ? "T" : "F"
+            case .null:
+                tags += "N"
+            case .impulse:
+                tags += "I"
+            }
+        }
+        return try padded(message.address) + padded(tags) + payload
+    }
+
+    static func padded(_ text: String) throws(OSCCodec.EncodingProblem) -> [UInt8] {
+        let bytes = Array(text.utf8)
+        guard !bytes.contains(0) else { throw .zeroInString(text) }
+        return bytes + Array(repeating: 0, count: 4 - bytes.count % 4)
+    }
+
+    static func bigEndian(_ value: UInt32) -> [UInt8] {
+        (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - 8 * $0)) }
+    }
+
+    static func bigEndian(_ value: UInt64) -> [UInt8] {
+        (0..<8).map { UInt8(truncatingIfNeeded: value >> (56 - 8 * $0)) }
     }
 }

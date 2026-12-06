@@ -69,8 +69,12 @@ import Synchronization
 /// [ADR-0025]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0025-determinism-levels.md
 nonisolated final class FileNode: RackNode {
     /// 同時に持つ、消えていく区切りの数の上限。音量が約 5 ミリ秒の時定数で 1e-6 まで下がるのに約 70 ミリ秒
-    /// かかり、その間に始め直しが 8 回起きるのは、1 フレームに 1 回の始め直しでも超えにくい数。
-    static let maximumFadingSegments = 8
+    /// かかり、その間に始め直しが 8 回起きるのは、1 フレームに 1 回の始め直しでも超えにくい数。数は置き場の型
+    /// (``FadingSlots``) の長さで決まる。
+    static let maximumFadingSegments = FadingSlots.count
+
+    /// 消えていく区切りの置き場。節の中に持つ (確保しない)。
+    private typealias FadingSlots = InlineArray<8, Fading>
 
     /// 世代の幅 (ビット)。`bits` と原子値の両方に使う。
     private static let generationBits: UInt64 = 23
@@ -107,10 +111,9 @@ nonisolated final class FileNode: RackNode {
     private var gate: Float = 0
     private var gateTarget: Float = 0
     /// 区切りを始め直したとき、消えていく前の区切り (先頭から `fadingCount` 個)。確保しないよう、上限の
-    /// 個数ぶんを作っておく。
-    private var fading = [Fading](
-        repeating: Fading(origin: 0, count: 0, rate: 1, looping: false, gain: 0),
-        count: FileNode.maximumFadingSegments)
+    /// 個数ぶんを節の中に持つ (長さは ``maximumFadingSegments``)。
+    private var fading = FadingSlots(
+        repeating: Fading(origin: 0, count: 0, rate: 1, looping: false, gain: 0))
     private var fadingCount = 0
     /// 世代 (上位) と、区切りの中で経った標本の数 (下位・ファイルの標本)。最上位のビットは、速さを変えた区切りが
     /// 1 度だけ鳴らしてファイルの終わりに着いた印 (``ended(generation:)``)。
@@ -241,6 +244,11 @@ nonisolated final class FileNode: RackNode {
 
     /// 区切りが始まってから `count` 標本 (ラックの標本) 作ったところで、鳴ったファイルの標本の数。
     private func filePlayed(_ count: Int) -> Int {
+        Self.filePlayed(count, fileRate: fileRate, sampleRate: sampleRate)
+    }
+
+    @inline(__always)
+    private static func filePlayed(_ count: Int, fileRate: Double, sampleRate: Double) -> Int {
         Int((Double(count) * fileRate / sampleRate).rounded(.down))
     }
 
@@ -305,12 +313,29 @@ nonisolated final class FileNode: RackNode {
             return
         }
         let length = samples.count
+        // 1 標本ごとに読み書きする状態は、ローカルに写してから回し、最後に書き戻す
+        let fileRate = self.fileRate
+        let sampleRate = self.sampleRate
+        let rate = self.rate
+        let looping = self.looping
+        let anchorPosition = self.anchorPosition
+        let anchorCount = self.anchorCount
+        let envelope = self.envelope
+        let amplitude = self.amplitude
+        var playing = self.playing
+        var reachedEnd = self.reachedEnd
+        var gate = self.gate
+        var gateTarget = self.gateTarget
+        var count = self.count
+        var amplitudeNow = self.amplitudeNow
         var made = 0
         samples.withUnsafeBufferPointer { source in
             while made < frames {
                 var value: Float = 0
                 if playing {
-                    let position = position(at: count)
+                    let position = Self.position(
+                        from: anchorPosition, made: count - anchorCount, rate: rate, fileRate: fileRate,
+                        sampleRate: sampleRate)
                     if !looping, position >= Double(length) {
                         // ファイルの終わり。ファイルが終わるので、いまの区切りは消えるのを待たずに止まる
                         // (消えていく前の区切りは、自分の音量が 0 になるまで続ける)
@@ -326,7 +351,10 @@ nonisolated final class FileNode: RackNode {
                         } else {
                             // 速さ 0 の間は無音 (位置は進まず、区切りは続く)
                             value = rate == 0 ? 0 : read(source, at: position, looping: looping) * gate
-                            if let envelope { value *= envelope.gain(atPlayed: filePlayed(count)) }
+                            if let envelope {
+                                value *= envelope.gain(
+                                    atPlayed: Self.filePlayed(count, fileRate: fileRate, sampleRate: sampleRate))
+                            }
                             count += 1
                         }
                     }
@@ -359,6 +387,12 @@ nonisolated final class FileNode: RackNode {
                 made += 1
             }
         }
+        self.playing = playing
+        self.reachedEnd = reachedEnd
+        self.gate = gate
+        self.gateTarget = gateTarget
+        self.count = count
+        self.amplitudeNow = amplitudeNow
         if made < frames { (output + made).update(repeating: 0, count: frames - made) }
         // 1 度だけで終わりに着いたら、鳴った数は終わりまでの数にする (主スレッドが終わりと読めるように)。速さを変えた
         // 区切りは、経った数のまま終わりの印を立てる (経った数と位置は比例しないので、数だけでは終わりと読めない)
@@ -462,6 +496,10 @@ nonisolated struct DownsamplingKernel {
 
     /// 位置の前後に何標本ずつ読むか (片側)。
     private let half: Int
+    /// 1 つの値に読む標本の数 (`2 × half`)。
+    var taps: Int { 2 * half }
+    /// 窓の頭が、位置の整数部より何標本前か (`half - 1`)。
+    var reach: Int { half - 1 }
     /// 段 × 標本の表。段 `k` の係数は `k × (2·half)` から `2·half` 個。
     private let table: [Float]
 
@@ -519,6 +557,28 @@ nonisolated struct DownsamplingKernel {
                 let value = read(index + tap - (half - 1))
                 near += coefficients[lower + tap] * value
                 far += coefficients[upper + tap] * value
+            }
+        }
+        return near + (far - near) * mix
+    }
+
+    /// 窓 (``taps`` 個の連続した標本。頭は位置の整数部の ``reach`` 標本前) から、位置の小数部 `fraction` の値。
+    /// ``apply(at:fraction:read:)`` と同じ標本を同じ順に足すので、同じ値になる。
+    func apply(window: UnsafePointer<Float>, fraction: Double) -> Float {
+        let taps = 2 * half
+        let scaled = fraction * Double(Self.phases)
+        let phase = min(Int(scaled), Self.phases - 1)
+        let mix = Float(scaled - Double(phase))
+        var near: Float = 0
+        var far: Float = 0
+        table.withUnsafeBufferPointer { coefficients in
+            guard let base = coefficients.baseAddress else { return }
+            let lower = base + phase * taps
+            let upper = lower + taps
+            for tap in 0..<taps {
+                let value = window[tap]
+                near += lower[tap] * value
+                far += upper[tap] * value
             }
         }
         return near + (far - near) * mix

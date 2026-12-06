@@ -129,6 +129,23 @@ import Testing
         #expect(capacity == side * side * 8)
     }
 
+    @Test("CPU に画素を持つ絵を fill・pixels.fill で埋めると、全画素がその色の半精度のビットになる (#4252)")
+    func fillWritesTheSameBitsToEveryPixel() throws {
+        let gpu = try RenderDevice()
+        let canvas = try canvas(on: gpu)
+        let image = try canvas.createImage(13, 7)
+        image.set(3, 2, .linear(red: 1, green: 0, blue: 0))
+        #expect(image.displayInput == nil && image.surfaceInput == nil)
+        let colors = [LinearRGBA(premultipliedRed: 0.3, green: -2, blue: 1e6, alpha: 0.5), .transparent]
+        for (index, color) in colors.enumerated() {
+            if index == 0 { image.fill(color) } else { image.pixels.fill(color) }
+            let expected = unsafeBitCast(HalfSurface.texel(color), to: UInt64.self)
+            let pixels = image.workingPixels
+            #expect(pixels.count == 13 * 7)
+            #expect(pixels.allSatisfy { unsafeBitCast($0, to: UInt64.self) == expected }, "\(color)")
+        }
+    }
+
     @Test("範囲外のアクセス・大きさ違いは遅らせた入力を変えない")
     func invalidOperations() throws {
         let gpu = try RenderDevice()
