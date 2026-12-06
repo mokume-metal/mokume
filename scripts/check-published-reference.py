@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 mokume-metal
 # SPDX-License-Identifier: MIT
-"""参照の面と入口の Topics を、両向きに突き合わせる (#478 / #515)。
+"""API リファレンスと入口の Topics を、両向きに突き合わせる (#478 / #515)。
 
 **この道具が塞ぐのは「置いても出ない」である。** 面を組み立てる道具は、入力に
 入らなかった素材について何も言わないことがある — 変換は成功し、警告も出ず、
@@ -266,7 +266,7 @@ def check(source: Source, catalog: pathlib.Path) -> list[str]:
 
     metadata = source.read_json("metadata.json")
     if metadata is None:
-        return unread + [f"{source.target} に metadata.json が無い — 参照の面として組み上がっていない"]
+        return unread + [f"{source.target} に metadata.json が無い — API リファレンスとして組み上がっていない"]
     bundle = (metadata.get("bundleDisplayName") or "").lower()
     if not bundle:
         return unread + [f"{source.target} の metadata.json に bundleDisplayName が無い"]
@@ -401,11 +401,11 @@ def main() -> int:
     except Unreachable as unreachable:
         # **「出ていない」ではなく「読めなかった」。** 混ぜると直す先を間違える
         # (入口の書き方を直すのか、配信を直すのか)。向きは site_source の冒頭が持つ
-        print(f"参照の面を検められない — {unreachable}", file=sys.stderr)
+        print(f"API リファレンスを検められない — {unreachable}", file=sys.stderr)
         return 1
 
     if problems:
-        print("参照の面に出ていないものがある:", file=sys.stderr)
+        print("API リファレンスに出ていないものがある:", file=sys.stderr)
         for problem in problems:
             print(f"  {problem}", file=sys.stderr)
         print(

@@ -637,7 +637,7 @@ struct Tools {
     }
 
     /// 公開 API の口ごとの説明と例 (`symbol`)。**依存している版の資産だけから答える** — 得られなければ、
-    /// 別の版 (最新・`main` の参照の面) で穴埋めせず、失敗として言う (#3420)。
+    /// 別の版 (最新・`main` の API リファレンス) で穴埋めせず、失敗として言う (#3420)。
     private func apiSymbolReference(_ symbol: String) -> (String, Bool) {
         let named = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !named.isEmpty else {

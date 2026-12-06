@@ -1651,7 +1651,7 @@ def bare(name, parameters="_ size: some ScalarConvertible", extra=""):
     return f"    /// {name} を置く。\n{extra}    public func {name}({parameters}) {{}}\n"
 
 
-# 参照の面の見出し (`name(labels)`) と型の並び。口の綴りになる
+# API リファレンスの見出し (`name(labels)`) と型の並び。口の綴りになる
 PLAIN = bare("ellipsoid", "_ size: some ScalarConvertible, _ detail: Int = 24")
 PLAIN_KEY = "ellipsoid(_:_:) (some ScalarConvertible, Int)"
 

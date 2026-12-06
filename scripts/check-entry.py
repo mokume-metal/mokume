@@ -46,7 +46,7 @@
 段 1 (既存の責務を広げる) を先に当てた。当たらなかった:
 
 - `check-published-reference.py` は DocC の `metadata.json` / `index/index.json` の構造に
-  強く依存した**参照の面専用**で、素の HTML はその判定に乗らない
+  強く依存した**API リファレンス専用**で、素の HTML はその判定に乗らない
 - `check-publication.py` は docstring で「**中身の照合はこの道具の仕事ではない**」と
   自分で線を引いている (あちらは公開の鮮度と配信を見る)
 

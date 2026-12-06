@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 mokume-metal
 # SPDX-License-Identifier: MIT
-"""参照の面へ渡すシンボルグラフを集め、面の名前を名乗らせる (#561)。
+"""API リファレンスへ渡すシンボルグラフを集め、リファレンスの名前を名乗らせる (#561)。
 
 **面の URL と、ページに出るモジュール名を決めるのはシンボルグラフの `module.name`
 である。** カタログの名前ではない ([ADR-0027](../docs/decisions/0027-readable-surfaces.md)
@@ -172,7 +172,7 @@ def place(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="参照の面へ渡すシンボルグラフを集め、面の名前を名乗らせる"
+        description="API リファレンスへ渡すシンボルグラフを集め、リファレンスの名前を名乗らせる"
     )
     parser.add_argument(
         "--graphs", type=pathlib.Path, required=True, help="ビルドが出したグラフの置き場"
