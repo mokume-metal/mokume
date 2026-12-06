@@ -401,6 +401,108 @@ nonisolated struct PathValueTests {
         #expect(diagonal.intersections(with: polyline([[5, 5], [20, 20]])).isEmpty)
         #expect(a.intersections(with: a).isEmpty, "自分自身とも、重なる辺は返さない")
     }
+
+    /// 検査の入力を決まった順に作る (線形合同法)。同じ種なら同じ並び。
+    private struct Sequence {
+        var state: UInt64
+        mutating func next(in range: ClosedRange<Double>) -> Double {
+            state = state &* 6364136223846793005 &+ 1442695040888963407
+            let unit = Double(state >> 11) / Double(UInt64(1) << 53)
+            return range.lowerBound + (range.upperBound - range.lowerBound) * unit
+        }
+    }
+
+    @Test("Float に丸めて直線からわずかに外れた重なる辺も、交点を返さない。浅い角度の本物の交わりは返す")
+    func roundedOverlapsHaveNoCrossings() {
+        var sequence = Sequence(state: 4269)
+        var spurious: [String] = []
+        for _ in 0..<500 {
+            let direction = SIMD2(sequence.next(in: -1...1), sequence.next(in: -1...1))
+            let origin = SIMD2(sequence.next(in: -500...500), sequence.next(in: -500...500))
+            func at(_ along: Double) -> SIMD2<Float> {
+                let point = origin + direction * along
+                return SIMD2(Float(point.x), Float(point.y))
+            }
+            // 同じ直線の上の 0…100 と 30…150 を、それぞれ Float に丸める
+            let found = polyline([at(0), at(100)]).intersections(with: polyline([at(30), at(150)]))
+            if !found.isEmpty { spurious.append("\(origin) \(direction): \(found)") }
+        }
+        #expect(spurious.isEmpty, "\(spurious.count) 件: \(spurious.prefix(3))")
+        // 浅い角度で交わる別の直線の辺は、ほぼ平行でも交点を返す
+        #expect(polyline([[0, 0], [100, 0]]).intersections(with: polyline([[0, -0.01], [100, 0.01]])) == [[50, 0]])
+        // 端が直線から 6e-5 (座標 100 での Float の刻みの 8 つぶん) しか離れない浅い交わりも、丸めの幅 (刻みの 4 つぶん)
+        // の外なので返す
+        #expect(polyline([[0, 0], [100, 0]]).intersections(with: polyline([[0, -6e-5], [100, 6e-5]])) == [[50, 0]])
+        #expect(polyline([[0, 0], [100, 0]]).intersections(with: polyline([[0, 0.001], [100, 0.002]])).isEmpty, "交わらない平行に近い辺")
+    }
+
+    @Test("重なりの端で別の向きの辺と交わる角は返す。同じ正方形どうしは 4 隅、辺を共有する 2 つの四角は共有する辺の両端")
+    func cornersOfOverlappingPathsAreCrossings() {
+        #expect(square().intersections(with: square()) == [[0, 0], [100, 0], [100, 100], [0, 100]])
+        let right = polyline([[100, 0], [200, 0], [200, 100], [100, 100]], closed: true)
+        #expect(square().intersections(with: right) == [[100, 0], [100, 100]])
+    }
+
+    @Test("畳むのは隣り合う辺が同じ頂点で数えた同じ交わりだけ。同じ所を 2 度通る交わりと、頂点の近くの別々の交わりは残す")
+    func onlyNeighbouringEdgesFoldAtAVertex() {
+        let straight = polyline([[50, -100], [50, 100]])
+        let throughVertex = polyline([[50, -100], [50, 0], [50, 100]])
+        // self は (50, 0) を 2 度通る (行きと帰り)。other に (50, 0) の頂点があっても無くても 2 点
+        let twice = polyline([[0, 0], [100, 0], [100, 5], [0, -5]])
+        #expect(twice.intersections(with: straight) == [[50, 0], [50, 0]])
+        #expect(twice.intersections(with: throughVertex) == [[50, 0], [50, 0]])
+        // self の別々の 2 つの頂点が同じ座標 (50, 0) にある
+        let twoVertices = polyline([[0, 0], [50, 0], [100, 0], [100, 5], [50, 0], [0, -5]])
+        #expect(twoVertices.intersections(with: straight) == [[50, 0], [50, 0]])
+        // self の頂点 (50, 0) の両側 3e-5 を、other の別々の辺が横切る。1e-4 より近くても別の交わり
+        let pin = polyline([[0, 0], [50, 0], [100, 0]])
+        let hairpin = polyline([[49.99997, -1], [49.99997, 1], [50.00003, 1], [50.00003, -1]])
+        #expect(pin.intersections(with: hairpin).count == 2)
+        // 半径 3e-5 の円 2 つ (辺はどれも 1e-4 より短い) も 2 点
+        let tiny = Path(Circle(center: [0, 0], radius: 3e-5))
+        #expect(tiny.intersections(with: Path(Circle(center: [3e-5, 0], radius: 3e-5))).count == 2)
+        // 頂点の両側 3e-4 で、同じ other の辺が隣り合う 2 本の辺を横切る (接しかけた所)。頂点から 1e-4 より遠いので畳まない
+        let vee = polyline([[0, 1], [50, 0], [100, 1]])
+        let grazing = polyline([[0, 0.000006], [100, 0.000006]])
+        #expect(vee.intersections(with: grazing).count == 2)
+    }
+
+    @Test("頂点を通る交わりは、頂点が座標の丸めで相手の辺からわずかに外れても、ちょうど 1 点に数える")
+    func roundedVertexCrossingsCountOnce() {
+        var sequence = Sequence(state: 4270)
+        var wrong: [String] = []
+        for _ in 0..<500 {
+            func random() -> Float { Float(sequence.next(in: -1000...1000)) }
+            // other の辺の上 (を Float に丸めた所) に self の頂点を置き、self はそこで other を横切る
+            let c = SIMD2(random(), random())
+            let d = SIMD2(random(), random())
+            let vertex = c + (d - c) * Float(sequence.next(in: 0.2...0.8))
+            let normal = SIMD2(-(d - c).y, (d - c).x)
+            let a = vertex + normal * Float(sequence.next(in: 0.1...1)) + (d - c) * Float(sequence.next(in: -0.3...0.3))
+            let b = vertex - normal * Float(sequence.next(in: 0.1...1)) + (d - c) * Float(sequence.next(in: -0.3...0.3))
+            let onEdge = polyline([a, vertex, b]).intersections(with: polyline([c, d])).count
+            // 両方の頂点が同じ所にある
+            let e = SIMD2(random(), random())
+            let f = 2 * vertex - e + SIMD2(Float(sequence.next(in: -50...50)), Float(sequence.next(in: -50...50)))
+            let g = SIMD2(random(), random())
+            let bothVertices = polyline([e, vertex, f]).intersections(with: polyline([g, vertex, 2 * vertex - g])).count
+            if onEdge != 1 || bothVertices != 1 { wrong.append("\(vertex): \(onEdge) / \(bothVertices)") }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) 件: \(wrong.prefix(3))")
+    }
+
+    @Test("数でない座標 (無限大を含む) の辺は弧長にも数えず、その後の交点も self の弧長の順に並ぶ")
+    func nonFiniteEdgesDoNotBreakTheOrder() {
+        let posts = Path(subpaths: [
+            Path.Subpath(points: [[50, -10], [50, 30]], isClosed: false, isCurveStep: [false, false]),
+            Path.Subpath(points: [[250, -10], [250, 30]], isClosed: false, isCurveStep: [false, false]),
+        ])
+        // 右へ進み、無限大の点を挟んで、上の段を左へ戻る
+        let there = polyline([[0, 0], [300, 0], [.infinity, 0], [300, 20], [0, 20]])
+        #expect(there.intersections(with: posts) == [[50, 0], [250, 0], [250, 20], [50, 20]])
+        let nan = polyline([[0, 0], [300, 0], [.nan, 0], [300, 20], [0, 20]])
+        #expect(nan.intersections(with: posts) == [[50, 0], [250, 0], [250, 20], [50, 20]])
+    }
 }
 
 /// `createPath { }` で道を記録し、`shape(_:)` で描く (#3561)。

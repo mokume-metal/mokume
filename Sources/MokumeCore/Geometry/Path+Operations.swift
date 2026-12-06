@@ -83,6 +83,8 @@ nonisolated extension Path {
     ///
     /// 内側の決め方と結果の性質は ``Path/union(_:)`` と同じ。重なりが無ければ空のパスになる。
     ///
+    /// 返すのは塗りの重なりの**形**である。線どうしが交わる**点**は ``Path/intersections(with:)`` で得る。
+    ///
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
