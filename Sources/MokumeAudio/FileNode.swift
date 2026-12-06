@@ -107,10 +107,9 @@ nonisolated final class FileNode: RackNode {
     private var gate: Float = 0
     private var gateTarget: Float = 0
     /// 区切りを始め直したとき、消えていく前の区切り (先頭から `fadingCount` 個)。確保しないよう、上限の
-    /// 個数ぶんを作っておく。
-    private var fading = [Fading](
-        repeating: Fading(origin: 0, count: 0, rate: 1, looping: false, gain: 0),
-        count: FileNode.maximumFadingSegments)
+    /// 個数ぶんを節の中に持つ (長さは ``maximumFadingSegments``)。
+    private var fading = InlineArray<8, Fading>(
+        repeating: Fading(origin: 0, count: 0, rate: 1, looping: false, gain: 0))
     private var fadingCount = 0
     /// 世代 (上位) と、区切りの中で経った標本の数 (下位・ファイルの標本)。最上位のビットは、速さを変えた区切りが
     /// 1 度だけ鳴らしてファイルの終わりに着いた印 (``ended(generation:)``)。
