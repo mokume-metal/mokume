@@ -33,10 +33,61 @@ extension InputEvent {
     /// そのまま子の標準入力へ書ける 1 行 (改行を含む)。
     ///
     /// **必ず作れる。** 送るのは自分が組み立てた出来事なので、組めない値は入ってこない。
+    ///
+    /// 1 本の文字に直に足して組む。鍵は特殊文字を含まない ASCII の固定の綴りなので、逃がさずに書く。
+    /// **読み手が「省略の意味が無い」とした鍵は必ず載せる。**
     package var wireLine: String {
-        var fields: [(String, String)] = [("type", Self.quoted(wireType.rawValue))]
-        for (key, value) in wireFields { fields.append((key, value)) }
-        return "{" + fields.map { "\(Self.quoted($0.0)):\($0.1)" }.joined(separator: ",") + "}\n"
+        var line = ""
+        // よくある 1 行はこれに収まる。足していく途中で置き場を取り直さないように、先に取る
+        line.reserveCapacity(96)
+        line += "{\"type\":"
+        Self.appendQuoted(wireType.rawValue, to: &line)
+        switch self {
+        case .mouseDown(let x, let y, let button, let clickCount):
+            Self.append("x", number: x, to: &line)
+            Self.append("y", number: y, to: &line)
+            Self.append("button", literal: String(button.rawValue), to: &line)
+            // **押した回数は単発 (1) なら載せない** — 省略が単発と読めるので、これまでの 1 行と同じになる
+            if clickCount != 1 { Self.append("clickCount", literal: String(clickCount), to: &line) }
+        case .mouseUp(let x, let y, let button):
+            Self.append("x", number: x, to: &line)
+            Self.append("y", number: y, to: &line)
+            Self.append("button", literal: String(button.rawValue), to: &line)
+        case .pinched(let amount):
+            Self.append("amount", number: amount, to: &line)
+        case .fileDropped(let paths, let x, let y):
+            line += ",\"paths\":["
+            for (index, path) in paths.enumerated() {
+                if index > 0 { line += "," }
+                Self.appendQuoted(path, to: &line)
+            }
+            line += "]"
+            Self.append("x", number: x, to: &line)
+            Self.append("y", number: y, to: &line)
+        case .fileSelected(let path, let serial):
+            // 取り消しは空の配列。鍵ごと省くと書き忘れと見分けが付かない。番号は載せるときだけ書く
+            line += ",\"paths\":["
+            if let path { Self.appendQuoted(path, to: &line) }
+            line += "]"
+            if let serial { Self.append("serial", literal: String(serial), to: &line) }
+        case .focusChanged(let focused):
+            Self.append("focused", literal: focused ? "true" : "false", to: &line)
+        case .mouseMoved(let x, let y):
+            Self.append("x", number: x, to: &line)
+            Self.append("y", number: y, to: &line)
+        case .mouseMovedBy(let dx, let dy), .scrolled(let dx, let dy):
+            Self.append("dx", number: dx, to: &line)
+            Self.append("dy", number: dy, to: &line)
+        case .keyDown(let code, let characters, let isRepeat):
+            Self.append("code", literal: String(code.rawValue), to: &line)
+            line += ",\"characters\":"
+            Self.appendQuoted(characters, to: &line)
+            Self.append("isRepeat", literal: isRepeat ? "true" : "false", to: &line)
+        case .keyUp(let code):
+            Self.append("code", literal: String(code.rawValue), to: &line)
+        }
+        line += "}\n"
+        return line
     }
 
     /// 種別の名前。**綴りの正典は ``InputEventType``** で、読み手も同じものを引く —
@@ -57,43 +108,7 @@ extension InputEvent {
         }
     }
 
-    /// 種別ごとに要る値。**読み手が「省略の意味が無い」とした鍵は必ず載せる。**
-    private var wireFields: [(String, String)] {
-        switch self {
-        case .mouseDown(let x, let y, let button, let clickCount):
-            // **押した回数は単発 (1) なら載せない** — 省略が単発と読めるので、これまでの 1 行と同じになる
-            [("x", Self.number(x)), ("y", Self.number(y)), ("button", "\(button.rawValue)")]
-                + (clickCount == 1 ? [] : [("clickCount", "\(clickCount)")])
-        case .mouseUp(let x, let y, let button):
-            [("x", Self.number(x)), ("y", Self.number(y)), ("button", "\(button.rawValue)")]
-        case .pinched(let amount):
-            [("amount", Self.number(amount))]
-        case .fileDropped(let paths, let x, let y):
-            [
-                ("paths", "[" + paths.map { Self.quoted($0) }.joined(separator: ",") + "]"),
-                ("x", Self.number(x)), ("y", Self.number(y)),
-            ]
-        case .fileSelected(let path, let serial):
-            // 取り消しは空の配列。鍵ごと省くと書き忘れと見分けが付かない。番号は載せるときだけ書く
-            [("paths", "[" + (path.map { Self.quoted($0) } ?? "") + "]")]
-                + (serial.map { [("serial", "\($0)")] } ?? [])
-        case .focusChanged(let focused):
-            [("focused", focused ? "true" : "false")]
-        case .mouseMoved(let x, let y):
-            [("x", Self.number(x)), ("y", Self.number(y))]
-        case .mouseMovedBy(let dx, let dy), .scrolled(let dx, let dy):
-            [("dx", Self.number(dx)), ("dy", Self.number(dy))]
-        case .keyDown(let code, let characters, let isRepeat):
-            [
-                ("code", "\(code.rawValue)"), ("characters", Self.quoted(characters)),
-                ("isRepeat", isRepeat ? "true" : "false"),
-            ]
-        case .keyUp(let code):
-            [("code", "\(code.rawValue)")]
-        }
-    }
-
-    /// 数の書き方。
+    /// `,"鍵":` と数。
     ///
     /// **有限でない値は 0 にする。** JSON に `nan` も `inf` も無いので、そのまま書くと
     /// 行ごと解けなくなる。
@@ -103,14 +118,22 @@ extension InputEvent {
     /// 有限である。届いたとしても、合流点 (``InputState``・[#2731](https://github.com/mokume-metal/mokume/issues/2731))
     /// とは扱いが違う — 合流点は移動とスクロールを捨て、押下・解放・ファイルの落としは位置だけを捨てて前の位置のままにするが、
     /// 線は 0 にして (0, 0) として当てる。行を壊さないことを優先して残してある。
-    private static func number(_ value: Float) -> String {
-        value.isFinite ? "\(value)" : "0"
+    private static func append(_ key: String, number value: Float, to line: inout String) {
+        append(key, literal: value.isFinite ? value.description : "0", to: &line)
+    }
+
+    /// `,"鍵":` と、書いたままの値。
+    private static func append(_ key: String, literal value: String, to line: inout String) {
+        line += ",\""
+        line += key
+        line += "\":"
+        line += value
     }
 
     /// 文字列の囲み方。**入力された文字がそのまま入る**ので、引用符も改行も逃がす —
     /// 逃がさないと、`"` を 1 つ打っただけで行が壊れる。
-    private static func quoted(_ text: String) -> String {
-        var out = "\""
+    private static func appendQuoted(_ text: String, to out: inout String) {
+        out += "\""
         for character in text.unicodeScalars {
             switch character {
             case "\"": out += "\\\""
@@ -126,6 +149,6 @@ extension InputEvent {
                 }
             }
         }
-        return out + "\""
+        out += "\""
     }
 }

@@ -31,7 +31,7 @@ enum DoctorCommand {
     nonisolated static let unknown = "cannot tell"
 
     /// 走らせるのに要る OS の版。`Package.swift` の宣言と同じ。
-    static let requiredSystemVersion = "26.0"
+    nonisolated static let requiredSystemVersion = "26.0"
 
     /// 環境の前提。**読み取った値をそのまま持つ** — 判定は文を組む側で行う。
     struct Environment: Equatable {
@@ -434,12 +434,24 @@ enum DoctorCommand {
     /// Command Line Tools も入っていない組では、場所を直してから初めて分かる)。断定できない
     /// ことを言い切らない向きを採った。
     ///
+    /// **答えたなら、名乗りから Swift の版を読めたときだけ下限 (``Toolchain/requiredSwiftVersion``) を
+    /// 満たすかを言う** (#4263)。古い Command Line Tools は、ひな形の `swift-tools-version` を断る
+    /// 誤りしか出さない。
+    ///
     /// - Parameter place: 道具立てを聞かなかったときの、見ている場所。
     /// - Parameter reason: 聞いて答えなかったときの理由。
     static func toolchainLine(
         _ toolchain: String?, unaskedIn place: URL? = nil, unanswered reason: String? = nil
     ) -> String {
-        if let toolchain { return "Toolchain: \(toolchain)" }
+        if let toolchain {
+            // 版が読めたときだけ下限を言う。文は macOS の行 (``systemLine(_:)``) と同じ形で、文ごと分ける
+            guard let swift = Toolchain.swiftVersion(in: toolchain) else { return "Toolchain: \(toolchain)" }
+            let floor = Toolchain.requiredSwiftVersion
+            return meetsFloor(swift, floor: floor)
+                ? "Toolchain: \(toolchain) (meets the Swift \(floor) floor)"
+                : "Toolchain: \(toolchain) (below the floor — mokume needs Swift \(floor) / "
+                    + "Command Line Tools \(Toolchain.requiredToolsVersion) or newer)"
+        }
         if let place {
             return "Toolchain: \(unknown) — not asked, since swift cannot start in \(place.path)"
                 + " (see Place below)"
@@ -717,7 +729,7 @@ enum DoctorCommand {
 
     /// 版が下限を満たすか。**数の並びとして比べる** — 文字列の大小で比べると 26.10 が
     /// 26.9 より小さいことになる。
-    static func meetsFloor(_ system: String, floor: String = requiredSystemVersion) -> Bool {
+    nonisolated static func meetsFloor(_ system: String, floor: String = requiredSystemVersion) -> Bool {
         let left = system.split(separator: ".").map { Int($0) ?? 0 }
         let right = floor.split(separator: ".").map { Int($0) ?? 0 }
         for index in 0..<max(left.count, right.count) {

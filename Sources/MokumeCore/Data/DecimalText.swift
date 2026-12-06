@@ -26,7 +26,7 @@ import Foundation
 nonisolated enum DecimalText {
     /// 文字を数にする。10 進の綴りでなければ `nil`。
     static func float(_ text: String) -> Float? {
-        spelled(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        spelled(trimmed(text))
     }
 
     /// 文字を整数にする。綴りの決まりは ``float(_:)`` と同じ (前後の空白を落とし、10 進の綴りだけを
@@ -39,9 +39,9 @@ nonisolated enum DecimalText {
     /// 整数を丸めずに読む口 (``JSONObject/getInt(_:)``・``JSONArray/getInt(_:)``・
     /// ``TableRow/getInt(_:)-(String)``・``Table/getInt(_:_:)-(_,String)``) が使う。
     static func int(_ text: String) -> Int? {
-        let string = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bytes = Array(string.utf8)
-        guard isDecimal(bytes) else { return nil }
+        let utf8 = trimmed(text).utf8
+        guard isDecimal(utf8) else { return nil }
+        let bytes = utf8.span
         func isDigit(_ byte: UInt8) -> Bool { (0x30...0x39).contains(byte) }
 
         var index = 0
@@ -50,21 +50,18 @@ nonisolated enum DecimalText {
             negative = bytes[index] == 0x2D
             index += 1
         }
-        // 小数点を除いた数字の並びと、その並びに掛かる 10 の冪 (小数点より後ろの数字の数だけ負へ)
-        var digits: [UInt8] = []
-        var power = 0
-        while index < bytes.count, isDigit(bytes[index]) {
-            digits.append(bytes[index] - 0x30)
-            index += 1
-        }
+        // 小数点を除いた数字の並びは、整数部と小数部の 2 つの範囲。並びに掛かる 10 の冪は、小数部の数字の数だけ負へ
+        let integerStart = index
+        while index < bytes.count, isDigit(bytes[index]) { index += 1 }
+        let integerCount = index - integerStart
+        var fractionStart = index
         if index < bytes.count, bytes[index] == 0x2E {
             index += 1
-            while index < bytes.count, isDigit(bytes[index]) {
-                digits.append(bytes[index] - 0x30)
-                power -= 1
-                index += 1
-            }
+            fractionStart = index
+            while index < bytes.count, isDigit(bytes[index]) { index += 1 }
         }
+        let fractionCount = index - fractionStart
+        var power = -fractionCount
         if index < bytes.count {  // e / E と、符号を付けてもよい数字 (照合は済んでいる)
             index += 1
             var exponentNegative = false
@@ -80,23 +77,32 @@ nonisolated enum DecimalText {
             }
             power += exponentNegative ? -exponent : exponent
         }
+        let count = integerCount + fractionCount
+        // 2 つの範囲をつないだ並びの `position` 番目の数字 (`Span` は捕まえられないので引数で渡す)
+        func digit(_ bytes: Span<UInt8>, _ position: Int) -> UInt8 {
+            let byte =
+                position < integerCount
+                ? bytes[integerStart + position] : bytes[fractionStart + position - integerCount]
+            return byte - 0x30
+        }
 
         // 0 は指数によらず 0 (`"-0"`・`"0.0e999"`)。先頭の 0 を落とし、末尾の 0 は冪へ移す
-        guard let first = digits.firstIndex(where: { $0 != 0 }) else { return 0 }
-        var last = digits.count - 1
-        while digits[last] == 0 {
+        var first = 0
+        while first < count, digit(bytes, first) == 0 { first += 1 }
+        guard first < count else { return 0 }
+        var last = count - 1
+        while digit(bytes, last) == 0 {
             last -= 1
             power += 1
         }
-        let significant = digits[first...last]
         // 末尾が 0 でない数字の並びに負の冪が掛かれば、端数が残る
         guard power >= 0 else { return nil }
         // Int.max は 19 桁。それより長い整数は収まらない
-        guard significant.count + power <= 19 else { return nil }
+        guard last - first + 1 + power <= 19 else { return nil }
 
         var magnitude: UInt64 = 0
-        for digit in significant {
-            magnitude = magnitude * 10 + UInt64(digit)  // 19 桁までは UInt64 に収まる
+        for position in first...last {
+            magnitude = magnitude * 10 + UInt64(digit(bytes, position))  // 19 桁までは UInt64 に収まる
         }
         for _ in 0..<power {
             let (scaled, overflow) = magnitude.multipliedReportingOverflow(by: 10)
@@ -109,6 +115,23 @@ nonisolated enum DecimalText {
             return Int(exactly: magnitude).map { -$0 }
         }
         return Int(exactly: magnitude)
+    }
+
+    /// 前後の空白 (改行を含む) を落とした文字。
+    ///
+    /// 両端が落とす空白でないと分かる綴り (``skipsTrimming(_:)``) は、空白を落とす処理 (`trimmingCharacters`) を
+    /// 通さずにそのまま返す。落とすものが無くても、その処理を通すと時間がかかる。
+    static func trimmed(_ text: String) -> String {
+        skipsTrimming(text) ? text : text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// 先頭と末尾のバイトがどちらも ASCII の図形文字 (0x21〜0x7E) か。真なら、落とす空白が両端に無い —
+    /// `.whitespacesAndNewlines` が含む ASCII は 0x09〜0x0D と 0x20 だけで、残りは ASCII の外にあり、
+    /// その UTF-8 は 0x80 以上のバイトで始まり終わる。空の文字は偽。
+    static func skipsTrimming(_ text: String) -> Bool {
+        let bytes = text.utf8
+        guard let first = bytes.first, let last = bytes.last else { return false }
+        return (0x21...0x7E).contains(first) && (0x21...0x7E).contains(last)
     }
 
     /// 前後の空白を落とさずに、文字が丸ごと 10 進の綴りのときだけ数にする。

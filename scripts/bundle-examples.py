@@ -31,7 +31,7 @@
 
 ## 引き方 (綴り)
 
-**参照の面の見出しと同じ綴り**を引き方にする (決定: #2436 の 2026-10-16 のコメント)。
+**API リファレンスの見出しと同じ綴り**を引き方にする (決定: #2436 の 2026-10-16 のコメント)。
 `Sketch` と `SketchPart` の口は `fill(_:_:_:_:)` のように名前と引数のラベルで、それ以外の
 型の口は `Circle.draw()` のように型の名前を前に付ける (`example-shots.py` の口の綴りと同じ)。
 型そのものの例は `Circle` のように型の名前で引く。
@@ -101,7 +101,7 @@ INDEX_NAME = "index.tsv"
 # 束を作っていない手元でも組めるようにコミットしてある。作り直すときも消さない
 KEEP = {"README.md"}
 
-# `Sketch` の語彙は、口の綴りに型の名前を付けない (参照の面の見出しがそうである)
+# `Sketch` の語彙は、口の綴りに型の名前を付けない (API リファレンスの見出しがそうである)
 VOCABULARY_OWNERS = {"Sketch", "SketchPart"}
 
 TYPE_HEAD = re.compile(
@@ -130,7 +130,7 @@ ASSETS_SUFFIX = ".assets"
 class Entry:
     """同梱する作例 1 本。"""
 
-    heading: str  # 参照の面の見出しと同じ綴り (番号を添える前)
+    heading: str  # API リファレンスの見出しと同じ綴り (番号を添える前)
     path: pathlib.Path  # 根からの相対
     line: int  # 例の ```swift の行 (1 起点)
     summary: str
@@ -188,7 +188,7 @@ def declaration_after(lines: list[str], fence_line: int) -> int | None:
 
 
 def heading_of(lines: list[str], owners: list[str], line: int) -> str | None:
-    """宣言の行から、参照の面の見出しと同じ綴りを読む。読めなければ None。"""
+    """宣言の行から、API リファレンスの見出しと同じ綴りを読む。読めなければ None。"""
     code = example_shots.code_of(lines[line]).strip()
     match = DECLARATION.match(code)
     if not match:

@@ -68,4 +68,51 @@ struct InputEventWireTests {
         let event = InputEvent.mouseMoved(x: .nan, y: .infinity)
         #expect(try roundTrip(event) == .mouseMoved(x: 0, y: 0))
     }
+
+    /// 種別ごとの 1 行の綴り。押した回数・番号・取り消し・有限でない数・逃がす文字の枝も入れる。
+    private static let spelledLines: [(event: InputEvent, line: String)] = [
+        (.mouseDown(x: 12.5, y: 30, button: .right), #"{"type":"mouseDown","x":12.5,"y":30.0,"button":1}"#),
+        (
+            .mouseDown(x: 1, y: 2, button: .left, clickCount: 2),
+            #"{"type":"mouseDown","x":1.0,"y":2.0,"button":0,"clickCount":2}"#
+        ),
+        (.mouseUp(x: 0, y: 0, button: .center), #"{"type":"mouseUp","x":0.0,"y":0.0,"button":2}"#),
+        (.mouseMoved(x: -4.25, y: 719.5), #"{"type":"mouseMoved","x":-4.25,"y":719.5}"#),
+        (.mouseMoved(x: 1e20, y: 1e-7), #"{"type":"mouseMoved","x":1e+20,"y":1e-07}"#),
+        (.mouseMoved(x: .nan, y: -.infinity), #"{"type":"mouseMoved","x":0,"y":0}"#),
+        (.mouseMovedBy(dx: -3.5, dy: 12.75), #"{"type":"mouseMovedBy","dx":-3.5,"dy":12.75}"#),
+        (.scrolled(dx: 1.5, dy: -2.25), #"{"type":"scrolled","dx":1.5,"dy":-2.25}"#),
+        (.pinched(amount: -0.25), #"{"type":"pinched","amount":-0.25}"#),
+        (
+            .fileDropped(paths: ["/tmp/a.png", "/tmp/b c.png"], x: 10, y: 20.5),
+            #"{"type":"fileDropped","paths":["/tmp/a.png","/tmp/b c.png"],"x":10.0,"y":20.5}"#
+        ),
+        (.fileDropped(paths: [], x: 0, y: 0), #"{"type":"fileDropped","paths":[],"x":0.0,"y":0.0}"#),
+        (
+            .fileSelected(path: "/tmp/a b.csv", serial: 2),
+            #"{"type":"fileSelected","paths":["/tmp/a b.csv"],"serial":2}"#
+        ),
+        (.fileSelected(path: nil, serial: nil), #"{"type":"fileSelected","paths":[]}"#),
+        (.focusChanged(focused: false), #"{"type":"focusChanged","focused":false}"#),
+        (.focusChanged(focused: true), #"{"type":"focusChanged","focused":true}"#),
+        (
+            .keyDown(code: .enter, characters: "a", isRepeat: true),
+            #"{"type":"keyDown","code":36,"characters":"a","isRepeat":true}"#
+        ),
+        (
+            .keyDown(code: .s, characters: "\"\\\n\r\t\u{01}\u{1F}あ", isRepeat: false),
+            #"{"type":"keyDown","code":1,"characters":"\"\\\n\r\t\u0001\u001fあ","isRepeat":false}"#
+        ),
+        (.keyUp(code: .escape), #"{"type":"keyUp","code":53}"#),
+    ]
+
+    /// **1 行の綴りそのものを固定する** (#4255)。読み手が同じ出来事に戻せても、鍵の並び・数の書き方・
+    /// 省略のしかたが変われば、外の道具や記録と突き合わせた綴りが崩れる。往復の検査では見えない差を見る。
+    @Test("どの種別も、決まった綴りの 1 行になる")
+    func spellsTheLine() {
+        #expect(Set(Self.spelledLines.map(\.event.wireType)) == Set(InputEventType.allCases), "全種別を並べる")
+        for (event, line) in Self.spelledLines {
+            #expect(event.wireLine == line + "\n", "\(event)")
+        }
+    }
 }

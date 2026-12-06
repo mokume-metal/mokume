@@ -79,8 +79,9 @@ nonisolated enum DependencyVersion {
         /// pin を持たないので、本体の開発のときもこの形になる。
         case noPin
         /// `mokume` の pin が無く、宣言 (`Package.swift`) を読めなかったので、別の名前の依存 (fork・ミラー) が
-        /// mokume かを決められない。
-        case declarationUnread
+        /// mokume かを決められない。`toolchain` は、読めなかったのが道具立てが使えない・古いためと分かったときの
+        /// 理由の 1 文 (``Toolchain/reason(for:)``)。分からなければ `nil` (#4263)。
+        case declarationUnread(toolchain: String?)
         /// 宣言のどの依存も product ``product`` を引いていない。
         case notDeclared
         /// product ``product`` を、どのパッケージかを名指さずに引いている (`dependencies: ["mokume"]`・`package:` の
@@ -183,7 +184,7 @@ nonisolated enum DependencyVersion {
         let found: Provider
         switch declaration {
         case .read(let declared): found = provider(in: declared)
-        case .unreadable: found = .unread
+        case .unreadable: found = .unread(toolchain: nil)
         case .notRead(let makeProcess): found = declaredProvider(forPackageAt: package, makeProcess: makeProcess)
         }
         let reason: Unpinned
@@ -194,7 +195,7 @@ nonisolated enum DependencyVersion {
         case .notDeclared: reason = .notDeclared
         case .unnamed: reason = .providerUnnamed
         case .many(let providers): reason = .ambiguous(providers)
-        case .unread: reason = .declarationUnread
+        case .unread(let toolchain): reason = .declarationUnread(toolchain: toolchain)
         }
         return .failure(UnpinnedReason(unpinned: reason))
     }
@@ -228,8 +229,8 @@ nonisolated enum DependencyVersion {
         case unnamed
         /// 2 つ以上 (identity の昇順)。
         case many([String])
-        /// 宣言を読めなかった。
-        case unread
+        /// 宣言を読めなかった。`toolchain` は ``Unpinned/declarationUnread(toolchain:)`` と同じ。
+        case unread(toolchain: String?)
     }
 
     /// 読んだ宣言から、product ``product`` を引いている依存を求める。子は起こさない。
@@ -274,16 +275,17 @@ nonisolated enum DependencyVersion {
     ) -> Provider {
         readLock.lock()
         defer { readLock.unlock() }
-        guard let stamp = ManifestStamp(of: package) else { return .unread }
+        guard let stamp = ManifestStamp(of: package) else { return .unread(toolchain: nil) }
         let current = now()
         if let kept = declaredProviders.withLock({ $0[stamp.path] }), kept.stamp == stamp {
             guard let failedAt = kept.failedAt, current >= failedAt + failedReadInterval else { return kept.provider }
         }
         let kept: KeptProvider
-        if let declared = readDeclaration(of: package, timeout: timeout, makeProcess: makeProcess) {
+        switch readDeclaration(of: package, timeout: timeout, makeProcess: makeProcess) {
+        case .success(let declared):
             kept = KeptProvider(stamp: stamp, provider: provider(in: declared), failedAt: nil)
-        } else {
-            kept = KeptProvider(stamp: stamp, provider: .unread, failedAt: current)
+        case .failure(let unread):
+            kept = KeptProvider(stamp: stamp, provider: .unread(toolchain: unread.toolchain), failedAt: current)
         }
         declaredProviders.withLock { $0[stamp.path] = kept }
         return kept.provider
@@ -312,19 +314,36 @@ nonisolated enum DependencyVersion {
         return process
     }
 
-    /// 使い捨ての置き場で宣言を読む。読めなければ `nil`。標準エラーは捨てる — 古い形の宣言の警告を、`doctor` の
-    /// 出力や MCP の答えに混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
+    /// 宣言を読めなかった理由。
+    private struct Unread: Error {
+        /// 道具立てが使えない・古いと分かったときの理由の 1 文。
+        let toolchain: String?
+    }
+
+    /// 使い捨ての置き場で宣言を読む。標準エラーは捨てる — 古い形の宣言の警告を、`doctor` の出力や MCP の答えに
+    /// 混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
+    ///
+    /// **子が自分で 0 以外で終えたら、道具立てが使えない・古いのかを聞き直す** (``RunCommand/toolchainFailure(of:ending:diagnosing:)``)。
+    /// 起こせなかった・期限で殺した回は聞き直さない。聞き直しは、宣言を読み始めてから `timeout` の締め切りまでに限る。
     private static func readDeclaration(
         of package: URL, timeout: TimeInterval, makeProcess: (URL) -> Process
-    ) -> SwiftPM.Package? {
+    ) -> Result<SwiftPM.Package, Unread> {
         guard
             let scratch = try? FileManager.default.url(
                 for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: package, create: true)
-        else { return nil }
+        else { return .failure(Unread(toolchain: nil)) }
         defer { try? FileManager.default.removeItem(at: scratch) }
         let process = makeProcess(scratch)
         process.currentDirectoryURL = package
-        return RunCommand.declaration(from: BundleCommand.ask(process, timeout: timeout)).package
+        // 聞き直しも含めて、呼び手の期限 (`timeout`) を越えない (読む間は ``readLock`` を持っている)
+        let deadline = DispatchTime.now() + timeout
+        let answer = BundleCommand.ask(process, timeout: timeout)
+        if let declared = RunCommand.declaration(from: answer).package { return .success(declared) }
+        guard answer.status != BundleCommand.unansweredStatus, answer.status != 0,
+            let failure = RunCommand.toolchainFailure(
+                of: process, ending: ChildEnding(of: process), deadline: deadline)
+        else { return .failure(Unread(toolchain: nil)) }
+        return .failure(Unread(toolchain: Toolchain.reason(for: failure)))
     }
 
     /// 宣言を読んだときの、宣言のファイルの属性。
@@ -387,7 +406,10 @@ nonisolated enum DependencyVersion {
         switch reason {
         case .noPin:
             return "no pin in Package.resolved (pointing at a path does this)"
-        case .declarationUnread:
+        case .declarationUnread(let toolchain?):
+            return "Package.resolved has no pin for `\(identity)`, and Package.swift could not be read, because "
+                + toolchain
+        case .declarationUnread(nil):
             return "Package.resolved has no pin for `\(identity)`, and Package.swift could not be read to tell "
                 + "whether another dependency (a fork or a mirror) provides \(library)"
         case .notDeclared:

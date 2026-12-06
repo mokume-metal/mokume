@@ -137,6 +137,36 @@ struct ImageRegionTests {
         #expect(piece.get(0, 0).red > 2)
     }
 
+    @Test("面の内・一部が外・全部が外・足して Int があふれる位置で、元の画素を半精度のビットのまま写し、外は透明 (#4252)")
+    func croppingCopiesTheHalfBitsInEveryPlacement() throws {
+        let canvas = try makeCanvas()
+        let image = try canvas.createImage(7, 5)
+        for y in 0..<5 {
+            for x in 0..<7 {
+                image.set(
+                    x, y,
+                    LinearRGBA(
+                        premultipliedRed: Float(x) * 0.37 + 0.01, green: Float(y) * 1.9, blue: -0.25,
+                        alpha: Float(x + y) / 10))
+            }
+        }
+        let source = image.workingPixels
+        for (x, y, w, h) in [(1, 1, 4, 3), (-2, 3, 5, 4), (7, 0, 3, 3), (Int.max - 1, 0, 3, 2)] {
+            let piece = try image.cropped(x: x, y: y, width: w, height: h)
+            var expected = [UInt64](repeating: 0, count: w * h)
+            for row in 0..<h {
+                for column in 0..<w {
+                    let (sourceX, overX) = x.addingReportingOverflow(column)
+                    let (sourceY, overY) = y.addingReportingOverflow(row)
+                    guard !overX, !overY, (0..<7).contains(sourceX), (0..<5).contains(sourceY) else { continue }
+                    expected[row * w + column] = unsafeBitCast(source[sourceY * 7 + sourceX], to: UInt64.self)
+                }
+            }
+            #expect(
+                piece.workingPixels.map { unsafeBitCast($0, to: UInt64.self) } == expected, "(\(x), \(y), \(w), \(h))")
+        }
+    }
+
     // MARK: - resized
 
     @Test("黒と白の 2x1 を 1x1 へ縮めると、光の量の平均 (線形で 0.5) になる")

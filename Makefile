@@ -246,7 +246,7 @@ agents-md-size:
 hooks-test:
 	python3 scripts/run-hooks-tests.py
 
-# 公開 API の面 (api) と参照の面 (reference) が読む材料。**普段のビルドに出させ、
+# 公開 API の面 (api) と API リファレンス (reference) が読む材料。**普段のビルドに出させ、
 # 置き場は 1 本に保つ** (#784)。
 #
 # かつては「シンボルグラフを出す指定が普段のビルドと食い違う」ことを避けて scratch path
@@ -260,7 +260,7 @@ hooks-test:
 # scripts/api-surface.py の own_modules() は置き場のファイル名から「自前のモジュール」を
 # 読むので集合はそのぶん広がるが、**ライブラリの公開署名にテストの型は出られない**
 # (依存の向きが逆) ので判定は動かない — 一覧も検査も分けていた頃と 1 記号も違わないことを
-# 実測した。参照の面のほうは reference-graphs.py が --module で名指しするので無関係
+# 実測した。API リファレンスのほうは reference-graphs.py が --module で名指しするので無関係
 #
 # **置き場は絶対パスで渡す** ([#1291])。Xcode 27 (Swift 6.4) の SwiftPM は、相対パスを
 # 渡されるとグラフを 1 本も出さない — **成功で返り、警告も出ず、どこにも書かれない**。
@@ -628,7 +628,7 @@ params: build
 # 公開 API を見るモジュール。**利用者が import する入口から届く自前のモジュールを全部並べる** —
 # アンブレラ (mokume) が再エクスポートするもの (ADR-0042 決定 3) と、読み手ごとの入口 (ADR-0048
 # 決定 1: MokumeUI・MokumeHost)。並べ漏れたモジュールの公開シンボルは、検査にも一覧にも出ないまま
-# 黙って抜ける — 参照の面の REFERENCE_MODULES と同じ並びに保つ
+# 黙って抜ける — API リファレンスの REFERENCE_MODULES と同じ並びに保つ
 API_MODULES := MokumeCore MokumeCamera MokumeAudio MokumeNetwork MokumeGamepad MokumeMIDI MokumeGame MokumeVision MokumeMac MokumeUI MokumeHost
 
 api: build ## 公開 API が名前と面の規範 (ADR-0020) に沿っているかを検査する
@@ -680,7 +680,7 @@ api-list: build ## 公開 API の一覧と口ごとの詳細を組み立てる (
 	python3 scripts/api-surface.py list --graphs $(SYMBOL_GRAPHS) $(foreach m,$(API_MODULES),--module $(m)) \
 		--version "$(or $(VERSION),(開発版))" $(if $(OUT),--output "$(OUT)",) $(if $(DETAILS),--details "$(DETAILS)",)
 
-# 参照の面 (人が読む API の面)。**説明文 (`///`) が唯一の入力**で、面はその生成物
+# API リファレンス (人が読む API の説明ページ)。**説明文 (`///`) が唯一の入力**で、リファレンスはその生成物
 # (ADR-0027 決定 1)。リポジトリには置かず、公開のワークフローがここを呼んで配る。
 #
 # **`reference-shots` とは別物** — あちらは参照スケッチ (Sketches/) が描く絵で、
@@ -723,7 +723,7 @@ REFERENCE_OUT := .build/reference
 REFERENCE_OMIT := \
 	ParamBox
 
-reference: build ## 参照の面を組み立てる (OUT= 置き場 / BASE= 公開時の基準パス)
+reference: build ## API リファレンスを組み立てる (OUT= 置き場 / BASE= 公開時の基準パス)
 	rm -rf "$(REFERENCE_GRAPHS)" "$(or $(OUT),$(REFERENCE_OUT))"
 	mkdir -p "$$(dirname "$(or $(OUT),$(REFERENCE_OUT))")"
 	python3 scripts/reference-graphs.py \

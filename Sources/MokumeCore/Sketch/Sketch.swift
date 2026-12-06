@@ -51,7 +51,7 @@ public protocol Sketch: AnyObject, SketchPart {
     /// `static` を付けずに残したインスタンスの `var settings` を読むための要件。**設定としては読まない。**
     ///
     /// `SketchRuntime` が起動のときに型の設定 (`static var settings`) と比べ、違えば移行を促す警告を出すためだけに
-    /// ある。参照の面と公開 API の一覧には出さない。
+    /// ある。API リファレンスと公開 API の一覧には出さない。
     @_documentation(visibility: internal)
     var settings: SketchSettings { get }
 
