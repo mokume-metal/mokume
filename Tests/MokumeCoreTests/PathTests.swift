@@ -180,6 +180,97 @@ nonisolated struct PathValueTests {
         let path = square()
         #expect(!path.contains([.nan, 50]) && !path.contains([50, .infinity]))
     }
+
+    // MARK: - 最寄りの点 (#4270)
+
+    /// `createPath` の (0, 0)→(100, 0)→(100, 100) と同じ部分道。
+    private func ell(closed: Bool) -> Path {
+        Path(subpaths: [
+            Path.Subpath(
+                points: [[0, 0], [100, 0], [100, 100]], isClosed: closed, isCurveStep: [false, false, false])
+        ])
+    }
+
+    @Test("円の最寄りの点: 外からも内側からも輪郭の上の点を返す")
+    func nearestPointOnACircle() throws {
+        let circle = Path(Circle(center: [100, 100], radius: 50))
+        let outside = try #require(circle.nearestPoint(to: [200, 100]))
+        #expect(outside.distance(to: [150, 100]) <= 0.05, "\(outside)")
+        // 内側から問うと、(100, 150) の頂点を挟む 2 本の弦への垂線の足が最寄りになる。足は頂点から
+        // 弦に沿って 20 × sin(刻みの角 / 2) ずれる (半径 50 は 112 本で 0.56)。円の上の (100, 150) からは 0.05 に
+        // 収まらないので、輪郭の上にあること (半径と距離) と、ずれが弦の幾何で決まる量に収まることを見る
+        let inside = try #require(circle.nearestPoint(to: [100, 130]))
+        let steps = Float(circle.subpaths[0].points.count)
+        #expect(abs(inside.distance(to: [100, 100]) - 50) <= 0.02, "塗りの内外ではなく輪郭への最寄り: \(inside)")
+        #expect(abs(inside.distance(to: [100, 130]) - 20) <= 0.05, "\(inside)")
+        #expect(inside.distance(to: [100, 150]) <= 20 * sin(.pi / steps) + 0.01, "\(inside)")
+        #expect(inside.y > 149, "上の縁 (下の縁や塗りの中ではない): \(inside)")
+    }
+
+    @Test("開いた L 字は閉じる辺を数えず、閉じた L 字は閉じる辺の上の点を返す")
+    func nearestPointHonoursTheClosingEdge() throws {
+        let open = try #require(ell(closed: false).nearestPoint(to: [20, 100]))
+        #expect(open == [100, 100], "開いたまま: 端の点 (距離 80)")
+        #expect(abs(open.distance(to: [20, 100]) - 80) < 1e-4)
+        let closed = try #require(ell(closed: true).nearestPoint(to: [20, 100]))
+        #expect(closed.distance(to: [60, 60]) < 1e-4, "閉じる辺 (100,100)→(0,0) の上: \(closed)")
+        #expect(abs(closed.distance(to: [20, 100]) - 40 * Float(2).squareRoot()) < 1e-3, "距離 約 56.6")
+    }
+
+    @Test("辺の外へは出さず、端に締める")
+    func nearestPointIsClampedToTheEdge() {
+        let segment = Path(subpaths: [
+            Path.Subpath(points: [[0, 0], [100, 0]], isClosed: false, isCurveStep: [false, false])
+        ])
+        #expect(segment.nearestPoint(to: [-30, 40]) == [0, 0])
+        #expect(segment.nearestPoint(to: [130, -40]) == [100, 0])
+        #expect(segment.nearestPoint(to: [40, 25]) == [40, 0])
+    }
+
+    @Test("空のパスは nil。点が 1 つだけの部分道はその点。数でない点は nil で落ちない")
+    func nearestPointBoundaries() {
+        #expect(Path().nearestPoint(to: [0, 0]) == nil)
+        #expect(Path(subpaths: [Path.Subpath(points: [], isClosed: false, isCurveStep: [])]).nearestPoint(to: [1, 1]) == nil)
+        let dot = Path(subpaths: [Path.Subpath(points: [[7, 8]], isClosed: false, isCurveStep: [false])])
+        #expect(dot.nearestPoint(to: [100, 100]) == [7, 8])
+        for probe: Vector2 in [[.nan, 0], [0, .nan], [.infinity, 0], [0, -.infinity]] {
+            #expect(square().nearestPoint(to: probe) == nil, "\(probe)")
+        }
+    }
+
+    @Test("数でない座標を端に持つ辺は数えず、残りの辺から答える")
+    func nearestPointSkipsNonFiniteEdges() {
+        let broken = Path(subpaths: [
+            Path.Subpath(
+                points: [[0, 0], [.nan, 50], [100, 0], [200, 0]], isClosed: false,
+                isCurveStep: [false, false, false, false])
+        ])
+        // (0,0)→NaN と NaN→(100,0) は数えず、(100,0)→(200,0) だけが残る
+        #expect(broken.nearestPoint(to: [50, 10]) == [100, 0])
+        let allBroken = Path(subpaths: [
+            Path.Subpath(points: [[.nan, 0], [.infinity, 1]], isClosed: false, isCurveStep: [false, false])
+        ])
+        #expect(allBroken.nearestPoint(to: [0, 0]) == nil, "数えられる辺が無ければ答えは無い")
+    }
+
+    @Test("距離が等しい点が複数あれば、弧長の順で最初のものを返し、同じ入力に同じ答えを返す")
+    func nearestPointTiesFollowArcLength() throws {
+        // 正方形の中心からは 4 辺の中点が等距離。最初の辺 (0,0)→(100,0) の中点を返す
+        #expect(square().nearestPoint(to: [50, 50]) == [50, 0])
+        // 部分道の並び: 後の部分道に同じ距離の点があっても、先の部分道の点
+        let twins = Path(subpaths: [
+            Path.Subpath(points: [[0, 10], [10, 10]], isClosed: false, isCurveStep: [false, false]),
+            Path.Subpath(points: [[0, -10], [10, -10]], isClosed: false, isCurveStep: [false, false]),
+        ])
+        #expect(twins.nearestPoint(to: [5, 0]) == [5, 10])
+        // 円の中心からは、刻んだ辺の中点がどれも (丸めの差を除いて) 等距離。最初の辺の中点を返す
+        let circle = Path(Circle(center: [100, 100], radius: 50))
+        let points = circle.subpaths[0].points
+        let firstMidpoint = Vector2((points[0] + points[1]) / 2)
+        let fromCentre = try #require(circle.nearestPoint(to: [100, 100]))
+        #expect(fromCentre.distance(to: firstMidpoint) < 1e-3, "\(fromCentre) / \(firstMidpoint)")
+        #expect(circle.nearestPoint(to: [100, 100]) == fromCentre)
+    }
 }
 
 /// `createPath { }` で道を記録し、`shape(_:)` で描く (#3561)。

@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かを問う。
+/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かと、線にいちばん近い点を問う。
 ///
 /// ``SketchPart/createPath(_:)`` の中で ``SketchPart/beginShape(_:)`` から ``SketchPart/endShape(_:)`` まで
 /// 並べた頂点を記録して作る。**記録するのはパスの形だけ**で、色や線の太さなどの見た目は持たない。描くのは
@@ -16,17 +16,18 @@ import Foundation
 ///
 /// - ``length`` と ``point(at:)`` は、サブパスを並べた順に弧長で辿る。**開いたサブパスは閉じる辺を数えない**
 ///   (`endShape(.close)` で閉じたものだけが、最後の点から最初の点へ戻る辺を数える)
+/// - ``nearestPoint(to:)`` も同じ辺を辿る (開いたサブパスの閉じる辺は数えない)
 /// - ``contains(_:)`` は、全部のサブパスを**1 つの形**とみなし、回り数が 0 でない所を内側とする (画面で
 ///   `beginShape()` が塗る規則と同じ)。開いたサブパスも閉じた形として扱う。穴を外周と逆回りに並べると
 ///   穴になり、同じ向きに並べると、そこは回り数 2 の所になって内側のままになる
 ///
 /// 空のパス (頂点を置かなかった `createPath { }`) は、``length`` が 0、``contains(_:)`` は常に `false`、
-/// ``point(at:)`` は原点を返す。読み取りで落ちることはない。
+/// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil` を返す。読み取りで落ちることはない。
 ///
 /// **SwiftUI の `Path` と名前が重なる。** SwiftUI を import したファイルでは、`Path` だけでは曖昧になる。
 /// そのファイルでは `mokume.Path` と書く。
 ///
-/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かを問うのは、どこからでもできる。
+/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点を問うのは、どこからでもできる。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 public nonisolated struct Path: Sendable, Hashable {
@@ -193,6 +194,85 @@ public nonisolated struct Path: Sendable, Hashable {
         let probe = point.simd
         guard probe.x.isFinite, probe.y.isFinite else { return false }
         return Self.winding(at: SIMD2<Double>(Double(probe.x), Double(probe.y)), in: subpaths) != 0
+    }
+
+    /// 線の上で `point` にいちばん近い点。
+    ///
+    /// 塗りの内外ではなく**輪郭への**最寄りを返す — 閉じた形の内側から問うても、近い縁の点が返る。線に当たったかは、
+    /// 返った点までの距離を呼ぶ側の許容幅と比べて決める (パスは線の太さを持たないので)。
+    ///
+    /// ```swift
+    /// let wave = createPath {
+    ///     beginShape()
+    ///     vertex(40, 200)
+    ///     bezierVertex(130, 20, 270, 300, 360, 100)
+    ///     endShape()
+    /// }
+    /// let mouse = Vector2(mouseX, mouseY)
+    /// if let near = wave.nearestPoint(to: mouse), mouse.distance(to: near) <= 10 {
+    ///     circle(near.x, near.y, 9)  // 線に当たった所に印
+    /// }
+    /// ```
+    ///
+    /// 辿るのは ``length`` と同じ辺で、**開いたサブパスは閉じる辺を数えない** (`endShape()` で開いたままの L 字は、
+    /// 閉じる辺の側から問うても端の点を返す)。点が 1 つだけのサブパスは、その点を候補にする。曲線は刻んだ折れ線の上の
+    /// 点を返すので、元の曲線からは刻みの隔たりぶん (円なら 0.02 以下) ずれうる。
+    ///
+    /// 距離が等しい点が複数あるとき (円の中心から問う など) は、``point(at:)`` の `t` の小さいほう (サブパスを並べた順・
+    /// 辺の順で先のもの) を返す。座標の大きさの 100 万分の 1 までの差は等しいとみなす — 曲線を刻んだ点は座標が
+    /// 丸まっていて、同じ距離のはずの点が丸めの差で入れ替わらないように。
+    ///
+    /// **空のパスは `nil`** を返す (原点を返すと「原点の近くなら当たる」と読めてしまうので、``point(at:)`` とは
+    /// 揃えない)。数でない点 (NaN・無限) を渡したときも `nil` で、数でない座標を端に持つ辺は数えない。
+    /// 1 回の問いは辺の数に比例する。
+    // shot: 撮れない 値を返すだけで、描く結果が無い
+    public func nearestPoint(to point: Vector2) -> Vector2? {
+        let probe = SIMD2<Double>(Double(point.x), Double(point.y))
+        guard probe.x.isFinite, probe.y.isFinite else { return nil }
+        var best: SIMD2<Double>?
+        var bestDistance = Double.infinity
+        // 候補が先の答えより近いと認めるのは、座標の大きさに比べた丸めの差を越えて近いときだけ。等しければ先を残す
+        func consider(_ candidate: SIMD2<Double>) {
+            let distance = ((candidate.x - probe.x) * (candidate.x - probe.x)
+                + (candidate.y - probe.y) * (candidate.y - probe.y)).squareRoot()
+            guard let current = best else {
+                best = candidate
+                bestDistance = distance
+                return
+            }
+            let scale = max(abs(candidate.x), abs(candidate.y), abs(current.x), abs(current.y))
+            if distance < bestDistance - scale * 1e-6 {
+                best = candidate
+                bestDistance = distance
+            }
+        }
+        for subpath in subpaths {
+            let points = subpath.points
+            if points.count == 1 {
+                let only = SIMD2<Double>(Double(points[0].x), Double(points[0].y))
+                if only.x.isFinite, only.y.isFinite { consider(only) }
+                continue
+            }
+            guard points.count >= 2 else { continue }
+            let edgeCount = subpath.isClosed ? points.count : points.count - 1
+            for index in 0..<edgeCount {
+                let from = points[index]
+                let to = points[index + 1 == points.count ? 0 : index + 1]
+                guard from.x.isFinite, from.y.isFinite, to.x.isFinite, to.y.isFinite else { continue }
+                consider(Self.closest(on: from, to, to: probe))
+            }
+        }
+        return best.map { Vector2(Float($0.x), Float($0.y)) }
+    }
+
+    /// 辺 `from`→`to` の上で `probe` に最も近い点。辺の外へは出さず、端に締める。長さ 0 の辺は `from`。
+    private static func closest(on from: SIMD2<Float>, _ to: SIMD2<Float>, to probe: SIMD2<Double>) -> SIMD2<Double> {
+        let start = SIMD2<Double>(Double(from.x), Double(from.y))
+        let edge = SIMD2<Double>(Double(to.x), Double(to.y)) - start
+        let squared = edge.x * edge.x + edge.y * edge.y
+        guard squared > 0 else { return start }
+        let along = ((probe.x - start.x) * edge.x + (probe.y - start.y) * edge.y) / squared
+        return start + edge * min(max(along, 0), 1)
     }
 
     /// `point` の回り数。``contains(_:)`` と ``clipped(to:)`` が共有する数え方。
