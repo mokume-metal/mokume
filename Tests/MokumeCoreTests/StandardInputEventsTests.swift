@@ -56,6 +56,34 @@ struct StandardInputEventsTests {
         }
     }
 
+    /// 読み取りの置き場は持ち続けて使い回す (#4255)。watch の子は毎フレーム 2 回読みに行くので、読むたびに
+    /// 取り直すと、何も届いていないフレームでも 4 KB ずつ確保と解放を繰り返す。
+    @Test("続けて読んでも、読み取りの置き場を取り直さず、届いた行はそのまま通る")
+    func reusesTheReadBuffer() throws {
+        try withPipe { reader, writer in
+            let state = InputState()
+            // 読むたびに番地を控える。取り直す実装では、解放した番地を次の確保が拾い直して元の番地に戻りうるので、
+            // 最後の 1 回だけを見ると見逃す
+            var addresses = [reader.chunkAddress]
+            reader.drain(into: state)
+            addresses.append(reader.chunkAddress)
+            #expect(reader.takeDeparture() == false)
+            addresses.append(reader.chunkAddress)
+            try write(InputEvent.mouseMoved(x: 1, y: 2).wireLine, to: writer)
+            reader.drain(into: state)
+            addresses.append(reader.chunkAddress)
+            try write(InputEvent.mouseMoved(x: 3, y: 4).wireLine + "{壊れている\n", to: writer)
+            reader.drain(into: state)
+            addresses.append(reader.chunkAddress)
+            state.beginFrame()
+            #expect(Set(addresses).count == 1, "読むたびに置き場を取り直した: \(addresses)")
+            #expect(reader.accepted == 2)
+            #expect(reader.ignored == 1)
+            #expect(state.x == 3)
+            #expect(state.y == 4)
+        }
+    }
+
     /// **まとめて届いた行が、順序も件数も欠けずに通る** ([#2383])。読み位置を添字で進める形に
     /// したので、読み取りの切れ目が行の途中に来る場合 (残りを次の刻みへ回す) と、壊れた行が
     /// まとまりの途中に混ざる場合を、1 つの流れで見る。

@@ -53,6 +53,10 @@ package final class StandardInputEvents {
     private let descriptor: Int32
     /// まだ行になっていないぶん。
     private var pending = Data()
+    /// 読み取りに使い回す置き場 (``chunkSize`` バイト)。
+    private var chunk = [UInt8](repeating: 0, count: StandardInputEvents.chunkSize)
+    /// 行を解く。main actor の上でだけ使い、使い回す。
+    private let decoder = JSONDecoder()
     /// 解けずに捨てた行の数。**「送ったのに効かない」の切り分けに要る。**
     private(set) var ignored = 0
     /// 受け取った出来事の数。
@@ -88,9 +92,9 @@ package final class StandardInputEvents {
         // **改行が来るまでは取り出さない** — 半分だけ届いた行を解こうとすると、その 1 件が
         // 消えるうえに次の行の頭を食う。残りは次の刻みに回る
         while let newline = pending[start...].firstIndex(of: UInt8(ascii: "\n")) {
-            let line = Data(pending[start..<newline])
+            let line = pending[start..<newline]
             start = pending.index(after: newline)
-            guard let event = Self.event(from: line) else {
+            guard let event = self.event(from: line) else {
                 ignored += 1
                 continue
             }
@@ -125,11 +129,10 @@ package final class StandardInputEvents {
     /// いま読めるだけ読む。**待たない。**
     private func readAvailable() {
         guard !isClosed else { return }
-        var buffer = [UInt8](repeating: 0, count: Self.chunkSize)
         while true {
-            let count = buffer.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
+            let count = chunk.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
             if count > 0 {
-                pending.append(contentsOf: buffer[0..<count])
+                pending.append(contentsOf: chunk[0..<count])
                 // **溜まりすぎたら捨てる。** 途中まで読んだ 1 件はどのみち解けない
                 if pending.count > Self.pendingLimit {
                     pending.removeAll(keepingCapacity: false)
@@ -144,10 +147,15 @@ package final class StandardInputEvents {
     }
 
     /// 1 行を出来事にする。**知らない種別も、壊れた行も、その 1 件だけ捨てる**
-    /// ([ADR-0018] 決定 3)。
-    private static func event(from line: Data) -> InputEvent? {
-        guard !line.isEmpty, let raw = try? JSONDecoder().decode(RawInputEvent.self, from: line)
+    /// ([ADR-0018] 決定 3)。`line` は溜まりのスライスのまま受ける (写さない)。
+    private func event(from line: Data) -> InputEvent? {
+        guard !line.isEmpty, let raw = try? decoder.decode(RawInputEvent.self, from: line)
         else { return nil }
         return raw.event
+    }
+
+    /// 読み取りの置き場の先頭番地。検査が、読むたびに置き場を取り直していないことを確かめる。
+    var chunkAddress: UInt {
+        chunk.withUnsafeBytes { UInt(bitPattern: $0.baseAddress) }
     }
 }

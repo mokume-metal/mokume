@@ -292,6 +292,34 @@ struct SerialTests {
         #expect(told.count(containing: "is not connected") == 1)
     }
 
+    /// 読み取りの置き場は持ち続けて使い回す (#4255)。読めると知らされるたびに 4 KB を取り直さない。
+    @Test("続けて読んでも、読み取りの置き場を取り直さず、届いた行はそのまま渡す")
+    func reusesTheReadBuffer() async throws {
+        let device = try PipeDevice()
+        let arrived = Mutex<[String]>([])
+        let reader = SerialReader(
+            path: "/dev/cu.pipe", baudRate: 9600, retryAfter: 60, opener: device.opener,
+            received: { texts, _, _ in arrived.withLock { $0 += texts } }, changed: { _ in }, warn: { _ in })
+        defer { reader.stop() }
+        // 読むたびに番地を控える。取り直す実装では、解放した番地を次の確保が拾い直して元の番地に戻りうるので、
+        // 最後の 1 回だけを見ると見逃す
+        var addresses = [reader.bufferAddress]
+        reader.start()
+
+        device.send("1\r\n")
+        try await requireWait("1 行目が届かなかった", detail: { "届いた行: \(arrived.withLock { $0 })" }) {
+            arrived.withLock { $0.count } == 1
+        }
+        addresses.append(reader.bufferAddress)
+        device.send("2\r\n3\r\n")
+        try await requireWait("2・3 行目が届かなかった", detail: { "届いた行: \(arrived.withLock { $0 })" }) {
+            arrived.withLock { $0.count } == 3
+        }
+        addresses.append(reader.bufferAddress)
+        #expect(Set(addresses).count == 1, "読むたびに置き場を取り直した: \(addresses)")
+        #expect(arrived.withLock { $0 } == ["1", "2", "3"])
+    }
+
     @Test("行の途中で抜かれたら、残りは渡さずに読めなかった数に入れる")
     func partialLineAtUnplugIsCounted() async throws {
         let told = Told()
