@@ -219,8 +219,9 @@ public nonisolated struct Path: Sendable, Hashable {
     /// 点を返すので、元の曲線からは刻みの隔たりぶんずれうる (円なら ``init(_:)-(Circle)`` の刻みの隔たりで、ふつう 0.02 以下)。
     ///
     /// 距離が等しい点が複数あるとき (円の中心から問う など) は、``point(at:)`` の `t` の小さいほう (サブパスを並べた順・
-    /// 辺の順で先のもの) を返す。座標の大きさでの Float の刻み (ulp) の 2 つぶんまでの差は等しいとみなす — 曲線を刻んだ
-    /// 点は座標が Float に丸まっていて、同じ距離のはずの点が丸めの差で入れ替わらないように。
+    /// 辺の順で先のもの) を返す。2 つの距離の差が、点の座標を軸ごとに Float の刻み (ulp) の 2 つぶんずらしたときに
+    /// 距離が動く幅に収まれば、等しいとみなす — 曲線を刻んだ点は座標が Float に丸まっていて、同じ距離のはずの点が丸めの差で
+    /// 入れ替わらないように。刻みは軸ごとに取るので、片方の軸だけ座標が大きくても、もう一方の軸の向きの本当の差は見分ける。
     ///
     /// **空のパスは `nil`** を返す (原点を返すと「原点の近くなら当たる」と読めてしまうので、``point(at:)`` とは
     /// 揃えない)。数でない点 (NaN・無限) を渡したときも `nil` で、数でない座標を端に持つ辺は数えない。
@@ -231,20 +232,34 @@ public nonisolated struct Path: Sendable, Hashable {
         guard probe.x.isFinite, probe.y.isFinite else { return nil }
         var best: SIMD2<Double>?
         var bestDistance = Double.infinity
-        // 候補が先の答えより近いと認めるのは、座標を Float に丸めた差 (ulp の 2 つぶん) を越えて近いときだけ。等しければ先を残す
+        var bestSpread: Double = 0
+        // 点の座標が軸ごとに Float の刻み (ulp) 1 つぶんずれたとき、`probe` からの距離が動く幅。軸の刻みは、その軸の
+        // 点・`probe`・差の大きいほうで取る (点を作った計算の丸めはその大きさで効き、距離に効くのは差の向きの成分だけ)
+        func spread(of candidate: SIMD2<Double>, distance: Double) -> Double {
+            guard distance > 0 else { return 0 }
+            let gap = candidate - probe
+            func spacing(_ value: Double, _ origin: Double, _ difference: Double) -> Double {
+                let size = max(abs(value), abs(origin), abs(difference))
+                return Double(Float(min(size, Double(Float.greatestFiniteMagnitude))).ulp)
+            }
+            return (abs(gap.x) * spacing(candidate.x, probe.x, gap.x)
+                + abs(gap.y) * spacing(candidate.y, probe.y, gap.y)) / distance
+        }
+        // 候補が先の答えより近いと認めるのは、2 つの距離の丸めの幅の大きいほうの 2 倍を越えて近いときだけ。等しければ先を残す
         func consider(_ candidate: SIMD2<Double>) {
             let distance = ((candidate.x - probe.x) * (candidate.x - probe.x)
                 + (candidate.y - probe.y) * (candidate.y - probe.y)).squareRoot()
-            guard let current = best else {
+            let candidateSpread = spread(of: candidate, distance: distance)
+            guard best != nil else {
                 best = candidate
                 bestDistance = distance
+                bestSpread = candidateSpread
                 return
             }
-            let scale = max(abs(candidate.x), abs(candidate.y), abs(current.x), abs(current.y))
-            let margin = 2 * Double(Float(min(scale, Double(Float.greatestFiniteMagnitude))).ulp)
-            if distance < bestDistance - margin {
+            if distance < bestDistance - 2 * max(candidateSpread, bestSpread) {
                 best = candidate
                 bestDistance = distance
+                bestSpread = candidateSpread
             }
         }
         for subpath in subpaths {
