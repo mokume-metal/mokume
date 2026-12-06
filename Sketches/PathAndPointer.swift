@@ -3,7 +3,7 @@
 
 import mokume
 
-/// 線のパスに、ポインタが許容幅まで近づいたかを問い、線の上のいちばん近い点に印を出す ([#4270])。
+/// 線のパスに、ポインタが許容幅まで近づいたかを問い、線の上のいちばん近い点に印を出す (#4270)。
 ///
 /// **`nearestPoint(to:)` は、線の上で問うた点にいちばん近い点を返す。** 線に当たったかは、その点までの距離を
 /// 許容幅と比べる 1 行で決まる。パスは線の太さを持たないので、許容幅は描く側が決める。
@@ -16,8 +16,6 @@ import mokume
 /// ## 操作
 ///
 /// ポインタを動かすまでは、面の中を回る点が線を横切る。動かしてからは、ポインタが探る点になる。
-///
-/// [#4270]: https://github.com/mokume-metal/mokume/issues/4270
 final class PathAndPointer: Sketch {
     static var settings: SketchSettings {
         SketchSettings(width: 400, height: 300, title: "path and pointer")
