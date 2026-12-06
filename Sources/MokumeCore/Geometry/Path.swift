@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かと、線にいちばん近い点を問う。
+/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かと、線にいちばん近い点と、別のパスとの交点を問う。
 ///
 /// ``SketchPart/createPath(_:)`` の中で ``SketchPart/beginShape(_:)`` から ``SketchPart/endShape(_:)`` まで
 /// 並べた頂点を記録して作る。**記録するのはパスの形だけ**で、色や線の太さなどの見た目は持たない。描くのは
@@ -16,18 +16,18 @@ import Foundation
 ///
 /// - ``length`` と ``point(at:)`` は、サブパスを並べた順に弧長で辿る。**開いたサブパスは閉じる辺を数えない**
 ///   (`endShape(.close)` で閉じたものだけが、最後の点から最初の点へ戻る辺を数える)
-/// - ``nearestPoint(to:)`` も同じ辺を辿る (開いたサブパスの閉じる辺は数えない)
+/// - ``nearestPoint(to:)`` と ``intersections(with:)`` も同じ辺を辿る (開いたサブパスの閉じる辺は数えない)
 /// - ``contains(_:)`` は、全部のサブパスを**1 つの形**とみなし、回り数が 0 でない所を内側とする (画面で
 ///   `beginShape()` が塗る規則と同じ)。開いたサブパスも閉じた形として扱う。穴を外周と逆回りに並べると
 ///   穴になり、同じ向きに並べると、そこは回り数 2 の所になって内側のままになる
 ///
 /// 空のパス (頂点を置かなかった `createPath { }`) は、``length`` が 0、``contains(_:)`` は常に `false`、
-/// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil` を返す。読み取りで落ちることはない。
+/// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil`、``intersections(with:)`` は空の配列を返す。読み取りで落ちることはない。
 ///
 /// **SwiftUI の `Path` と名前が重なる。** SwiftUI を import したファイルでは、`Path` だけでは曖昧になる。
 /// そのファイルでは `mokume.Path` と書く。
 ///
-/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点を問うのは、どこからでもできる。
+/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点・交点を問うのは、どこからでもできる。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 public nonisolated struct Path: Sendable, Hashable {
@@ -273,6 +273,115 @@ public nonisolated struct Path: Sendable, Hashable {
         guard squared > 0 else { return start }
         let along = ((probe.x - start.x) * edge.x + (probe.y - start.y) * edge.y) / squared
         return start + edge * min(max(along, 0), 1)
+    }
+
+    /// `other` の線と交わる点。
+    ///
+    /// 2 本の線が交わる所に印を打つ、といった用途に使う。
+    ///
+    /// ```swift
+    /// let p = createPath {
+    ///     beginShape()
+    ///     vertex(40, 230)
+    ///     bezierVertex(120, -40, 260, 340, 360, 60)
+    ///     endShape()
+    /// }
+    /// let q = createPath {
+    ///     beginShape()
+    ///     vertex(40, 90)
+    ///     bezierVertex(160, 300, 250, -60, 360, 200)
+    ///     endShape()
+    /// }
+    /// for x in p.intersections(with: q) {
+    ///     circle(x.x, x.y, 10)
+    /// }
+    /// ```
+    ///
+    /// 返す点は `self` の弧長の順 (``point(at:)`` の `t` の小さい順) に並ぶ。辿るのは ``length`` と同じ辺で、
+    /// **開いたサブパスは閉じる辺を数えない** (``contains(_:)`` のように閉じた形とはみなさない)。`self` 自身の交差は
+    /// 数えず、`other` との交点だけを返す。
+    ///
+    /// - **曲線は刻んだ折れ線どうしで交わりを求める。** 交点は折れ線の上の点で、元の曲線からは刻みの隔たりぶんずれうる。
+    ///   接する所 (かすめるだけの所) は、刻み方次第で 0・1・2 点のどれにもなる
+    /// - 交わる所が辺の端 (頂点) にあると、隣り合う辺が同じ点を返す。そのときだけ、隔たりが 1e-4 以内の点を 1 つに畳む
+    /// - **同じ直線の上で重なる辺どうしは、交点を返さない** (重なりは点にならない)
+    ///
+    /// どちらかが空のパスなら空の配列を返す。数でない座標を端に持つ辺は数えない。1 回の問いは、2 つのパスの辺の数の
+    /// 積に比例する。
+    // shot: 撮れない 値を返すだけで、描く結果が無い
+    public func intersections(with other: Path) -> [Vector2] {
+        let theirs = Self.finiteEdges(of: other.subpaths)
+        guard !theirs.isEmpty else { return [] }
+        var found: [Crossing] = []
+        var walked: Double = 0
+        for (start, edge) in Self.finiteEdges(of: subpaths) {
+            let length = (edge.x * edge.x + edge.y * edge.y).squareRoot()
+            defer { walked += length }
+            for (theirStart, theirEdge) in theirs {
+                // start + edge × t = theirStart + theirEdge × u を解く。平行 (重なる辺を含む) なら解かない
+                let denominator = edge.x * theirEdge.y - edge.y * theirEdge.x
+                guard denominator != 0 else { continue }
+                let gap = theirStart - start
+                let t = (gap.x * theirEdge.y - gap.y * theirEdge.x) / denominator
+                let u = (gap.x * edge.y - gap.y * edge.x) / denominator
+                guard t >= 0, t <= 1, u >= 0, u <= 1 else { continue }
+                let theirLength = (theirEdge.x * theirEdge.x + theirEdge.y * theirEdge.y).squareRoot()
+                let atVertex =
+                    min(t, 1 - t) * length <= Self.vertexTolerance || min(u, 1 - u) * theirLength <= Self.vertexTolerance
+                found.append(
+                    Crossing(arc: walked + t * length, order: found.count, point: start + edge * t, atVertex: atVertex))
+            }
+        }
+        found.sort { $0.arc != $1.arc ? $0.arc < $1.arc : $0.order < $1.order }
+        // 頂点での交わりは、隣り合う辺が同じ点を返す (閉じたサブパスの始点では、最初の辺と閉じる辺が離れた弧長で返す)
+        var kept: [Crossing] = []
+        for crossing in found {
+            if crossing.atVertex,
+                kept.contains(where: {
+                    $0.atVertex && Self.separation($0.point, crossing.point) <= Self.vertexTolerance
+                })
+            {
+                continue
+            }
+            kept.append(crossing)
+        }
+        return kept.map { Vector2(Float($0.point.x), Float($0.point.y)) }
+    }
+
+    /// ``intersections(with:)`` の交点 1 つ。`arc` は `self` の弧長、`order` は見つけた順 (弧長が同じときの並び)。
+    private struct Crossing {
+        var arc: Double
+        var order: Int
+        var point: SIMD2<Double>
+        var atVertex: Bool
+    }
+
+    /// 辺の端で交わった同じ点とみなす隔たり。
+    private static let vertexTolerance: Double = 1e-4
+
+    private static func separation(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
+        let difference = a - b
+        return (difference.x * difference.x + difference.y * difference.y).squareRoot()
+    }
+
+    /// 辺を、サブパスを並べた順・辺の順に、始点と始点から終点への差 (Double) で並べる。開いたサブパスは閉じる辺を
+    /// 持たず、数でない座標を端に持つ辺は入れない。
+    private static func finiteEdges(of subpaths: [Subpath]) -> [(SIMD2<Double>, SIMD2<Double>)] {
+        var result: [(SIMD2<Double>, SIMD2<Double>)] = []
+        for subpath in subpaths {
+            let points = subpath.points
+            guard points.count >= 2 else { continue }
+            let edgeCount = subpath.isClosed ? points.count : points.count - 1
+            result.reserveCapacity(result.count + edgeCount)
+            for index in 0..<edgeCount {
+                let from = points[index]
+                let to = points[index + 1 == points.count ? 0 : index + 1]
+                guard from.x.isFinite, from.y.isFinite, to.x.isFinite, to.y.isFinite else { continue }
+                let start = SIMD2<Double>(Double(from.x), Double(from.y))
+                result.append((start, SIMD2<Double>(Double(to.x), Double(to.y)) - start))
+            }
+        }
+        return result
     }
 
     /// `point` の回り数。``contains(_:)`` と ``clipped(to:)`` が共有する数え方。

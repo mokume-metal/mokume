@@ -271,6 +271,124 @@ nonisolated struct PathValueTests {
         #expect(fromCentre.distance(to: firstMidpoint) < 1e-3, "\(fromCentre) / \(firstMidpoint)")
         #expect(circle.nearestPoint(to: [100, 100]) == fromCentre)
     }
+
+    // MARK: - 交点 (#4269)
+
+    private func polyline(_ points: [SIMD2<Float>], closed: Bool = false) -> Path {
+        Path(subpaths: [
+            Path.Subpath(points: points, isClosed: closed, isCurveStep: Array(repeating: false, count: points.count))
+        ])
+    }
+
+    /// `createPath` の中で `vertex(start)` と `bezierVertex(c1, c2, end)` を並べたのと同じ部分道 (既定の刻み 20 本)。
+    private func bezier(_ start: SIMD2<Float>, _ c1: SIMD2<Float>, _ c2: SIMD2<Float>, _ end: SIMD2<Float>) -> Path {
+        polyline([start] + (1...20).map { Canvas.cubicPoint(start, c1, c2, end, Float($0) / 20) })
+    }
+
+    @Test("円と円の交点は 2 つで、どちらも真の交点から 0.1 以内")
+    func intersectionsOfTwoCircles() {
+        let a = Path(Circle(center: [100, 100], radius: 50))
+        let b = Path(Circle(center: [160, 100], radius: 50))
+        let crossings = a.intersections(with: b)
+        #expect(crossings.count == 2, "\(crossings)")
+        #expect(crossings.contains { $0.distance(to: [130, 60]) <= 0.1 }, "\(crossings)")
+        #expect(crossings.contains { $0.distance(to: [130, 140]) <= 0.1 }, "\(crossings)")
+    }
+
+    @Test("開いた線同士は閉じる辺を数えない。交点は 1 つ")
+    func intersectionsOfOpenLines() {
+        let rising = polyline([[0, 0], [100, 100]])
+        let falling = polyline([[0, 100], [100, 0]])
+        #expect(rising.intersections(with: falling) == [[50, 50]])
+        // 開いた L 字は、閉じる辺 (100,100)→(0,0) を数えない。閉じれば閉じる辺の上でも交わる
+        let ell: [SIMD2<Float>] = [[0, 0], [100, 0], [100, 100]]
+        let cut = polyline([[0, 50], [60, 50]])
+        #expect(polyline(ell).intersections(with: cut).isEmpty)
+        #expect(polyline(ell, closed: true).intersections(with: cut) == [[50, 50]])
+        // other の側の開いたパスも同じ
+        #expect(cut.intersections(with: polyline(ell)).isEmpty)
+        #expect(cut.intersections(with: polyline(ell, closed: true)) == [[50, 50]])
+    }
+
+    @Test("作例の 2 本のベジェ (刻み 20 本) は 3 点で交わり、点はどちらの線の上にもある")
+    func intersectionsOfTheExampleBeziers() throws {
+        let p = bezier([40, 230], [120, -40], [260, 340], [360, 60])
+        let q = bezier([40, 90], [160, 300], [250, -60], [360, 200])
+        let crossings = p.intersections(with: q)
+        #expect(crossings.count == 3, "\(crossings)")
+        for crossing in crossings {
+            let onP = try #require(p.nearestPoint(to: crossing))
+            let onQ = try #require(q.nearestPoint(to: crossing))
+            #expect(onP.distance(to: crossing) < 1e-3 && onQ.distance(to: crossing) < 1e-3, "\(crossing)")
+        }
+    }
+
+    @Test("離れた 2 円・空のパス・数でない座標の辺は、交点を返さず落ちない")
+    func intersectionsBoundaries() {
+        let left = Path(Circle(center: [0, 0], radius: 50))
+        #expect(left.intersections(with: Path(Circle(center: [300, 0], radius: 50))).isEmpty)
+        #expect(left.intersections(with: Path()).isEmpty)
+        #expect(Path().intersections(with: left).isEmpty)
+        // 数でない座標を端に持つ辺は数えず、残りの辺の交点だけを返す
+        let broken = polyline([[0, 0], [.nan, 50], [0, 100], [100, 0]])
+        let horizontal = polyline([[-10, 50], [110, 50]])
+        #expect(broken.intersections(with: horizontal) == [[50, 50]], "(0,100)→(100,0) だけが残る")
+        #expect(horizontal.intersections(with: broken) == [[50, 50]])
+        #expect(polyline([[.infinity, 0], [0, .nan]]).intersections(with: horizontal).isEmpty)
+    }
+
+    @Test("返す点は self の弧長の順。同じ入力に同じ答えを返す")
+    func intersectionsFollowArcLength() {
+        // 横に走る self を、other が右から左へ 3 回横切る。other の順ではなく self の順に並ぶ
+        let along = polyline([[0, 0], [300, 0]])
+        let zigzag = polyline([[250, -10], [250, 10], [150, 10], [150, -10], [50, -10], [50, 10]])
+        let crossings = along.intersections(with: zigzag)
+        #expect(crossings == [[50, 0], [150, 0], [250, 0]])
+        #expect(zigzag.intersections(with: along) == [[250, 0], [150, 0], [50, 0]], "other と入れ替えれば逆順")
+        // 部分道を並べた順に辿る
+        let twoParts = Path(subpaths: [
+            Path.Subpath(points: [[0, 20], [300, 20]], isClosed: false, isCurveStep: [false, false]),
+            Path.Subpath(points: [[0, -20], [300, -20]], isClosed: false, isCurveStep: [false, false]),
+        ])
+        let vertical = polyline([[100, -50], [100, 50]])
+        #expect(twoParts.intersections(with: vertical) == [[100, 20], [100, -20]])
+        #expect(along.intersections(with: zigzag) == crossings)
+    }
+
+    @Test("辺の端で交わる点は 1 つに畳み、線の端に触れる点も返す")
+    func intersectionsAtVertices() {
+        let vertical = polyline([[50, 0], [50, 100]])
+        // self の頂点で交わる: 隣り合う 2 本の辺が同じ点を返す
+        let bent = polyline([[0, 50], [50, 50], [100, 60]])
+        #expect(bent.intersections(with: vertical) == [[50, 50]])
+        // other の頂点で交わる
+        let otherBent = polyline([[50, 0], [50, 50], [60, 100]])
+        #expect(polyline([[0, 50], [100, 50]]).intersections(with: otherBent) == [[50, 50]])
+        // 両方の頂点で交わる (4 本の組が同じ点を返す)
+        #expect(bent.intersections(with: otherBent) == [[50, 50]])
+        // 開いた線の終点が other の上に乗る (端の t = 1)
+        #expect(polyline([[0, 50], [50, 50]]).intersections(with: vertical) == [[50, 50]])
+        // 開いた線の始点が other の上に乗る (端の t = 0)
+        #expect(polyline([[50, 50], [100, 50]]).intersections(with: vertical) == [[50, 50]])
+        // 閉じた部分道の始点で交わる: 最初の辺と閉じる辺が、離れた弧長で同じ点を返す
+        let diamond = polyline([[50, 40], [60, 50], [50, 60], [40, 50]], closed: true)
+        let across = polyline([[0, 40], [100, 40]])
+        #expect(diamond.intersections(with: across) == [[50, 40]])
+        // 畳むのは辺の端の交点だけ。辺の途中の 2 点は、1e-4 より近くても畳まない
+        let straight = polyline([[0, 0], [100, 0]])
+        let hairpin = polyline([[50, -10], [50, 10], [50.00005, 10], [50.00005, -10]])
+        #expect(straight.intersections(with: hairpin) == [[50, 0], [50.00005, 0]])
+    }
+
+    @Test("同じ直線の上で重なる辺は交点を返さない")
+    func overlappingEdgesHaveNoCrossings() {
+        let a = polyline([[0, 0], [100, 0]])
+        let b = polyline([[50, 0], [150, 0]])
+        #expect(a.intersections(with: b).isEmpty)
+        let diagonal = polyline([[0, 0], [10, 10]])
+        #expect(diagonal.intersections(with: polyline([[5, 5], [20, 20]])).isEmpty)
+        #expect(a.intersections(with: a).isEmpty, "自分自身とも、重なる辺は返さない")
+    }
 }
 
 /// `createPath { }` で道を記録し、`shape(_:)` で描く (#3561)。
