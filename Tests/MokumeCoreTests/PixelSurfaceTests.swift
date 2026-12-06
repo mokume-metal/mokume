@@ -364,7 +364,10 @@ struct ColorTableTests {
 @Suite("面を CPU で作業空間へ戻す")
 struct PixelSurfaceDecodeTests {
     /// 面の裏付きの BGRA の `CVPixelBuffer` (カメラが渡すのと同じ形) を作り、位置から決めた色で塗る。
-    static func cameraFrame(width: Int, height: Int) throws -> PixelSurface {
+    /// アルファのバイトは `alpha(x, y)` (既定は 255)。
+    static func cameraFrame(
+        width: Int, height: Int, alpha: (Int, Int) -> UInt8 = { _, _ in 255 }
+    ) throws -> PixelSurface {
         var made: CVPixelBuffer?
         let properties: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()]
         #expect(
@@ -380,7 +383,7 @@ struct PixelSurfaceDecodeTests {
                 pixel[0] = UInt8(TableMapping.hash(x, y, 0, 5) & 255)
                 pixel[1] = UInt8(TableMapping.hash(x, y, 0, 6) & 255)
                 pixel[2] = UInt8(TableMapping.hash(x, y, 0, 7) & 255)
-                pixel[3] = 255
+                pixel[3] = alpha(x, y)
             }
         }
         CVPixelBufferUnlockBaseAddress(buffer, [])
@@ -404,5 +407,22 @@ struct PixelSurfaceDecodeTests {
             surface.decode(into: &pixels)
             #expect(Self.bits(pixels) == expected, "\(width)×\(height) 書き先へ戻す")
         }
+    }
+
+    @Test("アルファのバイトが 255 でない面 (0・128 ほかの混在) も読まずに不透明として戻し、アルファのバイトが 255 の面とビットまで同じ")
+    func ignoresTheAlphaByte() throws {
+        let (width, height) = (13, 7)
+        let opaque = try Self.cameraFrame(width: width, height: height)
+        let translucent = try Self.cameraFrame(width: width, height: height) { x, y in
+            [0, 128, 1, 254, 77][(x + y * width) % 5]
+        }
+        let expected = Self.bits(opaque.decoded())
+        #expect(Self.bits(translucent.decoded()) == expected, "確保して返す")
+        var pixels = [SIMD4<Float16>](repeating: SIMD4(repeating: .nan), count: width * height)
+        translucent.decode(into: &pixels)
+        #expect(Self.bits(pixels) == expected, "書き先へ戻す")
+        #expect(pixels.allSatisfy { $0.w == 1 }, "アルファが 1 でない画素がある")
+        // 規範の 8 bit の並びも、アルファのバイトを読まずに 255 を置く
+        #expect(translucent.converted().bytes == opaque.converted().bytes)
     }
 }
