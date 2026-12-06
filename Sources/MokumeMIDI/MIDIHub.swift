@@ -293,7 +293,8 @@ nonisolated final class MIDIFeed: Sendable {
                 var counted = state.clock ?? MIDIClock()
                 if counted.apply(message) { state.clock = counted }
             }
-            for inbox in state.entries.compactMap(\.inbox) {
+            for entry in state.entries {
+                guard let inbox = entry.inbox else { continue }
                 for message in decoded.messages { inbox.receive(message, hostTime: hostTime) }
                 if decoded.unreadable > 0 { inbox.discardUnreadable(decoded.unreadable) }
             }
