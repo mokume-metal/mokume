@@ -43,42 +43,41 @@ nonisolated enum OSCCodec {
     }
 
     /// メッセージ 1 つを、送るバイト列にする。
+    ///
+    /// 1 本の配列へ直に書く。型の印の列は引数 1 つに 1 文字で中身に投げる理由が無いので、引数の中身より先に
+    /// 書く。投げる順は、宛名が `/` で始まるか → 引数を前から → 宛名の中の 0。
     static func encode(_ message: OSCMessage) throws(EncodingProblem) -> [UInt8] {
         guard message.address.hasPrefix("/") else { throw .address(message.address) }
-        var tags = ","
-        var payload: [UInt8] = []
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(encodedCount(message))
+        appendPadded(message.address.utf8, to: &bytes)
+        bytes.append(UInt8(ascii: ","))
+        for value in message.arguments { bytes.append(tag(of: value)) }
+        appendTerminator(afterCount: message.arguments.count + 1, to: &bytes)
         for value in message.arguments {
             switch value {
             case .int(let number):
-                tags += "i"
-                payload += bigEndian(UInt32(bitPattern: number))
+                appendBigEndian(UInt32(bitPattern: number), to: &bytes)
             case .float(let number):
-                tags += "f"
-                payload += bigEndian(number.bitPattern)
+                appendBigEndian(number.bitPattern, to: &bytes)
             case .string(let text):
-                tags += "s"
-                payload += try padded(text)
-            case .blob(let bytes):
-                guard let size = Int32(exactly: bytes.count) else { throw .blobTooLarge(bytes.count) }
-                tags += "b"
-                payload += bigEndian(UInt32(bitPattern: size))
-                payload += bytes
-                payload += Array(repeating: 0, count: (4 - bytes.count % 4) % 4)
+                guard !text.utf8.contains(0) else { throw .zeroInString(text) }
+                appendPadded(text.utf8, to: &bytes)
+            case .blob(let blob):
+                guard let size = Int32(exactly: blob.count) else { throw .blobTooLarge(blob.count) }
+                appendBigEndian(UInt32(bitPattern: size), to: &bytes)
+                bytes += blob
+                bytes.append(contentsOf: repeatElement(0, count: (4 - blob.count % 4) % 4))
             case .int64(let number):
-                tags += "h"
-                payload += bigEndian(UInt64(bitPattern: number))
+                appendBigEndian(UInt64(bitPattern: number), to: &bytes)
             case .double(let number):
-                tags += "d"
-                payload += bigEndian(number.bitPattern)
-            case .bool(let flag):
-                tags += flag ? "T" : "F"
-            case .null:
-                tags += "N"
-            case .impulse:
-                tags += "I"
+                appendBigEndian(number.bitPattern, to: &bytes)
+            case .bool, .null, .impulse:
+                break
             }
         }
-        return try padded(message.address) + padded(tags) + payload
+        guard !message.address.utf8.contains(0) else { throw .zeroInString(message.address) }
+        return bytes
     }
 
     /// 送れないメッセージの理由。
@@ -158,19 +157,56 @@ nonisolated enum OSCCodec {
 
     // MARK: - 書く
 
-    /// 0 で閉じ、4 バイトの倍数まで 0 で埋めた文字列。
-    private static func padded(_ text: String) throws(EncodingProblem) -> [UInt8] {
-        let bytes = Array(text.utf8)
-        guard !bytes.contains(0) else { throw .zeroInString(text) }
-        return bytes + Array(repeating: 0, count: 4 - bytes.count % 4)
+    /// 書き上がるバイト数。置き場を 1 度で取るために、書く前に数える。
+    private static func encodedCount(_ message: OSCMessage) -> Int {
+        var count = paddedCount(message.address.utf8.count) + paddedCount(message.arguments.count + 1)
+        for value in message.arguments {
+            switch value {
+            case .int, .float: count += 4
+            case .int64, .double: count += 8
+            case .string(let text): count += paddedCount(text.utf8.count)
+            // 長さを 32 bit で書けない blob は書く前に投げるので、そのぶんの置き場は取らない
+            case .blob(let blob) where blob.count <= Int32.max: count += 4 + blob.count + (4 - blob.count % 4) % 4
+            case .blob: break
+            case .bool, .null, .impulse: break
+            }
+        }
+        return count
     }
 
-    private static func bigEndian(_ value: UInt32) -> [UInt8] {
-        (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - 8 * $0)) }
+    /// `count` バイトの文字を、0 で閉じて 4 バイトの倍数まで埋めた長さ。
+    private static func paddedCount(_ count: Int) -> Int {
+        count + 4 - count % 4
     }
 
-    private static func bigEndian(_ value: UInt64) -> [UInt8] {
-        (0..<8).map { UInt8(truncatingIfNeeded: value >> (56 - 8 * $0)) }
+    /// 型の印。
+    private static func tag(of value: OSCValue) -> UInt8 {
+        switch value {
+        case .int: UInt8(ascii: "i")
+        case .float: UInt8(ascii: "f")
+        case .string: UInt8(ascii: "s")
+        case .blob: UInt8(ascii: "b")
+        case .int64: UInt8(ascii: "h")
+        case .double: UInt8(ascii: "d")
+        case .bool(let flag): flag ? UInt8(ascii: "T") : UInt8(ascii: "F")
+        case .null: UInt8(ascii: "N")
+        case .impulse: UInt8(ascii: "I")
+        }
+    }
+
+    /// 文字を、0 で閉じ 4 バイトの倍数まで 0 で埋めて足す。中の 0 は見ない (呼ぶ側が見る)。
+    private static func appendPadded(_ text: String.UTF8View, to bytes: inout [UInt8]) {
+        bytes.append(contentsOf: text)
+        appendTerminator(afterCount: text.count, to: &bytes)
+    }
+
+    /// `count` バイト書いた文字を閉じる 0 と、4 バイトの倍数までの埋め (1〜4 バイト)。
+    private static func appendTerminator(afterCount count: Int, to bytes: inout [UInt8]) {
+        bytes.append(contentsOf: repeatElement(0, count: 4 - count % 4))
+    }
+
+    private static func appendBigEndian<Value: FixedWidthInteger>(_ value: Value, to bytes: inout [UInt8]) {
+        withUnsafeBytes(of: value.bigEndian) { bytes.append(contentsOf: $0) }
     }
 }
 
