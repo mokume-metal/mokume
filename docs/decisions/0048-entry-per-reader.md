@@ -96,7 +96,7 @@ probes がウィンドウの経路 (`SketchApplication(sketch:gpu:).run()`) を�
 | 2 つ目のウィンドウの再現 (Imprint) | `First.main()`・`Second.main()`。`Sketch.main()` も 2 つ目を同じく断る |
 | `MOKUME_RENDER` の再現 (Imprint 2・Clause 1) | `Scene.main()` |
 
-`HeadlessRun.send(_:)` が受ける `InputEvent` は、`MokumeHost` の口の署名に出るので、API リファレンスに戻した ([ADR-0027](0027-readable-surfaces.md) 決定 5 の表から外す)。差込口と同じく、外のパッケージが読む面がほかに無いためである。
+`HeadlessRun.send(_:)` が受ける `InputEvent` は、`MokumeHost` の口の署名に出るので、API リファレンスに戻した ([ADR-0027](0027-readable-surfaces.md) 決定 5 の表から外す)。差込口と同じく、外のパッケージが読む文書がほかに無いためである。
 
 probes は mokume の版を固定している (2026-11-08 に多くが 0.16.2)。移行は probes の版上げのときに行う。
 
