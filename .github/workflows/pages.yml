@@ -1,6 +1,6 @@
 name: Pages
 
-# 参照の面 (ソースの `///` から組み立てた、人が読む API の面) を公開する。
+# API リファレンス (ソースの `///` から組み立てた、人が読む API の説明ページ) を公開する。
 # 組み立ての実体は `make reference` で、このファイルはそれを呼んで配るだけ
 # (ADR-0001 原則 8)。
 #
@@ -91,7 +91,7 @@ jobs:
       # `documentation` の 1 節は道具の出力に焼き込まれていて外せないので、短くできる
       # のは接頭辞の側だけである。
       # 手で書く層 (Documentation/site/) は、その上へ丸ごと被さる (make reference の中)
-      - name: 参照の面を組み立てる
+      - name: API リファレンスを組み立てる
         run: make reference OUT=_site BASE="${{ steps.base.outputs.path }}"
 
       # **公開の側に、どのコミットから組んだかを 1 行だけ残す** (#483)。この回の
