@@ -69,8 +69,12 @@ import Synchronization
 /// [ADR-0025]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0025-determinism-levels.md
 nonisolated final class FileNode: RackNode {
     /// 同時に持つ、消えていく区切りの数の上限。音量が約 5 ミリ秒の時定数で 1e-6 まで下がるのに約 70 ミリ秒
-    /// かかり、その間に始め直しが 8 回起きるのは、1 フレームに 1 回の始め直しでも超えにくい数。
-    static let maximumFadingSegments = 8
+    /// かかり、その間に始め直しが 8 回起きるのは、1 フレームに 1 回の始め直しでも超えにくい数。数は置き場の型
+    /// (``FadingSlots``) の長さで決まる。
+    static let maximumFadingSegments = FadingSlots.count
+
+    /// 消えていく区切りの置き場。節の中に持つ (確保しない)。
+    private typealias FadingSlots = InlineArray<8, Fading>
 
     /// 世代の幅 (ビット)。`bits` と原子値の両方に使う。
     private static let generationBits: UInt64 = 23
@@ -108,7 +112,7 @@ nonisolated final class FileNode: RackNode {
     private var gateTarget: Float = 0
     /// 区切りを始め直したとき、消えていく前の区切り (先頭から `fadingCount` 個)。確保しないよう、上限の
     /// 個数ぶんを節の中に持つ (長さは ``maximumFadingSegments``)。
-    private var fading = InlineArray<8, Fading>(
+    private var fading = FadingSlots(
         repeating: Fading(origin: 0, count: 0, rate: 1, looping: false, gain: 0))
     private var fadingCount = 0
     /// 世代 (上位) と、区切りの中で経った標本の数 (下位・ファイルの標本)。最上位のビットは、速さを変えた区切りが
