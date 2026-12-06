@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import mokume
 
 /// 道具立て (Swift) の名乗り。
 ///
@@ -66,11 +67,19 @@ nonisolated enum Toolchain {
     ///
     /// **`swift` が無いことと、無いとは言えないことを混ぜない。** 無いと言うのは
     /// ``CommandFailure/toolchainMissing(_:)`` (`env` が 127 で終わった) だけで、場所が使えない・
-    /// OS の事情で起こせない回は、その理由を名乗る。
+    /// OS の事情で起こせない回は、その理由を名乗る。道具立てが使えない・古いと言うのは、聞き直した
+    /// xcrun・SwiftPM がそう答えた回 (``CommandFailure/toolchainUnavailable(said:kind:)``・
+    /// ``CommandFailure/toolchainTooOld(said:toolchains:)``) だけである。
     static func reason(for failure: CommandFailure) -> String {
         switch failure {
         case .toolchainMissing(let tool):
             "\(tool) was not found on the PATH — install the Xcode command line tools"
+        case .toolchainUnavailable(let said, let kind):
+            "\(clause(CommandFailure.toolchainUnavailableHead)) (\(said)) — "
+                + CommandFailure.toolchainUnavailableAdvice(kind).joined(separator: "; ")
+        case .toolchainTooOld(let said, let toolchains):
+            "\(clause(CommandFailure.toolchainTooOldHead)) (\(said)) — "
+                + CommandFailure.toolchainTooOldAdvice(toolchains: toolchains).joined(separator: "; ")
         case .placeUnusable(let tool, let place, let presence):
             "\(tool) cannot start in \(place): \(presence.reason)"
         case .cannotLaunch(let tool, let place, let reason):
@@ -78,6 +87,59 @@ nonisolated enum Toolchain {
         default:
             failure.message
         }
+    }
+
+    /// 文の頭の 1 句を、行の途中に置く形 (頭の 1 字を小文字) にする。
+    private static func clause(_ head: String) -> String {
+        head.prefix(1).lowercased() + head.dropFirst()
+    }
+
+    /// `env` が `PATH` から選ぶ `swift` が、xcrun の代理 (`/usr/bin/swift`) か。
+    ///
+    /// **xcrun に聞き直すのは、走った `swift` が xcrun を通るときだけ。** 別に入れた `swift`
+    /// (swiftly など) が答えなかったのを、xcrun の向き先のせいにしない。`PATH` の読み方は `env`
+    /// (execvp) に揃える: 立っていなければ `/usr/bin:/bin`、空の要素と相対の要素は子の作業
+    /// ディレクトリから解く。
+    static func pathFindsXcrunShim(
+        environment: [String: String], in directory: URL?
+    ) -> Bool {
+        let path = environment["PATH"] ?? "/usr/bin:/bin"
+        for entry in path.split(separator: ":", omittingEmptySubsequences: false) {
+            let base: URL
+            if entry.hasPrefix("/") {
+                base = URL(fileURLWithPath: String(entry), isDirectory: true)
+            } else {
+                guard let directory else { continue }
+                base = entry.isEmpty
+                    ? directory : directory.appendingPathComponent(String(entry), isDirectory: true)
+            }
+            let candidate = base.appendingPathComponent("swift", isDirectory: false)
+            guard RunCommand.standing(of: candidate) == .runnable else { continue }
+            return candidate.resolvingSymlinksInPath().path == shimPath
+        }
+        return false
+    }
+
+    /// xcrun の代理としての `swift` の在処。
+    static let shimPath = "/usr/bin/swift"
+
+    /// xcrun の代理。Command Line Tools も Xcode も、ここから選ばれる。
+    static let xcrunURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+
+    // MARK: - 下限
+
+    /// 要る Swift の版。ひな形の `swift-tools-version` と同じで、Command Line Tools 26 が持つ版。
+    static let requiredSwiftVersion = "6.2"
+    /// ``requiredSwiftVersion`` を持つ Command Line Tools の版。
+    static let requiredToolsVersion = "26"
+
+    /// 名乗り 1 行 (`Apple Swift version 6.3.3 (swiftlang-…)`) から Swift の版を取り出す。読めなければ `nil`。
+    static func swiftVersion(in version: String) -> String? {
+        guard let range = version.range(of: "Swift version ") else { return nil }
+        var number = version[range.upperBound...].prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
+        while number.hasSuffix(".") { number = number.dropLast() }
+        guard number.first?.isNumber == true else { return nil }
+        return String(number)
     }
 
     /// 道具立ての名乗り 1 行。**答えなければ `nil`** (投げない)。

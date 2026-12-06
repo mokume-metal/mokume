@@ -126,6 +126,21 @@ nonisolated enum CommandFailure: Error, Equatable {
     /// 起動することになる ([#1055](https://github.com/mokume-metal/mokume/issues/1055))。
     case productNotBuilt(product: String, path: String)
     case toolchainMissing(String)
+    /// `swift` (xcrun の代理) が答えず、聞き直した xcrun も 0 以外で終わった — 開発者の道具が使えない。
+    /// `said` は xcrun / xcode-select が標準エラーで名乗った 1 行 (``Toolchain/quote(_:)``)、`kind` は直し方を選ぶ
+    /// 理由の型 (``Toolchain/Unusable``)。
+    ///
+    /// **``toolchainMissing(_:)`` と分ける。** macOS では `/usr/bin/swift` が常に在るので、Command Line
+    /// Tools が無くても `env` は 127 にならない。**``toolchainFailed(command:status:)`` へ落とさない** —
+    /// そちらは打ち直せば理由が読めるとしか言えず、直し方を名乗らない (#4263)。
+    case toolchainUnavailable(said: String, kind: Toolchain.Unusable)
+    /// 道具立ては使えるが、Swift の版が下限 (``Toolchain/requiredSwiftVersion``) に届かず、SwiftPM が宣言の
+    /// tools-version を断った。`said` は SwiftPM の断りの 1 行 (``Toolchain/tooOldLine(in:)``)、`toolchains` は子の環境の
+    /// `TOOLCHAINS` (立っていればそれが toolchain を選んでいるので、Command Line Tools を更新しても直らない)。
+    ///
+    /// **入っている版が下限以上の断り (スケッチの tools-version が新しすぎる) はここへ来ない** — 道具立ての更新を
+    /// 求めると、直らない所へ人を向かわせる。
+    case toolchainTooOld(said: String, toolchains: String?)
     /// 子 (`swift`・スケッチ) を起こす場所が使えなかった — 無い・ディレクトリでない・入れない。
     /// **子が無いのではない。**
     ///
@@ -494,6 +509,16 @@ nonisolated enum CommandFailure: Error, Equatable {
             """
         case .toolchainMissing(let tool):
             "Cannot find \(tool). Install the Xcode command line tools"
+        case .toolchainUnavailable(let said, let kind):
+            """
+            \(Self.toolchainUnavailableHead): \(said)
+            \(Self.toolchainUnavailableAdvice(kind).joined(separator: "\n"))
+            """
+        case .toolchainTooOld(let said, let toolchains):
+            """
+            \(Self.toolchainTooOldHead): \(said)
+            \(Self.toolchainTooOldAdvice(toolchains: toolchains).joined(separator: "\n"))
+            """
         case .placeUnusable(let tool, let place, let presence):
             """
             Could not start \(tool) in \(place): \(presence.reason)
@@ -513,6 +538,68 @@ nonisolated enum CommandFailure: Error, Equatable {
             It said why on standard error; run that command in the sketch's directory to see it again
             """
         }
+    }
+
+    /// 道具立てが使えないときの頭の 1 句。`run` / `watch` の失敗と `doctor` の行が共有する。
+    static let toolchainUnavailableHead = "The developer tools that provide swift cannot be used"
+
+    /// 道具立てが使えないときの直し方。**理由の型で選ぶ** — 向き先が壊れた・`DEVELOPER_DIR`・ライセンスの回に
+    /// 「入れよ」と言っても直らない。型が分からない回は、確かめ方だけを言う (誤った直し方を言わない)。
+    /// 文ごとに返す (`run` は行に、`doctor` は 1 行に並べる)。
+    static func toolchainUnavailableAdvice(_ kind: Toolchain.Unusable) -> [String] {
+        let shows = "`xcode-select -p` shows which ones are in use"
+        switch kind {
+        case .notInstalled:
+            return ["`xcode-select --install` installs the Command Line Tools, and \(shows)"]
+        case .developerDirectory(let directory):
+            return [
+                "DEVELOPER_DIR is set (\(directory)) and takes precedence over what xcode-select chose"
+                    + " — point it at the tools, or unset it",
+                "\(shows) (DEVELOPER_DIR included), and `xcode-select --install` installs the Command Line Tools"
+                    + " if there are none",
+            ]
+        case .selectionBroken:
+            return [
+                "\(shows): `sudo xcode-select --reset` goes back to the default ones, or"
+                    + " `sudo xcode-select --switch <path>` picks others"
+            ]
+        case .licenseNotAgreed:
+            return ["`sudo xcodebuild -license` shows the Xcode license and records that you agree to it"]
+        case .sdkMissing(let developerDirectory):
+            let missing =
+                "The macOS SDK is missing from them. \(shows); reinstall them, or pick ones that have it with"
+                + " `sudo xcode-select --switch <path>`"
+            guard let developerDirectory else { return [missing] }
+            return [
+                missing,
+                "DEVELOPER_DIR is set (\(developerDirectory)) and takes precedence over what xcode-select chose,"
+                    + " so the SDK is looked for there — point it at tools that have it, or unset it",
+            ]
+        case .sdkRoot(let sdkRoot):
+            return [
+                "SDKROOT is set (\(sdkRoot)) and takes precedence over what xcode-select chose — point it at an SDK"
+                    + " that exists (`xcrun --sdk macosx --show-sdk-path` shows the current one), or unset it"
+            ]
+        case .unrecognised:
+            return ["\(shows)"]
+        }
+    }
+
+    /// 道具立てが古いときの頭の 1 句。
+    static let toolchainTooOldHead = "The Swift in the developer tools is older than mokume needs"
+
+    /// 道具立てが古いときの直し方。文ごとに返す。**`TOOLCHAINS` が立っていれば、それを先に言う** — 選んでいるのは
+    /// それなので、Command Line Tools を更新しても直らない。
+    static func toolchainTooOldAdvice(toolchains: String?) -> [String] {
+        let update =
+            "mokume needs Swift \(Toolchain.requiredSwiftVersion) / Command Line Tools \(Toolchain.requiredToolsVersion)"
+            + " or newer: update them from Software Update (`softwareupdate --list` shows the update),"
+            + " and `xcode-select -p` shows which ones are in use"
+        guard let toolchains else { return [update] }
+        return [
+            "TOOLCHAINS is set (\(toolchains)) and picks the toolchain swift comes from — pick a newer one, or unset it",
+            update,
+        ]
     }
 
     /// ``renderOutputShort(destination:expected:shortfall:)`` の、何が足りなかったかの 1 行。

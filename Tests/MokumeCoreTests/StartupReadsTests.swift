@@ -58,6 +58,10 @@ struct StartupReadsTests {
             "開発の道具 (scripts/gpu-slot.py) が検査と計測を包むときだけ子へ渡す、期限切れの記録の書き先"
             + " (#2235)。利用者のスケッチ・run・watch は渡されず、読みも書きもしない。スケッチの起動を"
             + "決める値ではなく、利用者の一覧 (watch の名乗り・doctor・reference) に出すものでもない",
+        "Sources/MokumeCLI/ToolchainDiagnosis.swift":
+            "子の swift が失敗した後に、その子が継いだ環境の上書き (DEVELOPER_DIR・SDKROOT・"
+            + "TOOLCHAINS) を見て直し方を選ぶ (#4263)。読むのは失敗を名乗るその時だけで、"
+            + "スケッチの起動を決める値ではない",
         "Sources/MokumeCLI/MCP/SchemasLocator.swift":
             "同上 — 置き場の在処を並べるために読む。規則そのものは BuildDirectory の"
             + "1 箇所にあり、ここが読んだ環境はそこへそのまま渡す",

@@ -275,7 +275,7 @@ struct DoctorCommandTests {
         // 答えたなら名乗りそのもの
         #expect(
             line { _ throws(CommandFailure) in (status: 0, output: "Apple Swift version 6.3.3\nTarget: x\n") }
-                == "Toolchain: Apple Swift version 6.3.3")
+                == "Toolchain: Apple Swift version 6.3.3 (meets the Swift 6.2 floor)")
     }
 
     /// **置き場の鍵は、読めない回にいままでどおり共有しない側へ倒れる** (#2522 の完了条件 5)。
