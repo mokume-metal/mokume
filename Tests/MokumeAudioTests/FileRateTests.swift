@@ -317,6 +317,32 @@ struct FileRateTests {
         #expect(node.played(generation: 1) == 10_000)
     }
 
+    @Test("速さを変えた 1 度だけの区切りが終わった後も、前の区切りが消えていく間に描き続けると、終わりの印と鳴った数が残る")
+    func nodeKeepsTheEndWhileTheFadingSegmentPlays() throws {
+        let samples = Self.wobble(1000)
+        let rack = SynthRack(sampleRate: 48_000)
+        let node = try #require(rack.addFile(samples: samples, fileRate: 48_000, amplitude: 1, rate: 1.5))
+        func begin(_ start: Int, looping: Bool, generation: Int) {
+            rack.post(
+                SynthCommand(
+                    op: .segment, node: UInt8(node.id),
+                    bits: FileNode.segment(start: start, looping: looping, generation: generation)))
+        }
+        begin(0, looping: true, generation: 1)
+        _ = render(rack, 300)
+        // 鳴っているループを消しながら、900 から 1 度だけ鳴らす。速さ 1.5 なので 67 標本で終わりに着く
+        begin(900, looping: false, generation: 2)
+        _ = render(rack, 128)
+        #expect(node.ended(generation: 2))
+        #expect(node.played(generation: 2) == 67)
+        // 前の区切りはまだ消えきっていない (約 5 ミリ秒の時定数) ので、節は描き続ける
+        #expect(!node.isFinished)
+        let tail = render(rack, 128)
+        #expect(tail.left.contains { $0 != 0 }, "消えていく区切りが鳴っている")
+        #expect(node.ended(generation: 2), "終わりの印は、次の描き出しの後も残る")
+        #expect(node.played(generation: 2) == 67)
+    }
+
     @Test("ラックの節は、鳴らしている間に頼んだ速さを次に描くときに受け、その点の錨を返す。速さ 0 は無音で位置が進まない")
     func nodeTakesTheRateAndReportsTheAnchor() throws {
         let samples = Self.wobble(20_000)

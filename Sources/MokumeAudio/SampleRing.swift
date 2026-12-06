@@ -62,12 +62,19 @@ nonisolated final class SampleRing: @unchecked Sendable {
         // 新しい書き込みで消える履歴は写さない。再利用する面が既に持つ履歴も写さない。
         let missing = max(next.total, end - capacity)
         if missing < start {
-            for index in missing..<start {
-                next.storage[index % capacity] = previous.storage[index % capacity]
-            }
+            // 写す区間は容量以下なので、環の中で高々 2 区間 (後ろ→折り返して頭) になる。2 面は同じ位置に同じ標本を持つ
+            let from = missing % capacity
+            let copied = start - missing
+            let head = min(copied, capacity - from)
+            (next.storage + from).update(from: previous.storage + from, count: head)
+            if head < copied { next.storage.update(from: previous.storage, count: copied - head) }
         }
+        var slot = start % capacity
         for offset in 0..<count {
-            next.storage[(start + offset) % capacity] = sample(offset)
+            next.storage[slot] = sample(offset)
+            // slot < capacity なので、足しても溢れない
+            slot &+= 1
+            if slot == capacity { slot = 0 }
         }
         next.total = end
         next.hostTime = hostTime

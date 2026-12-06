@@ -226,7 +226,7 @@ let package = Package(
             name: "MokumeGamepadTests", dependencies: ["mokume", "MokumeGamepad"],
             swiftSettings: .mokumeTests),
         .testTarget(
-            name: "MokumeMIDITests", dependencies: ["mokume", "MokumeMIDI"],
+            name: "MokumeMIDITests", dependencies: ["mokume", "MokumeMIDI", "MokumeTestSupport"],
             swiftSettings: .mokumeTests),
         .testTarget(
             name: "MokumeGameTests", dependencies: ["mokume", "MokumeGame", "MokumeDiagnostics", "MokumeTestSupport"],
