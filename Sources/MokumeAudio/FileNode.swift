@@ -241,6 +241,11 @@ nonisolated final class FileNode: RackNode {
 
     /// 区切りが始まってから `count` 標本 (ラックの標本) 作ったところで、鳴ったファイルの標本の数。
     private func filePlayed(_ count: Int) -> Int {
+        Self.filePlayed(count, fileRate: fileRate, sampleRate: sampleRate)
+    }
+
+    @inline(__always)
+    private static func filePlayed(_ count: Int, fileRate: Double, sampleRate: Double) -> Int {
         Int((Double(count) * fileRate / sampleRate).rounded(.down))
     }
 
@@ -305,12 +310,29 @@ nonisolated final class FileNode: RackNode {
             return
         }
         let length = samples.count
+        // 1 標本ごとに読み書きする状態は、ローカルに写してから回し、最後に書き戻す
+        let fileRate = self.fileRate
+        let sampleRate = self.sampleRate
+        let rate = self.rate
+        let looping = self.looping
+        let anchorPosition = self.anchorPosition
+        let anchorCount = self.anchorCount
+        let envelope = self.envelope
+        let amplitude = self.amplitude
+        var playing = self.playing
+        var reachedEnd = self.reachedEnd
+        var gate = self.gate
+        var gateTarget = self.gateTarget
+        var count = self.count
+        var amplitudeNow = self.amplitudeNow
         var made = 0
         samples.withUnsafeBufferPointer { source in
             while made < frames {
                 var value: Float = 0
                 if playing {
-                    let position = position(at: count)
+                    let position = Self.position(
+                        from: anchorPosition, made: count - anchorCount, rate: rate, fileRate: fileRate,
+                        sampleRate: sampleRate)
                     if !looping, position >= Double(length) {
                         // ファイルの終わり。ファイルが終わるので、いまの区切りは消えるのを待たずに止まる
                         // (消えていく前の区切りは、自分の音量が 0 になるまで続ける)
@@ -326,7 +348,10 @@ nonisolated final class FileNode: RackNode {
                         } else {
                             // 速さ 0 の間は無音 (位置は進まず、区切りは続く)
                             value = rate == 0 ? 0 : read(source, at: position, looping: looping) * gate
-                            if let envelope { value *= envelope.gain(atPlayed: filePlayed(count)) }
+                            if let envelope {
+                                value *= envelope.gain(
+                                    atPlayed: Self.filePlayed(count, fileRate: fileRate, sampleRate: sampleRate))
+                            }
                             count += 1
                         }
                     }
@@ -359,6 +384,12 @@ nonisolated final class FileNode: RackNode {
                 made += 1
             }
         }
+        self.playing = playing
+        self.reachedEnd = reachedEnd
+        self.gate = gate
+        self.gateTarget = gateTarget
+        self.count = count
+        self.amplitudeNow = amplitudeNow
         if made < frames { (output + made).update(repeating: 0, count: frames - made) }
         // 1 度だけで終わりに着いたら、鳴った数は終わりまでの数にする (主スレッドが終わりと読めるように)。速さを変えた
         // 区切りは、経った数のまま終わりの印を立てる (経った数と位置は比例しないので、数だけでは終わりと読めない)
