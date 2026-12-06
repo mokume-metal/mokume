@@ -114,4 +114,6 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "dots-and-ripples") { DotsAndRipples() },
     ReferenceSketch(name: "noise-and-threads") { NoiseAndThreads() },
     ReferenceSketch(name: "branches-and-wind") { BranchesAndWind() },
+    // 線への当たり。書き出しはポインタを動かす前の (面を回る点で問う) 1 枚
+    ReferenceSketch(name: "path-and-pointer") { PathAndPointer() },
 ]
