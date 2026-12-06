@@ -153,9 +153,4 @@ package final class StandardInputEvents {
         else { return nil }
         return raw.event
     }
-
-    /// 読み取りの置き場の先頭番地。検査が、読むたびに置き場を取り直していないことを確かめる。
-    var chunkAddress: UInt {
-        chunk.withUnsafeBytes { UInt(bitPattern: $0.baseAddress) }
-    }
 }

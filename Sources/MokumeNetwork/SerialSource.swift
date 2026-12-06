@@ -276,9 +276,18 @@ nonisolated final class SerialReader: @unchecked Sendable {
         }
     }
 
-    /// 読み取りの置き場の先頭番地。検査が、読むたびに置き場を取り直していないことを確かめる。
-    var bufferAddress: UInt {
-        queue.sync { buffer.withUnsafeBytes { UInt(bitPattern: $0.baseAddress) } }
+    /// 読みに行く回を `times` 回、知らせを待たずに待ち行列の上で続けて起こす。検査が、読むたびの確保を数える口。
+    /// 開いていなければ何もしない。
+    func drainNow(times: Int) {
+        queue.sync {
+            guard let reading else { return }
+            let descriptor = Int32(reading.handle)
+            var done = 0
+            while done < times {
+                drain(descriptor)
+                done += 1
+            }
+        }
     }
 
     private func deliver(_ bytes: ArraySlice<UInt8>) {

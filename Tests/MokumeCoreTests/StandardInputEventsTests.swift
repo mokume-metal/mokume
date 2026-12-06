@@ -58,25 +58,32 @@ struct StandardInputEventsTests {
 
     /// 読み取りの置き場は持ち続けて使い回す (#4255)。watch の子は毎フレーム 2 回読みに行くので、読むたびに
     /// 取り直すと、何も届いていないフレームでも 4 KB ずつ確保と解放を繰り返す。
-    @Test("続けて読んでも、読み取りの置き場を取り直さず、届いた行はそのまま通る")
-    func reusesTheReadBuffer() throws {
+    @Test("何も届いていない管を続けて読みに行っても確保が起きず、その後に届いた行はそのまま通る")
+    func readingAnIdlePipeDoesNotAllocate() throws {
         try withPipe { reader, writer in
             let state = InputState()
-            // 読むたびに番地を控える。取り直す実装では、解放した番地を次の確保が拾い直して元の番地に戻りうるので、
-            // 最後の 1 回だけを見ると見逃す
-            var addresses = [reader.chunkAddress]
-            reader.drain(into: state)
-            addresses.append(reader.chunkAddress)
-            #expect(reader.takeDeparture() == false)
-            addresses.append(reader.chunkAddress)
+            // 1 度目の読みで、溜まりが持つものを作り終えておく
             try write(InputEvent.mouseMoved(x: 1, y: 2).wireLine, to: writer)
             reader.drain(into: state)
-            addresses.append(reader.chunkAddress)
+            let allocations = try #require(
+                ThreadAllocations.count {
+                    // 範囲の for-in は、最適化しない組み立てでは 1 周ごとに確保するので、while で回す
+                    var index = 0
+                    while index < 100 {
+                        reader.drain(into: state)
+                        _ = reader.takeDeparture()
+                        index += 1
+                    }
+                }, "確保を数える口が無い")
+            #expect(allocations == 0, "何も届いていない読みで確保 \(allocations) 回")
+            // 数える口が確保を数えられること (0 のまま通らないこと) を、同じスレッドの確保で確かめる
+            var made: [UInt8] = []
+            let control = try #require(ThreadAllocations.count { made = [UInt8](repeating: 0, count: 4096) })
+            #expect(control >= 1 && made.count == 4096)
+
             try write(InputEvent.mouseMoved(x: 3, y: 4).wireLine + "{壊れている\n", to: writer)
             reader.drain(into: state)
-            addresses.append(reader.chunkAddress)
             state.beginFrame()
-            #expect(Set(addresses).count == 1, "読むたびに置き場を取り直した: \(addresses)")
             #expect(reader.accepted == 2)
             #expect(reader.ignored == 1)
             #expect(state.x == 3)
