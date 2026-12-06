@@ -432,7 +432,7 @@ nonisolated struct PathValueTests {
         let diamond = polyline([[50, 40], [60, 50], [50, 60], [40, 50]], closed: true)
         let across = polyline([[0, 40], [100, 40]])
         #expect(diamond.intersections(with: across) == [[50, 40]])
-        // 畳むのは辺の端の交点だけ。辺の途中の 2 点は、1e-4 より近くても畳まない
+        // 畳むのは辺の端の交点だけ。辺の途中の 2 点は、座標の刻みほどに近くても畳まない
         let straight = polyline([[0, 0], [100, 0]])
         let hairpin = polyline([[50, -10], [50, 10], [50.00005, 10], [50.00005, -10]])
         #expect(straight.intersections(with: hairpin) == [[50, 0], [50.00005, 0]])
@@ -527,27 +527,67 @@ nonisolated struct PathValueTests {
 
     @Test("辺を共有する 2 つの四角を回しても、共有する辺の両端の 2 点を返す (Float で足した座標で、角どうしがずれても)")
     func sharedEdgeEndsSurviveRotation() {
-        let local: [SIMD2<Double>] = [[0, 0], [100, 0], [100, 100], [0, 100]]
         var sequence = Sequence(state: 4287)
         var wrong: [String] = []
         for _ in 0..<20000 {
             let angle = sequence.next(in: 0...(2 * .pi))
             let size = pow(10, sequence.next(in: -2...2)) / 100
             let origin = SIMD2(sequence.next(in: -300...300), sequence.next(in: -300...300))
-            let (sine, cosine) = (sin(angle), cos(angle))
-            func turn(_ point: SIMD2<Double>) -> SIMD2<Double> {
-                SIMD2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine) * size
-            }
-            let left = polyline(local.map { SIMD2(Float(turn($0).x + origin.x), Float(turn($0).y + origin.y)) }, closed: true)
-            // 右の四角は、回した形と回した置き場を別々に Float に丸めて Float で足す (スケッチで Float の座標をずらすのと同じ)。
-            // 共有する辺の端は、1 度丸めたより大きくずれる
-            let place = turn([100, 0]) + origin
-            let right = polyline(
-                local.map { SIMD2(Float(turn($0).x) + Float(place.x), Float(turn($0).y) + Float(place.y)) }, closed: true)
-            let found = left.intersections(with: right)
+            let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin)
             if found.count != 2 { wrong.append("\(angle) \(size) \(origin): \(found)") }
         }
         #expect(wrong.isEmpty, "\(wrong.count) 通り: \(wrong.prefix(3))")
+        // 座標が 1e3 を越えると刻み (1.2e-4) が 1e-4 より粗い。共有する辺の端は、隣り合う辺が刻みほど離れた所で数えても
+        // 1 つに畳む
+        let corners = Self.floatAddedTiles(
+            angle: 0.6063500917826765, size: 4.6282805083580126, origin: [798.5105486485281, 849.5361213154881])
+        #expect(corners.count == 2, "\(corners)")
+        var far: [String] = []
+        for _ in 0..<5000 {
+            let angle = sequence.next(in: 0...(2 * .pi))
+            let size = pow(10, sequence.next(in: 0...1)) / 100 * 50
+            let origin = SIMD2(sequence.next(in: 1000...3000), sequence.next(in: 1000...3000))
+            let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin)
+            if found.count != 2 { far.append("\(angle) \(size) \(origin): \(found)") }
+        }
+        #expect(far.isEmpty, "\(far.count) 通り: \(far.prefix(3))")
+        // 角が浅い平行四辺形 (共有する辺が隣の辺と 5.7° で交わる): 交点が動きうる量は角の sin で割れて広がる
+        var leaning: [String] = []
+        for _ in 0..<2000 {
+            let angle = sequence.next(in: 0...(2 * .pi))
+            let size = pow(10, sequence.next(in: -2...2)) / 100
+            let origin = SIMD2(sequence.next(in: -300...300), sequence.next(in: -300...300))
+            let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin, lean: 100)
+            if found.count != 2 { leaning.append("\(angle) \(size) \(origin): \(found)") }
+        }
+        #expect(leaning.isEmpty, "\(leaning.count) 通り: \(leaning.prefix(3))")
+    }
+
+    /// 辺を共有する 2 つの四角 (一辺 100 × `size` を `angle` 回して `origin` に置く) の交点。右の四角は、回した形と回した
+    /// 置き場を別々に Float に丸めて Float で足す (スケッチで Float の座標をずらすのと同じ) ので、共有する辺の端は、
+    /// 1 度丸めたより大きくずれる。`lean` を与えると、高さ 10 で上の辺を `lean` ずらした平行四辺形にする (角が浅い)。
+    private static func floatAddedTiles(
+        angle: Double, size: Double, origin: SIMD2<Double>, lean: Double? = nil
+    ) -> [Vector2] {
+        let local: [SIMD2<Double>] = lean.map { [[0, 0], [100, 0], [100 + $0, 10], [$0, 10]] } ?? [[0, 0], [100, 0], [100, 100], [0, 100]]
+        let (sine, cosine) = (sin(angle), cos(angle))
+        func turn(_ point: SIMD2<Double>) -> SIMD2<Double> {
+            SIMD2(point.x * cosine - point.y * sine, point.x * sine + point.y * cosine) * size
+        }
+        let left = Path(
+            subpaths: [
+                Path.Subpath(
+                    points: local.map { SIMD2(Float(turn($0).x + origin.x), Float(turn($0).y + origin.y)) },
+                    isClosed: true, isCurveStep: [Bool](repeating: false, count: 4))
+            ])
+        let place = turn([100, 0]) + origin
+        let right = Path(
+            subpaths: [
+                Path.Subpath(
+                    points: local.map { SIMD2(Float(turn($0).x) + Float(place.x), Float(turn($0).y) + Float(place.y)) },
+                    isClosed: true, isCurveStep: [Bool](repeating: false, count: 4))
+            ])
+        return left.intersections(with: right)
     }
 
     @Test("同じ直線とみなす幅は辺の両端の座標の丸めから軸ごとに取り、長い辺や大きな座標の軸で、交わる短い辺を飛ばさない")
@@ -577,7 +617,7 @@ nonisolated struct PathValueTests {
         #expect(line.intersections(with: Path(Circle(center: [0, 200], radius: 2))).count == 2)
     }
 
-    @Test("相手の辺が 2e-4 より短くても、その辺の中ほどで隣り合う辺が数えた同じ交わりは 1 つに畳む")
+    @Test("相手の辺が頂点の近くの短い辺でも、その辺の中ほどで隣り合う辺が数えた同じ交わりは 1 つに畳む")
     func shortEdgeCrossingAtAVertexCountsOnce() {
         let bent = polyline([[-0.3606981, -0.8480513], [0, 0], [0.59880996, -0.5614588]])
         let short = polyline([[2.0648768e-5, 4.984741e-5], [-2.0648768e-5, -4.984741e-5]])
@@ -606,25 +646,61 @@ nonisolated struct PathValueTests {
         // self の別々の 2 つの頂点が同じ座標 (50, 0) にある
         let twoVertices = polyline([[0, 0], [50, 0], [100, 0], [100, 5], [50, 0], [0, -5]])
         #expect(twoVertices.intersections(with: straight) == [[50, 0], [50, 0]])
-        // self の頂点 (50, 0) の両側 3e-5 を、other の別々の辺が横切る。1e-4 より近くても別の交わり
+        // self の頂点 (50, 0) の両側 3e-5 (座標 50 の刻みの 8 つぶん) を、other の別々の辺が横切る。別の交わり
         let pin = polyline([[0, 0], [50, 0], [100, 0]])
         let hairpin = polyline([[49.99997, -1], [49.99997, 1], [50.00003, 1], [50.00003, -1]])
         #expect(pin.intersections(with: hairpin).count == 2)
         // 半径 3e-5 の円 2 つ (辺はどれも 1e-4 より短い) も 2 点
         let tiny = Path(Circle(center: [0, 0], radius: 3e-5))
         #expect(tiny.intersections(with: Path(Circle(center: [3e-5, 0], radius: 3e-5))).count == 2)
-        // 頂点の両側 3e-4 で、同じ other の辺が隣り合う 2 本の辺を横切る (接しかけた所)。頂点から 1e-4 より遠いので畳まない
+        // 頂点の両側で、同じ other の辺が隣り合う 2 本の辺を横切る (接しかけた所)。両側 3e-4・1e-4・5e-5 のどれも、
+        // 座標 50 の刻み (3.8e-6) の 2 つぶんより離れるので畳まない
         let vee = polyline([[0, 1], [50, 0], [100, 1]])
-        let grazing = polyline([[0, 0.000006], [100, 0.000006]])
-        #expect(vee.intersections(with: grazing).count == 2)
+        for height: Float in [6e-6, 2e-6, 1e-6] {
+            let grazing = polyline([[0, height], [100, height]])
+            #expect(vee.intersections(with: grazing).count == 2, "y = \(height)")
+            #expect(grazing.intersections(with: vee).count == 2, "y = \(height)、other の側の頂点")
+        }
+    }
+
+    @Test("頂点で交わる同じ点とみなす幅は、辺の端の座標の刻みから軸ごとに取る")
+    func sameCrossingWidthIsPerAxis() {
+        // 座標 0…1 の小さな形: 隣り合う辺が頂点 (0.25, 0.75) で数えた同じ交わりは、計算の丸めで隔たっても 1 点
+        let small = polyline([[-0.25, 0.5], [0.25, 0.75], [0.75, 0.25]])
+        let through = polyline([[0.125, 0.25], [0.375, 1.25]])
+        #expect(small.intersections(with: through) == [[0.25, 0.75]])
+        #expect(through.intersections(with: small) == [[0.25, 0.75]])
+        // 頂点がどちらも原点にあり、そこで交わる: 端の刻みは 0 の近くで細かくなりすぎるので、計算の丸めの幅で畳む
+        var sequence = Sequence(state: 4288)
+        var doubled: [String] = []
+        for _ in 0..<2000 {
+            func random() -> Float { Float(sequence.next(in: -1...1)) }
+            let a = SIMD2(random(), -abs(random()) - 0.01)
+            let b = SIMD2(random(), -abs(random()) - 0.01)
+            let c = SIMD2(random(), abs(random()) + 0.01)
+            let d = -c * Float(sequence.next(in: 0.1...2))
+            let found = polyline([a, [0, 0], b]).intersections(with: polyline([c, [0, 0], d]))
+            if found.count != 1 { doubled.append("\([a, b, c, d]): \(found)") }
+        }
+        #expect(doubled.isEmpty, "\(doubled.count) 件: \(doubled.prefix(3))")
+        // x が 1e4 で y が 0 の近くの頂点から、傾き 1e-6 のほぼ水平な辺が両側へ出る。x の刻み (9.8e-4) は粗いが、ほぼ水平な
+        // 辺の向きと直交に効くのは y の細かい刻みなので、交点が丸めで動くのは x に 2e-3 ほど。y = 5e-9 の水平線を両脚が
+        // 頂点の ±5e-3 で横切る 2 点は別の交わり (辺の端の刻みを軸の大きいほうで揃えると、x の刻みが傾きで割られて広がり、
+        // 1 点に畳む)
+        let flat = polyline([[9000, 0.001], [10000, 0], [11000, 0.001]])
+        let level = polyline([[9000, 5e-9], [11000, 5e-9]])
+        #expect(flat.intersections(with: level).count == 2)
+        #expect(level.intersections(with: flat).count == 2)
     }
 
     @Test("頂点を通る交わりは、頂点が座標の丸めで相手の辺からわずかに外れても、ちょうど 1 点に数える")
     func roundedVertexCrossingsCountOnce() {
         var sequence = Sequence(state: 4270)
         var wrong: [String] = []
-        for _ in 0..<500 {
-            func random() -> Float { Float(sequence.next(in: -1000...1000)) }
+        // 座標 ±1000 と、刻みの細かい ±1 の 2 通り
+        for round in 0..<1000 {
+            let scale = round < 500 ? 1000.0 : 1.0
+            func random() -> Float { Float(sequence.next(in: -scale...scale)) }
             // other の辺の上 (を Float に丸めた所) に self の頂点を置き、self はそこで other を横切る
             let c = SIMD2(random(), random())
             let d = SIMD2(random(), random())
@@ -635,13 +711,13 @@ nonisolated struct PathValueTests {
             let onEdge = polyline([a, vertex, b]).intersections(with: polyline([c, d])).count
             // 両方の頂点が同じ所にある
             let e = SIMD2(random(), random())
-            let f = 2 * vertex - e + SIMD2(Float(sequence.next(in: -50...50)), Float(sequence.next(in: -50...50)))
+            let f = 2 * vertex - e + SIMD2(Float(sequence.next(in: -50...50)), Float(sequence.next(in: -50...50))) * Float(scale / 1000)
             let g = SIMD2(random(), random())
             let bothVertices = polyline([e, vertex, f]).intersections(with: polyline([g, vertex, 2 * vertex - g])).count
             if onEdge != 1 || bothVertices != 1 { wrong.append("\(vertex): \(onEdge) / \(bothVertices)") }
         }
         #expect(wrong.isEmpty, "\(wrong.count) 件: \(wrong.prefix(3))")
-        // 頂点が丸めで相手の辺からわずかに外れ、一方の辺は浅い角度で頂点から 1e-4 より離れた所で交わる。もう一方の辺の
+        // 頂点が丸めで相手の辺からわずかに外れ、一方の辺は浅い角度で頂点から刻みより離れた所で交わる。もう一方の辺の
         // t のわずかな外れを、頂点で交わったとして拾わない (隣り合う辺が相手と重ならないので、交わりはその辺が数えた 1 つ)
         let shallow = polyline([[140.97073, -27.835144], [340.4474, -379.11893], [301.53995, -679.85095]])
         let across = polyline([[-816.7831, 296.11783], [785.44794, -638.77386]])
