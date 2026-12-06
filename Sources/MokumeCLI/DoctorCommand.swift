@@ -31,7 +31,7 @@ enum DoctorCommand {
     nonisolated static let unknown = "cannot tell"
 
     /// 走らせるのに要る OS の版。`Package.swift` の宣言と同じ。
-    static let requiredSystemVersion = "26.0"
+    nonisolated static let requiredSystemVersion = "26.0"
 
     /// 環境の前提。**読み取った値をそのまま持つ** — 判定は文を組む側で行う。
     struct Environment: Equatable {
@@ -729,7 +729,7 @@ enum DoctorCommand {
 
     /// 版が下限を満たすか。**数の並びとして比べる** — 文字列の大小で比べると 26.10 が
     /// 26.9 より小さいことになる。
-    static func meetsFloor(_ system: String, floor: String = requiredSystemVersion) -> Bool {
+    nonisolated static func meetsFloor(_ system: String, floor: String = requiredSystemVersion) -> Bool {
         let left = system.split(separator: ".").map { Int($0) ?? 0 }
         let right = floor.split(separator: ".").map { Int($0) ?? 0 }
         for index in 0..<max(left.count, right.count) {

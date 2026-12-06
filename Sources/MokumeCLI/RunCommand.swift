@@ -1093,33 +1093,32 @@ enum RunCommand {
         if process.executableURL == envURL, ending == .exited(commandNotFound) {
             throw .toolchainMissing(toolName(of: process))
         }
-        if let unavailable = toolchainUnavailability(of: process, ending: ending) { throw unavailable }
+        if let failure = toolchainFailure(of: process, ending: ending) { throw failure }
         // **合図で落ちた子は `128 + 番号` で返す** (#2315)。呼び手は終了コードとして名乗り・記録する
         // (`buildFailed`・`build-status` の `status`)。合図の番号のままだと、5 で終わった回と区別がつかない
         return (ending.shellStatus, output)
     }
 
-    /// `env` 越しの `swift` が 0 以外で終わった理由が、Command Line Tools を使えないことなら、その失敗。
+    /// `env` 越しの `swift` が 0 以外で終わった理由が、道具立てが使えない・古いことなら、その失敗。
     ///
     /// macOS の `/usr/bin/swift` は xcrun の代理で、Command Line Tools が無い・向き先が壊れていると
-    /// 1 で終わる (`env` の 127 にはならない)。標準エラーは呼び手の行き先へ流すので、**終わった後に
-    /// xcrun へ聞き直して** 名乗りを読む (``Toolchain/askXcrun(environment:)``)。聞き直すのは、走った
-    /// `swift` が xcrun の代理のときだけで、xcrun が在処を答えた回 (宣言が読めない・ビルドの失敗) は
-    /// `nil` を返し、呼び手は終了コードで今までどおり読む。
-    nonisolated static func toolchainUnavailability(
+    /// 0 以外で終わる (`env` の 127 にはならない)。標準エラーは呼び手の行き先へ流すので、**終わった後に
+    /// 聞き直す** (``Toolchain/diagnose(asking:developerDirectory:)``)。聞き直すのは、走った `swift` が
+    /// xcrun の代理のときだけ。道具立てが使えて古くもない回 (宣言が読めない・ビルドの失敗) は `nil` を返し、
+    /// 呼び手は終了コードで今までどおり読む。
+    ///
+    /// - Parameter diagnose: 聞き直す口 (子の環境・作業ディレクトリを受ける)。**検査が差し替えられる形にしてある。**
+    nonisolated static func toolchainFailure(
         of process: Process, ending: ChildEnding,
-        asking ask: ([String: String]?) -> String? = Toolchain.askXcrun(environment:)
+        diagnosing diagnose: ([String: String]?, URL?) -> CommandFailure? = Toolchain.diagnose(environment:in:)
     ) -> CommandFailure? {
         guard process.executableURL == envURL, toolName(of: process) == "swift",
-            case .exited(let status) = ending, status != 0
+            case .exited(let status) = ending, status != 0,
+            Toolchain.pathFindsXcrunShim(
+                environment: process.environment ?? ProcessInfo.processInfo.environment,
+                in: process.currentDirectoryURL)
         else { return nil }
-        let environment = process.environment ?? ProcessInfo.processInfo.environment
-        guard Toolchain.pathFindsXcrunShim(
-            environment: environment, in: process.currentDirectoryURL),
-            let said = ask(process.environment)
-        else { return nil }
-        let developerDirectory = environment["DEVELOPER_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-        return .toolchainUnavailable(said: said, developerDirectory: developerDirectory)
+        return diagnose(process.environment, process.currentDirectoryURL)
     }
 
     /// 管を終わりまで読み、段数の行を読むたびに `progress` を呼ぶ。返すのは読んだすべてのバイト。

@@ -67,16 +67,19 @@ nonisolated enum Toolchain {
     ///
     /// **`swift` が無いことと、無いとは言えないことを混ぜない。** 無いと言うのは
     /// ``CommandFailure/toolchainMissing(_:)`` (`env` が 127 で終わった) だけで、場所が使えない・
-    /// OS の事情で起こせない回は、その理由を名乗る。Command Line Tools を使えないと言うのは、xcrun が
-    /// そう名乗った回 (``CommandFailure/toolchainUnavailable(said:developerDirectory:)``) だけである。
+    /// OS の事情で起こせない回は、その理由を名乗る。道具立てが使えない・古いと言うのは、聞き直した
+    /// xcrun・SwiftPM がそう答えた回 (``CommandFailure/toolchainUnavailable(said:kind:)``・
+    /// ``CommandFailure/toolchainTooOld(said:)``) だけである。
     static func reason(for failure: CommandFailure) -> String {
         switch failure {
         case .toolchainMissing(let tool):
             "\(tool) was not found on the PATH — install the Xcode command line tools"
-        case .toolchainUnavailable(let said, let developerDirectory):
-            "the Xcode command line tools cannot be used (\(said)) — "
-                + CommandFailure.toolchainUnavailableAdvice(developerDirectory: developerDirectory)
-                .joined(separator: "; ")
+        case .toolchainUnavailable(let said, let kind):
+            "\(clause(CommandFailure.toolchainUnavailableHead)) (\(said)) — "
+                + CommandFailure.toolchainUnavailableAdvice(kind).joined(separator: "; ")
+        case .toolchainTooOld(let said):
+            "\(clause(CommandFailure.toolchainTooOldHead)) (\(said)) — "
+                + CommandFailure.toolchainTooOldAdvice
         case .placeUnusable(let tool, let place, let presence):
             "\(tool) cannot start in \(place): \(presence.reason)"
         case .cannotLaunch(let tool, let place, let reason):
@@ -86,68 +89,10 @@ nonisolated enum Toolchain {
         }
     }
 
-    // MARK: - Command Line Tools が使えない
-
-    /// xcrun の代理 (`/usr/bin/swift` ほか) と xcode-select が、Command Line Tools を使えないときに
-    /// 標準エラーへ書く文面の断片。書式は `libxcselect`・`libxcrun` が持つもの:
-    ///
-    /// - `xcrun: error: missing DEVELOPER_DIR path: %s`
-    /// - `xcrun: error: invalid %s path (%s), missing xcrun at: %s` (`%s` は `DEVELOPER_DIR` か `active developer`)
-    /// - `xcrun: error: active developer path ("%s") %s`
-    /// - `xcrun: error: unable to exec Xcode native xcrun (%s).`
-    /// - `%s: error: unable to find Xcode installation from active developer path "%s", use xcode-select to change`
-    /// - `xcode-select: note: No developer tools were found, requesting install.` と、その error の形
-    /// - `xcode-select: Failed to locate '%s', requesting installation of command line developer tools.`
-    /// - `%s: error: unable to find utility "swift", not a developer tool or in PATH`
-    ///
-    /// **文面が変わって当たらなくなったら、何も名乗らない** — 呼び手は「道具立てが答えなかった」に戻り、
-    /// 誤った直し方は言わない。
-    static let unavailabilityMarks = [
-        "missing DEVELOPER_DIR path",
-        ", missing xcrun at: ",
-        "active developer path (\"",
-        "unable to exec Xcode native xcrun",
-        "unable to find Xcode installation from active developer path",
-        "No developer tools were found",
-        "requesting installation of command line developer tools",
-        "unable to find utility \"swift\"",
-    ]
-
-    /// 標準エラーから、Command Line Tools を使えないと名乗った最初の 1 行を返す。当たらなければ `nil`。
-    static func unavailability(in errors: String) -> String? {
-        errors.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { line in unavailabilityMarks.contains { line.contains($0) } }
+    /// 文の頭の 1 句を、行の途中に置く形 (頭の 1 字を小文字) にする。
+    private static func clause(_ head: String) -> String {
+        head.prefix(1).lowercased() + head.dropFirst()
     }
-
-    /// xcrun に `swift` の在処を聞き直し、Command Line Tools を使えないと名乗ったらその 1 行を返す。
-    ///
-    /// 子 (`swift`) と同じ環境で聞く — `DEVELOPER_DIR` の有無で xcrun の向き先が変わる。**xcrun が
-    /// 在処を答えた・起こせなかった・名乗りが当たらなかったら `nil`**: `swift` は別の理由
-    /// (宣言が読めない・ビルドの失敗) で答えなかったのであり、Command Line Tools を疑わせない。
-    static func askXcrun(environment: [String: String]?) -> String? {
-        let process = Process()
-        process.executableURL = xcrunURL
-        process.arguments = ["--find", "swift"]
-        if let environment { process.environment = environment }
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        let pipe = Pipe()
-        process.standardError = pipe
-        let exited = ExitWait(for: process)
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-        let errors = pipe.fileHandleForReading.readDataToEndOfFile()
-        exited.wait()
-        guard ChildEnding(of: process) != .exited(0) else { return nil }
-        return unavailability(in: String(decoding: errors, as: UTF8.self))
-    }
-
-    /// xcrun の代理。Command Line Tools も Xcode も、ここから選ばれる。
-    static let xcrunURL = URL(fileURLWithPath: "/usr/bin/xcrun")
 
     /// `env` が `PATH` から選ぶ `swift` が、xcrun の代理 (`/usr/bin/swift`) か。
     ///
@@ -177,6 +122,9 @@ nonisolated enum Toolchain {
 
     /// xcrun の代理としての `swift` の在処。
     static let shimPath = "/usr/bin/swift"
+
+    /// xcrun の代理。Command Line Tools も Xcode も、ここから選ばれる。
+    static let xcrunURL = URL(fileURLWithPath: "/usr/bin/xcrun")
 
     // MARK: - 下限
 
