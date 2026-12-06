@@ -104,6 +104,40 @@ struct ScreenGetTests {
         #expect(everyPixel(of: try #require(far), is: .transparent))
     }
 
+    @Test("面の内・一部が外・全部が外・足して Int があふれる位置で、刻んだ画素を半精度のビットのまま返し、外は透明 (#4252)")
+    func aRegionCopiesTheHalfBitsInEveryPlacement() throws {
+        let canvas = try makeCanvas()
+        var mismatches: [String] = []
+        try canvas.draw {
+            paintRedSquare(canvas)
+            canvas.fill(LinearRGBA(premultipliedRed: 0.1, green: 0.3, blue: 0.45, alpha: 0.5))
+            canvas.ellipse(200, 150, 330, 170)
+            for (x, y, w, h) in [(40, 30, 90, 70), (-20, 260, 60, 80), (400, 0, 10, 10), (Int.max - 5, 10, 10, 10)] {
+                guard let shot = try? canvas.get(x, y, w, h) else {
+                    mismatches.append("(\(x), \(y)) を取れなかった")
+                    continue
+                }
+                let view = canvas.target.pixels
+                var expected = [UInt64](repeating: 0, count: w * h)
+                for row in 0..<h {
+                    for column in 0..<w {
+                        let (sourceX, overX) = x.addingReportingOverflow(column)
+                        let (sourceY, overY) = y.addingReportingOverflow(row)
+                        guard !overX, !overY, (0..<view.width).contains(sourceX), (0..<view.height).contains(sourceY)
+                        else { continue }
+                        let texel = view.base.advanced(by: sourceY * view.bytesPerRow)
+                            .assumingMemoryBound(to: SIMD4<Float16>.self)[sourceX]
+                        expected[row * w + column] = unsafeBitCast(texel, to: UInt64.self)
+                    }
+                }
+                if shot.workingPixels.map({ unsafeBitCast($0, to: UInt64.self) }) != expected {
+                    mismatches.append("(\(x), \(y), \(w), \(h))")
+                }
+            }
+        }
+        #expect(mismatches.isEmpty, "ビットが違う: \(mismatches)")
+    }
+
     @Test("幅か高さが 1 を割る領域は、createImage と同じ unplaceable を投げる")
     func aRegionNarrowerThanOneThrows() throws {
         let canvas = try makeCanvas()

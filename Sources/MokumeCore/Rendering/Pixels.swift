@@ -186,6 +186,11 @@ public struct Pixels {
     ///
     /// [#3714]: https://github.com/mokume-metal/mokume/issues/3714
     func texels(x: Int, y: Int, columns: Int, rows: Int) -> [SIMD4<Float16>] {
+        guard let image else {
+            return PixelRegion.copy(
+                from: base, width: width, height: height, bytesPerRow: bytesPerRow,
+                x: x, y: y, columns: columns, rows: rows)
+        }
         var result = [SIMD4<Float16>](repeating: .zero, count: columns * rows)
         for row in 0..<rows {
             // 足して桁が溢れる位置は、面の外 (透明) である
@@ -194,9 +199,7 @@ public struct Pixels {
             for column in 0..<columns {
                 let (sourceX, overflow) = x.addingReportingOverflow(column)
                 guard !overflow, sourceX >= 0, sourceX < width else { continue }
-                result[row * columns + column] =
-                    image.map { HalfSurface.texel($0.get(sourceX, sourceY)) }
-                    ?? address(sourceX, sourceY).pointee
+                result[row * columns + column] = HalfSurface.texel(image.get(sourceX, sourceY))
             }
         }
         return result
@@ -210,5 +213,49 @@ public struct Pixels {
         base.advanced(by: y * bytesPerRow)
             .assumingMemoryBound(to: SIMD4<Float16>.self)
             .advanced(by: x)
+    }
+}
+
+/// 半精度 RGBA の面から矩形を写す。描画先の写し (``Pixels``) と ``Image/cropped(x:y:width:height:)`` が使う。
+///
+/// **範囲の外は透明** (`.zero`)。足して `Int` があふれる位置も範囲の外である。重なりは行と列ごとに 1 度だけ
+/// 求め、重なる行だけを行ごとに一括で写す。
+nonisolated enum PixelRegion {
+    /// `origin` から並ぶ `length` 個の位置のうち、`0..<extent` に入るものの範囲 (先頭から数えた番号)。
+    /// 入るものが無ければ空。
+    static func overlap(origin: Int, length: Int, extent: Int) -> Range<Int> {
+        guard length > 0, extent > 0, origin < extent else { return 0..<0 }
+        // origin + i >= 0 ⇔ i >= -origin。-Int.min はあふれるので大きさで数える
+        let start = origin >= 0 ? 0 : Int(clamping: origin.magnitude)
+        // origin + i < extent ⇔ i < extent - origin。引き算があふれるなら、どの i もこれを満たす
+        let (limit, overflow) = extent.subtractingReportingOverflow(origin)
+        let end = overflow ? length : min(length, limit)
+        return start < end ? start..<end : 0..<0
+    }
+
+    /// `source` (`width` × `height`・行の間隔 `bytesPerRow` バイト) の、(`x`, `y`) を左上とする
+    /// `columns` × `rows` を、行を上から並べて写す。
+    ///
+    /// - Precondition: `bytesPerRow` が 1 行の画素のバイト数以上で、`source` から `height` 行が読めること。
+    static func copy(
+        from source: UnsafeRawPointer, width: Int, height: Int, bytesPerRow: Int,
+        x: Int, y: Int, columns: Int, rows: Int
+    ) -> [SIMD4<Float16>] {
+        precondition(bytesPerRow >= width * MemoryLayout<SIMD4<Float16>>.stride)
+        var result = [SIMD4<Float16>](repeating: .zero, count: columns * rows)
+        let across = overlap(origin: x, length: columns, extent: width)
+        let down = overlap(origin: y, length: rows, extent: height)
+        guard !across.isEmpty, !down.isEmpty else { return result }
+        // 重なりの内では x + 列・y + 行が 0..<width・0..<height に入り、足してもあふれない
+        let sourceX = x + across.lowerBound
+        result.withUnsafeMutableBufferPointer { destination in
+            let base = destination.baseAddress!
+            for row in down {
+                let from = source.advanced(by: (y + row) * bytesPerRow)
+                    .assumingMemoryBound(to: SIMD4<Float16>.self) + sourceX
+                (base + (row * columns + across.lowerBound)).update(from: from, count: across.count)
+            }
+        }
+        return result
     }
 }

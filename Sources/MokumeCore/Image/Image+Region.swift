@@ -64,16 +64,12 @@ extension Image {
     public func cropped(x: Int, y: Int, width: Int, height: Int) throws(ImageFailure) -> Image {
         try Self.refuseUnplaceable(width: width, height: height)
         let source = workingPixels
-        var pixels = [SIMD4<Float16>](repeating: .zero, count: width * height)
-        for row in 0..<height {
-            // 足して桁が溢れる位置は、絵の外 (透明) である
-            let (sourceY, rowOverflow) = y.addingReportingOverflow(row)
-            guard !rowOverflow, sourceY >= 0, sourceY < self.height else { continue }
-            for column in 0..<width {
-                let (sourceX, overflow) = x.addingReportingOverflow(column)
-                guard !overflow, sourceX >= 0, sourceX < self.width else { continue }
-                pixels[row * width + column] = source[sourceY * self.width + sourceX]
-            }
+        precondition(source.count == self.width * self.height)
+        let pixels = source.withUnsafeBytes { bytes in
+            PixelRegion.copy(
+                from: bytes.baseAddress!, width: self.width, height: self.height,
+                bytesPerRow: self.width * MemoryLayout<SIMD4<Float16>>.stride,
+                x: x, y: y, columns: width, rows: height)
         }
         return try sibling(width: width, height: height, pixels: pixels)
     }
