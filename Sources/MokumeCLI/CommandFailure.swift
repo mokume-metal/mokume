@@ -135,11 +135,12 @@ nonisolated enum CommandFailure: Error, Equatable {
     /// そちらは打ち直せば理由が読めるとしか言えず、直し方を名乗らない (#4263)。
     case toolchainUnavailable(said: String, kind: Toolchain.Unusable)
     /// 道具立ては使えるが、Swift の版が下限 (``Toolchain/requiredSwiftVersion``) に届かず、SwiftPM が宣言の
-    /// tools-version を断った。`said` は SwiftPM の断りの 1 行 (``Toolchain/tooOldLine(in:)``)。
+    /// tools-version を断った。`said` は SwiftPM の断りの 1 行 (``Toolchain/tooOldLine(in:)``)、`toolchains` は子の環境の
+    /// `TOOLCHAINS` (立っていればそれが toolchain を選んでいるので、Command Line Tools を更新しても直らない)。
     ///
     /// **入っている版が下限以上の断り (スケッチの tools-version が新しすぎる) はここへ来ない** — 道具立ての更新を
     /// 求めると、直らない所へ人を向かわせる。
-    case toolchainTooOld(said: String)
+    case toolchainTooOld(said: String, toolchains: String?)
     /// 子 (`swift`・スケッチ) を起こす場所が使えなかった — 無い・ディレクトリでない・入れない。
     /// **子が無いのではない。**
     ///
@@ -513,10 +514,10 @@ nonisolated enum CommandFailure: Error, Equatable {
             \(Self.toolchainUnavailableHead): \(said)
             \(Self.toolchainUnavailableAdvice(kind).joined(separator: "\n"))
             """
-        case .toolchainTooOld(let said):
+        case .toolchainTooOld(let said, let toolchains):
             """
             \(Self.toolchainTooOldHead): \(said)
-            \(Self.toolchainTooOldAdvice)
+            \(Self.toolchainTooOldAdvice(toolchains: toolchains).joined(separator: "\n"))
             """
         case .placeUnusable(let tool, let place, let presence):
             """
@@ -564,10 +565,20 @@ nonisolated enum CommandFailure: Error, Equatable {
             ]
         case .licenseNotAgreed:
             return ["`sudo xcodebuild -license` shows the Xcode license and records that you agree to it"]
-        case .sdkMissing:
-            return [
+        case .sdkMissing(let developerDirectory):
+            let missing =
                 "The macOS SDK is missing from them. \(shows); reinstall them, or pick ones that have it with"
-                    + " `sudo xcode-select --switch <path>`"
+                + " `sudo xcode-select --switch <path>`"
+            guard let developerDirectory else { return [missing] }
+            return [
+                missing,
+                "DEVELOPER_DIR is set (\(developerDirectory)) and takes precedence over what xcode-select chose,"
+                    + " so the SDK is looked for there — point it at tools that have it, or unset it",
+            ]
+        case .sdkRoot(let sdkRoot):
+            return [
+                "SDKROOT is set (\(sdkRoot)) and takes precedence over what xcode-select chose — point it at an SDK"
+                    + " that exists (`xcrun --sdk macosx --show-sdk-path` shows the current one), or unset it"
             ]
         case .unrecognised:
             return ["\(shows)"]
@@ -577,11 +588,18 @@ nonisolated enum CommandFailure: Error, Equatable {
     /// 道具立てが古いときの頭の 1 句。
     static let toolchainTooOldHead = "The Swift in the developer tools is older than mokume needs"
 
-    /// 道具立てが古いときの直し方。
-    static var toolchainTooOldAdvice: String {
-        "mokume needs Swift \(Toolchain.requiredSwiftVersion) / Command Line Tools \(Toolchain.requiredToolsVersion)"
+    /// 道具立てが古いときの直し方。文ごとに返す。**`TOOLCHAINS` が立っていれば、それを先に言う** — 選んでいるのは
+    /// それなので、Command Line Tools を更新しても直らない。
+    static func toolchainTooOldAdvice(toolchains: String?) -> [String] {
+        let update =
+            "mokume needs Swift \(Toolchain.requiredSwiftVersion) / Command Line Tools \(Toolchain.requiredToolsVersion)"
             + " or newer: update them from Software Update (`softwareupdate --list` shows the update),"
             + " and `xcode-select -p` shows which ones are in use"
+        guard let toolchains else { return [update] }
+        return [
+            "TOOLCHAINS is set (\(toolchains)) and picks the toolchain swift comes from — pick a newer one, or unset it",
+            update,
+        ]
     }
 
     /// ``renderOutputShort(destination:expected:shortfall:)`` の、何が足りなかったかの 1 行。

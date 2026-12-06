@@ -324,7 +324,7 @@ nonisolated enum DependencyVersion {
     /// 混ぜない (``BundleCommand/ask(_:timeout:running:)`` が捨てる)。
     ///
     /// **子が自分で 0 以外で終えたら、道具立てが使えない・古いのかを聞き直す** (``RunCommand/toolchainFailure(of:ending:diagnosing:)``)。
-    /// 起こせなかった・期限で殺した回は聞き直さない。
+    /// 起こせなかった・期限で殺した回は聞き直さない。聞き直しは、宣言を読み始めてから `timeout` の締め切りまでに限る。
     private static func readDeclaration(
         of package: URL, timeout: TimeInterval, makeProcess: (URL) -> Process
     ) -> Result<SwiftPM.Package, Unread> {
@@ -335,10 +335,13 @@ nonisolated enum DependencyVersion {
         defer { try? FileManager.default.removeItem(at: scratch) }
         let process = makeProcess(scratch)
         process.currentDirectoryURL = package
+        // 聞き直しも含めて、呼び手の期限 (`timeout`) を越えない (読む間は ``readLock`` を持っている)
+        let deadline = DispatchTime.now() + timeout
         let answer = BundleCommand.ask(process, timeout: timeout)
         if let declared = RunCommand.declaration(from: answer).package { return .success(declared) }
         guard answer.status != BundleCommand.unansweredStatus, answer.status != 0,
-            let failure = RunCommand.toolchainFailure(of: process, ending: ChildEnding(of: process))
+            let failure = RunCommand.toolchainFailure(
+                of: process, ending: ChildEnding(of: process), deadline: deadline)
         else { return .failure(Unread(toolchain: nil)) }
         return .failure(Unread(toolchain: Toolchain.reason(for: failure)))
     }

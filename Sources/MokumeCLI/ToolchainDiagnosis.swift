@@ -24,8 +24,11 @@ nonisolated extension Toolchain {
         case selectionBroken
         /// Xcode のライセンスに同意していない。
         case licenseNotAgreed
-        /// `swift` は在るが、macOS の SDK が引けない。
-        case sdkMissing
+        /// `swift` は在るが、macOS の SDK が引けない。値は立っていた `DEVELOPER_DIR` (SDK はそこから引かれる)。
+        case sdkMissing(developerDirectory: String?)
+        /// `SDKROOT` が立っていて、xcrun がその値を名乗って失敗した。値はその中身。**どの型より先に見る** —
+        /// 残った古い `SDKROOT` は xcrun に「swift が無い」と言わせ、向き先の直し方へ人を向かわせる。
+        case sdkRoot(String)
         /// 使えないが、文面から理由の型を決められない。
         case unrecognised
     }
@@ -37,8 +40,28 @@ nonisolated extension Toolchain {
         var errors: String
     }
 
-    /// 聞き直す口。起こせなかった・期限で殺したら `nil`。**検査が偽の答えを渡せる形にしてある。**
-    typealias Asking = (_ executable: URL, _ arguments: [String]) -> Answer?
+    /// 聞き直す口。`timeout` はその子に許す秒数 (呼び手の締め切りまでの残り)。起こせなかった・期限で殺したら `nil`。
+    /// **検査が偽の答えを渡せる形にしてある。**
+    typealias Asking = (_ executable: URL, _ arguments: [String], _ timeout: TimeInterval) -> Answer?
+
+    /// 子の環境のうち、xcode-select の選択より先に効く上書き。空の値は立っていないとみなす。
+    nonisolated struct Overrides: Equatable {
+        var developerDirectory: String?
+        var sdkRoot: String?
+        var toolchains: String?
+
+        init(developerDirectory: String? = nil, sdkRoot: String? = nil, toolchains: String? = nil) {
+            self.developerDirectory = developerDirectory
+            self.sdkRoot = sdkRoot
+            self.toolchains = toolchains
+        }
+
+        init(environment: [String: String]) {
+            func value(_ key: String) -> String? { environment[key].flatMap { $0.isEmpty ? nil : $0 } }
+            self.init(
+                developerDirectory: value("DEVELOPER_DIR"), sdkRoot: value("SDKROOT"), toolchains: value("TOOLCHAINS"))
+        }
+    }
 
     // MARK: 文面
 
@@ -73,31 +96,41 @@ nonisolated extension Toolchain {
     /// `xcrun: error: unable to lookup item 'Path' in SDK 'macosx'`)。
     static let sdkMarks = ["cannot be located", "unable to lookup item 'Path' in SDK"]
 
-    /// 標準エラーから、人へ引く 1 行を選ぶ。知っている断片の行が先で、無ければ `error` を含む行、それも無ければ
-    /// 最初の行。何も書いていなければ `nil`。
-    static func quote(_ errors: String) -> String? {
+    /// 標準エラーから、人へ引く 1 行を選ぶ。`naming` (`SDKROOT` の値など) を含む `error` の行が先で、次に知っている
+    /// 断片の行、無ければ `error` を含む行、それも無ければ最初の行。何も書いていなければ `nil`。
+    static func quote(_ errors: String, naming value: String? = nil) -> String? {
         let lines = errors.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         let marks = notInstalledMarks + licenseMarks + selectionMarks + sdkMarks
+        if let value, let named = lines.first(where: { $0.contains(value) && $0.contains("error") }) { return named }
         return lines.first { line in marks.contains { line.contains($0) } }
             ?? lines.first { $0.contains("error") }
             ?? lines.first
     }
 
-    /// 使えない理由の型を、標準エラーと `DEVELOPER_DIR` から選ぶ。
+    /// 使えない理由の型を、標準エラーと子の環境の上書き (``Overrides``) から選ぶ。
     ///
-    /// **ライセンスと「入っていない」を先に見る** — どちらも `DEVELOPER_DIR` を直しても直らない。その次に
-    /// `DEVELOPER_DIR` (立っていれば xcode-select の選択より先に効くので、向き先の直し方は届かない)。
+    /// **xcrun が `SDKROOT` の値を名乗ったら、それを最初に見る** (残った古い `SDKROOT` は xcrun に「swift が無い」と
+    /// 言わせ、向き先とは無関係)。値を名乗らない失敗では見ない — `SDKROOT` は使える SDK を指して立っていることが多い
+    /// (`swift test` の子・Xcode のビルドの中)。次に
+    /// ライセンスと「入っていない」 — どちらも `DEVELOPER_DIR` を直しても直らない。その次に `DEVELOPER_DIR`
+    /// (立っていれば xcode-select の選択より先に効くので、向き先の直し方は届かない)。
     ///
-    /// - Parameter sdk: SDK を聞いた答えか。知らない文面なら ``Unusable/sdkMissing`` にする。
-    static func unusable(errors: String, developerDirectory: String?, sdk: Bool) -> Unusable {
+    /// - Parameter sdk: SDK を聞いた答えか。`swift` は見つかっているので、向き先の文面が無ければ SDK の欠けとし、
+    ///   `DEVELOPER_DIR` が立っていてもその型にはしない (SDK の欠けに添えて名乗る)。
+    static func unusable(errors: String, overrides: Overrides, sdk: Bool) -> Unusable {
         func says(_ marks: [String]) -> Bool { marks.contains { errors.contains($0) } }
+        if let sdkRoot = overrides.sdkRoot, errors.contains(sdkRoot) { return .sdkRoot(sdkRoot) }
         if says(licenseMarks) { return .licenseNotAgreed }
         if says(notInstalledMarks) { return .notInstalled }
-        if let developerDirectory { return .developerDirectory(developerDirectory) }
+        if sdk {
+            if overrides.developerDirectory == nil, says(selectionMarks) { return .selectionBroken }
+            return .sdkMissing(developerDirectory: overrides.developerDirectory)
+        }
+        if let developerDirectory = overrides.developerDirectory { return .developerDirectory(developerDirectory) }
         if says(selectionMarks) { return .selectionBroken }
-        return sdk ? .sdkMissing : .unrecognised
+        return .unrecognised
     }
 
     /// SwiftPM が宣言の tools-version を断った行 (`… is using Swift tools version 6.2.0 but the installed version
@@ -128,16 +161,29 @@ nonisolated extension Toolchain {
     /// 3. `swift --version` が下限に届かず、`dump-package` が tools-version を断った → 古い
     ///
     /// 3 の `dump-package` は、版が下限に届かないときだけ起こす (使い捨ての置き場で。`.build` の錠を取らない)。
-    static func diagnose(asking ask: Asking, developerDirectory: String?) -> CommandFailure? {
-        guard let found = ask(xcrunURL, ["--find", "swift"]) else { return nil }
+    ///
+    /// **呼び手の締め切り (`deadline`) を越えない。** 子にはそれぞれ残りの時間だけを許し、締め切りを過ぎたら次の子を
+    /// 起こさずに `nil` を返す (何も決めない)。
+    ///
+    /// - Parameter now: いまの時刻。**検査が時計を進めるために渡せる形にしてある。**
+    static func diagnose(
+        asking ask: Asking, overrides: Overrides, deadline: DispatchTime,
+        now: () -> DispatchTime = { DispatchTime.now() }
+    ) -> CommandFailure? {
+        func within(_ executable: URL, _ arguments: [String]) -> Answer? {
+            let current = now()
+            guard current < deadline else { return nil }
+            let remaining = TimeInterval(deadline.uptimeNanoseconds - current.uptimeNanoseconds) / 1_000_000_000
+            return ask(executable, arguments, min(askTimeout, remaining))
+        }
+        guard let found = within(xcrunURL, ["--find", "swift"]) else { return nil }
         guard found.ending == .exited(0) else {
-            return unavailable(found, asked: "xcrun --find swift", developerDirectory: developerDirectory, sdk: false)
+            return unavailable(found, asked: "xcrun --find swift", overrides: overrides, sdk: false)
         }
-        if let sdk = ask(xcrunURL, ["--sdk", "macosx", "--show-sdk-path"]), sdk.ending != .exited(0) {
-            return unavailable(
-                sdk, asked: "xcrun --sdk macosx --show-sdk-path", developerDirectory: developerDirectory, sdk: true)
+        if let sdk = within(xcrunURL, ["--sdk", "macosx", "--show-sdk-path"]), sdk.ending != .exited(0) {
+            return unavailable(sdk, asked: "xcrun --sdk macosx --show-sdk-path", overrides: overrides, sdk: true)
         }
-        guard let version = ask(URL(fileURLWithPath: shimPath), ["--version"]), version.ending == .exited(0),
+        guard let version = within(URL(fileURLWithPath: shimPath), ["--version"]), version.ending == .exited(0),
             let swift = swiftVersion(in: version.output),
             !DoctorCommand.meetsFloor(swift, floor: requiredSwiftVersion)
         else { return nil }
@@ -145,30 +191,32 @@ nonisolated extension Toolchain {
             "mokume-toolchain-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         guard
-            let dump = ask(
+            let dump = within(
                 URL(fileURLWithPath: shimPath), ["package", "--scratch-path", scratch.path, "dump-package"]),
             dump.ending != .exited(0), let line = tooOldLine(in: dump.errors)
         else { return nil }
-        return .toolchainTooOld(said: line)
+        return .toolchainTooOld(said: line, toolchains: overrides.toolchains)
     }
 
     private static func unavailable(
-        _ answer: Answer, asked: String, developerDirectory: String?, sdk: Bool
+        _ answer: Answer, asked: String, overrides: Overrides, sdk: Bool
     ) -> CommandFailure {
-        .toolchainUnavailable(
-            said: quote(answer.errors) ?? "\(asked) \(answer.ending.phrase)",
-            kind: unusable(errors: answer.errors, developerDirectory: developerDirectory, sdk: sdk))
+        let kind = unusable(errors: answer.errors, overrides: overrides, sdk: sdk)
+        let naming: String? = if case .sdkRoot(let value) = kind { value } else { nil }
+        return .toolchainUnavailable(
+            said: quote(answer.errors, naming: naming) ?? "\(asked) \(answer.ending.phrase)", kind: kind)
     }
 
     /// 本物の子に聞き直す。`environment` は子 (`swift`) に渡した環境 (`nil` は親から継いだ)、`directory` は子の
-    /// 作業ディレクトリ。
-    static func diagnose(environment: [String: String]?, in directory: URL?) -> CommandFailure? {
-        let developerDirectory = (environment ?? ProcessInfo.processInfo.environment)["DEVELOPER_DIR"]
-            .flatMap { $0.isEmpty ? nil : $0 }
-        return diagnose(
-            asking: { executable, arguments in
-                run(executable, arguments, environment: environment, in: directory)
-            }, developerDirectory: developerDirectory)
+    /// 作業ディレクトリ、`deadline` は呼び手の締め切り。
+    static func diagnose(
+        environment: [String: String]?, in directory: URL?, deadline: DispatchTime
+    ) -> CommandFailure? {
+        diagnose(
+            asking: { executable, arguments, timeout in
+                run(executable, arguments, environment: environment, in: directory, timeout: timeout)
+            }, overrides: Overrides(environment: environment ?? ProcessInfo.processInfo.environment),
+            deadline: deadline)
     }
 
     /// 聞き直しの期限 (秒)。`dump-package` は 1 秒前後なので、それより十分長くする。

@@ -69,7 +69,7 @@ nonisolated enum Toolchain {
     /// ``CommandFailure/toolchainMissing(_:)`` (`env` が 127 で終わった) だけで、場所が使えない・
     /// OS の事情で起こせない回は、その理由を名乗る。道具立てが使えない・古いと言うのは、聞き直した
     /// xcrun・SwiftPM がそう答えた回 (``CommandFailure/toolchainUnavailable(said:kind:)``・
-    /// ``CommandFailure/toolchainTooOld(said:)``) だけである。
+    /// ``CommandFailure/toolchainTooOld(said:toolchains:)``) だけである。
     static func reason(for failure: CommandFailure) -> String {
         switch failure {
         case .toolchainMissing(let tool):
@@ -77,9 +77,9 @@ nonisolated enum Toolchain {
         case .toolchainUnavailable(let said, let kind):
             "\(clause(CommandFailure.toolchainUnavailableHead)) (\(said)) — "
                 + CommandFailure.toolchainUnavailableAdvice(kind).joined(separator: "; ")
-        case .toolchainTooOld(let said):
+        case .toolchainTooOld(let said, let toolchains):
             "\(clause(CommandFailure.toolchainTooOldHead)) (\(said)) — "
-                + CommandFailure.toolchainTooOldAdvice
+                + CommandFailure.toolchainTooOldAdvice(toolchains: toolchains).joined(separator: "; ")
         case .placeUnusable(let tool, let place, let presence):
             "\(tool) cannot start in \(place): \(presence.reason)"
         case .cannotLaunch(let tool, let place, let reason):

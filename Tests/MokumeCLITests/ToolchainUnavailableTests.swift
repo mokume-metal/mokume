@@ -32,40 +32,63 @@ struct ToolchainUnavailableTests {
 
     /// 手元の xcrun が実際に書いた文面と、`libxcselect`・`libxcrun` の書式から作った文面。
     @Test(
-        "xcrun / xcode-select の文面から、直し方を選ぶ理由の型を決める",
+        "xcrun / xcode-select の文面と子の環境から、直し方を選ぶ理由の型を決める",
         arguments: [
-            ("xcode-select: note: No developer tools were found, requesting install.", nil, false,
+            ("xcode-select: note: No developer tools were found, requesting install.", Toolchain.Overrides(), false,
                 Toolchain.Unusable.notInstalled),
             ("xcode-select: error: No developer tools were found and no install could be requested "
-                + "(possibly because there is no active GUI session).", nil, false, .notInstalled),
+                + "(possibly because there is no active GUI session).", .init(), false, .notInstalled),
             ("xcode-select: Failed to locate 'swift', requesting installation of command line developer tools.",
-                nil, false, .notInstalled),
+                .init(), false, .notInstalled),
             ("You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from "
                 + "within a Terminal window to review and agree to the Xcode and Apple SDKs license.",
-                "/Applications/Xcode.app/Contents/Developer", false, .licenseNotAgreed),
-            ("xcrun: error: missing DEVELOPER_DIR path: /nonexistent", "/nonexistent", false,
+                .init(developerDirectory: "/Applications/Xcode.app/Contents/Developer"), false, .licenseNotAgreed),
+            ("xcrun: error: missing DEVELOPER_DIR path: /nonexistent", .init(developerDirectory: "/nonexistent"), false,
                 .developerDirectory("/nonexistent")),
-            ("xcrun: error: invalid DEVELOPER_DIR path (/tmp), missing xcrun at: /tmp/usr/bin/xcrun", "/tmp", false,
-                .developerDirectory("/tmp")),
+            ("xcrun: error: invalid DEVELOPER_DIR path (/tmp), missing xcrun at: /tmp/usr/bin/xcrun",
+                .init(developerDirectory: "/tmp"), false, .developerDirectory("/tmp")),
             ("xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), "
-                + "missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun", nil, false, .selectionBroken),
+                + "missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun", .init(), false, .selectionBroken),
             ("xcrun: error: active developer path (\"/Applications/Xcode.app/Contents/Developer\") does not exist",
-                nil, false, .selectionBroken),
+                .init(), false, .selectionBroken),
             ("swift: error: unable to find Xcode installation from active developer path \"/x\", "
-                + "use xcode-select to change", nil, false, .selectionBroken),
-            ("xcrun: error: unable to exec Xcode native xcrun (Not a directory).", nil, false, .selectionBroken),
-            ("xcrun: error: unable to find utility \"swift\", not a developer tool or in PATH", nil, false,
+                + "use xcode-select to change", .init(), false, .selectionBroken),
+            ("xcrun: error: unable to exec Xcode native xcrun (Not a directory).", .init(), false, .selectionBroken),
+            ("xcrun: error: unable to find utility \"swift\", not a developer tool or in PATH", .init(), false,
                 .selectionBroken),
-            ("xcodebuild: error: SDK \"macosx\" cannot be located.", nil, true, .sdkMissing),
+            // 残った古い SDKROOT は「swift が無い」と言わせる (手元の実物)。向き先の直し方へ向かわせない
+            ("xcrun: error: Failed to determine realpath of '/nonexistent' (errno=No such file or directory)\n"
+                + "xcrun: error: unable to find utility \"swift\", not a developer tool or in PATH",
+                .init(developerDirectory: "/Applications/Xcode.app/Contents/Developer", sdkRoot: "/nonexistent"), false,
+                .sdkRoot("/nonexistent")),
+            // 使える SDK を指す SDKROOT (`swift test` の子・Xcode のビルドの中) は、xcrun が名乗らなければ見ない
+            ("xcrun: error: missing DEVELOPER_DIR path: /nonexistent",
+                .init(developerDirectory: "/nonexistent", sdkRoot: "/Applications/Xcode.app/Contents/Developer/"
+                    + "Platforms/MacOSX.platform/Developer/SDKs/MacOSX27.2.sdk"), false,
+                .developerDirectory("/nonexistent")),
+            ("xcodebuild: error: SDK \"macosx\" cannot be located.", .init(), true,
+                .sdkMissing(developerDirectory: nil)),
+            // SDK だけが欠けた回は、DEVELOPER_DIR が立っていても SDK の欠けとして名乗る (DEVELOPER_DIR は添える)
+            ("xcodebuild: error: SDK \"macosx\" cannot be located.", .init(developerDirectory: "/opt/dev"), true,
+                .sdkMissing(developerDirectory: "/opt/dev")),
             // SDK を聞いた答えでも、向き先の欠けを名乗ったなら向き先の直し方を選ぶ
-            ("xcrun: error: invalid active developer path (/x), missing xcrun at: /x/usr/bin/xcrun", nil, true,
+            ("xcrun: error: invalid active developer path (/x), missing xcrun at: /x/usr/bin/xcrun", .init(), true,
                 .selectionBroken),
             // 知らない文面は、型を決めない (直し方は確かめ方だけになる)
-            ("xcrun: error: something Apple says in a future release", nil, false, .unrecognised),
-            ("", nil, false, .unrecognised),
-        ] as [(String, String?, Bool, Toolchain.Unusable)])
-    func eachMessageChoosesItsKind(errors: String, developerDirectory: String?, sdk: Bool, kind: Toolchain.Unusable) {
-        #expect(Toolchain.unusable(errors: errors, developerDirectory: developerDirectory, sdk: sdk) == kind)
+            ("xcrun: error: something Apple says in a future release", .init(), false, .unrecognised),
+            ("", .init(), false, .unrecognised),
+        ] as [(String, Toolchain.Overrides, Bool, Toolchain.Unusable)])
+    func eachMessageChoosesItsKind(
+        errors: String, overrides: Toolchain.Overrides, sdk: Bool, kind: Toolchain.Unusable
+    ) {
+        #expect(Toolchain.unusable(errors: errors, overrides: overrides, sdk: sdk) == kind)
+    }
+
+    @Test("子の環境の上書きは、空の値を立っていないとみなす")
+    func overridesIgnoreEmptyValues() {
+        #expect(
+            Toolchain.Overrides(environment: ["DEVELOPER_DIR": "", "SDKROOT": "/s", "TOOLCHAINS": "t", "PATH": "/usr/bin"])
+                == Toolchain.Overrides(developerDirectory: nil, sdkRoot: "/s", toolchains: "t"))
     }
 
     @Test("引く 1 行は、知っている断片の行・error の行・最初の行の順に選ぶ")
@@ -80,6 +103,14 @@ struct ToolchainUnavailableTests {
         #expect(Toolchain.quote("note: first\nxcrun: error: something new\n") == "xcrun: error: something new")
         #expect(Toolchain.quote("  just one line  \n") == "just one line")
         #expect(Toolchain.quote("\n \n") == nil)
+        // SDKROOT の回は、その値を含む error の行を引く (人が SDKROOT に気付けるように)
+        let sdkRoot = """
+            xcrun: error: Failed to determine realpath of '/nonexistent' (errno=No such file or directory)
+            xcrun: error: unable to find utility "swift", not a developer tool or in PATH
+            """
+        #expect(
+            Toolchain.quote(sdkRoot, naming: "/nonexistent")
+                == "xcrun: error: Failed to determine realpath of '/nonexistent' (errno=No such file or directory)")
     }
 
     /// **直し方は理由の型で選ぶ。** 向き先が壊れた・ライセンス・知らない回に「入れよ」と言わない。
@@ -103,8 +134,17 @@ struct ToolchainUnavailableTests {
         #expect(advice(.licenseNotAgreed).contains("sudo xcodebuild -license"))
         #expect(!advice(.licenseNotAgreed).contains("--install"))
 
-        #expect(advice(.sdkMissing).contains("SDK"))
-        #expect(!advice(.sdkMissing).contains("--install"))
+        #expect(advice(.sdkMissing(developerDirectory: nil)).contains("SDK"))
+        #expect(!advice(.sdkMissing(developerDirectory: nil)).contains("--install"))
+        #expect(!advice(.sdkMissing(developerDirectory: nil)).contains("DEVELOPER_DIR"))
+        let sdkUnderDeveloper = advice(.sdkMissing(developerDirectory: "/opt/dev"))
+        #expect(sdkUnderDeveloper.contains("SDK is missing"))
+        #expect(sdkUnderDeveloper.contains("DEVELOPER_DIR is set (/opt/dev)"))
+
+        let sdkRoot = advice(.sdkRoot("/old/MacOSX15.sdk"))
+        #expect(sdkRoot.contains("SDKROOT is set (/old/MacOSX15.sdk)"))
+        #expect(!sdkRoot.contains("--reset"))
+        #expect(!sdkRoot.contains("--install"))
 
         #expect(advice(.unrecognised).contains("xcode-select -p"))
         #expect(!advice(.unrecognised).contains("--install"))
@@ -137,18 +177,26 @@ struct ToolchainUnavailableTests {
     /// 聞いたものを数え、決まった答えを返す口。
     private final class FakeAsker: @unchecked Sendable {
         var asked: [[String]] = []
+        var timeouts: [TimeInterval] = []
         let answers: ([String]) -> Toolchain.Answer?
 
         init(_ answers: @escaping ([String]) -> Toolchain.Answer?) {
             self.answers = answers
         }
 
-        func diagnose(developerDirectory: String? = nil) -> CommandFailure? {
+        /// - Parameters:
+        ///   - deadline: 締め切り。既定は十分先。
+        ///   - now: 時計。既定は本物。
+        func diagnose(
+            _ overrides: Toolchain.Overrides = .init(), deadline: DispatchTime = .now() + 3600,
+            now: @escaping () -> DispatchTime = { DispatchTime.now() }
+        ) -> CommandFailure? {
             Toolchain.diagnose(
-                asking: { _, arguments in
+                asking: { _, arguments, timeout in
                     self.asked.append(arguments)
+                    self.timeouts.append(timeout)
                     return self.answers(arguments)
-                }, developerDirectory: developerDirectory)
+                }, overrides: overrides, deadline: deadline, now: now)
         }
     }
 
@@ -175,7 +223,7 @@ struct ToolchainUnavailableTests {
 
         let unknown = FakeAsker { _ in Self.failed(72, "xcrun: error: something Apple says in a future release") }
         #expect(
-            unknown.diagnose(developerDirectory: nil)
+            unknown.diagnose()
                 == .toolchainUnavailable(
                     said: "xcrun: error: something Apple says in a future release", kind: .unrecognised))
     }
@@ -189,7 +237,8 @@ struct ToolchainUnavailableTests {
         }
         #expect(
             asker.diagnose()
-                == .toolchainUnavailable(said: "xcodebuild: error: SDK \"macosx\" cannot be located.", kind: .sdkMissing))
+                == .toolchainUnavailable(
+                    said: "xcodebuild: error: SDK \"macosx\" cannot be located.", kind: .sdkMissing(developerDirectory: nil)))
         #expect(asker.asked == [["--find", "swift"], ["--sdk", "macosx", "--show-sdk-path"]])
     }
 
@@ -208,7 +257,12 @@ struct ToolchainUnavailableTests {
             }
         }
         let old = asker(version: "6.1.0", dump: Self.failed(1, "\(line)\n"))
-        #expect(old.diagnose() == .toolchainTooOld(said: line))
+        #expect(old.diagnose() == .toolchainTooOld(said: line, toolchains: nil))
+        // TOOLCHAINS が古い toolchain を選んでいる回は、それを持って名乗る
+        let picked = asker(version: "6.1.0", dump: Self.failed(1, "\(line)\n"))
+        #expect(
+            picked.diagnose(.init(toolchains: "swift-6.1-RELEASE"))
+                == .toolchainTooOld(said: line, toolchains: "swift-6.1-RELEASE"))
         #expect(old.asked.last?.first == "package")
         #expect(old.asked.last?.last == "dump-package")
 
@@ -273,7 +327,7 @@ struct ToolchainUnavailableTests {
     @Test("使える道具立てを、使えない・古いと言わない")
     func aWorkingToolchainIsNotBlamed() throws {
         let directory = try TestScratch.directory("mokume-clt-working")
-        #expect(Toolchain.diagnose(environment: nil, in: directory) == nil)
+        #expect(Toolchain.diagnose(environment: nil, in: directory, deadline: .now() + Toolchain.askTimeout) == nil)
     }
 
     /// **SwiftPM が実際に書く断りの形で、当てる関数を確かめる。** 手元の道具立ては下限より新しいので、古い道具立ての
@@ -334,7 +388,7 @@ struct ToolchainUnavailableTests {
         func failure(_ arguments: [String], _ ending: ChildEnding) -> CommandFailure? {
             let process = swiftThroughEnv([], extra: [:])
             process.arguments = arguments
-            return RunCommand.toolchainFailure(of: process, ending: ending) { _, _ in
+            return RunCommand.toolchainFailure(of: process, ending: ending) { _, _, _ in
                 asked += 1
                 return unusable
             }
@@ -345,6 +399,67 @@ struct ToolchainUnavailableTests {
         #expect(asked == 0)
         #expect(failure(["swift", "build"], .exited(1)) == unusable)
         #expect(asked == 1)
+    }
+
+    /// **残った古い `SDKROOT` を、向き先の壊れと取り違えない** (本物の xcrun を通す)。
+    @Test("SDKROOT が無い SDK を指すと、SDKROOT を直すよう名乗る")
+    func aStaleSDKRootIsNamed() throws {
+        let process = swiftThroughEnv(["--version"], extra: ["SDKROOT": "/nonexistent"])
+        do {
+            _ = try RunCommand.capture(process, capturing: true, errors: .discard)
+            Issue.record("道具立てが使えないのに答えが返った")
+        } catch {
+            guard case .toolchainUnavailable(let said, let kind) = error else {
+                Issue.record("別の失敗で名乗った: \(error)")
+                return
+            }
+            #expect(kind == .sdkRoot("/nonexistent"))
+            #expect(said.contains("/nonexistent"), "\(said)")
+            #expect(error.message.contains("SDKROOT is set (/nonexistent)"), "\(error.message)")
+            #expect(!error.message.contains("--reset"), "\(error.message)")
+        }
+    }
+
+    /// **作り直しの記録 (掴んで混ぜた出力) は捨てない。** 道具立ての理由を後ろに足し、元の終了コードを返す。
+    @Test("作り直しの記録には、元の出力と終了コードを残したうえで道具立ての理由を足す")
+    func theRebuildRecordKeepsTheOriginalOutput() throws {
+        let process = swiftThroughEnv(["--version"], extra: ["DEVELOPER_DIR": "/nonexistent"])
+        let result = try RunCommand.capture(process, capturing: true, errors: .merge)
+        #expect(result.status == 1)
+        let lines = result.output.split(separator: "\n").map(String.init)
+        // 子 (xcrun の代理) が書いた行が先に残り、後ろに名乗りが続く
+        #expect(lines.first == "xcrun: error: missing DEVELOPER_DIR path: /nonexistent", "\(result.output)")
+        #expect(
+            lines.dropFirst().first
+                == "\(CommandFailure.toolchainUnavailableHead): xcrun: error: missing DEVELOPER_DIR path: /nonexistent",
+            "\(result.output)")
+        // 混ぜない形では、今までどおり投げる
+        #expect(throws: CommandFailure.self) {
+            try RunCommand.capture(
+                swiftThroughEnv(["--version"], extra: ["DEVELOPER_DIR": "/nonexistent"]), capturing: true,
+                errors: .discard)
+        }
+    }
+
+    /// **聞き直しは呼び手の締め切りを越えない。** 時計を差し替えて、子を起こすたびに 10 秒進める。締め切りは 15 秒
+    /// 先なので、2 本目には残りの 5 秒だけを許し、3 本目は起こさずに何も決めない。
+    @Test("聞き直しは締め切りの残りだけを子に許し、過ぎたら次の子を起こさない")
+    func diagnosisStopsAtTheDeadline() {
+        let start = DispatchTime(uptimeNanoseconds: 1_000_000_000_000)
+        var clock = start
+        let asker = FakeAsker { arguments in
+            clock = clock + 10
+            return arguments.first == "--version"
+                ? Self.ok("Apple Swift version 6.1.0 (swiftlang-x)\n") : Self.ok("/usr/bin/x\n")
+        }
+        #expect(asker.diagnose(deadline: start + 15, now: { clock }) == nil)
+        #expect(asker.asked == [["--find", "swift"], ["--sdk", "macosx", "--show-sdk-path"]])
+        #expect(asker.timeouts == [15, 5])
+
+        // 締め切りを既に過ぎていれば、1 本も起こさない
+        let late = FakeAsker { _ in Self.failed(1, "xcrun: error: missing DEVELOPER_DIR path: /x") }
+        #expect(late.diagnose(deadline: start, now: { start }) == nil)
+        #expect(late.asked.isEmpty)
     }
 
     // MARK: - doctor と、宣言を読む口
@@ -370,11 +485,17 @@ struct ToolchainUnavailableTests {
     @Test("古い道具立ての失敗は、Swift と Command Line Tools の下限と更新の仕方を名乗る")
     func anOldToolchainNamesTheFloor() {
         let line = "error: 'probe': package 'probe' is using Swift tools version 6.2.0 but the installed version is 6.1.0"
-        let message = CommandFailure.toolchainTooOld(said: line).message
+        let message = CommandFailure.toolchainTooOld(said: line, toolchains: nil).message
         #expect(message.contains(line))
         #expect(message.contains("Swift 6.2 / Command Line Tools 26 or newer"), "\(message)")
         #expect(message.contains("softwareupdate --list"), "\(message)")
         #expect(!message.contains("did not answer"), "\(message)")
+        #expect(!message.contains("TOOLCHAINS"), "\(message)")
+        // TOOLCHAINS が選んでいるなら、それを先に言う (Command Line Tools を更新しても直らない)
+        let picked = CommandFailure.toolchainTooOld(said: line, toolchains: "swift-6.1-RELEASE").message
+            .split(separator: "\n").map(String.init)
+        #expect(picked.count == 3, "\(picked)")
+        #expect(picked.dropFirst().first?.hasPrefix("TOOLCHAINS is set (swift-6.1-RELEASE)") == true, "\(picked)")
     }
 
     /// `doctor`・MCP が依存を名乗るときに起こす `dump-package` (``DependencyVersion``) も、道具立てが使えない回は
@@ -427,6 +548,17 @@ struct ToolchainUnavailableTests {
         #expect(DoctorCommand.toolchainLine("Swift something") == "Toolchain: Swift something")
         #expect(Toolchain.swiftVersion(in: "Apple Swift version (dev)") == nil)
         #expect(Toolchain.swiftVersion(in: "Apple Swift version 6.3.") == "6.3")
+    }
+
+    /// 下限は、本体が名乗る `swift-tools-version` と同じでなければならない — ずれると doctor が満たすと言った
+    /// 道具立てで、本体が組めない。
+    @Test("下限の Swift の版は、本体の Package.swift の swift-tools-version と同じ")
+    func theFloorMatchesTheLibrary() throws {
+        let manifest = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Package.swift")
+        let first = try String(contentsOf: manifest, encoding: .utf8).split(separator: "\n").first.map(String.init)
+        #expect(first == "// swift-tools-version: \(Toolchain.requiredSwiftVersion)")
     }
 
     /// 下限は、ひな形が名乗る `swift-tools-version` と同じでなければならない — ずれると doctor が
