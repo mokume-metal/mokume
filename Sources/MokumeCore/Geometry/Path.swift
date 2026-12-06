@@ -216,11 +216,11 @@ public nonisolated struct Path: Sendable, Hashable {
     ///
     /// 辿るのは ``length`` と同じ辺で、**開いたサブパスは閉じる辺を数えない** (`endShape()` で開いたままの L 字は、
     /// 閉じる辺の側から問うても端の点を返す)。点が 1 つだけのサブパスは、その点を候補にする。曲線は刻んだ折れ線の上の
-    /// 点を返すので、元の曲線からは刻みの隔たりぶん (円なら 0.02 以下) ずれうる。
+    /// 点を返すので、元の曲線からは刻みの隔たりぶんずれうる (円なら ``init(_:)-(Circle)`` の刻みの隔たりで、ふつう 0.02 以下)。
     ///
     /// 距離が等しい点が複数あるとき (円の中心から問う など) は、``point(at:)`` の `t` の小さいほう (サブパスを並べた順・
-    /// 辺の順で先のもの) を返す。座標の大きさの 100 万分の 1 までの差は等しいとみなす — 曲線を刻んだ点は座標が
-    /// 丸まっていて、同じ距離のはずの点が丸めの差で入れ替わらないように。
+    /// 辺の順で先のもの) を返す。座標の大きさでの Float の刻み (ulp) の 2 つぶんまでの差は等しいとみなす — 曲線を刻んだ
+    /// 点は座標が Float に丸まっていて、同じ距離のはずの点が丸めの差で入れ替わらないように。
     ///
     /// **空のパスは `nil`** を返す (原点を返すと「原点の近くなら当たる」と読めてしまうので、``point(at:)`` とは
     /// 揃えない)。数でない点 (NaN・無限) を渡したときも `nil` で、数でない座標を端に持つ辺は数えない。
@@ -231,7 +231,7 @@ public nonisolated struct Path: Sendable, Hashable {
         guard probe.x.isFinite, probe.y.isFinite else { return nil }
         var best: SIMD2<Double>?
         var bestDistance = Double.infinity
-        // 候補が先の答えより近いと認めるのは、座標の大きさに比べた丸めの差を越えて近いときだけ。等しければ先を残す
+        // 候補が先の答えより近いと認めるのは、座標を Float に丸めた差 (ulp の 2 つぶん) を越えて近いときだけ。等しければ先を残す
         func consider(_ candidate: SIMD2<Double>) {
             let distance = ((candidate.x - probe.x) * (candidate.x - probe.x)
                 + (candidate.y - probe.y) * (candidate.y - probe.y)).squareRoot()
@@ -241,7 +241,8 @@ public nonisolated struct Path: Sendable, Hashable {
                 return
             }
             let scale = max(abs(candidate.x), abs(candidate.y), abs(current.x), abs(current.y))
-            if distance < bestDistance - scale * 1e-6 {
+            let margin = 2 * Double(Float(min(scale, Double(Float.greatestFiniteMagnitude))).ulp)
+            if distance < bestDistance - margin {
                 best = candidate
                 bestDistance = distance
             }

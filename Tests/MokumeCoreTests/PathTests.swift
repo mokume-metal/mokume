@@ -196,9 +196,9 @@ nonisolated struct PathValueTests {
         let circle = Path(Circle(center: [100, 100], radius: 50))
         let outside = try #require(circle.nearestPoint(to: [200, 100]))
         #expect(outside.distance(to: [150, 100]) <= 0.05, "\(outside)")
-        // 内側から問うと、(100, 150) の頂点を挟む 2 本の弦への垂線の足が最寄りになる。足は頂点から
-        // 弦に沿って 20 × sin(刻みの角 / 2) ずれる (半径 50 は 112 本で 0.56)。円の上の (100, 150) からは 0.05 に
-        // 収まらないので、輪郭の上にあること (半径と距離) と、ずれが弦の幾何で決まる量に収まることを見る
+        // 内側から問うと、(100, 150) の頂点を挟む 2 本の弦への垂線の足が最寄りになる。足は輪郭の上 (中心から
+        // 50±0.02) で問うた点から 20±0.05 にあり、頂点からは弦に沿って 20 × sin(刻みの角 / 2) ずれる (半径 50 は
+        // 112 本で 0.56)
         let inside = try #require(circle.nearestPoint(to: [100, 130]))
         let steps = Float(circle.subpaths[0].points.count)
         #expect(abs(inside.distance(to: [100, 100]) - 50) <= 0.02, "塗りの内外ではなく輪郭への最寄り: \(inside)")
@@ -270,6 +270,18 @@ nonisolated struct PathValueTests {
         let fromCentre = try #require(circle.nearestPoint(to: [100, 100]))
         #expect(fromCentre.distance(to: firstMidpoint) < 1e-3, "\(fromCentre) / \(firstMidpoint)")
         #expect(circle.nearestPoint(to: [100, 100]) == fromCentre)
+    }
+
+    @Test("同点とみなす幅は Float の刻みの数個ぶんで、座標が大きくても本当に近いほうを返す", arguments: [Float(0), 1e3, 1e6])
+    func nearestPointTieMarginFollowsFloatSpacing(offset: Float) throws {
+        // 0.5 上と 0.3 下に平行な 2 本。下の線のほうが 0.2 近い (1e6 では Float の刻みが 0.0625 なので、
+        // 0.2 は刻みの 3 つぶんを越える本物の差)
+        let lines = Path(subpaths: [
+            Path.Subpath(points: [[offset, offset + 0.5], [offset + 10, offset + 0.5]], isClosed: false, isCurveStep: [false, false]),
+            Path.Subpath(points: [[offset, offset - 0.3], [offset + 10, offset - 0.3]], isClosed: false, isCurveStep: [false, false]),
+        ])
+        let near = try #require(lines.nearestPoint(to: [offset + 5, offset]))
+        #expect(near == Vector2(offset + 5, offset - 0.3), "off=\(offset): \(near)")
     }
 }
 
