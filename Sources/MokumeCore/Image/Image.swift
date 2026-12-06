@@ -396,9 +396,15 @@ import simd
             inputPatches = [:]
             inputNeedsDecode = false
         } else {
-            for index in cpuPixels.indices { cpuPixels[index] = texel }
+            Self.fill(&cpuPixels, with: texel)
         }
         needsUpload = true
+    }
+
+    /// 並びの全要素を `texel` にする。格納プロパティを要素ごとに書かず、inout で 1 度受けてまとめて書く。
+    private static func fill(_ pixels: inout [SIMD4<Float16>], with texel: SIMD4<Float16>) {
+        var span = pixels.mutableSpan
+        span.update(repeating: texel)
     }
 
     /// この画像の画素を読み書きするビュー。``Canvas/pixels`` と同じ ``Pixels`` を返す。
