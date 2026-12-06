@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かと、線にいちばん近い点を問う。
+/// 線のパスを値として持ち歩き、長さを測り、パスの上の点を引き、内側かと、線にいちばん近い点と、別のパスとの交点を問う。
 ///
 /// ``SketchPart/createPath(_:)`` の中で ``SketchPart/beginShape(_:)`` から ``SketchPart/endShape(_:)`` まで
 /// 並べた頂点を記録して作る。**記録するのはパスの形だけ**で、色や線の太さなどの見た目は持たない。描くのは
@@ -16,18 +16,18 @@ import Foundation
 ///
 /// - ``length`` と ``point(at:)`` は、サブパスを並べた順に弧長で辿る。**開いたサブパスは閉じる辺を数えない**
 ///   (`endShape(.close)` で閉じたものだけが、最後の点から最初の点へ戻る辺を数える)
-/// - ``nearestPoint(to:)`` も同じ辺を辿る (開いたサブパスの閉じる辺は数えない)
+/// - ``nearestPoint(to:)`` と ``intersections(with:)`` も同じ辺を辿る (開いたサブパスの閉じる辺は数えない)
 /// - ``contains(_:)`` は、全部のサブパスを**1 つの形**とみなし、回り数が 0 でない所を内側とする (画面で
 ///   `beginShape()` が塗る規則と同じ)。開いたサブパスも閉じた形として扱う。穴を外周と逆回りに並べると
 ///   穴になり、同じ向きに並べると、そこは回り数 2 の所になって内側のままになる
 ///
 /// 空のパス (頂点を置かなかった `createPath { }`) は、``length`` が 0、``contains(_:)`` は常に `false`、
-/// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil` を返す。読み取りで落ちることはない。
+/// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil`、``intersections(with:)`` は空の配列を返す。読み取りで落ちることはない。
 ///
 /// **SwiftUI の `Path` と名前が重なる。** SwiftUI を import したファイルでは、`Path` だけでは曖昧になる。
 /// そのファイルでは `mokume.Path` と書く。
 ///
-/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点を問うのは、どこからでもできる。
+/// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点・交点を問うのは、どこからでもできる。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 public nonisolated struct Path: Sendable, Hashable {
@@ -289,6 +289,345 @@ public nonisolated struct Path: Sendable, Hashable {
         guard squared > 0 else { return start }
         let along = ((probe.x - start.x) * edge.x + (probe.y - start.y) * edge.y) / squared
         return start + edge * min(max(along, 0), 1)
+    }
+
+    /// `other` の線と交わる点。
+    ///
+    /// 2 本の線が交わる所に印を打つ、といった用途に使う。
+    ///
+    /// ```swift
+    /// let p = createPath {
+    ///     beginShape()
+    ///     vertex(40, 230)
+    ///     bezierVertex(120, -40, 260, 340, 360, 60)
+    ///     endShape()
+    /// }
+    /// let q = createPath {
+    ///     beginShape()
+    ///     vertex(40, 90)
+    ///     bezierVertex(160, 300, 250, -60, 360, 200)
+    ///     endShape()
+    /// }
+    /// for x in p.intersections(with: q) {
+    ///     circle(x.x, x.y, 10)
+    /// }
+    /// ```
+    ///
+    /// 返す点は `self` の弧長の順 (``point(at:)`` の `t` の小さい順) に並ぶ。辿るのは ``length`` と同じ辺で、
+    /// **開いたサブパスは閉じる辺を数えない** (``contains(_:)`` のように閉じた形とはみなさない)。`self` 自身の交差は
+    /// 数えず、`other` との交点だけを返す。点が 1 つだけのサブパスと長さ 0 の辺は、線を持たないので数えない
+    /// (``nearestPoint(to:)`` は点 1 つのサブパスもその点として数える)。
+    ///
+    /// - **曲線は刻んだ折れ線どうしで交わりを求める。** 交点は折れ線の上の点で、元の曲線からは刻みの隔たりぶんずれうる。
+    ///   接する所 (かすめるだけの所) は、刻み方次第で 0・1・2 点のどれにもなる
+    /// - 交わる所が辺の端 (頂点) にあると、その頂点を共有する隣り合う辺が同じ交わりを 2 度以上数える。そのときだけ、
+    ///   隔たりが軸ごとに丸めの幅に収まる点を 1 つに畳む。幅は、交わる 2 本の辺の端の座標を軸ごとに Float の刻み (ulp)
+    ///   ずつずらしたときに交点が動きうる量の 2 倍で、浅い角度で交わるほど広い。同じ所を 2 度通る線の交わりや、頂点の
+    ///   近くでも丸めの幅より離れた別々の交わりは畳まない
+    /// - **同じ直線の上で重なる辺どうしは、交点を返さない** (重なりは点にならない)。座標を Float に丸めて直線から
+    ///   わずかに外れた辺も、同じ直線の上とみなす。みなす幅は、その 2 本の辺の端の座標の刻みから軸ごとに取るので、
+    ///   長い辺や大きな座標の軸があっても、それと交わる短い辺は飛ばさない。向きが 45° より隔たる辺は同じ直線とみなさない。
+    ///   重なりの端で別の向きの辺と交わる所 (角) は返す (丸めで角の頂点が相手の辺の外側へわずかに外れても、その頂点で
+    ///   交わる) ので、同じパスどうしでは角が並び (正方形どうしなら 4 隅)、辺を 1 本共有する 2 つの四角では共有する辺の
+    ///   両端が返る
+    ///
+    /// 塗りの形どうしが重なる所を形として得るのは ``intersection(_:)`` で、こちらは線どうしが交わる点を返す。
+    ///
+    /// どちらかが空のパスなら空の配列を返す。数でない座標を端に持つ辺は数えない (弧長の順にも数えない)。1 回の問いは、
+    /// 2 つのパスの辺の数の積に比例する。
+    // shot: 撮れない 値を返すだけで、描く結果が無い
+    public func intersections(with other: Path) -> [Vector2] {
+        let theirs = Self.crossingEdges(of: other.subpaths)
+        guard !theirs.isEmpty else { return [] }
+        let mine = Self.crossingEdges(of: subpaths)
+        // 辺の組を回す繰り返しでは、交わった組の番号と位置だけを集める (幅と鍵はその後で求める。繰り返しの中で
+        // 求めると、交わらない組ごとの仕事まで重くなる)
+        var meetings: [(mine: Int, their: Int, t: Double, u: Double, arc: Double)] = []
+        var walked: Double = 0
+        for (mineIndex, edge) in mine.enumerated() {
+            defer { walked += edge.length }
+            for (theirIndex, their) in theirs.enumerated() {
+                guard let (t, u) = Self.meeting(edge, their, mine: mine, theirs: theirs) else { continue }
+                meetings.append((mineIndex, theirIndex, t, u, walked + t * edge.length))
+            }
+        }
+        var found: [Crossing] = []
+        found.reserveCapacity(meetings.count)
+        for meeting in meetings {
+            let (edge, their, t, u) = (mine[meeting.mine], theirs[meeting.their], meeting.t, meeting.u)
+            let width = Self.sameCrossingWidth(edge, at: t, their, at: u)
+            found.append(
+                Crossing(
+                    arc: meeting.arc, order: found.count, point: edge.start + edge.delta * t,
+                    widthX: width.x, widthY: width.y,
+                    keys: CrossingKey.all(mine: edge.places(at: t, within: width), theirs: their.places(at: u, within: width))))
+        }
+        found.sort { $0.arc != $1.arc ? $0.arc < $1.arc : $0.order < $1.order }
+        // 同じ頂点 (と相手の同じ頂点か辺) で数えた交わりは、隣り合う辺から数えた同じ交わり。弧長の順で先のものを残す
+        var kept: [Crossing] = []
+        // 2 つの交点は、隔たりが軸ごとに両方の幅の和に収まれば同じ点
+        var firstAt: [CrossingKey: Crossing] = [:]
+        for crossing in found {
+            let counted = crossing.keys.contains { key in
+                firstAt[key].map { $0.isSame(as: crossing) } ?? false
+            }
+            if counted { continue }
+            for key in crossing.keys where firstAt[key] == nil { firstAt[key] = crossing }
+            kept.append(crossing)
+        }
+        return kept.map { Vector2(Float($0.point.x), Float($0.point.y)) }
+    }
+
+    /// 2 本の辺が交わる所の、それぞれの辺の上の位置 (`mine` の `t` と `their` の `u`、どちらも 0…1)。交わらないか、
+    /// 同じ直線の上にあるなら `nil`。`mine`・`theirs` は、端で隣り合う辺を引くための、それぞれの側の辺の並び。
+    private static func meeting(
+        _ edge: CrossingEdge, _ their: CrossingEdge, mine: [CrossingEdge], theirs: [CrossingEdge]
+    ) -> (Double, Double)? {
+        // edge.start + edge.delta × t = their.start + their.delta × u を解く
+        let denominator = edge.delta.x * their.delta.y - edge.delta.y * their.delta.x
+        guard denominator != 0 else { return nil }
+        let gap = their.start - edge.start
+        let t = (gap.x * their.delta.y - gap.y * their.delta.x) / denominator
+        let u = (gap.x * edge.delta.y - gap.y * edge.delta.x) / denominator
+        // 端を含む
+        if t >= 0, t <= 1, u >= 0, u <= 1 { return onSameLine(edge, their) ? nil : (t, u) }
+        // 重なりの端の角は、重なる辺を飛ばすので、続く辺の端でしか見つからない。丸めでその端の t や u がわずかに外れても、
+        // 端の点が相手の辺に丸めの幅で乗り、端で隣り合う辺が相手と同じ直線の上にある (飛ばした辺) なら、その端で交わる。
+        // 隣り合う辺が重ならないなら、丸めで外れた交わりはその辺が数える
+        // 端の点の相手の直線からの隔たり (外れ × |分母| / 相手の長さ) が丸めの幅に届かない組 (ほとんどの組) は、幅を
+        // 求める前に除く。辺の上へ下りる点の幅は、相手の両端と点の刻みの最大の和の 2 倍を越えない
+        let reach = 2 * (edge.coarseSpacing + their.coarseSpacing)
+        if t < 0 || t > 1 {
+            let atStart = t < 0
+            guard (atStart ? -t : t - 1) * abs(denominator) <= reach * their.length,
+                let neighbour = atStart ? edge.previous : edge.next,
+                let along = snap(
+                    atStart ? edge.start : edge.end, spacing: atStart ? edge.startSpacing : edge.endSpacing,
+                    onto: their, besides: mine[neighbour], of: edge)
+            else { return nil }
+            return (atStart ? 0 : 1, along)
+        }
+        let atStart = u < 0
+        guard (atStart ? -u : u - 1) * abs(denominator) <= reach * edge.length,
+            let neighbour = atStart ? their.previous : their.next,
+            let along = snap(
+                atStart ? their.start : their.end, spacing: atStart ? their.startSpacing : their.endSpacing,
+                onto: edge, besides: theirs[neighbour], of: their)
+        else { return nil }
+        return (along, atStart ? 0 : 1)
+    }
+
+    /// 辺 `owner` の端の点 `point` が `line` の辺に丸めの幅で乗り、`point` で隣り合う辺 `neighbour` が `line` と同じ直線の
+    /// 上にあれば (`owner` 自身は同じ直線の上にない)、`line` の上の位置。
+    private static func snap(
+        _ point: SIMD2<Double>, spacing: SIMD2<Double>, onto line: CrossingEdge, besides neighbour: CrossingEdge,
+        of owner: CrossingEdge
+    ) -> Double? {
+        guard let along = line.foot(of: point), line.carries(point, spacing: spacing),
+            onSameLine(neighbour, line), !onSameLine(owner, line)
+        else { return nil }
+        return along
+    }
+
+    /// 2 本の辺が同じ直線の上にあるか: 向きの隔たりが 45° 以内で、短いほうの辺の両端が長いほうの辺の直線に丸めの幅で
+    /// 乗っている。向きを見るのは、丸めの幅ほどの長さしかない辺 (直線を横切る短い縦の辺など) を、両端が幅に収まるだけで
+    /// 同じ直線とみなさないため。
+    private static func onSameLine(_ a: CrossingEdge, _ b: CrossingEdge) -> Bool {
+        let cross = a.delta.x * b.delta.y - a.delta.y * b.delta.x
+        guard abs(cross) <= abs(a.delta.x * b.delta.x + a.delta.y * b.delta.y) else { return false }
+        let (short, long) = a.length <= b.length ? (a, b) : (b, a)
+        return long.carries(short.start, spacing: short.startSpacing) && long.carries(short.end, spacing: short.endSpacing)
+    }
+
+    /// ``intersections(with:)`` の交点 1 つ。`arc` は `self` の弧長、`order` は見つけた順 (弧長が同じときの並び)。
+    /// `widthX`・`widthY` は同じ点とみなす軸ごとの幅 (``sameCrossingWidth(_:at:_:at:)``)。
+    private struct Crossing {
+        var arc: Double
+        var order: Int
+        var point: SIMD2<Double>
+        var widthX: Double
+        var widthY: Double
+        var keys: [CrossingKey]
+
+        /// 隔たりが軸ごとに両方の幅の和に収まるか。
+        func isSame(as other: Crossing) -> Bool {
+            abs(point.x - other.point.x) <= widthX + other.widthX && abs(point.y - other.point.y) <= widthY + other.widthY
+        }
+    }
+
+    /// 交点がどこで交わったか。両方の側について、頂点の番号か、辺の中の番号を持つ。隣り合う辺が同じ頂点で同じ交わりを
+    /// 数えると、同じ鍵を持つ。
+    private struct CrossingKey: Hashable {
+        var mine: CrossingPlace
+        var theirs: CrossingPlace
+
+        /// 両方の側の候補の組のうち、少なくとも一方が頂点のもの (どちらも辺の中なら、同じ組の辺は 1 度しか交わらない)。
+        static func all(mine: [CrossingPlace], theirs: [CrossingPlace]) -> [CrossingKey] {
+            var keys: [CrossingKey] = []
+            for place in mine {
+                for other in theirs where place.isVertex || other.isVertex {
+                    keys.append(CrossingKey(mine: place, theirs: other))
+                }
+            }
+            return keys
+        }
+    }
+
+    private enum CrossingPlace: Hashable {
+        case vertex(Int)
+        case inside(edge: Int)
+
+        var isVertex: Bool {
+            if case .vertex = self { return true }
+            return false
+        }
+    }
+
+    /// 交わりを求める辺 1 本。頂点の番号は、同じ座標が続く点と、閉じたサブパスの閉じる辺の終点 (始点へ戻る) で同じになる。
+    private struct CrossingEdge {
+        var start: SIMD2<Double>
+        var end: SIMD2<Double>
+        var delta: SIMD2<Double>
+        var length: Double
+        var index: Int
+        var startVertex: Int
+        var endVertex: Int
+        /// 両端の座標の、軸ごとの Float の刻み (ulp)。
+        var startSpacing: SIMD2<Double>
+        var endSpacing: SIMD2<Double>
+        /// 両端の刻みの最大。
+        var coarseSpacing: Double
+        /// 始点・終点で隣り合う辺 (同じ並びの中の番号)。端が同じ頂点の辺がなければ `nil`。
+        var previous: Int? = nil
+        var next: Int? = nil
+
+        /// 辺の上の `t` の所の候補。端からの隔たりが軸ごとに `width` 以内の頂点 (辺が短ければ両端とも)、無ければ辺の中。
+        func places(at t: Double, within width: SIMD2<Double>) -> [CrossingPlace] {
+            var places: [CrossingPlace] = []
+            if abs(delta.x * t) <= width.x, abs(delta.y * t) <= width.y { places.append(.vertex(startVertex)) }
+            if abs(delta.x * (1 - t)) <= width.x, abs(delta.y * (1 - t)) <= width.y, endVertex != startVertex {
+                places.append(.vertex(endVertex))
+            }
+            return places.isEmpty ? [.inside(edge: index)] : places
+        }
+
+        /// `point` (座標の軸ごとの刻み `spacing`) が、この辺を延ばした直線に丸めの幅で乗っているか。幅は、両端と `point` の
+        /// 座標がそれぞれ軸ごとに Float の刻み 1 つぶんずれたときに、直線からの隔たりが動きうる量で、直線の向きに効く軸の
+        /// 成分だけを取る。延ばした先では、端のずれが辺の長さとの比で広がる。刻み 1 つぶん (1 度丸めた半分の 2 倍) に
+        /// するのは、Float どうしを足した座標のように 2 度丸まった点も収めるため。
+        func carries(_ point: SIMD2<Double>, spacing: SIMD2<Double>) -> Bool {
+            let relative = point - start
+            let along = (relative.x * delta.x + relative.y * delta.y) / (length * length)
+            let across = abs(delta.x * relative.y - delta.y * relative.x) / length
+            let shift = abs(1 - along) * startSpacing + abs(along) * endSpacing + spacing
+            // 直線から離れる向きの成分: x のずれは向きの y 成分の割合で、y のずれは x 成分の割合で効く
+            return across <= (abs(delta.y) * shift.x + abs(delta.x) * shift.y) / length
+        }
+
+        /// 両端の座標が軸ごとに Float の刻み 1 つぶんずれたときに、辺の上の `t` の所で直線が向きと直交に動きうる量。
+        func offset(at t: Double) -> Double {
+            let shiftX = abs(1 - t) * startSpacing.x + abs(t) * endSpacing.x
+            let shiftY = abs(1 - t) * startSpacing.y + abs(t) * endSpacing.y
+            return (abs(delta.y) * shiftX + abs(delta.x) * shiftY) / length
+        }
+
+        /// `point` を辺の上へ下ろした位置 (始点 0・終点 1)。辺の外へ下りるなら `nil`。
+        func foot(of point: SIMD2<Double>) -> Double? {
+            let relative = point - start
+            let along = (relative.x * delta.x + relative.y * delta.y) / (length * length)
+            return along >= 0 && along <= 1 ? along : nil
+        }
+    }
+
+    /// 交わる 2 本の辺 (`edge` の `t` と `their` の `u` の所) の交点を、頂点で交わった同じ点とみなす軸ごとの幅。2 本の辺の
+    /// 端の座標が軸ごとに Float の刻み 1 つぶんずれたときに交点が動きうる量の ``sameCrossingSpacings`` 倍。隣り合う辺が
+    /// 同じ頂点の交わりを求めると、頂点が丸めで相手の辺からずれたぶん、それぞれの辺の上で求めた点が、この量ほど隔たる
+    /// (浅い角度で交わるほど広がる)。端が 0 にあると刻みが計算の丸めより細かくなるので、2 本の辺の座標の大きさに
+    /// ``roundoffRatio`` を掛けた幅を下限にする。
+    private static func sameCrossingWidth(
+        _ edge: CrossingEdge, at t: Double, _ their: CrossingEdge, at u: Double
+    ) -> SIMD2<Double> {
+        // 向きの単位ベクトルどうしの外積 (交わる角の sin)
+        let sine = abs(edge.delta.x * their.delta.y - edge.delta.y * their.delta.x) / (edge.length * their.length)
+        // 一方の直線が向きと直交に動くと、交点は他方の直線に沿って (動いた量 / sin) 動く
+        let mineShift = edge.offset(at: t) / (their.length * sine)
+        let theirShift = their.offset(at: u) / (edge.length * sine)
+        let movedX = mineShift * abs(their.delta.x) + theirShift * abs(edge.delta.x)
+        let movedY = mineShift * abs(their.delta.y) + theirShift * abs(edge.delta.y)
+        let magnitude = max(
+            abs(edge.start.x), abs(edge.start.y), abs(edge.end.x), abs(edge.end.y),
+            abs(their.start.x), abs(their.start.y), abs(their.end.x), abs(their.end.y))
+        let floor = magnitude * roundoffRatio
+        return SIMD2(sameCrossingSpacings * max(movedX, floor), sameCrossingSpacings * max(movedY, floor))
+    }
+
+    /// 同じ交わりとみなす幅の、辺の端の座標が刻み 1 つぶんずれたときに交点が動きうる量に対する倍率。Float どうしを
+    /// 足した座標のように 2 度丸まった頂点も収める。
+    private static let sameCrossingSpacings: Double = 2
+
+    /// 交点を Double で求める計算の丸めの、座標の大きさに対する比の上限。Double の刻み (2^-52) に、浅い角度で交わる
+    /// 辺の悪条件のための余裕 2^12 を掛ける。Float の刻み (2^-23) よりずっと小さく、0 から離れた点の幅には効かない。
+    private static let roundoffRatio: Double = 0x1p-40
+
+    /// 交わりを求める辺を、サブパスを並べた順・辺の順に並べる。開いたサブパスは閉じる辺を持たない。数でない座標を端に
+    /// 持つ辺と長さ 0 の辺は入れない (弧長にも数えない)。
+    private static func crossingEdges(of subpaths: [Subpath]) -> [CrossingEdge] {
+        var result: [CrossingEdge] = []
+        var nextVertex = 0
+        for subpath in subpaths {
+            let points = subpath.points
+            guard points.count >= 2 else {
+                nextVertex += points.count
+                continue
+            }
+            // 頂点の番号。同じ座標が続く点は同じ番号にする (長さ 0 の辺を挟んだ頂点で、同じ交わりを 2 度数えないように)
+            var vertices: [Int] = []
+            vertices.reserveCapacity(points.count)
+            for index in points.indices {
+                if index > 0, points[index] == points[index - 1] {
+                    vertices.append(vertices[index - 1])
+                } else {
+                    vertices.append(nextVertex)
+                    nextVertex += 1
+                }
+            }
+            if subpath.isClosed, points.count > 1, points[points.count - 1] == points[0] {
+                let last = vertices[points.count - 1]
+                for index in vertices.indices where vertices[index] == last { vertices[index] = vertices[0] }
+            }
+            let edgeCount = subpath.isClosed ? points.count : points.count - 1
+            result.reserveCapacity(result.count + edgeCount)
+            let first = result.count
+            // 端で隣り合う辺を繋ぐ (飛ばした辺を挟むと頂点の番号が違うので繋がない)
+            defer {
+                for index in first..<result.count {
+                    let following = index + 1 < result.count ? index + 1 : (subpath.isClosed ? first : nil)
+                    if let following, following != index, result[index].endVertex == result[following].startVertex {
+                        result[index].next = following
+                        result[following].previous = index
+                    }
+                }
+            }
+            for index in 0..<edgeCount {
+                let next = index + 1 == points.count ? 0 : index + 1
+                let from = points[index]
+                let to = points[next]
+                guard from.x.isFinite, from.y.isFinite, to.x.isFinite, to.y.isFinite, from != to else { continue }
+                let start = SIMD2<Double>(Double(from.x), Double(from.y))
+                let end = SIMD2<Double>(Double(to.x), Double(to.y))
+                let delta = end - start
+                let startSpacing = SIMD2(Double(abs(from.x).ulp), Double(abs(from.y).ulp))
+                let endSpacing = SIMD2(Double(abs(to.x).ulp), Double(abs(to.y).ulp))
+                result.append(
+                    CrossingEdge(
+                        start: start, end: end, delta: delta,
+                        length: (delta.x * delta.x + delta.y * delta.y).squareRoot(),
+                        index: result.count, startVertex: vertices[index], endVertex: vertices[next],
+                        startSpacing: startSpacing, endSpacing: endSpacing,
+                        coarseSpacing: max(startSpacing.max(), endSpacing.max())))
+            }
+        }
+        return result
     }
 
     /// `point` の回り数。``contains(_:)`` と ``clipped(to:)`` が共有する数え方。

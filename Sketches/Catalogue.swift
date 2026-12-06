@@ -116,4 +116,6 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "branches-and-wind") { BranchesAndWind() },
     // 線への当たり。書き出しはポインタを動かす前の (面を回る点で問う) 1 枚
     ReferenceSketch(name: "path-and-pointer") { PathAndPointer() },
+    // 2 本の曲線の交点。書き出しは橙の線が揺れている途中の 1 枚
+    ReferenceSketch(name: "curves-and-crossings") { CurvesAndCrossings() },
 ]
