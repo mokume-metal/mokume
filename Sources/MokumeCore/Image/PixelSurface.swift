@@ -58,8 +58,48 @@ public nonisolated struct PixelSurface: Sendable {
         self.conversion = conversion
     }
 
-    /// 表を CPU で引いて、``DisplayImage`` にする。**明示的な写し** — 小さい絵へ書くときと、絵の画素を
-    /// CPU で読むとき (``Image/get(_:_:)`` ほか) にだけ通る。GPU で引いた結果と bit が同じ。
+    /// 表を CPU で引き、作業空間の画素 (線形・アルファ乗算済み) にして `pixels` へ書く。小さい絵へ書くときと、
+    /// 絵の画素を CPU で読むとき (``Image/get(_:_:)`` ほか) に通る。
+    ///
+    /// ``converted()`` を ``OutputStage/decode(_:into:)`` に通した結果と bit が同じで、8 bit の並びを作らずに
+    /// 表の引きと線形化を 1 回の走査で行う。面はいつも不透明なので、アルファは 1。
+    ///
+    /// - Precondition: `pixels` の要素数が面の画素数と一致していること。
+    func decode(into pixels: inout [SIMD4<Float16>]) {
+        pixels.withUnsafeMutableBufferPointer { decode(into: $0) }
+    }
+
+    /// ``decode(into:)`` の、書き先を確保して返す形。
+    func decoded() -> [SIMD4<Float16>] {
+        Array(unsafeUninitializedCapacity: width * height) { buffer, count in
+            decode(into: buffer)
+            count = buffer.count
+        }
+    }
+
+    private func decode(into destination: UnsafeMutableBufferPointer<SIMD4<Float16>>) {
+        let surface = lease.surface
+        let (width, height, rowBytes) = (surface.width, surface.height, surface.bytesPerRow)
+        precondition(destination.count == width * height && rowBytes >= width * 4)
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        let base = UnsafePointer(surface.baseAddress.assumingMemoryBound(to: UInt8.self))
+        let output = destination.baseAddress!
+        OutputStage.decodeLinear.withUnsafeBufferPointer { linear in
+            for y in 0..<height {
+                let row = base + y * rowBytes
+                let out = output + y * width
+                for x in 0..<width {
+                    // BGRA の並び
+                    let pixel = row + x * 4
+                    let (r, g, b) = conversion.convert(red: pixel[2], green: pixel[1], blue: pixel[0])
+                    out[x] = SIMD4(Float16(linear[Int(r)]), Float16(linear[Int(g)]), Float16(linear[Int(b)]), 1)
+                }
+            }
+        }
+    }
+
+    /// 表を CPU で引いて、``DisplayImage`` にする。GPU で引いた結果と bit が同じ。
     func converted() -> DisplayImage {
         let surface = lease.surface
         let (width, height, rowBytes) = (surface.width, surface.height, surface.bytesPerRow)

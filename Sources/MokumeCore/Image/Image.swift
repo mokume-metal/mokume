@@ -236,7 +236,7 @@ import simd
         if width * height >= Self.metalInputMinimumPixels {
             deferToGPU(.surface(surface))
         } else {
-            OutputStage.decode(surface.converted(), into: &cpuPixels)
+            surface.decode(into: &cpuPixels)
         }
         needsUpload = true
     }
@@ -467,7 +467,7 @@ import simd
         guard let deferredInput else { return }
         switch deferredInput {
         case .display(let picture): cpuPixels = OutputStage.decode(picture)
-        case .surface(let surface): cpuPixels = OutputStage.decode(surface.converted())
+        case .surface(let surface): cpuPixels = surface.decoded()
         }
         for (index, texel) in inputPatches { cpuPixels[index] = texel }
         self.deferredInput = nil
