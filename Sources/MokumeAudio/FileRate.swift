@@ -45,21 +45,42 @@ nonisolated enum FileRate {
         var base = floor
         if looping { base = base.truncatingRemainder(dividingBy: Double(length)) }
         let index = Int(base)
-        func at(_ place: Int) -> Float {
-            if looping { return source[((place % length) + length) % length] }
-            return source[min(max(place, 0), length - 1)]
+        if let kernel {
+            // 窓が器の中に収まれば、折り返しも端の保持も要らない (同じ標本を同じ順に読む)
+            let first = index - kernel.reach
+            if first >= 0, first <= length - kernel.taps {
+                return kernel.apply(window: source + first, fraction: fraction)
+            }
+            return kernel.apply(at: index, fraction: fraction) { edge(source, length: length, at: $0, looping: looping) }
         }
-        if let kernel { return kernel.apply(at: index, fraction: fraction, read: at) }
-        let near = at(index)
-        guard fraction != 0 else { return near }
-        let before = at(index - 1)
-        let next = at(index + 1)
-        let after = at(index + 2)
+        let before: Float
+        let near: Float
+        let next: Float
+        let after: Float
+        if index >= 1, index <= length - 3 {
+            near = source[index]
+            guard fraction != 0 else { return near }
+            before = source[index - 1]
+            next = source[index + 1]
+            after = source[index + 2]
+        } else {
+            near = edge(source, length: length, at: index, looping: looping)
+            guard fraction != 0 else { return near }
+            before = edge(source, length: length, at: index - 1, looping: looping)
+            next = edge(source, length: length, at: index + 1, looping: looping)
+            after = edge(source, length: length, at: index + 2, looping: looping)
+        }
         let t = Float(fraction)
         let cubic = -0.5 * before + 1.5 * near - 1.5 * next + 0.5 * after
         let square = before - 2.5 * near + 2 * next - 0.5 * after
         let slope = -0.5 * before + 0.5 * next
         return ((cubic * t + square) * t + slope) * t + near
+    }
+
+    /// 器の外にかかりうる位置 `place` の標本。ループなら端を折り返し、1 度だけなら端の標本を保つ。
+    private static func edge(_ source: UnsafePointer<Float>, length: Int, at place: Int, looping: Bool) -> Float {
+        if looping { return source[((place % length) + length) % length] }
+        return source[min(max(place, 0), length - 1)]
     }
 }
 

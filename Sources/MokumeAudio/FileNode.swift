@@ -462,6 +462,10 @@ nonisolated struct DownsamplingKernel {
 
     /// 位置の前後に何標本ずつ読むか (片側)。
     private let half: Int
+    /// 1 つの値に読む標本の数 (`2 × half`)。
+    var taps: Int { 2 * half }
+    /// 窓の頭が、位置の整数部より何標本前か (`half - 1`)。
+    var reach: Int { half - 1 }
     /// 段 × 標本の表。段 `k` の係数は `k × (2·half)` から `2·half` 個。
     private let table: [Float]
 
@@ -519,6 +523,28 @@ nonisolated struct DownsamplingKernel {
                 let value = read(index + tap - (half - 1))
                 near += coefficients[lower + tap] * value
                 far += coefficients[upper + tap] * value
+            }
+        }
+        return near + (far - near) * mix
+    }
+
+    /// 窓 (``taps`` 個の連続した標本。頭は位置の整数部の ``reach`` 標本前) から、位置の小数部 `fraction` の値。
+    /// ``apply(at:fraction:read:)`` と同じ標本を同じ順に足すので、同じ値になる。
+    func apply(window: UnsafePointer<Float>, fraction: Double) -> Float {
+        let taps = 2 * half
+        let scaled = fraction * Double(Self.phases)
+        let phase = min(Int(scaled), Self.phases - 1)
+        let mix = Float(scaled - Double(phase))
+        var near: Float = 0
+        var far: Float = 0
+        table.withUnsafeBufferPointer { coefficients in
+            guard let base = coefficients.baseAddress else { return }
+            let lower = base + phase * taps
+            let upper = lower + taps
+            for tap in 0..<taps {
+                let value = window[tap]
+                near += lower[tap] * value
+                far += upper[tap] * value
             }
         }
         return near + (far - near) * mix
