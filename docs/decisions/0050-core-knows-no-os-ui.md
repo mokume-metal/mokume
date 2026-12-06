@@ -33,7 +33,7 @@ Core からウィンドウの層を呼んでいるのは、コードの中では
 
 ### 2. 層は「コア依存」。入口のアンブレラが macOS のときだけ再エクスポートする
 
-`MokumeMac` は [ADR-0016](0016-package-structure.md) 決定 1 の「コア依存」の層に置く (依存は MokumeCore と MokumeDiagnostics だけ)。利用者が選んで import する product にはしない。アンブレラ `mokume` が `.when(platforms: [.macOS])` で依存し、macOS のときだけ再エクスポートする。利用者の `import mokume` と `Game.main()` は書き換えずに動き、`Sketch.main()` の説明文と参照の面も変わらない。
+`MokumeMac` は [ADR-0016](0016-package-structure.md) 決定 1 の「コア依存」の層に置く (依存は MokumeCore と MokumeDiagnostics だけ)。利用者が選んで import する product にはしない。アンブレラ `mokume` が `.when(platforms: [.macOS])` で依存し、macOS のときだけ再エクスポートする。利用者の `import mokume` と `Game.main()` は書き換えずに動き、`Sketch.main()` の説明文と API リファレンスも変わらない。
 
 [ADR-0048](0048-entry-per-reader.md) の入口のうち、`MokumeUI` は macOS で `SketchView` が包む `NSView` (`SketchHostView`) のために、`MokumeHost` は決定 3 の差し込みのために、どちらも macOS のときだけ `MokumeMac` に依存する。`MokumeHost` はウィンドウを開く口を持たない ([ADR-0048](0048-entry-per-reader.md) 決定 3 の改訂 (2026-11-08)) ままで、`MokumeMac` の口を利用者に見せない。
 
@@ -82,7 +82,7 @@ Core は口だけを持ち、macOS の部品は `MokumeMac` の `MacPlatform.ins
 
 ## 影響
 
-- `Package.swift` に `MokumeMac` と、その検査のターゲット `MokumeMacTests` がある。`make api` と参照の面のモジュールの並び (`API_MODULES`) に `MokumeMac` が加わった。公開 API の一覧は変わらない
+- `Package.swift` に `MokumeMac` と、その検査のターゲット `MokumeMacTests` がある。`make api` と API リファレンスのモジュールの並び (`API_MODULES`) に `MokumeMac` が加わった。公開 API の一覧は変わらない
 - 外枠の検査のうち、MokumeCoreTests と共有の手伝い (`eventually`・`FakeFilePicker`・`KeyEventFixture`・`SignalState` など) に頼るもの (`SketchApplicationTests`・`SharedFrameStageTests`・`SketchViewTests` など) は、まだ MokumeCoreTests にあり、`@testable import MokumeMac` で外枠を読む。手伝いを共有の置き場へ移して検査を移すのは、別の段で行う
 - `mokume new` は `MokumeMac` という名前を、ほかのターゲットと同じく断る (同じ名前のターゲットが 2 つになる)
 - iOS のビルドの段 ([#3635](https://github.com/mokume-metal/mokume/issues/3635)) は、Core の中を `#if` で囲わずに組めるかを確かめる。`Display/Sharing/` (別のプロセスへの絵の受け渡し) は AppKit を使わないので Core に残したが、iOS で組めるかはそこで確かめる

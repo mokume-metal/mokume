@@ -42,7 +42,7 @@ mokume は SwiftUI と同じ名前の型を公開している: `Canvas`・`Circl
 
 ### 実行の土台が、スケッチを書く人の補完に並ぶ
 
-`SketchRuntime`・`SketchApplication`・`SharedFrameWindow`・`InputState`・`ObservationReport` などは `public` である。[ADR-0027](0027-readable-surfaces.md) 決定 5 は、これらを参照の面 (DocC) から外したうえで「`public` は 1 つも動かさない」と決めた。道具・エージェント・外のパッケージが使えるようにするためである。そのため、文書には出ないが補完には並ぶ。
+`SketchRuntime`・`SketchApplication`・`SharedFrameWindow`・`InputState`・`ObservationReport` などは `public` である。[ADR-0027](0027-readable-surfaces.md) 決定 5 は、これらを API リファレンス (DocC) から外したうえで「`public` は 1 つも動かさない」と決めた。道具・エージェント・外のパッケージが使えるようにするためである。そのため、文書には出ないが補完には並ぶ。
 
 外のパッケージは実際に使っている。2026-11-08 に手元の clone を数えると、mokume-syphon・mokumesh・probes が `SketchRuntime` をウィンドウなし実行の入口にしていた。3 つに共通する使い方は、起動 (`SketchRuntime(sketch:gpu:)`)・進める (`advance()`)・画素を読む (`target.encodeForDisplay()`)・後始末 (`closePlugins()`) の 4 つで、probes はさらに入力の注入 (`input.enqueue`) とウィンドウの経路 (`SketchApplication(...).run()`) を使う。全員が後始末を手で呼び、内部の部品 `target` を経由して画素を読んでいる。生の部品が、そのまま外への口になっていた。
 
@@ -96,7 +96,7 @@ probes がウィンドウの経路 (`SketchApplication(sketch:gpu:).run()`) を�
 | 2 つ目のウィンドウの再現 (Imprint) | `First.main()`・`Second.main()`。`Sketch.main()` も 2 つ目を同じく断る |
 | `MOKUME_RENDER` の再現 (Imprint 2・Clause 1) | `Scene.main()` |
 
-`HeadlessRun.send(_:)` が受ける `InputEvent` は、`MokumeHost` の口の署名に出るので、参照の面に戻した ([ADR-0027](0027-readable-surfaces.md) 決定 5 の表から外す)。差込口と同じく、外のパッケージが読む面がほかに無いためである。
+`HeadlessRun.send(_:)` が受ける `InputEvent` は、`MokumeHost` の口の署名に出るので、API リファレンスに戻した ([ADR-0027](0027-readable-surfaces.md) 決定 5 の表から外す)。差込口と同じく、外のパッケージが読む面がほかに無いためである。
 
 probes は mokume の版を固定している (2026-11-08 に多くが 0.16.2)。移行は probes の版上げのときに行う。
 
@@ -134,7 +134,7 @@ probes は mokume の版を固定している (2026-11-08 に多くが 0.16.2)�
   | 外のパッケージ (mokume-syphon・mokumesh・probes) | `SketchRuntime` から `MokumeHost` へ移る |
   | 本体 | 入口が 3 つになり、どれを使うかを文書で教える。`MokumeUI` が出す型は名指しの一覧になり、足すたびに判断する。`MokumeHost` は公開の口として版ごとの互換を保つ対象になる |
 
-- **検査の対象**: `make api` の `API_MODULES` と参照の面 (`REFERENCE_MODULES`) に、新しいモジュールが加わる。生の部品を `package` に下げると、`REFERENCE_OMIT` の名指しの多くが要らなくなる
+- **検査の対象**: `make api` の `API_MODULES` と API リファレンス (`REFERENCE_MODULES`) に、新しいモジュールが加わる。生の部品を `package` に下げると、`REFERENCE_OMIT` の名指しの多くが要らなくなる
 - **実装済み** (2026-11-08): 決定 2 (`MokumeUI`) は [#3872](https://github.com/mokume-metal/mokume/issues/3872) で入った。名指しの一覧は `Sources/MokumeUI/Exports.swift` の 1 か所で、`import SwiftUI` と `import MokumeUI` だけのファイルが組めることを `Tests/MokumeUITests` が組んで確かめる。iOS ([#2605](https://github.com/mokume-metal/mokume/issues/2605)) の `SketchView` はこの上に載せる
 - **実装済み** (2026-11-08): 決定 1 の `MokumeHost` と決定 3 の口は [#3870](https://github.com/mokume-metal/mokume/issues/3870) で入った。口は `HeadlessRun` の 1 つで、名指しの一覧は `Sources/MokumeHost/Exports.swift` の 1 か所にある。`import MokumeHost` だけのファイルで使い切れることと、後始末を書かなくても差込口が閉じることは、`Tests/MokumeHostTests` が確かめる。mokume-syphon・mokumesh は同じ時期に移した
 - **実装済み** (2026-11-12): 決定 3 の、生の部品を `package` に下げる段は [#3871](https://github.com/mokume-metal/mokume/issues/3871) で入った。`REFERENCE_OMIT` に残るのは `ParamBox` だけで、`@Param` の展開先として利用者のモジュールから届く必要があるので `public` のまま面からだけ外す。本体の外から経路で依存して例を撮る道具 (`scripts/example-shots.py`) も `HeadlessRun` へ移した
