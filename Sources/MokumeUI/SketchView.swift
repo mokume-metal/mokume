@@ -131,9 +131,13 @@ import SwiftUI
 public struct SketchView: View {
     @StateObject private var host: SketchHost
 
-    /// - Parameter sketch: 映すスケッチ。**ビューの同一性ごとに 1 度だけ評価する。**
-    public init(_ sketch: @autoclosure @escaping () -> some Sketch) {
-        _host = StateObject(wrappedValue: SketchHost(make: { sketch() }))
+    /// - Parameter sketch: 映すスケッチ。**ビューの同一性ごとに 1 度だけ評価する。** 評価はスケッチを始めるときに、
+    ///   ランタイムの文脈の中で行う。`SketchView(Game())` と書けば、`Game` の `init` の中でも ``SketchPart/width``・
+    ///   ``SketchPart/loadImage(_:)`` などが ``Sketch/setup()`` の中と同じに働き、`init` が投げたら `setup()` が
+    ///   投げたときと同じく何も映さない。先に作った実体 (`@State private var game = Game()`) を渡したときは、その
+    ///   `init` はランタイムの外で走っている。
+    public init<S: Sketch>(_ sketch: @autoclosure @escaping () throws -> S) {
+        _host = StateObject(wrappedValue: SketchHost(sketchType: S.self, make: { try sketch() }))
     }
 
     public var body: some View {
@@ -142,15 +146,32 @@ public struct SketchView: View {
 }
 
 /// スケッチを持つ持ち主。**`StateObject` が作り、ビューの同一性と同じだけ生きる。**
+///
+/// 実体はここでは作らず、ビューがスケッチを始めるときにランタイムの文脈の中で作る (``make()``・#4183)。
 @MainActor
 final class SketchHost: ObservableObject {
-    let sketch: any Sketch
+    let sketchType: any Sketch.Type
+    /// 実体を作る閉包。**作ったら手放す** — 作った実体は ``made`` が持つ。
+    private var factory: (() throws -> any Sketch)?
+    /// 作った実体。**ビューの同一性ごとに 1 度だけ作る。**
+    private var made: (any Sketch)?
 
-    /// スケッチの実体を作る。**作る前に外枠の部品を差し込む** — スケッチの `init` が画面の一覧
+    /// 外枠の部品を差し込み、実体を作る閉包を預かる。**差し込みは作るより前** — スケッチの `init` が画面の一覧
     /// (``SketchPart/displays``) を読んでもよいように (``MacPlatform/install()``・#3804)。
-    init(make: () -> any Sketch) {
+    init(sketchType: any Sketch.Type, make: @escaping () throws -> any Sketch) {
         MacPlatform.install()
-        self.sketch = make()
+        self.sketchType = sketchType
+        self.factory = make
+    }
+
+    /// 実体を返す。最初の 1 度だけ作り、あとは同じ実体を返す。投げたら、次に呼ばれたときにもう 1 度作る。
+    func make() throws -> any Sketch {
+        if let made { return made }
+        guard let factory else { preconditionFailure("SketchHost lost its factory before making the sketch") }
+        let sketch = try factory()
+        made = sketch
+        self.factory = nil
+        return sketch
     }
 }
 
@@ -159,7 +180,7 @@ private struct SketchViewRepresentable: NSViewRepresentable {
     let host: SketchHost
 
     func makeNSView(context: Context) -> SketchHostView {
-        SketchHostView(sketch: host.sketch)
+        SketchHostView(sketchType: host.sketchType, making: { [host] in try host.make() })
     }
 
     /// **何もしない** — 引数が変わってもスケッチは作り直さない。

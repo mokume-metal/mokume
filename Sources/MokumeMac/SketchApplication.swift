@@ -454,11 +454,20 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         try self.init(sketch: sketch, gpu: gpu, embedded: false)
     }
 
-    /// ホストのアプリの中 (``SketchView``) で走らせる組み方を選べる入口。
+    /// ホストのアプリの中 (``SketchView``) で走らせる組み方を選べる入口。作った実体を受け取る (検査用)。
+    convenience init(sketch: any Sketch, gpu: RenderDevice, embedded: Bool) throws(RenderFailure) {
+        try self.init(sketchType: type(of: sketch), making: { sketch }, gpu: gpu, embedded: embedded)
+    }
+
+    /// スケッチの型を受け取り、実体をランタイムの文脈の中で作る入口 (``Sketch/main()``・``SketchView``・#4183)。
+    /// `make` の意味は ``SketchRuntime`` の同名の引数が正本。
     ///
     /// - Parameter embedded: `true` なら、全画面 (``SketchSettings/fullScreenDisplay``) を読まず・メニューバーの
     ///   名乗りを出さない (``SketchRuntime/isEmbedded``)。ウィンドウもアプリの寿命もホストのものである。
-    convenience init(sketch: any Sketch, gpu: RenderDevice, embedded: Bool) throws(RenderFailure) {
+    convenience init(
+        sketchType: any Sketch.Type, making make: () throws -> any Sketch, gpu: RenderDevice,
+        embedded: Bool = false
+    ) throws(RenderFailure) {
         // **ウィンドウの持ち主の合図を、ここで読んで環境から消す** (``SharedFrameSurface/launchOwner``)。
         // スケッチが `setup()` で子を起こしても、合図はもう継がれない
         _ = SharedFrameSurface.launchOwner
@@ -475,7 +484,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         // 環境からは必ず消す** — 残れば、そこから起こす子が継いで、頼んでいない実行が記録を始める
         let record = ReplayRequest.startup(forRun: !(embedded || render != nil || play != nil))
         try self.init(
-            sketch: sketch, gpu: gpu, render: render,
+            sketchType: sketchType, making: make, gpu: gpu, render: render,
             handover: ClockHandover.startup(), embedded: embedded, record: record, replay: play)
     }
 
@@ -497,8 +506,24 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
     ///   - replay: 記録を流して照らす係 (`mokume replay`・``StartupReads/replay``・#3571)。**書き出しの頼みが在れば使わない。**
     ///     在ればウィンドウも区画も開かず、つまみの保存も読まず、時計は記録の刻みのフレーム番号、作者の時計の開始は記録の
     ///     秒と止めているかにする。記録は取らない。
-    init(
+    convenience init(
         sketch: any Sketch, gpu: RenderDevice, render: RenderRequest?,
+        displays: () -> [Display] = { Display.connected },
+        handover: ClockHandover? = nil,
+        embedded: Bool = false,
+        record: ReplayRequest? = nil,
+        replay: ReplayPlayer? = nil
+    ) throws(RenderFailure) {
+        try self.init(
+            sketchType: type(of: sketch), making: { sketch }, gpu: gpu, render: render,
+            displays: displays, handover: handover, embedded: embedded, record: record, replay: replay)
+    }
+
+    /// 書き出しの頼みを渡せる入口のうち、実体をランタイムの文脈の中で作るもの (#4183)。引数の意味は
+    /// ``init(sketch:gpu:render:displays:handover:embedded:record:replay:)`` と ``SketchRuntime`` の `make` が正本。
+    init(
+        sketchType: any Sketch.Type, making make: () throws -> any Sketch, gpu: RenderDevice,
+        render: RenderRequest?,
         displays: () -> [Display] = { Display.connected },
         handover: ClockHandover? = nil,
         embedded: Bool = false,
@@ -512,7 +537,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         // **設定は 1 つの実行で 1 度だけ読み、組み立て (`SketchRuntime`) へ渡す。** 計算型の設定は読むたびに別の値を
         // 返しうるので、題名と組み立てを別々に読むと、題名と大きさが別の読みから来る (#1642・#4182・`SetupValueRangeTests`
         // の `Fickle`)
-        let settings = type(of: sketch).settings
+        let settings = sketchType.settings
         self.title = settings.title
         self.sharesFrames = settings.sharesFrames
         // **刻みは頼みから採る。** 撮る係の刻みも時計から決まる (`SketchRuntime.launchFrameRate`)
@@ -535,7 +560,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         gpu.rebuildsShadersInBackground = !offScreen
         // **流す子は区画を開かず (#1619)、つまみの保存も読まない** — 開始のつまみの値は記録が持つ (#3571)
         let runtime = try SketchRuntime(
-            sketch: sketch, gpu: gpu, clock: clock, now: { CACurrentMediaTime() },
+            sketchType: sketchType, making: make, gpu: gpu, clock: clock, now: { CACurrentMediaTime() },
             displays: displays, onScreen: !offScreen, persistsParams: replay == nil, opensFacets: !offScreen,
             handover: replay != nil ? replay?.clockStart : Self.handover(given: handover, render: render),
             outputScale: render?.scale ?? 1, embedded: embedded, settings: settings)
@@ -1635,8 +1660,8 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
             defer { FrameSignposts.endPresent(presentInterval) }
             try presentFrame()
         } catch {
-            // **`setup()` が投げたなら、直らないので続けない** (#2401)。起動の失敗として全文を言って終わる
-            if case .setupFailed = error { return stopForSetupFailure(error) }
+            // **`setup()`・`init` が投げたなら、直らないので続けない** (#2401・#4183)。起動の失敗として全文を言って終わる
+            if error.isStartFailure { return stopForSetupFailure(error) }
             // 1 フレーム描けなかったことでアプリケーションごと落とさない。
             // 次のリフレッシュでもう一度試す — ただし**黙って捨てない**
             noteFrameFailure(error)
@@ -1892,10 +1917,13 @@ extension Sketch {
     /// ``main()`` が回すアプリを組む。**スケッチの組み立て (`Self()`) より前に外枠の部品を差し込む** — スケッチの
     /// `init` が画面の一覧 (``SketchPart/displays``) を読んでもよいように (``MacPlatform/install()``・#3804)。
     /// `main()` は `NSApplication` を回して戻らないので、検査はここを呼んで順を見る。
+    ///
+    /// **実体はランタイムが立った後に、その文脈の中で作る** (#4183)。`init` が投げたら、`setup()` が投げたときと同じく、
+    /// 最初のフレームで起動の失敗として終わる。
     package static func makeApplication() throws(RenderFailure) -> SketchApplication {
         MacPlatform.install()
         let gpu = try RenderDevice()
-        return try SketchApplication(sketch: Self(), gpu: gpu)
+        return try SketchApplication(sketchType: Self.self, making: { try Self() }, gpu: gpu)
     }
 }
 

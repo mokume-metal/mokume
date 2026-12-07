@@ -147,6 +147,40 @@ private struct EmbeddingApp: View {
     }
 }
 
+/// `init` の中で大きさを読むスケッチ (#4183)。ホストの中で作られるので、最後に作られた実体を型に控える。
+private final class SizeInInit: Sketch {
+    nonisolated(unsafe) static var latest: SizeInInit?
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    private(set) var seenWidth: Float = 0
+    init() {
+        seenWidth = width
+        Self.latest = self
+    }
+    func draw() {}
+}
+
+/// `init` で投げるスケッチ (#4183)。
+private final class ThrowingInit: Sketch {
+    struct Boom: Error, CustomStringConvertible { var description: String { "boom in init" } }
+    static var settings: SketchSettings { SketchSettings(width: 64, height: 36) }
+    init() throws { throw Boom() }
+    func draw() {}
+}
+
+/// 型を渡すだけのビュー。`SketchView(SizeInInit())` の書き方そのもので、実体はビューが始めるときに作られる。
+private struct SizeApp: View {
+    var body: some View {
+        SketchView(SizeInInit()).frame(width: 200, height: 160)
+    }
+}
+
+/// `init` が投げる実体を渡すビュー。投げる `init` も `SketchView(try ThrowingInit())` と書ける。
+private struct ThrowingInitApp: View {
+    var body: some View {
+        SketchView(try ThrowingInit()).frame(width: 200, height: 160)
+    }
+}
+
 /// SwiftUI のアプリの中に映すビュー (#3511)。GPU とウィンドウを使うので、1 本ずつ走らせる。
 @MainActor
 @Suite(
@@ -912,6 +946,48 @@ struct SketchViewTests {
                 }, "載り直しても、スケッチの待ちが終わらない")
             #expect(asker.result == .some(nil))
             #expect(picker.shown.count == 1, "取り消した頼みを出し直した")
+        }
+    }
+
+    // MARK: - 実体はランタイムの文脈の中で作る (#4183)
+
+    @Test("SketchView(Game()) の Game は、ランタイムの文脈の中で作られ、init の中の width が設定の幅になる")
+    func theSketchIsMadeInsideTheRun() throws {
+        try Diagnostics.$digest.withValue(WarningDigest()) {
+            SizeInInit.latest = nil
+            let (window, view) = try embed(SizeApp())
+            defer {
+                view.stop()
+                window.close()
+            }
+            _ = try #require(view.application, "走り始めていない (断られた)")
+            let sketch = try #require(SizeInInit.latest, "実体が作られていない")
+            #expect(sketch.seenWidth == 64, "init の中の width が設定の幅でない: \(sketch.seenWidth)")
+            let said = Diagnostics.takeUnreported()
+            #expect(said.isEmpty, "init の中の読み取りを、走っていない場所の呼び出しとして警告した: \(said)")
+        }
+    }
+
+    @Test("SketchView に渡した init が投げても、ホストのアプリを終わらせず、setup() と同じく理由を警告する")
+    func aThrowingInitDoesNotEndTheHost() async throws {
+        try await Diagnostics.$digest.withValue(WarningDigest()) {
+            let (window, view) = try embed(ThrowingInitApp())
+            defer {
+                view.stop()
+                window.close()
+            }
+            // ホストのウィンドウに載せた時点で駆動源が回りうるので、警告は組み立てから全部集めて見る
+            let application = try #require(view.application)
+            application.windowVisibilityForTesting = true
+            var exits: [Int32] = []
+            application.exitProcess = { exits.append($0) }
+
+            application.displayLinkFired()
+            #expect(exits.isEmpty, "ホストのアプリごと終わらせた (\(exits))")
+            let said = Diagnostics.takeUnreported()
+            #expect(
+                said.contains { $0.contains("SketchView could not start the sketch") && $0.contains("init() threw") && $0.contains("boom in init") },
+                "理由を警告していない: \(said)")
         }
     }
 }

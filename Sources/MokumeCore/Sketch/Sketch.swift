@@ -22,8 +22,43 @@
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 public protocol Sketch: AnyObject, SketchPart {
-    /// 引数なしで作れること。
-    init()
+    /// 引数なしで作れること。**`throws` で書ける。**
+    ///
+    /// 実体は、ランタイムが窓と描画先を用意した後に、その中で作られる。`init` の中でも、``SketchPart/width``・
+    /// ``SketchPart/height`` は設定の大きさを返し、``SketchPart/loadStrings(_:)``・``SketchPart/createGraphics(_:_:)``
+    /// などの読み込み・資源の API は ``setup()`` の中と同じに働く。プロパティの初期値で作る部品 (``SketchPart`` を
+    /// 名乗った型) の `init` の中でも同じである。
+    ///
+    /// ```swift
+    /// final class Words: Sketch {
+    ///     static var settings: SketchSettings { .size(800, 600) }
+    ///
+    ///     var radius: Float = 0
+    ///     var words: [String] = []
+    ///
+    ///     init() throws {
+    ///         radius = min(width, height) / 2              // 300
+    ///         words = try loadStrings("assets/words.txt")  // 無ければ、起動の失敗として止まる
+    ///     }
+    ///
+    ///     func draw() {
+    ///         circle(width / 2, height / 2, radius * 2)
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// **語彙はスケッチ自身のメンバなので、`let` のプロパティを全部埋める前には呼べない** (Swift の初期化の規則で、
+    /// `'self' used before all stored properties are initialized` になる)。`init` で語彙から決める値は、初期値を持つ
+    /// プロパティに書く。プロパティの初期値には `try` も書けない。
+    ///
+    /// 投げたら、``setup()`` が投げたときと同じく、スケッチは起動の失敗として止まる (``setup()`` も ``draw()`` も呼ばない)。
+    /// 呼ぶ順は `init` → ``setup()`` → ``draw()`` で、`setup()` だけを書いたスケッチはこれまでどおり動く。投げない `init()`
+    /// も書ける。
+    ///
+    /// ランタイムの中で作られるのは、ランタイムが作るとき (`Game.main()`・`SketchView(Game())`・`HeadlessRun(Game())`)
+    /// だけである。ホストのアプリのコードや検査が先に作った実体 (`@State private var game = Game()`) の `init` は、
+    /// 走っていない時点で走る — 読み取りは 0 を返して警告し、資源の API は投げる。
+    init() throws
 
     /// 大きさなどの設定。**型に書く** (`static`)。1 つの実行は起動のときに 1 度だけスケッチの型から読み、ウィンドウ・
     /// 描画先・題名をその値で組み立てる。

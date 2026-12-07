@@ -40,6 +40,11 @@ package struct ParamRegistry {
         boxes = ParamCatalog.indexed(from: sketch)
     }
 
+    /// 宣言の無い索引。実行が実体を作るまでの間と、`init` が投げて実体が無い実行が持つ。
+    init() {
+        boxes = []
+    }
+
     /// 宣言が 1 つも無いか。
     var isEmpty: Bool { boxes.isEmpty }
 

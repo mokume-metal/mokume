@@ -91,4 +91,21 @@ struct HeadlessRunTests {
         viewer.run = nil
         #expect(outlet.closed == 1)
     }
+
+    // MARK: - 実体は実行の文脈の中で作る (#4183)
+
+    @Test("HeadlessRun(Game()) の Game は実行の文脈の中で作られ、init の中の width が設定の幅になる")
+    func theSketchIsMadeInsideTheRun() throws {
+        InitReadsWidth.seen = nil
+        try advanceInitReadsWidth()
+        #expect(InitReadsWidth.seen == 48, "init の中の width が設定の幅でない: \(String(describing: InitReadsWidth.seen))")
+    }
+
+    @Test("init が投げたら、組み立ては投げず、最初のフレームが setup() と同じ形の失敗を投げ、draw() を呼ばない")
+    func aThrowingInitFailsTheFirstFrame() throws {
+        InitThrows.draws = 0
+        let failure = try #require(try firstFailureOfInitThrows(), "init が投げたのに、フレームが進んだ")
+        #expect(failure.hasPrefix("init() threw, so the sketch did not start: boom in init"), "\(failure)")
+        #expect(InitThrows.draws == 0)
+    }
 }
