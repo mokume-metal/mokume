@@ -27,7 +27,13 @@ import QuartzCore
 @MainActor
 package final class SketchRuntime {
     /// 走らせているスケッチ。
-    public let sketch: any Sketch
+    ///
+    /// **組み立ての最後に、この実行の文脈の中で作る** (``adopt(_:)``・#4183)。実体の `init` とプロパティの初期値は、
+    /// `setup()` と同じく走っている時点になる。`init` が投げたら、何もしない実体 (``UnmadeSketch``) が残る。
+    public private(set) var sketch: any Sketch = UnmadeSketch()
+    /// 走らせているスケッチの型。設定 (`static var settings`) はここから読む。`init` が投げて ``sketch`` が
+    /// ``UnmadeSketch`` のままでも、作ろうとした型を指す。
+    let sketchType: any Sketch.Type
     /// 描いている面。
     public let canvas: Canvas
     /// ``SketchPart/draw(into:_:)`` の閉包の間だけ立つ、スケッチの口の向き先。立っていなければ本体の面
@@ -214,7 +220,7 @@ package final class SketchRuntime {
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
     private func warnIfFrameRateWasReassigned() {
         guard !warnings.hasWarned(.frameRateChangedWhileRunning) else { return }
-        let current = type(of: sketch).settings.frameRate
+        let current = sketchType.settings.frameRate
         guard current != declaredFrameRate else { return }
         warnings.warnOnce(
             .frameRateChangedWhileRunning,
@@ -236,7 +242,7 @@ package final class SketchRuntime {
         guard InstanceSettings.leftBehind(on: sketch, declared: declared) != nil else { return }
         warnings.warnOnce(
             .instanceSettingsIgnored,
-            "\(type(of: sketch)) declares settings as an instance property (var settings), which is no"
+            "\(sketchType) declares settings as an instance property (var settings), which is no"
                 + " longer read: settings are read from the type, so this run started with the type's"
                 + " settings (the defaults, unless it also declares static var settings)."
                 + " Change var settings to static var settings")
@@ -472,14 +478,14 @@ package final class SketchRuntime {
     /// ([#2024](https://github.com/mokume-metal/mokume/issues/2024))。
     private var relayed: StandardInputEvents?
     /// つまみの面 (区画が在るときだけ働く)。
-    private let params: ParamSurface?
+    private var params: ParamSurface?
     /// 合わせた値の保存。**区画とは無関係に既定で効く** (ADR-0030 決定 6)。
     /// 宣言された値の索引。**起動時に 1 度だけ引く。**
     ///
     /// ウィンドウ (``KnobOverlay``) もここから受け取る — それぞれが引き直すと、重複した宣言の
     /// 警告が数えた回数だけ出る ([#994](https://github.com/mokume-metal/mokume/issues/994) の 13)。
-    package let paramRegistry: ParamRegistry
-    private let paramStore: ParamStore?
+    package private(set) var paramRegistry = ParamRegistry()
+    private var paramStore: ParamStore?
     /// 入力の合流点。ウィンドウからの操作も、外から送られたものもここへ集まる。
     public let input = InputState()
     /// 実行を頭から終わりまで 1 本の記録にする係 ([#3570])。記録を頼まれていない実行は `nil` で、
@@ -702,13 +708,61 @@ package final class SketchRuntime {
         persistsParams: Bool = true
     ) throws(RenderFailure) {
         try self.init(
-            sketch: sketch, gpu: gpu, clock: clock, now: { CACurrentMediaTime() },
-            persistsParams: persistsParams)
+            sketchType: type(of: sketch), making: { sketch }, gpu: gpu, clock: clock,
+            now: { CACurrentMediaTime() }, persistsParams: persistsParams)
+    }
+
+    /// スケッチの型を受け取り、実体をこの実行の文脈の中で作って組み立てる (#4183)。
+    ///
+    /// `make` は組み立ての最後に 1 度だけ呼ぶ。中で走る `init` とプロパティの初期値では、``SketchPart/width``・
+    /// ``SketchPart/loadImage(_:)`` などが `setup()` の中と同じに働く。投げたら組み立ては投げず、最初のフレームが
+    /// ``RenderFailure/initFailed(reason:)`` を投げる (`setup()` が投げたときと同じ道)。
+    ///
+    /// - Parameters:
+    ///   - sketchType: 走らせるスケッチの型。設定 (`static var settings`) はここから読む。
+    ///   - make: 実体を作る。**`sketchType` の実体を返す。**
+    public convenience init(
+        sketchType: any Sketch.Type,
+        making make: () throws -> any Sketch,
+        gpu: RenderDevice,
+        clock: Clock? = nil,
+        persistsParams: Bool = true
+    ) throws(RenderFailure) {
+        try self.init(
+            sketchType: sketchType, making: make, gpu: gpu, clock: clock,
+            now: { CACurrentMediaTime() }, persistsParams: persistsParams)
+    }
+
+    /// 作った実体を受け取る、実時間の出どころを差し替えられる入口 (検査用)。引数の意味は
+    /// ``init(sketchType:making:gpu:clock:now:displays:onScreen:persistsParams:opensFacets:handover:outputScale:presenceClock:embedded:settings:)``
+    /// が正本。**実体は呼ぶ側が実行の外で作ったものなので、その `init` は走っていない時点で走っている。**
+    package convenience init(
+        sketch: any Sketch,
+        gpu: RenderDevice,
+        clock: Clock?,
+        now: @escaping () -> Double,
+        displays: () -> [Display] = { Display.connected },
+        onScreen: Bool = false,
+        persistsParams: Bool = true,
+        opensFacets: Bool = true,
+        handover: ClockHandover? = nil,
+        outputScale: Int = 1,
+        presenceClock: @escaping () -> Double = { CACurrentMediaTime() },
+        embedded: Bool = false,
+        settings: SketchSettings? = nil
+    ) throws(RenderFailure) {
+        try self.init(
+            sketchType: type(of: sketch), making: { sketch }, gpu: gpu, clock: clock, now: now,
+            displays: displays, onScreen: onScreen, persistsParams: persistsParams,
+            opensFacets: opensFacets, handover: handover, outputScale: outputScale,
+            presenceClock: presenceClock, embedded: embedded, settings: settings)
     }
 
     /// 実時間の出どころを差し替えられる入口 (検査用)。
     ///
     /// - Parameters:
+    ///   - sketchType: 走らせるスケッチの型。設定はここから読む。
+    ///   - make: 実体を作る。**組み立ての最後に 1 度だけ、この実行の文脈の中で呼ぶ** (``adopt(_:)``)。
     ///   - displays: ディスプレイの一覧の出どころ (``stage(for:displays:)``)。既定は
     ///     いま繋がっているもの。**検査と、ウィンドウを開く側 (`SketchApplication`) から渡す。**
     ///   - onScreen: 画面へ出しながら回すか (``isOnScreen``)。**ウィンドウ・共有面の経路だけが立てる。**
@@ -731,7 +785,8 @@ package final class SketchRuntime {
     /// [#1619]: https://github.com/mokume-metal/mokume/issues/1619
     /// [#2441]: https://github.com/mokume-metal/mokume/issues/2441
     package init(
-        sketch: any Sketch,
+        sketchType: any Sketch.Type,
+        making make: () throws -> any Sketch,
         gpu: RenderDevice,
         clock: Clock?,
         now: @escaping () -> Double,
@@ -745,7 +800,7 @@ package final class SketchRuntime {
         embedded: Bool = false,
         settings: SketchSettings? = nil
     ) throws(RenderFailure) {
-        let settings = settings ?? type(of: sketch).settings
+        let settings = settings ?? sketchType.settings
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
         try Self.checkWindowScale(settings.windowScale)
         let stage =
@@ -759,7 +814,7 @@ package final class SketchRuntime {
             ?? (onScreen
                 ? Clock.launching(settings.clock, frameRate: settings.frameRate)
                 : .frameIndex(frameRate: settings.frameRate))
-        self.sketch = sketch
+        self.sketchType = sketchType
         self.settings = settings
         self.declaredFrameRate = settings.frameRate
         self.windowScale = settings.windowScale
@@ -789,17 +844,14 @@ package final class SketchRuntime {
         // **管はここで開かない。** 開いてよいかは出口で決まり、出口を決めるのはウィンドウを持つ
         // 側である (``relayToolInput(from:)``・#2024)
         self.relayed = nil
-        // 索引は 1 度だけ引き、保存と面とウィンドウが同じものを持ち回る
-        let registry = ParamRegistry(of: sketch)
-        self.paramRegistry = registry
-        // **保存を持たない組み方では、読みも書きもしない** (`persistsParams`・#1832)
-        let store = persistsParams ? ParamStore.makeIfNeeded(for: registry) : nil
-        self.paramStore = store
-        self.params = opensFacets ? ParamSurface.makeIfEnabled(for: registry, store: store) : nil
         canvas.isRuntimeSurface = true
-        // **実体から自分を引けるようにする** (ホストのコードから実体のメソッドを呼んだとき・#3847)
-        SketchHomes.record(sketch, in: self)
-        warnIfInstanceSettingsWereLeft(declared: settings)
+        // **実体は、ここまでで立てた実行の文脈の中で作る** (#4183)。索引は実体ができてから 1 度だけ引き、保存と面と
+        // ウィンドウが同じものを持ち回る
+        adopt(make)
+        // **保存を持たない組み方では、読みも書きもしない** (`persistsParams`・#1832)
+        let store = persistsParams ? ParamStore.makeIfNeeded(for: paramRegistry) : nil
+        self.paramStore = store
+        self.params = opensFacets ? ParamSurface.makeIfEnabled(for: paramRegistry, store: store) : nil
     }
 
     /// 観測の入口を差し替えられる組み立て口 (検査用)。
@@ -816,11 +868,11 @@ package final class SketchRuntime {
         presenceClock: @escaping () -> Double = { CACurrentMediaTime() }
     ) throws(RenderFailure) {
         let settings = type(of: sketch).settings
+        self.sketchType = type(of: sketch)
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
         try Self.checkWindowScale(settings.windowScale)
         let stage = try Self.stage(for: settings, displays: displays)
         let clock = clock ?? .frameIndex(frameRate: settings.frameRate)
-        self.sketch = sketch
         self.settings = settings
         self.declaredFrameRate = settings.frameRate
         self.windowScale = settings.windowScale
@@ -839,10 +891,30 @@ package final class SketchRuntime {
         self.observer = observer
         self.inbox = inbox
         self.relayed = nil
-        self.paramRegistry = ParamRegistry(of: sketch)
         self.params = params
         self.paramStore = paramStore
         canvas.isRuntimeSurface = true
+        adopt { sketch }
+    }
+
+    /// 実体をこの実行の文脈の中で作り、実体に依るもの (つまみの索引・実体と実行の結び・残した `var settings` の警告)
+    /// を組む (#4183)。**組み立ての最後に 1 度だけ呼ぶ。**
+    ///
+    /// `make` は `setup()` と同じ区間で呼ぶ — 実行を差し (``withActiveRuntime(_:)``)、置いたものを最初のフレームへ
+    /// 持ち越す (``carryingOver(_:)``)。`init` とプロパティの初期値で読んだ ``SketchPart/width`` は実際の値を返し、
+    /// 資源の API は作れる。
+    ///
+    /// **投げたら控えて、最初のフレームが投げ直す** (``setupFailure``)。`setup()` は呼ばず、実体は
+    /// ``UnmadeSketch`` のまま残る (つまみも結びも無い)。`setup()` の失敗と同じ道で、同じ形の文面で止まる。
+    private func adopt(_ make: () throws -> any Sketch) {
+        do {
+            try withActiveRuntime { try carryingOver { sketch = try make() } }
+        } catch {
+            // 文面は ``Diagnostics/failureText(_:)`` の読み方 1 つ (`setup()` の失敗と同じ)
+            setupFailure = .initFailed(reason: Diagnostics.failureText(error))
+            return
+        }
+        paramRegistry = ParamRegistry(of: sketch)
         // **実体から自分を引けるようにする** (ホストのコードから実体のメソッドを呼んだとき・#3847)
         SketchHomes.record(sketch, in: self)
         warnIfInstanceSettingsWereLeft(declared: settings)
@@ -867,9 +939,10 @@ package final class SketchRuntime {
         // 記録は**開始の状態をここで取る** — 保存の戻しと時計の受け渡しの後、`setup()` の前 (#3570)
         noteReplayStart()
         // `setup()` で置いたものは最初のフレームへ持ち越す (``carryingOver(_:)``)。
-        // **投げたら控えて、最初のフレームが投げ直す** (``setupFailure``・#2401)
+        // **投げたら控えて、最初のフレームが投げ直す** (``setupFailure``・#2401)。`init` が投げた実行 (``adopt(_:)``)
+        // は `setup()` を呼ばない — 呼ぶ順は `init` → `setup()` → `draw()` で、`init` を終えていない実体の続きは無い
         do {
-            try withActiveRuntime { try carryingOver { try sketch.setup() } }
+            if setupFailure == nil { try withActiveRuntime { try carryingOver { try sketch.setup() } } }
         } catch {
             // 文面は ``Diagnostics/failureText(_:)`` の読み方 1 つ (型を問わず全文・`NSError` はダンプしない)
             setupFailure = .setupFailed(reason: Diagnostics.failureText(error))
@@ -1512,12 +1585,13 @@ package final class SketchRuntime {
     /// 記録を最後に描いた枚まで書いて閉じる。``closePlugins(_:)`` が呼ぶので、ウィンドウを閉じる・SIGTERM・
     /// Control + C のどれでも通る。出口へ配る絵は閉じる前に決着している。
     ///
-    /// **`setup()` が投げて終わった実行は、完成と呼ばない** — 1 枚も描いておらず、再生の土台にならない。
+    /// **`setup()`・`init` が投げて終わった実行は、完成と呼ばない** — 1 枚も描いておらず、再生の土台にならない。
     /// 行き先は作らず `.partial` を残して、理由を言う。
     private func finishReplayRecording() {
         guard let replay, !replay.isFinished else { return }
         if setupFailure != nil {
-            replay.abandon(because: "the sketch's setup() threw, so this run never drew a frame")
+            let call = if case .initFailed = setupFailure { "init()" } else { "setup()" }
+            replay.abandon(because: "the sketch's \(call) threw, so this run never drew a frame")
             return
         }
         var last: (frame: Int, hash: String)?
@@ -2318,9 +2392,9 @@ package final class SketchRuntime {
             // ``advance(displayTime:)`` と同じく、1 回ぶんを自分の置き場で包む (#4081)
             try drainingAutoreleased { () throws(RenderFailure) in try runFrame() }
         } catch {
-            // **`setup()` が投げた失敗は捨てない** ([#2401])。直らない失敗なので、ウィンドウの経路へ知らせて終わらせる。
-            // それ以外の失敗は、次の回でやり直す
-            if case .setupFailed = error { setupFailureHandler?(error) }
+            // **`setup()`・`init` が投げた失敗は捨てない** ([#2401]・#4183)。直らない失敗なので、ウィンドウの経路へ
+            // 知らせて終わらせる。それ以外の失敗は、次の回でやり直す
+            if error.isStartFailure { setupFailureHandler?(error) }
         }
     }
 

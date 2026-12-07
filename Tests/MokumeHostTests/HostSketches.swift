@@ -43,3 +43,27 @@ final class HostProbeSketch: Sketch {
 
     func keyPressed() { if let keyCode { pressed.append(keyCode) } }
 }
+
+/// `init` の中で幅を読むスケッチ (#4183)。`HeadlessRun(InitReadsWidth())` は実体を実行の文脈の中で作るので、設定の幅が見える。
+final class InitReadsWidth: Sketch {
+    /// 最後に作られた実体が `init` で読んだ幅。実体は実行の中で作られるので、型に控える。
+    nonisolated(unsafe) static var seen: Float?
+
+    static var settings: SketchSettings { SketchSettings(width: 48, height: 24) }
+
+    init() { Self.seen = width }
+
+    func draw() {}
+}
+
+/// `init` で投げるスケッチ (#4183)。
+final class InitThrows: Sketch {
+    struct Boom: Error, CustomStringConvertible { var description: String { "boom in init" } }
+    nonisolated(unsafe) static var draws = 0
+
+    static var settings: SketchSettings { SketchSettings(width: 16, height: 16) }
+
+    init() throws { throw Boom() }
+
+    func draw() { Self.draws += 1 }
+}

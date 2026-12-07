@@ -57,22 +57,21 @@ public final class HeadlessRun {
     /// ので、プラグインがスコープの終わりまで開いている保証が要るなら `with` で書く。
     ///
     /// - Parameters:
-    ///   - sketch: 実行するスケッチ。
+    ///   - sketch: 実行するスケッチ。**実行を組み立てた後に、その文脈の中で 1 度だけ評価する。** `HeadlessRun(Game())`
+    ///     と書けば、`Game` の `init` の中でも ``SketchPart/width``・``SketchPart/loadImage(_:)`` などが
+    ///     ``Sketch/setup()`` の中と同じに働く。先に作った実体を渡したときは、その `init` は実行の外で走っている。
     ///   - gpu: 描画に使う GPU デバイス。省くとこの実行のために作る。多くの実行を続けて生成するなら、1 つを作って渡し回す。
-    /// - Throws: 生成できなかったとき (GPU が無い・設定が不正 など)。
-    ///
-    /// **スケッチを自分で作って渡すとき、その `init` の中で ``SketchPart/displays`` を読まない。** 画面の一覧は
-    /// この `init` が差し込むので、そのプロセスで最初の `HeadlessRun` を作るまでは、スケッチの `init` からは空の一覧が
-    /// 見える。画面の一覧が要るなら、`setup()` 以降で読む。
-    public init(_ sketch: some Sketch, gpu: RenderDevice? = nil) throws(RenderFailure) {
+    /// - Throws: 生成できなかったとき (GPU が無い・設定が不正 など)。**スケッチの `init` が投げても、ここでは投げない** —
+    ///   `setup()` が投げたときと同じく、最初の ``advance(frames:)`` が ``RenderFailure/initFailed(reason:)`` を投げる。
+    public init<S: Sketch>(_ sketch: @autoclosure () throws -> S, gpu: RenderDevice? = nil) throws(RenderFailure) {
         let device: RenderDevice
         if let gpu { device = gpu } else { device = try RenderDevice() }
         // 画面の一覧 (``SketchPart/displays``・全画面の大きさ) とメニューバーの名乗りは OS の UI 部品で読む・出すので、
-        // macOS の外枠から差し込む (#3804)。ウィンドウは開かない
+        // macOS の外枠から差し込む (#3804)。ウィンドウは開かない。**実体を作るより前に差し込む**
         #if os(macOS)
         MacPlatform.install()
         #endif
-        runtime = try SketchRuntime(sketch: sketch, gpu: device)
+        runtime = try SketchRuntime(sketchType: S.self, making: { try sketch() }, gpu: device)
     }
 
     isolated deinit {
@@ -84,15 +83,15 @@ public final class HeadlessRun {
     /// `body` が投げて抜けても閉じる。`body` が返した値をそのまま返す。
     ///
     /// - Parameters:
-    ///   - sketch: 実行するスケッチ。
+    ///   - sketch: 実行するスケッチ。評価の時機は ``init(_:gpu:)`` と同じ。
     ///   - gpu: 描画に使う GPU デバイス。省くとこの実行のために作る。
     ///   - body: 実行を受け取って進める・読む処理。
     /// - Returns: `body` が返した値。
     /// - Throws: 生成できなかったときの ``RenderFailure``、または `body` が投げたもの。
-    public static func with<Result>(
-        _ sketch: some Sketch, gpu: RenderDevice? = nil, _ body: (HeadlessRun) throws -> Result
+    public static func with<S: Sketch, Result>(
+        _ sketch: @autoclosure () throws -> S, gpu: RenderDevice? = nil, _ body: (HeadlessRun) throws -> Result
     ) throws -> Result {
-        let run = try HeadlessRun(sketch, gpu: gpu)
+        let run = try HeadlessRun(try sketch(), gpu: gpu)
         defer { run.close() }
         return try body(run)
     }

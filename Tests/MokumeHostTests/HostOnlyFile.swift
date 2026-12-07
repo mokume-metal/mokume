@@ -90,3 +90,22 @@ func escapeFromWith(_ sketch: some Sketch) throws -> HeadlessRun {
     }
     return escaped!
 }
+
+/// 実体を作る書き方そのままで組み、1 枚進める (#4183)。`HeadlessRun(InitReadsWidth())` と `with(InitReadsWidth())` の
+/// 呼ぶ側の書き方が、引数を `@autoclosure` にしても変わらないことを、このファイルが組めることで確かめる。
+func advanceInitReadsWidth() throws {
+    let run = try HeadlessRun(InitReadsWidth())
+    try run.advance()
+    try HeadlessRun.with(InitReadsWidth()) { run in try run.advance() }
+}
+
+/// `init` が投げるスケッチを、`try` を書いた引数で組んで 1 枚進め、投げた失敗を文面で返す (#4183)。
+func firstFailureOfInitThrows() throws -> String? {
+    let run = try HeadlessRun(try InitThrows())
+    do {
+        try run.advance()
+        return nil
+    } catch {
+        return "\(error)"
+    }
+}

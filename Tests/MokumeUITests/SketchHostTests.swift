@@ -32,8 +32,8 @@ struct SketchHostTests {
             visibleFrame: CGRect(x: 0, y: 0, width: 100, height: 50), cameraHousing: 0, scale: 2)
         MacPlatform.screenReadings = { [marked] }
 
-        let host = SketchHost(make: { ReadsDisplaysInInit() })
-        let sketch = host.sketch as? ReadsDisplaysInInit
+        let host = SketchHost(sketchType: ReadsDisplaysInInit.self, make: { ReadsDisplaysInInit() })
+        let sketch = try? host.make() as? ReadsDisplaysInInit
         #expect(sketch?.seenInInit?.map(\.name) == ["Marked"], "スケッチの init が読んだ後に差し込んだ")
     }
 

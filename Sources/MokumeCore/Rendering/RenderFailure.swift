@@ -233,6 +233,24 @@ public enum RenderFailure: Error, Equatable, Sendable {
     ///
     /// [#2401]: https://github.com/mokume-metal/mokume/issues/2401
     case setupFailed(reason: String)
+
+    /// スケッチの `init` が投げたので、スケッチは `setup()` も `draw()` も 1 度も呼ばずに止まった ([#4183])。
+    ///
+    /// 実体は実行の文脈の中で作る (`init() throws`)。止まり方と文面の形は ``setupFailed(reason:)`` と同じで、
+    /// `reason` は投げた失敗の全文である。
+    ///
+    /// [#4183]: https://github.com/mokume-metal/mokume/issues/4183
+    case initFailed(reason: String)
+}
+
+extension RenderFailure {
+    /// スケッチの起動 (`init`・`setup()`) が投げた失敗か。**直らないので、ウィンドウの経路は起動の失敗として終わる。**
+    package var isStartFailure: Bool {
+        switch self {
+        case .setupFailed, .initFailed: true
+        default: false
+        }
+    }
 }
 
 extension RenderFailure: CustomStringConvertible {
@@ -426,7 +444,10 @@ extension RenderFailure: CustomStringConvertible {
             //
             // **前後の空白と改行を落として繋ぐ。** 改行で始まる理由を繋ぐと 1 行目が名乗りだけになり、
             // 1 行に削る経路も、見張りの記録の頭の 1 行も、理由を落とす
-            Self.setupFailedText(reason)
+            Self.startFailedText("setup()", reason)
+        case .initFailed(let reason):
+            // `setup()` の失敗と同じ形 (上の注)。名乗りだけが違う
+            Self.startFailedText("init()", reason)
         case .unreadableRenderRequest(let value):
             // `.png` で終わらない連番なら、道具の `--out` と同じ理由を名乗る (#3961)
             (RenderRequest.seriesNotPNGReason(environmentValue: value).map {
@@ -517,9 +538,9 @@ extension RenderFailure: CustomStringConvertible {
         "The GPU may have run out of resources — close any sketch still running and try again."
 
     /// `setup()` が投げた失敗の文面。**理由の前後の空白と改行を落とす。** 空なら名乗りだけにする。
-    private nonisolated static func setupFailedText(_ reason: String) -> String {
+    private nonisolated static func startFailedText(_ call: String, _ reason: String) -> String {
         let reason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lead = "setup() threw, so the sketch did not start"
+        let lead = "\(call) threw, so the sketch did not start"
         return reason.isEmpty ? lead : lead + ": " + reason
     }
 

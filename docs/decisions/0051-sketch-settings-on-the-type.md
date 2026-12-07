@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 採用 (2026-11-29)
 
-決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 は未実装で [#4183](https://github.com/mokume-metal/mokume/issues/4183)、それに続く参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持つ。
+決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 はランタイムの側を実装済み ([#4183](https://github.com/mokume-metal/mokume/issues/4183))。決定 2 の例の `let` で資源を持つ形は Swift の初期化の規則で組めないと分かり (決定 2 の追補 2026-12-08)、書き方は [#4292](https://github.com/mokume-metal/mokume/issues/4292) で決める。それに続く参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持ち、#4292 を待つ。
 
 ## 文脈
 
@@ -57,9 +57,13 @@ final class S: Sketch {
 
 > 破れたとき: 実体から設定を読む経路が残ると、決定 2 (実体をランタイムの文脈の中で作る) が組めなくなる。
 
-### 2. 実体はランタイムの文脈の中で作る (`init() throws`) — 未実装 (#4183)
+### 2. 実体はランタイムの文脈の中で作る (`init() throws`)
 
 要件を `init() throws` にし、ランタイムを立てた後に、その文脈の中で実体を作る。`init` とプロパティの初期値の中で、`width`・`height`・`loadImage`・`createShader`・`createGraphics` などが `setup()` の中と同じに働く。`init` が投げたら、`setup()` が投げたときと同じ報告で止まる。
+
+> 追補 (2026-12-08・#4183): 下の例は組めない。語彙は `SketchPart` のインスタンスメンバで、呼ぶと `self` を使う。Swift は格納プロパティを全部埋める前に `self` を使うことを禁じるので、`let img: Image` を埋める式の中で `loadImage` は呼べず、`let half: Float` を埋める式の中で `width` も読めない (`'self' used before all stored properties are initialized`)。スケッチ自身のプロパティの初期値も `self` を読めない。ランタイムの側 (実体を文脈の中で作る・`init() throws`・投げたら `setup()` と同じ報告) は実装し、`init` の中で働くのは、初期値を持つプロパティへ `init` の後半で代入する形と、プロパティの初期値で作る部品の `init` の中である。`let` で資源を持つ書き方 (型の側の語彙 `Self.loadImage` など) は #4292 で決める。
+>
+> 文脈の中で作るのは、ランタイムが実体を作る経路 (`Game.main()`・`SketchView(Game())`・`HeadlessRun(Game())`) だけである。`SketchView` と `HeadlessRun` は引数を `@autoclosure` で受け、呼ぶ側の書き方は変わらない。呼ぶ側が先に作った実体 (`@State private var game = Game()` を渡す・検査) の `init` は、走っていない時点のままである。`init` の失敗は `RenderFailure.initFailed(reason:)` で運び、文面は `setup()` の失敗と同じ形で名乗りだけが違う (`init() threw, so the sketch did not start: …`)。
 
 ```swift
 final class S: Sketch {
@@ -70,7 +74,7 @@ final class S: Sketch {
 }
 ```
 
-Swift ではプロパティの初期値に `try` を書けないので、投げる読み込みは `init() throws` の中に書く。
+Swift ではプロパティの初期値に `try` を書けないので、投げる読み込みは `init() throws` の中に書く。(上の例は組めない。追補を参照)
 
 ### 3. `setup()` は残す。呼ぶ順は `init` → `setup()` → `draw()`
 
