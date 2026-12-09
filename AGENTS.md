@@ -112,7 +112,7 @@ PR 本文が揃い `ci-gate`・`pr-gate` が成功したら、指示を待たず
 | 手元の Mac が落ちた・固まった | GPU のテストの起動元を `scripts/gpu-slot.py` 冒頭「起動元の記録」で見る |
 | 手元に残ったプロセス | `bash scripts/orphan-processes.sh` で一覧する。止めるかは人が決める |
 | エージェント環境の設定 | フック・スキルはこのリポジトリで完結させ、個人環境のプラグインを宣言しない (導入は `docs/agent-environment.md`) |
-| 無人セッションの起動 | 起動側が `MOKUME_UNATTENDED=1` を立てる (`scripts/plan-record.sh` 冒頭) |
+| 無人セッションの起動 | 起動側が `MOKUME_UNATTENDED=1` と締め切りを渡し、エージェントは止まる前に push と再開メモを残す (`docs/agent-environment.md`「無人セッションを起こす側との約束」) |
 | 外のパッケージ | mokume-metal の別リポジトリにも「着手」「PR」「マージ」「してはならないこと」と、「Issue」の起票の規律が効く (ラベル・Issue Type・`scripts/` の道具はこのリポジトリのもの)。コメントは素の `gh` で、`comment.sh` と同じ署名の 1 行を手で付ける |
 
 ## 言語

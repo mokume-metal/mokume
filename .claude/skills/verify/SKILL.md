@@ -10,11 +10,11 @@ SPDX-License-Identifier: MIT
 
 # 動かして確かめる
 
-規律は 1 行である — **振る舞いを変える PR は、テストが緑でも、スケッチを実際に動かして `input` → `observe` で確かめ、送ったものと返ったものを PR の確認方法に載せる。**
+目標: 振る舞いを変える PR は、テストが緑でも、スケッチを実際に動かして `input` → `observe` で確かめ、送ったものと返ったものを PR の確認方法に載せる。
 
 単体テストは、テストが組んだ条件でしか見ていない。`watch` が組み直したスケッチに、窓と同じ入口から入力を送ると、テストが組まなかった経路 (起動の順・区画の有無・作り直しの後の状態) を通る。人の手は要らない (#2819)。
 
-撮って PR / Issue に貼るのは [visual-evidence](../visual-evidence/SKILL.md) の経路 A の仕事で、ここは**操作して確かめる**ところだけを持つ。描画の正しさを示す絵はそちらで撮る。
+撮って PR / Issue に貼るのは [visual-evidence](../visual-evidence/SKILL.md) の経路 A の仕事で、ここは操作して確かめるところだけを持つ。描画の正しさを示す絵はそちらで撮る。
 
 ## 1. いつ使うか
 
@@ -26,7 +26,7 @@ SPDX-License-Identifier: MIT
 
 ## 2. 組む
 
-PR の枝の worktree で組む。**`swift run` を JSON-RPC の口に使わない** — 組み立ての出力が標準出力に混ざる。組んでから実行ファイルを直に呼ぶ:
+PR の枝の worktree で組む。`swift run` を JSON-RPC の口に使わない (組み立ての出力が標準出力に混ざる)。組んでから実行ファイルを直に呼ぶ:
 
 ```bash
 swift build --product mokume-cli
@@ -43,11 +43,11 @@ CLI="$(swift build --show-bin-path)/mokume-cli"
 
 スケッチは `<scratchpad>/<名前>` にできる (以降の `<スケッチ>` はこの場所)。`Sources/` の本体に、確かめたい口だけを書く:
 
-- **確かめたい値は `draw()` で毎フレーム `expose("名前", 値)` する。** 値はそのフレームかぎりで、`observe` の内訳の `values.<名前>` に載る
+- 確かめたい値は `draw()` で毎フレーム `expose("名前", 値)` する。値はそのフレームかぎりで、`observe` の内訳の `values.<名前>` に載る
 - 確かめる間は `noLoop()` で止めない。止めたスケッチの `observe` は最後に描いたフレームを返すので、入力を送っても値が動かない
 - `--local` で作ったスケッチでは、MCP の `reference` の `api` が「The public API list is not available here.」で断られる (依存の版が決まっていないため)。口の宣言は worktree の `Sources/` を読む
 
-**起動の前に区画を作る。** `.mokume/observe` と `.mokume/input` は、スケッチが起動した瞬間にディレクトリがあるときだけ働く (`FrameObserver.makeIfEnabled`・`InputInbox.makeIfEnabled`)。後から作っても、起動し直すまで届かない:
+起動の前に区画を作る (この順は仕様)。`.mokume/observe` と `.mokume/input` は、スケッチが起動した瞬間にディレクトリがあるときだけ働く (`FrameObserver.makeIfEnabled`・`InputInbox.makeIfEnabled`)。後から作っても、起動し直すまで届かない:
 
 ```bash
 mkdir -p <スケッチ>/.mokume/observe <スケッチ>/.mokume/input
@@ -68,7 +68,7 @@ mkdir -p <スケッチ>/.mokume/observe <スケッチ>/.mokume/input
 別のプロセスで `"$CLI" mcp <スケッチ>` を起こし、標準入出力に 1 行 1 メッセージの JSON-RPC を流す:
 
 1. `initialize` → 応答を待つ → 通知の `notifications/initialized`
-2. `tools/list` で道具と引数の形を読む。**入力の種類と欄は、ここの `input` の説明と [Schemas/input-request.schema.json](../../../Schemas/input-request.schema.json) が正本**で、このスキルには写さない
+2. `tools/list` で道具と引数の形を読む。入力の種類と欄は、ここの `input` の説明と [Schemas/input-request.schema.json](../../../Schemas/input-request.schema.json) が正本で、このスキルには写さない
 3. 送る前に `observe` で一度読み、値の出発点を記録する
 4. `tools/call` で `input` (`{"events": [...]}`) を送る。応答の `accepted` が送った数と一致し、`ignored` と `dropped` が 0 であることを見る
 5. `observe` で読む。応答は `Image: <パス>` の後ろに JSON の内訳が続くので、最初の `{` から読む。入力がどのフレームで載るかは道具の説明で約束されていないので、1 枚で変化が見えなければ、すぐに失敗と読まずに `count` を数枚にして取り直す
@@ -76,11 +76,11 @@ mkdir -p <スケッチ>/.mokume/observe <スケッチ>/.mokume/input
 
 `build_status` は直前の組み立ての結果を返す。思った絵にならないときは、まずここで新しい版が起動しているかを見る。
 
-**1 度だけ載るもの** (次の観測の `warnings` に 1 度だけ出る値など) は、同じプロセスで一度試すと状態が残る。ソースに触れて `watch` に作り直させた直後の状態で通す。
+1 度だけ載るもの (次の観測の `warnings` に 1 度だけ出る値など) は、同じプロセスで一度試すと状態が残る。ソースに触れて `watch` に作り直させた直後の状態で通す。
 
 ## 6. 片付ける
 
-`pkill` で名前を指して止めない — 同じ機械で他のセッションが `watch` を走らせている。自分が起こした `watch` と、その子のスケッチの PID を確かめてから止める。スケッチは `watch` の子として探す。**パスの全体で grep しない** — `watch` は `/private/tmp/…` を `/tmp/…` と名乗ることがあり、渡した綴りでは子が当たらない:
+`pkill` で名前を指して止めない — 同じ機械で他のセッションが `watch` を走らせている。自分が起こした `watch` と、その子のスケッチの PID を確かめてから止める。スケッチは `watch` の子として探す。パスの全体で grep しない (`watch` は `/private/tmp/…` を `/tmp/…` と名乗ることがあり、渡した綴りでは子が当たらない):
 
 ```bash
 ps -eo pid,ppid,command | grep -F '<名前> '   # watch の PID を見つける (末尾の名前で探す)

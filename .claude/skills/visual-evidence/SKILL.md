@@ -13,8 +13,8 @@ SPDX-License-Identifier: MIT
 
 何を載せるかの規律は AGENTS.md「絵」が正本で (描画が変わらなくても、見て分かるものは気軽に
 載せる — [#2195](https://github.com/mokume-metal/mokume/issues/2195))、ここは手順だけを持つ。専用機の `render` が見るのは
-触っていない絵の退行だけなので、**新しい絵の正しさは PR に貼った絵でしか確かめられず、
-squash merge の後には足せない。** 人なら入力欄へ画像をドロップするだけでよく、この文書はエージェントの手順を扱う。
+触っていない絵の退行だけなので、新しい絵の正しさは PR に貼った絵でしか確かめられず、
+squash merge の後には足せない。人なら入力欄へ画像をドロップするだけでよく、この文書はエージェントの手順を扱う。
 
 | 場面 | 読む先 |
 | --- | --- |
@@ -45,7 +45,7 @@ python3 scripts/example-shots.py --snippet repro.swift --size 160x120 --upload \
 
 ## 撮る — スケッチの絵 (経路 A)
 
-`observe` で撮れば、同じ条件で撮り直せ、他アプリの映り込みもウィンドウの位置への依存も無い。**`.mokume/observe` ディレクトリを作ってから起動する** —
+`observe` で撮れば、同じ条件で撮り直せ、他アプリの映り込みもウィンドウの位置への依存も無い。`.mokume/observe` ディレクトリを作ってから起動する —
 `observe` は起動の瞬間にディレクトリがあるときだけ有効になる (`FrameObserver.makeIfEnabled`)。
 
 ```bash
@@ -59,12 +59,12 @@ swift build --product mokume-cli && CLI="$(swift build --show-bin-path)/mokume-c
 スケッチだけ起動し直す ([#227](https://github.com/mokume-metal/mokume/issues/227))。
 
 MCP サーバーの `observe` は絵の場所と内訳 (フレーム番号・時刻・サイズ・絵の要約・負荷・スケッチが渡した値・
-ビルドのスタンプ) を返す。**内訳はそのまま出所の記録になるので取っておく。** スタンプ (`stamp`) は `watch` で起動したときだけ
+ビルドのスタンプ) を返す。内訳はそのまま出所の記録になるので取っておく。スタンプ (`stamp`) は `watch` で起動したときだけ
 入り (`Sources/MokumeCLI/WatchSession.swift`)、`run` では何も出力されずに省かれる。スタンプが要るなら `watch` で起動する — `run` の出所は、どのバージョンをビルドしたかという
 撮った本人の記録でしか示せない ([#1091](https://github.com/mokume-metal/mokume/issues/1091))。
 MCP サーバーを立てず、`.mokume/observe/request.json` へ `{"id": "<毎回変える>"}` をアトミックに置いて
 `report.json` の `id` が一致するまで待ってもよい (置き方・待ち方・絵のコピーの方法は `scripts/observe_lib.py` の
-`place`・`answered`・`copy_image` / `copy_images`)。**絵は `.mokume/observe` の中で読まず、`copy_image` / `copy_images` でコピーする** — ディレクトリの中の絵は
+`place`・`answered`・`copy_image` / `copy_images`)。絵は `.mokume/observe` の中で読まず、`copy_image` / `copy_images` でコピーする — ディレクトリの中の絵は
 次のリクエストで上書きされる ([#2992](https://github.com/mokume-metal/mokume/issues/2992))。
 
 ### 動きを撮る
@@ -72,7 +72,7 @@ MCP サーバーを立てず、`.mokume/observe/request.json` へ `{"id": "<毎�
 ここはスケッチの絵の動きである。ウィンドウ・GUI の動きは [window.md](window.md) の「ウィンドウの動きを撮る」で撮る。
 
 識別子を変えながらリクエストを置き、応答の `image` が指す絵を退避すれば連番になる。`scale` を添えると
-書き出しの時点で縮小される。**リポジトリのルートから実行する** (`scripts/observe_lib.py` を読むため)。
+書き出しの時点で縮小される。リポジトリのルートから実行する (`scripts/observe_lib.py` を読むため)。
 
 ```bash
 python3 - <スケッチの場所>/.mokume/observe frames 70 0.5 <<'CAPTURE'
@@ -113,16 +113,16 @@ for index in range(1, rounds + 1):
 CAPTURE
 ```
 
-- **置き方と待ち方はここへコピーしない。** 実装は `scripts/observe_lib.py` の 1 つ、形式の正本は `Schemas/` の
+- 置き方と待ち方はここへコピーしない。実装は `scripts/observe_lib.py` の 1 つ、形式の正本は `Schemas/` の
   `observe-request` / `observe-report` ([#817](https://github.com/mokume-metal/mokume/issues/817))。
   絵のファイル名も応答の `image` に従い、決め打ちしない
-- **応答が返らなかった回は直前の絵で埋め、詰めない。** 「スケッチが応答しなくなった」こと自体が見せたい事象のことがある
-  ([#310](https://github.com/mokume-metal/mokume/pull/310#issuecomment-5452377415))。**埋めたことは出力し**
+- 応答が返らなかった回は直前の絵で埋め、詰めない。「スケッチが応答しなくなった」こと自体が見せたい事象のことがある
+  ([#310](https://github.com/mokume-metal/mokume/pull/310#issuecomment-5452377415))。埋めたことは出力し
   (標準エラーと `timing.json` の `filled`)、何も言わずに直前の絵を本物として並べない
-- **別の書き込む側が同じディレクトリを使っていたら、撮り続けない** (`Contested`)。ディレクトリにはリクエストも応答も 1 つしか置けず、書き込む側どうしを
+- 別の書き込む側が同じディレクトリを使っていたら、撮り続けない (`Contested`)。ディレクトリにはリクエストも応答も 1 つしか置けず、書き込む側どうしを
   調停しない。自分の識別子の応答はもう来ず、スケッチが動いていないのではない — 実行し直すのではなく、他の書き込む側が
   いなくなってから撮り直す
-- **絵は応答を受けたらすぐ自分の保存先へコピーし、コピーした後の検証まで `copy_image` / `copy_images` に任せる**
+- 絵は応答を受けたらすぐ自分の保存先へコピーし、コピーした後の検証まで `copy_image` / `copy_images` に任せる
   ([#2992](https://github.com/mokume-metal/mokume/issues/2992))。ディレクトリの中の絵は固定名で、別の書き込む側が撮影を始めると
   読む前に上書きされる。応答の `image` を後からディレクトリの中で読まない。競合したら `Contested` (絵は返らず、コピーも残らない)。
   応答が自分のままでコピーできなかった・マニフェストの無いバージョン (#408 より前。応答を消さずに絵を先に上書きするので検証が成り立たない)
@@ -155,13 +155,13 @@ kill "$tool"                                            # 配下のスケッチ�
 
 | 宛先 | 静止画 | アニメーション | 使えないもの |
 | --- | --- | --- | --- |
-| PR / Issue (通常の経路 = Gyazo) | PNG | **WebP** | mp4 |
-| PR / Issue (フォールバック = GitHub) | PNG | **WebP** | — (mp4 も通る) |
-| リファレンス | PNG | **GIF** | WebP / mp4 |
+| PR / Issue (通常の経路 = Gyazo) | PNG | WebP | mp4 |
+| PR / Issue (フォールバック = GitHub) | PNG | WebP | — (mp4 も通る) |
+| リファレンス | PNG | GIF | WebP / mp4 |
 
 WebP は GIF より小さく、色数が多くても劣化しない。アップロード先が切り替わってもエンコードし直す必要は無い。
 経路 A の連番は撮れる間隔が揺れるので、`-d` (表示時間、ミリ秒) を `timing.json` の間隔から 1 枚ずつ決める。
-**等間隔でエンコードすると、スケッチが速さを変えていないのに速さが変わって見える** ([#370](https://github.com/mokume-metal/mokume/issues/370))。
+等間隔でエンコードすると、スケッチが速さを変えていないのに速さが変わって見える ([#370](https://github.com/mokume-metal/mokume/issues/370))。
 
 ```bash
 python3 - frames motion.webp <<'BUNDLE'
@@ -183,7 +183,7 @@ BUNDLE
 
 **通常の経路は 4MB を目安に収める。** 詰まるのは Gyazo (40MB) ではなく GitHub の camo である。5,242,880 バイトを
 超えると `Content length exceeded` で 404 になり、その手前でも途中で切られたものが 1 年キャッシュされる
-(実測では 3.7MB は無事、4.6MB が壊れた — [#369](https://github.com/mokume-metal/mokume/issues/369))。
+(#369)。
 超えたら可逆の範囲内で小さくする — `-near_lossless` は可逆圧縮の中で値を丸めるだけで、元に無いものを足さない。それでも
 収まらなければ短く / 小さくする。`-mixed` へ戻るステップは作らない (フォールバックは camo を通らず、上限も別 — [fallback.md](fallback.md) の「大きさの上限」)。
 
@@ -217,13 +217,13 @@ ffmpeg -y -f concat -i frames/list.txt \
 
 ## アップロードする
 
-**隔離されたサブエージェント (`isolation: "worktree"` など、ツール名によらない) は、撮影・エンコード・`desc` の
-組み立てまでで止まる。** ここから下 (アップロード・見分け・確認・公開の投稿・削除) は親が実行し、親が無人でも分担は
+隔離されたサブエージェント (`isolation: "worktree"` など、ツール名によらない) は、撮影・エンコード・`desc` の
+組み立てまでで止まる。ここから下 (アップロード・見分け・確認・公開の投稿・削除) は親が実行し、親が無人でも分担は
 変わらない (通せなければ [fallback.md](fallback.md) の「前提」のとおり Draft にする)。親へは、アップロードするファイルの
 絶対パス・`title`・`desc` (本文か `desc.txt` の絶対パス)・宛先の番号・撮影範囲と意図を、worktree の外で親から
 読める所に Issue 番号で分けて置いて返す (隔離 worktree は変更が無ければ消え、一時領域は並行する他のサブエージェントと共有されうる)。
-ここの手順はガードに止められるが、**止められた行をスクリプトへ移す・文字列を分割するなどして通さない** — 検証
-できないコマンドを通さない防御を外すことになる。親は同じ行をそのまま実行できる ([#1494](https://github.com/mokume-metal/mokume/issues/1494))。
+ここの手順はガードに止められるが、止められた行をスクリプトへ移す・文字列を分割するなどして通さない (検証
+できないコマンドを通さない防御を外すことになる)。親は同じ行をそのまま実行できる (#1494)。
 
 ### 通常の経路 — Gyazo へアップロードする
 
@@ -246,7 +246,7 @@ GYAZO_TOKEN="$(eval "$MOKUME_GYAZO_TOKEN_CMD")" && curl -s \
 
 `desc` は `observe` の応答と git から組み立て (手で書かない)、画像だけ見て疑問に思うことに絞る。`metadata_is_public=true` で公開
 されるので、リポジトリ相対パス・SHA・バージョンだけを載せ、手元の絶対パスやマシン名は入れない。
-**`desc` は後から直せない** (直すには削除してアップロードし直し、URL が変わる) ので、アップロードする前に読み返す。
+`desc` は後から直せない (直すには削除してアップロードし直し、URL が変わる) ので、アップロードする前に読み返す。
 
 ```
 mokume <版> / stamp <刻印>
@@ -254,14 +254,12 @@ sketch: <リポジトリ相対パス> @ <SHA>
 frame 128 (2.13s) / 800x600 / 59.9fps
 ```
 
-同一バイトの画像には既存の id が返り、メタデータは更新されない。つまり同じ中身の絵には同じ URL が返る。
-
-**この性質は当てにしない** (#3459)。同じピクセルの絵に別の URL が返って、撮り直すたびに全件の URL が変わった。リファレンス (`make example-shots`) はもう頼っておらず、記録の `image=` (ピクセルのハッシュ) でアップロードし直すかを決める。
+同一バイトの画像には既存の id が返り、メタデータは更新されない。ただし同じピクセルの絵に同じ URL が返ることは当てにしない
+(別の URL が返ることがある。#3459)。リファレンス (`make example-shots`) は、記録の `image=` (ピクセルのハッシュ) でアップロードし直すかを決める。
 
 ### 落ちているかを見分ける
 
-**upload が通っても URL が読めるとは限らない** ([#1294](https://github.com/mokume-metal/mokume/issues/1294)
-は「貼ったつもりでリンクが切れている」形で現れた)。返った URL を必ずリクエストする:
+upload が通っても URL が読めるとは限らない (#1294)。返った URL をリクエストして確かめる:
 
 ```bash
 curl -sI "$GYAZO_URL" -o /dev/null -w '%{http_code}\n'   # 200 でなければ退避路へ
@@ -300,16 +298,16 @@ gh api repos/mokume-metal/mokume/pulls/<N> -H 'Accept: application/vnd.github.ht
     done
 ```
 
-- 貼った直後は `body_html` が camo 化前を返す (20 秒ほど)。**取れた URL の数が貼った絵の数と合うか**を先に
+- 貼った直後は `body_html` が camo 化前を返す (20 秒ほど)。取れた URL の数が貼った絵の数と合うかを先に
   見る ([#374](https://github.com/mokume-metal/mokume/issues/374))
 - 長さが違えば、先に小さくしてからアップロードし直して URL を変える (camo のキャッシュは消せず、同じバイトなら同じ id が返る)
 - フォールバックで貼ったものは camo を通らないので要らない ([fallback.md](fallback.md) の「確認」)
 
 ## 守ること
 
-- **before / after は `cmp -s before.png after.png` で同じでないことを確かめる。** 同じなら前のバージョンが応答した
+- before / after は `cmp -s before.png after.png` で同じでないことを確かめる。同じなら前のバージョンが応答した
   疑いがある (「撮り終えたら止める」)
-- **アップロードは外部への送信である。** 送る前に写り込み (他アプリ・通知・手元のパス・秘密) を確かめ、
+- アップロードは外部への送信である。送る前に写り込み (他アプリ・通知・手元のパス・秘密) を確かめ、
   判断がつかなければ聞く。フォールバックには削除する手段が無いので、そちらではこれが唯一の防壁になる
 - アニメーションのフレームは読み込んで検証しない (コストが高く、写り込みの確率に見合わない)。代わりに撮影範囲と意図を書く
 - 証跡はリポジトリにコミットしない (`scripts/check-no-binaries.sh` が拒否する)
@@ -343,7 +341,7 @@ GYAZO_TOKEN="$(eval "$MOKUME_GYAZO_TOKEN_CMD")" && curl -s -X DELETE \
 - **エンコードのツール**: `img2webp` (`brew install webp`) と `ffmpeg`
 - **Gyazo のアクセストークン**: https://gyazo.com/oauth/applications でアプリを登録すると developer ページで
   発行できる (OAuth フローは要らない)。`MOKUME_GYAZO_TOKEN_CMD` へ「トークンを標準出力に出すコマンド」を渡し、
-  手元の秘密管理から読ませる。**値も保管場所もリポジトリに書かず、値そのものを環境変数にも置かない**
+  手元の秘密管理から読ませる。値も保管場所もリポジトリに書かず、値そのものを環境変数にも置かない
 - **ウィンドウの一覧 (経路 B)**: Gyazo の MCP サーバー (開発者向けプレビュー版で、仕様が変わることがある)
 - **セッション**: 無人でも通る (隔離 worktree のサブエージェントは「アップロードする」の冒頭)
 - **Claude Code 以外**: コマンドと規律は共通。`allowed-tools` の MCP 名は Claude Code の接続名で、接続を
