@@ -24,8 +24,10 @@ name: Publication
 # 誰にも届かなかった (#1294)。ここの冒頭が予告していたとおり、ruleset-drift.yml と同じ形の
 # 起票を足した — 起票の判定は写さず、scripts/report-check-failure.sh が両方ぶんを 1 つ持つ。
 #
-# **freshness は赤くするだけのままである。** そちらは見落とした実害がまだ無いので、順序を
-# 守る (ADR-0008: 実害 → Issue → 機構)。踏んだ日に、同じ共有の置き場を呼ぶ 1 本を足せばよい。
+# **freshness の赤も Issue で名乗る** (#4275)。かつては「見落とした実害がまだ無い」ので
+# 赤くするだけだったが、2026-11-30・12-01・12-03 の 3 日続けて赤のまま誰にも届かなかった。
+# assets と同じく、固定タイトルと本文だけを scripts/report-stale-publication.sh が持ち、
+# 起票の判定は scripts/report-check-failure.sh の 1 つを呼ぶ。
 
 on:
   schedule:
@@ -47,6 +49,7 @@ jobs:
     permissions:
       contents: read # checkout
       pages: read # Pages の custom domain の設定を読む
+      issues: write # 追随していないときの起票 (#4275)
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,10 +64,18 @@ jobs:
         # 向け先を変えたときに片方だけが古くなる
         run: echo "url=$(python3 scripts/check-publication.py --print-site)" >> "$GITHUB_OUTPUT"
 
+      # 2 つの検査の出力を 1 本のログに集めて発信へ渡す。落ちても段は緑で抜け、結論は
+      # status で渡す (assets と同じ並び)。赤は最後の段で付ける
       - name: 公開が追随しているかを見る
+        id: fresh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/check-publication.py
+        run: |
+          set +e
+          python3 scripts/check-publication.py 2>&1 | tee freshness.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "status=$status" >> "$GITHUB_OUTPUT"
 
       # 印 (どのコミットを配っているか) と、中身の照合は役割が違う。印は説明文の
       # 1 文字の直しまで拾い、こちらは「配信だけが壊れた」を拾う。**期待は手元の
@@ -74,11 +85,37 @@ jobs:
       # always() を付けるのは、上が赤でもこちらの結果を同じ run で見せるため。
       # 片方ずつしか出ないと、原因の切り分けに 2 日かかる
       - name: 公開された面が手元のカタログと合っているかを見る
+        id: surface
         if: always()
         run: |
+          set +e
           python3 scripts/check-published-reference.py \
             "${{ steps.site.outputs.url }}" \
-            --catalog Documentation/mokume.docc
+            --catalog Documentation/mokume.docc 2>&1 | tee -a freshness.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+      # 引く先を決める段が落ちた回も発信する (failure())。検査の段まで進まずログが無いなら、
+      # そう書いたログを渡す
+      - name: 追随していないことを発信する
+        if: failure() || steps.fresh.outputs.status != '0' || steps.surface.outputs.status != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f freshness.log ] || echo "検査の段まで進まなかった (上の段の誤りを run で読む)" > freshness.log
+          bash scripts/report-stale-publication.sh freshness.log
+      # 起票の後に落とす (assets と同じ並び)
+      - name: 追随の結果
+        if: always()
+        env:
+          FRESH: ${{ steps.fresh.outputs.status }}
+          SURFACE: ${{ steps.surface.outputs.status }}
+        run: |
+          if [ "$FRESH" != "0" ] || [ "$SURFACE" != "0" ]; then
+            echo "公開が追随していないか、面が手元のカタログと合っていない (理由は上のログ)" >&2
+            exit 1
+          fi
+          echo "ok: 公開は手元の main に追随していて、面も手元のカタログと合っている"
 
   assets:
     runs-on: ubuntu-latest

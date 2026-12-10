@@ -585,7 +585,7 @@ class ReportCheckFailureTest(unittest.TestCase):
 
 
 class CallerKeysTest(unittest.TestCase):
-    """5 つの呼び手が渡す鍵 (#2708)。実物の呼び手を、偽 gh の上で 3 回ずつ呼ぶ。
+    """呼び手が渡す鍵 (#2708)。実物の呼び手を、偽 gh の上で 3 回ずつ呼ぶ。
 
     1 回目は起票 (本文が区画を持つ)、2 回目は**回ごとに揺れる値だけが違う**同じ落ち方、
     3 回目は落ち方そのものが違う。鍵に揺れる値が入っていれば 2 回目がコメントになり
@@ -711,6 +711,26 @@ class CallerKeysTest(unittest.TestCase):
         self.invoke("report-dead-assets.sh", [self.write("assets.log", "形の違う出力 1\n")])
         log = self.invoke("report-dead-assets.sh", [self.write("assets.log", "形の違う出力 2\n")])
         self.assertIn("issue comment 42", log)
+
+    def test_stale_publication(self):
+        def log(behind, head, minutes, published="0123456789ab"):
+            # 遅れたコミットの数・main の先端・何分前かは、同じ公開に留まっていても日ごとに動く
+            return [
+                self.write(
+                    "freshness.log",
+                    "公開が追随していない:\n"
+                    f"  公開が {behind} コミットぶん古い (公開: {published} / main: {head})。"
+                    f"いちばん古い未公開のコミットは fedcba987654 で、{minutes} 分前に入っている\n",
+                )
+            ]
+
+        self.check(
+            "report-stale-publication.sh",
+            "fix(pages): 公開が main に追随していない",
+            lambda: log(3, "89abcdef0123", 120),
+            lambda: log(5, "aaaaaaaaaaaa", 1560),
+            lambda: log(2, "bbbbbbbbbbbb", 90, published="76543210fedc"),
+        )
 
     def test_runner_environment(self):
         self.check(
