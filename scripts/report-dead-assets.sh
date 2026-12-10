@@ -18,11 +18,8 @@
 # ruleset-drift.yml と同じ形で起票を足す」と予告していた — その日が来たので足した
 # (ADR-0008 の順序: 実害 → Issue → 機構)。
 #
-# ## freshness は入れていない
-#
-# publication のもう 1 つのジョブ (公開が手元の main に追随しているか) は、**赤を見落とした
-# 実害がまだ無い**。同じ理由で assets も長く起票を持たなかったので、ここでも順序を守る —
-# 踏んだ日に、この形をそのまま写さず共有の置き場を呼ぶ 1 本を足せばよい。
+# publication のもう 1 つのジョブ (公開が手元の main に追随しているか) の赤は、
+# scripts/report-stale-publication.sh が別の固定タイトルで発信する (#4275)。
 #
 # 呼び出しは .github/workflows/publication.yml、検査は scripts/tests/dead_assets_test.py。
 set -euo pipefail
