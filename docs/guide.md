@@ -48,6 +48,7 @@ curl -fsSL https://github.com/mokume-metal/mokume/releases/latest/download/mokum
 | `mokume run` | ビルドして実行 |
 | `mokume watch` | 実行し、保存のたびに再ビルドして差し替え |
 | `mokume render` | ウィンドウを開かずに動画・連番画像・GIF・MP4 へ書き出し |
+| `mokume replay <record>` | `--record` で取った記録を、画面なしで全速で流し直して照らし合わせる |
 | `mokume bundle` | 配布用の `.app` を作成 |
 | `mokume doctor` | 環境とスケッチの状態を表示 |
 | `mokume mcp` | AI エージェント向けの MCP サーバを起動 |
@@ -59,6 +60,25 @@ curl -fsSL https://github.com/mokume-metal/mokume/releases/latest/download/mokum
 `mokume run --remote` / `mokume watch --remote` は、スケッチの `@Param` のつまみを同じネットワークのスマホから動かせるようにします。ターミナルに出る QR コードをスマホのカメラで読むと、ブラウザにつまみが並びます。スケッチには何も書き足しません。ローカルでの簡単なデモやプロトタイプ向けで、`mokume bundle` の `.app` では使えません。
 
 `mokume watch` が監視するのは、`Package.swift`・`Sources/` の下の `.swift` (ディレクトリへのシンボリックリンクの中も含みます)・`Sources/<名前>/assets/` の下の通常のファイルです (隠しファイルと、`assets/` の中のシンボリックリンクは含みません)。`.metal` のシェーダはプロセスを再起動せず、実行したまま差し替わります。**範囲の外を変えても再ビルドしません** — `Package.swift` で `assets/` 以外に宣言したリソース (`.process("Resources")`・`.copy("data.json")`・`path:` で `Sources/` の外へ動かした target)・`Package.resolved`・パスで指定した依存 (`--local` の mokume のチェックアウト) です。変えたときは `mokume watch` を再起動してください。
+
+### 記録して流し直す
+
+`mokume run --record <path>` は、実行の最初のフレームから終わりまでを 1 つのファイルに記録します。`mokume replay <path>` はその記録を、ウィンドウを開かずに全速で流し直します。そのうえで、毎フレームの `expose` の値と、60 フレームごとと最後の 1 枚の絵が記録と一致するかを確かめます。記録できるのはフレームの時計で走るスケッチだけなので、`settings` に `clock: .frames` を書きます。
+
+```swift
+static var settings: SketchSettings {
+    SketchSettings(width: 960, height: 540, clock: .frames)
+}
+```
+
+```bash
+mokume run --record take.json   # ウィンドウで操作して閉じると、take.json に残る
+mokume replay take.json         # 同じ入力を同じフレームへ入れ直して照らす
+```
+
+すべて一致すれば `mokume replay` は 0 で終わります。食い違えば、最初に食い違ったフレームの番号を表示して 1 で終わります。どちらの場合も `.mokume/replay/report.json` に、フレームごとの時間といちばん重いフレームが書かれます。作品の CI からは、終了コードとこのファイルで使えます。
+
+記録に入るのは、マウスやキーの入力、外から書いた `@Param` の値、TCP・UDP・WebSocket で届いたメッセージです。OSC・MIDI・シリアル・ゲームパッド・カメラやマイクの入力は記録に入らず、流し直したときに同じフレームに届くとは限りません。その場合は記録と `mokume replay` が名前を挙げて知らせます。時計が `clock: .frames` でないスケッチは、記録しない理由を表示して、記録せずにそのまま動きます。`mokume watch --record take.json` は、ビルドのたびに `take-1.json`・`take-2.json` … と別のファイルへ記録します。
 
 ### 動画に書き出す
 

@@ -202,4 +202,67 @@ struct VerbHelpTests {
                 == "-c=release is not accepted: separate the value from -c with a space, as in -c release\n"
                 + "See \(Command.name) help run for what run takes.")
     }
+
+    // ------------------------------------------------------------ 利用ガイドのコマンド表
+
+    /// 利用ガイドの表に並べる口: 案内に並ぶ口 (`usageEntry` を持つ口) から `help` を除く。
+    private static let verbsTheGuideLists = Set(
+        Command.Verb.allCases.filter { $0.usageEntry != nil && $0 != .help }.map(\.rawValue))
+
+    /// 利用ガイドの「## コマンド」節の表と、並べる口との食い違い。表の行 (`` | `mokume <口>…` | … ``) の
+    /// 先頭の語を口として拾う。表の行が 1 つも無ければ、それも食い違いとして名乗る (0 行を一致とみなさない)。
+    static func guideTableProblems(_ guide: String, verbs: Set<String>) -> [String] {
+        let lines = guide.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let start = lines.firstIndex(of: "## コマンド") else {
+            return ["利用ガイドに「## コマンド」節が無い"]
+        }
+        var listed: Set<String> = []
+        for line in lines[(start + 1)...] {
+            if line.hasPrefix("## ") { break }
+            guard line.hasPrefix("| `mokume ") else { continue }
+            let word = line.dropFirst("| `mokume ".count).prefix { $0.isLetter || $0 == "-" }
+            listed.insert(String(word))
+        }
+        if listed.isEmpty { return ["利用ガイドの「## コマンド」節に、`mokume <口>` の表の行が無い"] }
+        var problems: [String] = []
+        let missing = verbs.subtracting(listed).sorted()
+        if !missing.isEmpty { problems.append("usageEntry にあってガイドに無い: \(missing.joined(separator: ", "))") }
+        let extra = listed.subtracting(verbs).sorted()
+        if !extra.isEmpty { problems.append("ガイドにあって usageEntry に無い: \(extra.joined(separator: ", "))") }
+        return problems
+    }
+
+    /// 利用ガイドの表は `usageEntry` の手書きの写しなので、口を足した PR が表を直し忘れても気付けない
+    /// (#4276 では `replay` が抜けていた)。**口の集合は `Command.Verb` の値から引く** — 検査の側に
+    /// 写しを持たない。
+    @Test("利用ガイドのコマンド表は、案内に並ぶ口 (help を除く) と同じ口を並べる")
+    func theGuideTableListsTheVerbsTheUsageLists() throws {
+        let guide = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()  // MokumeCLITests
+                .deletingLastPathComponent()  // Tests
+                .deletingLastPathComponent()  // リポジトリ直下
+                .appendingPathComponent("docs/guide.md"),
+            encoding: .utf8)
+        let problems = Self.guideTableProblems(guide, verbs: Self.verbsTheGuideLists)
+        #expect(problems.isEmpty, "\(problems.joined(separator: " / "))")
+    }
+
+    @Test("表の読み方: 抜けた口と余る口をどちらも名指し、節の外の行と表の無い節は数えない")
+    func theGuideTableReadingNamesBothDirections() {
+        let verbs: Set<String> = ["run", "replay"]
+        let table = "| コマンド | |\n| --- | --- |\n| `mokume run` | 実行 |\n"
+        let guide = { (rows: String) in
+            "# 案内\n\n## コマンド\n\n\(table)\(rows)\n### 小節\n\n## 次の節\n\n| `mokume foo` | 外 |\n"
+        }
+        #expect(Self.guideTableProblems(guide("| `mokume replay <record>` | 流す |\n"), verbs: verbs).isEmpty)
+        #expect(Self.guideTableProblems(guide(""), verbs: verbs) == ["usageEntry にあってガイドに無い: replay"])
+        #expect(
+            Self.guideTableProblems(guide("| `mokume replay` | 流す |\n| `mokume foo` | 余り |\n"), verbs: verbs)
+                == ["ガイドにあって usageEntry に無い: foo"])
+        #expect(
+            Self.guideTableProblems("## コマンド\n\n文だけ\n", verbs: verbs)
+                == ["利用ガイドの「## コマンド」節に、`mokume <口>` の表の行が無い"])
+        #expect(Self.guideTableProblems("# 案内\n", verbs: verbs) == ["利用ガイドに「## コマンド」節が無い"])
+    }
 }
