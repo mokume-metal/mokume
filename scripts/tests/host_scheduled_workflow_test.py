@@ -16,7 +16,9 @@
   4. 起票の job は、artifact の名前と記録の綴りを tsan / Makefile と揃えて読む
   5. exit test (`#expect(processExitsWith:)`) を持つ検査は、どれも Makefile の TSAN_SKIP に
      載る — TSan の下では子が中身を走らせずに止まり、`.failure` を期待する検査は偽って緑に
-     なる (#3220 の実測)。足した exit test を TSAN_SKIP に載せ忘れると、ここが赤になる
+     なる (#3220 の実測)。足した exit test を TSAN_SKIP に載せ忘れると、ここが赤になる。
+     確保を数える検査 (`ThreadAllocations.count`) も同じ — TSan の確保器は libmalloc の確保の口を
+     通らず数えられない (#4291)
   6. 変異の mutation (#3221) は macos-26 で、固定の束と前回の commit からの範囲を、期限
      (job の timeout-minutes と mutate.py の --budget) つきで回す。持つ権限は読むだけ
      (`issues: read`) で、continue-on-error を持たない。記録が読めない回は要約の段が赤にする
@@ -49,8 +51,8 @@ def tsan_skip(makefile):
     return m.group(1).replace("\\\n", " ").split()
 
 
-def exit_tests(root):
-    """exit test を持つ (Suite の型名, 関数名) の集合。関数は宣言の後で最初に出たものに帰す。"""
+def tests_using(root, marker):
+    """`marker` を含む行を持つ (Suite の型名, 関数名) の集合。行は直前に宣言した関数に帰す。"""
     found = set()
     for path in root.rglob("*.swift"):
         suite = function = None
@@ -61,7 +63,7 @@ def exit_tests(root):
             m = re.search(r"\bfunc (\w+)\(", line)
             if m:
                 function = m.group(1)
-            if "processExitsWith" in line and suite and function:
+            if marker in line and suite and function:
                 found.add((suite, function))
     return found
 
@@ -230,16 +232,18 @@ class HostScheduledWorkflowTest(unittest.TestCase):
         # schedule と dispatch が重なっても、本文の更新が失われず Issue が二重に立たない (指摘 8)
         self.assertRegex(report, r"(?m)^    concurrency:\n      group: mutation-report\n      cancel-in-progress: false\s*$")
 
-    def test_exit_test_は_TSan_の下から外す(self):
+    def test_exit_test_と確保を数える検査は_TSan_の下から外す(self):
         skip = tsan_skip(MAKEFILE.read_text(encoding="utf-8"))
-        found = exit_tests(TESTS)
-        self.assertTrue(found, "Tests/ に exit test が 1 つも見つからない — 読み方が壊れている")
-        missing = sorted(
-            f"{suite}/{function}"
-            for suite, function in found
-            if f"{suite}/{function}" not in skip and f"{suite}/" not in skip
-        )
-        self.assertEqual(missing, [], "Makefile の TSAN_SKIP に足す (理由は TSAN_SKIP の上)")
+        for what, marker in [("exit test", "processExitsWith"), ("確保を数える検査", "ThreadAllocations.count")]:
+            with self.subTest(what):
+                found = tests_using(TESTS, marker)
+                self.assertTrue(found, f"Tests/ に{what}が 1 つも見つからない — 読み方が壊れている")
+                missing = sorted(
+                    f"{suite}/{function}"
+                    for suite, function in found
+                    if f"{suite}/{function}" not in skip and f"{suite}/" not in skip
+                )
+                self.assertEqual(missing, [], "Makefile の TSAN_SKIP に足す (理由は TSAN_SKIP の上)")
 
     def test_TSAN_SKIP_の読み方(self):
         text = "TSAN_SKIP := A/ \\\n\tB/c \\\n\tD/e\n\nNEXT := x\n"
