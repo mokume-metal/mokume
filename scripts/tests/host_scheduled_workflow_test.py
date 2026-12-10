@@ -51,16 +51,23 @@ def tsan_skip(makefile):
     return m.group(1).replace("\\\n", " ").split()
 
 
+# Suite の宣言。属性 (`@MainActor`・`@Suite(…)`) と修飾子が同じ行に前置きされてもよい
+SUITE = re.compile(
+    r"^(?:@[\w.]+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|internal|fileprivate|private|nonisolated|final)\s+)*"
+    r"(?:class|struct|extension|enum|actor) (\w+)")
+
+
 def tests_using(root, marker):
     """`marker` を含む行を持つ (Suite の型名, 関数名) の集合。行は直前に宣言した関数に帰す。"""
     found = set()
     for path in root.rglob("*.swift"):
         suite = function = None
         for line in path.read_text(encoding="utf-8").splitlines():
-            m = re.match(r"^(?:final class|struct|class) (\w+)", line)
+            m = SUITE.match(line)
             if m:
                 suite = m.group(1)
-            m = re.search(r"\bfunc (\w+)\(", line)
+            m = re.search(r"\bfunc (\w+)[(<]", line)
             if m:
                 function = m.group(1)
             if marker in line and suite and function:
@@ -244,6 +251,19 @@ class HostScheduledWorkflowTest(unittest.TestCase):
                     if f"{suite}/{function}" not in skip and f"{suite}/" not in skip
                 )
                 self.assertEqual(missing, [], "Makefile の TSAN_SKIP に足す (理由は TSAN_SKIP の上)")
+
+    def test_検査の帰属の読み方(self):
+        source = (
+            "@MainActor struct A {\n    func a() { x.processExitsWith }\n}\n"
+            "@Suite(\"b\", .serialized) final class B {\n    func b<T>(_: T) {\n        x.processExitsWith\n    }\n}\n"
+            "nonisolated struct C {\n    func c() { x.processExitsWith }\n}\n"
+            "extension D {\n    @Test func d() async throws { x.processExitsWith }\n}\n"
+        )
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "X.swift").write_text(source, encoding="utf-8")
+            self.assertEqual(tests_using(Path(root), "processExitsWith"),
+                             {("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")})
 
     def test_TSAN_SKIP_の読み方(self):
         text = "TSAN_SKIP := A/ \\\n\tB/c \\\n\tD/e\n\nNEXT := x\n"
