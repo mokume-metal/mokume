@@ -544,6 +544,9 @@ TEST_TSAN_ARGS ?=
 #       TSan は合図の受け口を、受けた糸の次の intercept 呼び出しまで遅らせる。受けた主糸は
 #       ExitWait.wait() (DispatchSemaphore) で止まったままなので、受け口は子が安全網で落とされた後に
 #       走り、そこで撃つ kill は ESRCH になる (#3234 の実測)。errno とは別の原因で、TSan の下では戻せない
+#   確保を数える検査 (ThreadAllocations) … TSan の確保器が malloc を横取りし、libmalloc の確保の口
+#       (malloc_logger) を通らないので数えられない (#4291)。数える口は TSan の下で nil を返し、ここへの
+#       足し忘れは「確保を数える口が無い」で赤になる。ThreadAllocations を使う検査を足したらここにも足す
 #
 # 綴りは swift test --skip の正規表現で、`<Suite>/<関数>` に当てる
 TSAN_SKIP := SecondRunTests/ \
@@ -552,7 +555,11 @@ TSAN_SKIP := SecondRunTests/ \
 	WarningDigestTests/standardErrorStillGetsOneLine \
 	RunCommandTests/aStopSignalTakesTheSketchDownToo \
 	RenderCommandTests/aSigintToTheToolStopsTheChild \
-	ScratchOwnerTests/theSharedOwnerCleansUpWhenTheProcessEnds
+	ScratchOwnerTests/theSharedOwnerCleansUpWhenTheProcessEnds \
+	MIDIControllersTests/settingAndSendingDoesNotAllocate \
+	MIDIControllersTests/receivingControlChangesDoesNotAllocate \
+	StandardInputEventsTests/readingAnIdlePipeDoesNotAllocate \
+	SerialTests/drainingDoesNotAllocate
 
 test-tsan: ## ThreadSanitizer で組んだ検査を回す (ホストの定期の job が走らせる。ci-check には含まれない)
 	@mkdir -p .build
