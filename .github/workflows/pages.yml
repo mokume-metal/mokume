@@ -58,7 +58,7 @@ jobs:
     runs-on: macos-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
 
@@ -106,15 +106,36 @@ jobs:
         with:
           path: _site
 
+      # **公開は 1 回だけやり直す** (#4274)。deploy-pages は GitHub 側の一時的な誤り
+      # (`Fetching artifact metadata failed`・`No artifacts named "github-pages"`) で落ちる
+      # ことがあり、組み立ては通っていても、次に main へ push が来るまで古い公開が配られ続けた。
+      # 1 回目は continue-on-error で抜け、落ちたときだけ少し待って同じ artifact をもう 1 度
+      # 配る。2 回目も落ちればジョブは赤になる。外のスクリプトで包まず段の並びで済ませるのは、
+      # native の if: と outcome だけで足り、道具を増やさないため (ADR-0008 決定 5)。
+      # 待つのは、誤りが artifact の読み出しの側にあり、間を置かずに引き直すと同じ誤りを
+      # 踏みうるため
       - name: 公開する
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: 公開をやり直す前に待つ
+        if: steps.deployment.outcome == 'failure'
+        run: |
+          echo "1 回目の公開が落ちた — 60 秒待ってもう 1 度配る (#4274)" >&2
+          sleep 60
+
+      - name: 公開をやり直す
+        id: deployment-retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
 
       # **ビルドの緑は公開の緑ではない。** 組み上がったものと公開されたものは別の
-      # 事実なので、公開先を実際に引いて中身を確かめる (#478 の落とし穴)
+      # 事実なので、公開先を実際に引いて中身を確かめる (#478 の落とし穴)。
+      # 引く先は、やり直したならやり直した公開のもの
       - name: 公開されたものを引いて確かめる
         env:
-          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+          PAGE_URL: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url }}
         run: |
           url="$(printf '%s' "$PAGE_URL" | sed -E 's#/+$##')"
           echo "引く先: $url"
