@@ -76,8 +76,8 @@ package struct ReplayRecord {
 
     /// 型を決めずに持つ JSON の値。入れ物の値の型へは ``decoded(as:)`` で読み直す。
     ///
-    /// 整数は 64 bit のまま持つ (`Double` を経ると 2⁵³ を越える桁が落ちる)。有限でない数は、記録が書いた文字列
-    /// (`"nan"`・`"inf"`・`"-inf"`) のまま持ち、読み直すときに数へ戻す。
+    /// 整数は 64 bit のまま持つ (`Double` を経ると 2⁵³ を越える桁が落ちる)。負の 0 は符号を保つ。有限でない数は、
+    /// 記録が書いた文字列 (`"nan"`・`"inf"`・`"-inf"`) のまま持ち、読み直すときに数へ戻す。
     indirect enum Fragment: Codable, Equatable {
         case null
         case bool(Bool)
@@ -95,7 +95,12 @@ package struct ReplayRecord {
             } else if let value = try? container.decode(Bool.self) {
                 self = .bool(value)
             } else if let value = try? container.decode(Int64.self) {
-                self = .integer(value)
+                // `-0` と `-0.0` も整数の 0 として読めるので、負の 0 は数として持つ (整数を経ると符号が落ちる)
+                if value == 0, let number = try? container.decode(Double.self), number.sign == .minus {
+                    self = .number(number)
+                } else {
+                    self = .integer(value)
+                }
             } else if let value = try? container.decode(UInt64.self) {
                 self = .unsigned(value)
             } else if let value = try? container.decode(String.self) {

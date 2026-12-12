@@ -280,6 +280,17 @@ struct ReplayExternalFormatTests {
         #expect(throws: (any Error).self) { try fragments[5].decoded(as: Int.self) }
     }
 
+    @Test("負の 0 は符号を保ったまま読み直す。整数の 0 は整数のまま")
+    func negativeZeroKeepsItsSign() throws {
+        typealias Fragment = ReplayRecord.Fragment
+        // 止まっているゲームパッドの縦軸は、下向きに読み替えた -0 で届く。符号が落ちると、文字列にした値が記録と食い違う
+        let fragments = try JSONDecoder().decode([Fragment].self, from: Data("[-0,0,-0.0]".utf8))
+        #expect(try fragments[0].decoded(as: Float.self).sign == .minus)
+        #expect(try fragments[2].decoded(as: Double.self).sign == .minus)
+        #expect(fragments[1] == .integer(0))
+        #expect(try fragments[1].decoded(as: Float.self).sign == .plus)
+    }
+
     // MARK: - 差し出された値の置き場
 
     @Test("記録する係は、回を閉じても差し出された値の置き場を確保し直さない。書く値は回ごとのまま")
