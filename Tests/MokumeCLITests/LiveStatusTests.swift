@@ -3,6 +3,7 @@
 
 import Foundation
 import MokumeCore
+import MokumeDiagnostics
 import Testing
 
 @testable import MokumeCLI
@@ -419,5 +420,180 @@ nonisolated struct LiveConsoleTests {
         let afterLegacy = out.components(separatedBy: "Rate: 60.0 fps").last ?? ""
         #expect(!afterLegacy.contains(Self.starting))
         #expect(afterLegacy.contains("粒子 1\nRebuilt\n"))
+    }
+}
+
+@Suite("状態欄を書く列 — バイトと再開")
+nonisolated struct LiveRegionBytesTests {
+    @Test("\\r\\n で終わる出力は行が閉じたとみなし、状態欄を描き直せる")
+    func crlfClosesTheLine() {
+        var region = LiveRegion()
+        _ = region.write("粒子 1\r\n", from: .child(7), columns: 80)
+        #expect(region.partialOwner == nil)
+        #expect(region.draw(LiveRegionTests.lines, columns: 80) != "")
+    }
+
+    @Test("UTF-8 として正しくないバイトも、そのまま流す")
+    func passesInvalidUTF8() {
+        var region = LiveRegion()
+        let out = region.write([0xFF, 0x6F, 0x6B, 0x0A], from: .child(7), columns: 80)
+        #expect(out == [0xFF, 0x6F, 0x6B, 0x0A])
+    }
+
+    @Test("忘れた状態欄は消さない")
+    func forgetDoesNotErase() {
+        var region = LiveRegion()
+        _ = region.draw(LiveRegionTests.lines, columns: 80)
+        region.forget()
+        #expect(region.erase(columns: 80) == "")
+        #expect(region.draw(LiveRegionTests.lines, columns: 80).hasPrefix(LiveRegion.wrapOff))
+    }
+}
+
+@Suite("端末の持ち主 — 崩れ方")
+nonisolated struct LiveConsoleFallbackTests {
+    static let starting = LiveConsoleTests.starting
+    static func record(pid: Int32, frames: Int = 0) -> TerminalStatusRecord {
+        TerminalStatusRecord(pid: pid, frames: frames, frameRate: frames > 0 ? 60 : nil, declaredFrameRate: 60)
+    }
+
+    @Test("子の擬似端末を開けなければ、持ち主ごと畳み、以後は描かずに行をそのまま書く")
+    func closesWhenTheChildTerminalCannotOpen() {
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            #expect(console.openTerminal(using: { _, _ in nil }) == nil)
+            console.advance(now: 100)
+            console.say("Done")
+            #expect(console.openTerminal() == nil)
+        }
+        #expect(out.hasSuffix(LiveRegion.eraseBelow + "Done\n"))
+        #expect(out.components(separatedBy: Self.starting).count == 2)
+    }
+
+    @Test("書き換えの行を書いた子も、答えたら状態欄に戻す")
+    func answerLiftsLegacy() {
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.child("\r\u{1B}[2Kloading…", from: 7)
+            console.child("\n", from: 7)
+            console.answered(Self.record(pid: 7), from: 7)
+        }
+        let afterAnswer = out.components(separatedBy: "loading…").last ?? ""
+        #expect(afterAnswer.contains(Self.starting))
+    }
+
+    @Test("\\r\\n は書き換えではない")
+    func crlfIsNotARewrite() {
+        #expect(!LiveConsole.rewritesLine(Array("粒子\r\n".utf8)))
+        #expect(LiveConsole.rewritesLine(Array("\rRate".utf8)))
+        #expect(LiveConsole.rewritesLine(Array("a\r".utf8)))
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.child("粒子 1\r\n", from: 7)
+        }
+        #expect(out.contains("粒子 1\r\n" + LiveRegion.wrapOff + Self.starting))
+    }
+
+    @Test("起こしてから答えない子は、待つ秒数を過ぎたら描かず、遅れて答えれば戻す")
+    func silentChildHidesTheRegion() {
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.terminalLaunched(pid: 7, at: 0)
+            console.advance(now: LiveConsole.answerGrace - 0.5)
+            console.child("before\n", from: 7)
+            console.advance(now: LiveConsole.answerGrace)
+            console.child("silent\n", from: 7)
+            console.child("still\n", from: 7)
+            console.answered(Self.record(pid: 7), from: 7)
+        }
+        #expect(out.contains("before\n" + LiveRegion.wrapOff + Self.starting))
+        // 待つ秒数を過ぎた後は、子の行の間に状態欄を挟まない
+        #expect(out.contains("silent\nstill\n"))
+        #expect(out.hasSuffix("still\n" + LiveRegion.wrapOff + Self.starting + LiveRegion.wrapOn + LiveRegion.eraseBelow))
+    }
+
+    @Test("止められて戻ったら、前の状態欄を消さずに描き直す")
+    func resumeDoesNotEraseAbove() {
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.child("marker\n", from: 7)
+            console.resumed()
+        }
+        let afterResume = out.components(separatedBy: "marker\n").last ?? ""
+        // 戻った後の描き直しは、前の状態欄を消さずに今の位置から描く。消すのは閉じるときだけ
+        let drawn = LiveRegion.wrapOff + Self.starting + LiveRegion.wrapOn
+        #expect(afterResume == drawn + drawn + LiveRegion.eraseBelow)
+    }
+
+    @Test("書き込みが詰まったら待って書き切り、書けなければ折り返しだけ戻す")
+    func writeAllRecovers() {
+        var calls: [String] = []
+        var results: [LiveConsole.WriteResult] = [.failure(EAGAIN), .success(3), .failure(EINTR), .success(2)]
+        LiveConsole.writeAll(
+            Array("hello".utf8),
+            write: { chunk in
+                calls.append(String(decoding: chunk, as: UTF8.self))
+                return results.removeFirst()
+            }, waitWritable: { true })
+        #expect(calls == ["hello", "hello", "lo", "lo"])
+
+        var written: [String] = []
+        LiveConsole.writeAll(
+            Array((LiveRegion.wrapOff + "row" + LiveRegion.wrapOn).utf8),
+            write: { chunk in
+                let text = String(decoding: chunk, as: UTF8.self)
+                written.append(text)
+                return text == LiveRegion.wrapOn ? .success(chunk.count) : .failure(EIO)
+            }, waitWritable: { false })
+        #expect(written.last == LiveRegion.wrapOn)
+    }
+
+    @Test("道具の中のライブラリの注意は、状態欄の上へ流れ、閉じたら戻る")
+    func routesDiagnostics() {
+        let out = LiveConsoleTests.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.routeDiagnostics()
+            Diagnostics.warn("状態欄の検査")
+        }
+        #expect(out.contains("mokume: 状態欄の検査\n" + LiveRegion.wrapOff + Self.starting))
+    }
+}
+
+@Suite("子の擬似端末")
+nonisolated struct ChildTerminalTests {
+    @Test("両端を exec で閉じ、孫の答えは捨て、子の出力はバイトのまま流す")
+    func readsAChild() throws {
+        let pipe = Pipe()
+        let console = LiveConsole(
+            board: StatusBoard(verb: .run, configuration: "release"),
+            output: pipe.fileHandleForWriting.fileDescriptor, columns: 80,
+            style: .init(color: false, unicode: true))
+        let terminal = try #require(console.openTerminal())
+        #expect(fcntl(terminal.master, F_GETFD) & FD_CLOEXEC != 0)
+        let slave = try #require(terminal.slaveDescriptor)
+        #expect(fcntl(slave, F_GETFD) & FD_CLOEXEC != 0)
+
+        let own = #"{"declaredFrameRate":60,"frameRate":60,"frames":3,"pid":%d,"schemaVersion":1}"#
+        let foreign = #"{"declaredFrameRate":60,"frameRate":60,"frames":99,"pid":1,"schemaVersion":1}"#
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = [
+            "-c",
+            "printf '\\033]5113;\(own)\\007' $$; printf '\\033]5113;\(foreign)\\007'; printf '\\377ok\\n'",
+        ]
+        terminal.attach(to: process)
+        try process.run()
+        terminal.launched(pid: process.processIdentifier)
+        console.update { $0.launched(pid: process.processIdentifier) }
+        process.waitUntilExit()
+        #expect(terminal.waitUntilDrained(timeout: 10))
+        let board = console.board
+        console.close()
+        try? pipe.fileHandleForWriting.close()
+        let out = pipe.fileHandleForReading.readDataToEndOfFile()
+
+        #expect(board.children[process.processIdentifier]?.last?.frames == 3)
+        #expect(out.range(of: Data([0xFF, 0x6F, 0x6B, 0x0A])) != nil)
+        #expect(out.range(of: Data("5113".utf8)) == nil)
     }
 }

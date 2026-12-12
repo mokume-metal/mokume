@@ -38,9 +38,24 @@ public nonisolated enum Diagnostics {
     /// 標準エラーの 1 行は MCP から読めないので、スケッチが出力した警告を `observe` で辿れるようにする。
     /// 出力する側は呼び出し側のまま — 文面と頻度は変わらない。
     public static func warn(_ message: String) {
-        FileHandle.standardError.write(Data("\(prefix): \(message)\n".utf8))
+        let line = "\(prefix): \(message)"
+        if let writer = standardErrorWriter.withLock({ $0 }) {
+            writer(line)
+        } else {
+            FileHandle.standardError.write(Data((line + "\n").utf8))
+        }
         (digest ?? sharedDigest).record(message)
     }
+
+    /// 標準エラーへの 1 行を、別の書き手へ回す。`nil` で戻す。
+    ///
+    /// 道具 (`mokume run` など) が端末の出力の下に状態欄を描く間だけ使う — 端末へ直に書くと、
+    /// 状態欄の行と混ざる (#3423)。渡す行に改行は付かない。
+    package static func routeStandardError(_ writer: (@Sendable (String) -> Void)?) {
+        standardErrorWriter.withLock { $0 = writer }
+    }
+
+    private static let standardErrorWriter = Locked<(@Sendable (String) -> Void)?>(nil)
 
     /// 検査が自分の溜め場を差す先。差していなければ ``sharedDigest``。
     ///
@@ -189,5 +204,21 @@ public nonisolated enum Diagnostics {
             return offset == 0 ? key.stringValue : ".\(key.stringValue)"
         }
         return " (at \(spelled.joined()))"
+    }
+}
+
+/// 鍵つきの値。基盤層は他のモジュールに頼らないので、`NSLock` で持つ。
+///
+/// `@unchecked Sendable` の根拠: `value` は `lock` を取っている間にだけ触る。
+private nonisolated final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&value)
     }
 }

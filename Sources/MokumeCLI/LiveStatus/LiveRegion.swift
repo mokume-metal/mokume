@@ -24,6 +24,9 @@ import Foundation
 /// そのまま出し、**改行が来るまで状態欄を描かない**。古いライブラリの子はこれで、自分の速さの行を
 /// 書き換え続ける今までの表示になる。別の書き手が書くときは、書き換えの行 (`\r` を含む) なら消し、
 /// そうでなければ改行で閉じてから書く。
+///
+/// 書き手の出力はバイトのまま扱う。UTF-8 として読み直さない (不正な列を U+FFFD に変えない) し、
+/// `\r\n` を 1 つの文字にまとめて改行を数え損ねることもない。
 nonisolated struct LiveRegion {
     /// 書き手。道具自身と、子ごとの擬似端末。
     enum Source: Hashable {
@@ -46,6 +49,14 @@ nonisolated struct LiveRegion {
 
     /// 状態欄を描いているか。
     var isDrawn: Bool { !drawn.isEmpty }
+
+    /// 描いた状態欄を、消さずに忘れる。端末の上で別のものが書かれた後 (止められて再開した後の
+    /// シェルの行) に、その上を消さないため。改行の無い断片も、もう続きではないので手放す。
+    mutating func forget() {
+        drawn = []
+        partialOwner = nil
+        partialRewrites = false
+    }
 
     /// 描いている状態欄を消す列。桁数は**いまの**幅。
     mutating func erase(columns: Int) -> String {
@@ -72,31 +83,39 @@ nonisolated struct LiveRegion {
     /// 書き手の出力を書く列 (状態欄は消すだけで描き直さない — 呼び手が続けて ``draw(_:columns:)``)。
     ///
     /// 改行で終わらない残りは改行の無い断片として持つ。道具の行は呼び手が改行で閉じて渡す。
-    mutating func write(_ text: String, from source: Source, columns: Int) -> String {
-        guard !text.isEmpty else { return "" }
-        var out = erase(columns: columns)
+    mutating func write(_ bytes: [UInt8], from source: Source, columns: Int) -> [UInt8] {
+        guard !bytes.isEmpty else { return [] }
+        var out = Array(erase(columns: columns).utf8)
         if let owner = partialOwner, owner != source {
-            out += partialRewrites ? Self.eraseLine : "\n"
+            out += Array((partialRewrites ? Self.eraseLine : "\n").utf8)
             partialOwner = nil
             partialRewrites = false
         }
-        out += text
-        if let lastNewline = text.lastIndex(of: "\n") {
-            let rest = text[text.index(after: lastNewline)...]
+        out += bytes
+        if let lastNewline = bytes.lastIndex(of: Self.lineFeed) {
+            let rest = bytes[(lastNewline + 1)...]
             if rest.isEmpty {
                 partialOwner = nil
                 partialRewrites = false
             } else {
                 partialOwner = source
-                partialRewrites = rest.contains("\r")
+                partialRewrites = rest.contains(Self.carriageReturn)
             }
         } else {
             if partialOwner == nil { partialRewrites = false }
             partialOwner = source
-            partialRewrites = partialRewrites || text.contains("\r")
+            partialRewrites = partialRewrites || bytes.contains(Self.carriageReturn)
         }
         return out
     }
+
+    /// ``write(_:from:columns:)`` を文字列で。道具の行と検査が使う。
+    mutating func write(_ text: String, from source: Source, columns: Int) -> String {
+        String(decoding: write(Array(text.utf8), from: source, columns: columns), as: UTF8.self)
+    }
+
+    static let lineFeed = UInt8(ascii: "\n")
+    static let carriageReturn = UInt8(ascii: "\r")
 
     /// 終わる列。状態欄を消し、改行の無い断片が残っていれば改行で閉じる (書き換えの行なら消す)。
     mutating func close(columns: Int) -> String {

@@ -12,7 +12,10 @@ import MokumeCore
 /// (`run` は道具の端末、`watch` は道具のウィンドウの管)。
 ///
 /// 出力の後処理 (`OPOST`) を切ってあるので、子の `\n` はそのまま届き、道具が本当の端末へ書くときに
-/// 端末の側で `\r\n` になる。
+/// 端末の側で `\r\n` になる。子の出力はバイトのまま端末へ流す (UTF-8 として読み直さない)。
+///
+/// どちらの端も `FD_CLOEXEC` で開く。同じ時に別の `Process` が起きても子の端を継がず、子が終われば
+/// 読み終わる。子へは `Process` が標準出力・標準エラーへ複製して渡すので、子の側には効かない。
 ///
 /// `@unchecked Sendable` の根拠: 読み手の状態 (`stream`・`carry`・`pid`) は自分の列 (`queue`) でだけ触る。
 /// `slave` は起こす前後に呼び手の糸でだけ触る。
@@ -25,8 +28,8 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
     private let queue = DispatchQueue(label: "mokume.child-terminal")
     private var source: (any DispatchSourceRead)?
     private var stream = StatusStream()
-    /// UTF-8 の途中で割れた末尾。
-    private var carry = Data()
+    /// UTF-8 の途中で割れた末尾 (別の書き手の行が文字の途中に挟まらないように持ち越す)。
+    private var carry: [UInt8] = []
     private var pid: Int32 = 0
     /// 読み終えた (書き手が全部閉じた) ときに立つ。
     private let drained = DispatchSemaphore(value: 0)
@@ -41,11 +44,13 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
     static func open(columns: Int, console: LiveConsole) -> ChildTerminal? {
         let master = posix_openpt(O_RDWR | O_NOCTTY)
         guard master >= 0 else { return nil }
-        guard grantpt(master) == 0, unlockpt(master) == 0, let name = ptsname(master) else {
+        guard fcntl(master, F_SETFD, FD_CLOEXEC) == 0, grantpt(master) == 0, unlockpt(master) == 0,
+            let name = ptsname(master)
+        else {
             Darwin.close(master)
             return nil
         }
-        let slave = Darwin.open(name, O_RDWR | O_NOCTTY)
+        let slave = Darwin.open(name, O_RDWR | O_NOCTTY | O_CLOEXEC)
         guard slave >= 0 else {
             Darwin.close(master)
             return nil
@@ -62,6 +67,9 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
         return terminal
     }
 
+    /// 子へ渡す側の記述子 (検査)。起こした後は `nil`。
+    var slaveDescriptor: Int32? { slave?.fileDescriptor }
+
     /// 子の標準出力・標準エラーをこの端末につなぐ。`process.run()` の前に呼ぶ。
     func attach(to process: Process) {
         process.standardOutput = slave
@@ -73,6 +81,7 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
         try? slave?.close()
         slave = nil
         queue.async { self.pid = pid }
+        console?.terminalLaunched(pid: pid)
         let source = DispatchSource.makeReadSource(fileDescriptor: master, queue: queue)
         source.setEventHandler { [weak self] in self?.drain() }
         let master = master
@@ -114,21 +123,23 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
         for piece in pieces {
             switch piece {
             case .text(let data):
-                carry.append(data)
-                let cut = Self.completeUTF8Prefix(carry)
+                carry.append(contentsOf: data)
+                let cut = Self.completeUTF8Prefix(Data(carry))
                 guard cut > 0 else { continue }
-                console?.child(String(decoding: carry.prefix(cut), as: UTF8.self), from: pid)
-                carry = Data(carry.dropFirst(cut))
+                console?.child(Array(carry.prefix(cut)), from: pid)
+                carry = Array(carry.dropFirst(cut))
             case .record(let record):
+                // 名乗りが子と違う答えは、子が起こした孫のもの (頼みの変数を継いでいる)。子の速さではない
+                guard record.pid == pid else { continue }
                 console?.answered(record, from: pid)
             }
         }
     }
 
     private func finish() {
-        if let rest = stream.finish() { carry.append(rest) }
-        if !carry.isEmpty { console?.child(String(decoding: carry, as: UTF8.self), from: pid) }
-        carry = Data()
+        if let rest = stream.finish() { carry.append(contentsOf: rest) }
+        if !carry.isEmpty { console?.child(carry, from: pid) }
+        carry = []
         source?.cancel()
         source = nil
         console?.terminalClosed(self, pid: pid)
