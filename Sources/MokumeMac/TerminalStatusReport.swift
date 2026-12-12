@@ -19,6 +19,10 @@ nonisolated package enum TerminalStatusReport {
     /// このプロセスが答えるか。**環境を読むのはここだけ。**
     static var requested: Bool { requested(environment: ProcessInfo.processInfo.environment) }
 
+    /// 答える間隔 (秒)。速さの推移は道具が 1 秒ごとに積むので、ここが細かいのは `render` の
+    /// フレームの数と、状態の移り (1 枚目を描いた) を早く届けるためだけ。
+    static let interval: TimeInterval = 0.25
+
     /// 1 回分の答え。
     static func record(frames: Int, frameRate: Double?, declaredFrameRate: Int) -> String {
         TerminalStatusRecord(

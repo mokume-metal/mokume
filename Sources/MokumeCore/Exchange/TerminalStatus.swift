@@ -3,7 +3,7 @@
 
 import Foundation
 
-/// 道具の端末の状態欄へ、走っているスケッチが渡す 1 秒ごとの答え (`Schemas/terminal-status.schema.json`)。
+/// 道具の端末の状態欄へ、走っているスケッチが 0.25 秒ごとに渡す答え (`Schemas/terminal-status.schema.json`)。
 ///
 /// **運ぶ経路は子の標準出力そのもの**で、道具が子ごとに開いた擬似端末を通る。答えは端末の制御列
 /// (OSC: `ESC ] 5113 ; <JSON> BEL`) に包む。経路が子ごとなので、届いた答えがどの子のものかを照合する

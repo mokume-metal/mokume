@@ -258,6 +258,17 @@ nonisolated struct StatusBoardTests {
         #expect(stale[1].text == "Rate: no answer from the sketch (release)")
     }
 
+    @Test("答えが 1 秒より細かく届いても、推移の 1 文字は 1 秒を表す")
+    func historySamplesOncePerSecond() {
+        var board = StatusBoard(verb: .run, configuration: "release")
+        board.launched(pid: 5)
+        for quarter in 0..<8 {
+            board.answered(Self.record(pid: 5, frames: 60 + quarter, rate: 60), from: 5, at: 10 + Double(quarter) * 0.25)
+        }
+        let rate = board.lines(columns: 80, now: 12, tick: 0, style: Self.plain)[1].text
+        #expect(rate.filter { "▁▂▃▄▅▆▇█".contains($0) }.count == 2)
+    }
+
     @Test("どの行も幅に収まる", arguments: [120, 80, 40, 12])
     func fitsColumns(columns: Int) {
         var board = StatusBoard(verb: .watch, configuration: "release")

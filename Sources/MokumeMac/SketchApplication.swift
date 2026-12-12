@@ -1002,7 +1002,9 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
             fflush(stdout)
         }
         report(self)
-        frameRateNotice = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        frameRateNotice = Timer.scheduledTimer(
+            withTimeInterval: TerminalStatusReport.interval, repeats: true
+        ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 report(self)

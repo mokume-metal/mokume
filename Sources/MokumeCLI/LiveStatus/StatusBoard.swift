@@ -57,7 +57,12 @@ nonisolated struct StatusBoard: Sendable {
         var last: TerminalStatusRecord?
         /// 最後に答えが届いた時刻 (単調な時計の秒)。
         var answeredAt: Double?
+        /// 推移に最後に積んだ時刻 (単調な時計の秒)。
+        var sampledAt: Double?
     }
+
+    /// 推移に積む間隔 (秒)。答えはこれより細かく届くが、推移の 1 文字は 1 秒を表す。
+    static let sampleInterval = 1.0
 
     let verb: Verb
     /// 速さの行に添える構成。`nil` なら速さの行を出さない (`render`)。
@@ -186,7 +191,10 @@ nonisolated struct StatusBoard: Sendable {
         var child = children[pid] ?? Child(number: max(1, latestBuild))
         if child.history == nil { child.history = FrameRateNotice.History(declaredFrameRate: record.declaredFrameRate) }
         // 1 枚目より前の答えは速さを持たない (まだ回っていない) ので、推移に欠測として積まない
-        if record.frames > 0 { child.history?.record(rate: record.frameRate, at: time) }
+        if record.frames > 0, child.sampledAt.map({ time - $0 >= Self.sampleInterval * 0.9 }) ?? true {
+            child.history?.record(rate: record.frameRate, at: time)
+            child.sampledAt = time
+        }
         child.last = record
         child.answeredAt = time
         children[pid] = child
