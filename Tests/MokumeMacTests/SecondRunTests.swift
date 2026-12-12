@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import ObjectiveC
 import Testing
 
 @testable import MokumeCore
@@ -115,9 +116,9 @@ struct SecondRunTests {
         report.surface(result)
     }
 
-    /// **1 つ目をウィンドウを持たない経路 (`.accessory`) で走らせる。** 2 つ目はウィンドウを開く経路
-    /// (`.regular`) なので、活動の方針を決め直せば変わったことが見える — 両方がウィンドウを開く経路だと、
-    /// 決め直しても同じ値で、検査が見逃す。
+    /// **1 つ目をウィンドウを持たない経路 (`.accessory`) で走らせる** — 書き出しが決めた枚数を描き終えると、
+    /// 1 つ目が自分で終わる。活動の方針は読み返さず、2 つ目が `setActivationPolicy:` を呼んだかを数える
+    /// (``SecondRunChild/policiesSet(during:)``)。
     @Test("2 つ目の run() は、delegate と活動の方針を 1 つ目のまま残して戻る")
     func secondRunKeepsTheProcessState() async {
         let report = ChildReport()
@@ -251,8 +252,8 @@ struct SecondRunTests {
         // MARK: - 条件 2: delegate と活動の方針が 1 つ目のまま
 
         /// 1 つ目を書き出す経路 (ウィンドウを持たない・`.accessory`) で走らせ、5 枚目で 2 つ目の `run()` を
-        /// 呼ぶ。前後で `NSApp.delegate` と活動の方針を比べる。書き出しが決めた枚数を描き終えると
-        /// 1 つ目が自分で終わる。**戻らない。**
+        /// 呼ぶ。前後で `NSApp.delegate` を比べ、2 つ目の間に活動の方針が据えられたかを数える。書き出しが
+        /// 決めた枚数を描き終えると 1 つ目が自分で終わる。**戻らない。**
         static func checkProcessStateKept() async {
             armDeadline()
             movie = FileManager.default.temporaryDirectory
@@ -276,6 +277,35 @@ struct SecondRunTests {
             }
         }
 
+        /// ``policiesSet(during:)`` が数えている間に `setActivationPolicy:` へ渡った値 (`rawValue`)。呼ばれた順。
+        nonisolated(unsafe) static var policySets: [Int] = []
+
+        /// `body` の間だけ `-[NSApplication setActivationPolicy:]` を数え、渡った値を返す。**方針は読み返して比べない** —
+        /// 負荷の高い機械では、`activationPolicy()` の読みが LaunchServices の側の揺れで数 ms だけ `.prohibited` を返し、
+        /// 誰も据えていないのに変わって見える (`NSRunningApplication.current` の方針と `isFinishedLaunching` も同時に
+        /// 揺れる・#4240)。
+        ///
+        /// **数えるのは `body` の間だけで、抜けたら元の実装へ戻す** — 差したまま終わりの経路 (`terminate:`) へ入ると、
+        /// 後始末を待つ返事が届かず、子が期限まで固まる。
+        @MainActor static func policiesSet(during body: () -> Void) -> [Int] {
+            let selector = #selector(NSApplication.setActivationPolicy(_:))
+            guard let method = class_getInstanceMethod(NSApplication.self, selector) else {
+                fail(.cannotStart, "-[NSApplication setActivationPolicy:] が見つからない")
+            }
+            let originalImplementation = method_getImplementation(method)
+            typealias Original = @convention(c) (AnyObject, Selector, Int) -> Bool
+            let original = unsafeBitCast(originalImplementation, to: Original.self)
+            let counting: @convention(block) (AnyObject, Int) -> Bool = { app, policy in
+                policySets.append(policy)
+                return original(app, selector, policy)
+            }
+            policySets = []
+            method_setImplementation(method, imp_implementationWithBlock(counting))
+            body()
+            method_setImplementation(method, originalImplementation)
+            return policySets
+        }
+
         /// 途中で 2 つ目を呼び、前後のプロセス全体の状態を比べる 1 つ目。
         @MainActor final class Watching: Sketch {
             static var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
@@ -285,18 +315,21 @@ struct SecondRunTests {
                 guard frameCount == 5 else { return }
                 let app = NSApplication.shared
                 let delegate = app.delegate
-                let policy = app.activationPolicy()
-                // 2 つ目はウィンドウを開く経路 (`.regular`) で組む — 1 つ目の `.accessory` と違う値を据えうる
-                try? SketchApplication(sketch: Second(), gpu: RenderDevice()).run()
+                // 1 つ目 (書き出す経路) が据えた `.accessory` を据え直して、数える口が効いているかを先に見る
+                // (効いていなければ、数えずに緑になる)
+                let check = SecondRunChild.policiesSet { _ = app.setActivationPolicy(.accessory) }
+                guard check == [NSApplication.ActivationPolicy.accessory.rawValue] else {
+                    SecondRunChild.fail(.cannotStart, "setActivationPolicy: を数えられなかった: \(check)")
+                }
+                let setBySecond = SecondRunChild.policiesSet {
+                    try? SketchApplication(sketch: Second(), gpu: RenderDevice()).run()
+                }
                 SecondRunChild.secondRunReturned = true
                 if app.delegate !== delegate {
                     SecondRunChild.fail(.processStateChanged, "NSApp.delegate が 2 つ目に差し替わった")
                 }
-                // 比べた値をそのまま言う — 読み直すと、落ち着く途中の値で「1 から 1 に変わった」と言いうる
-                let after = app.activationPolicy()
-                if after != policy {
-                    SecondRunChild.fail(
-                        .processStateChanged, "活動の方針が \(policy.rawValue) から \(after.rawValue) に変わった")
+                if !setBySecond.isEmpty {
+                    SecondRunChild.fail(.processStateChanged, "2 つ目の run() が活動の方針を据えた: \(setBySecond)")
                 }
             }
         }
