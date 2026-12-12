@@ -269,7 +269,7 @@ package final class SharedFramePreview {
             let overlay = KnobOverlay(
                 boxes: params.boxes, numbers: { [stage] in stage.numbers }, state: knobState,
                 history: knobHistory, backdrop: .glass,
-                watch: watchRequests.map { requests in { requests.place($0) } })
+                watch: watchRequests == nil ? nil : { [weak self] in self?.pressWatch($0) })
             // 前の面は列が外す
             stage.placeKnobs(overlay)
             knobs = overlay
@@ -293,9 +293,15 @@ package final class SharedFramePreview {
     /// watch の欄に出している状態。欄が無ければ `nil`。**検査から見る。**
     var watchControlsStatus: WatchStatus? { knobs?.watchStatus }
 
-    /// watch の欄のボタンを押す。**検査から呼ぶ。**
+    /// watch の欄のボタンが押された。区画 `watch` へ要求を置く。
+    ///
+    /// 前の要求に見張りがまだ答えていなければ置かず、置かなかったことを 1 行で名乗る (``WatchRequestPlacer/place(_:)``)。
+    /// **検査からも呼ぶ。**
     func pressWatch(_ action: WatchAction) {
-        knobs?.pressWatch(action)
+        guard let watchRequests else { return }
+        if watchRequests.place(action) == .waiting {
+            reportAside(WatchControlsText.waitingLine)
+        }
     }
 
     /// 題に、絵を渡している相手を添える ([ADR-0049] 決定 6・[#3921])。相手が居なければ元の題に戻す。
@@ -326,6 +332,24 @@ package final class SharedFramePreview {
     ///   - spinning: スピナーを出すか。
     public func report(_ line: String?, spinning: Bool) {
         notice.show(line, spinning: spinning)
+    }
+
+    /// 作り直しの状態の外の出来事 (断った要求など) を 1 行で名乗る (#3567)。
+    ///
+    /// **回っている行が出ていれば、印と段数を残したまま行だけを差し替える** — 作り直しや起動はまだ続いているので、印を
+    /// 止めると終わったと読める。回っていなければ ``report(_:spinning:)`` と同じく、回らない行として出す。
+    ///
+    /// - Returns: 回っている印を残したか。残したなら、続いている作業の結果の行が後から上書きする。
+    @discardableResult
+    package func reportAside(_ line: String) -> Bool {
+        if notice.replaceLineKeepingSpinner(line) { return true }
+        notice.show(line, spinning: false)
+        return false
+    }
+
+    /// いま重ねている行と、回っている印・段数。**検査から見る。**
+    var noticeState: (line: String?, spinning: Bool, steps: String?) {
+        (notice.line, !notice.isHidden && notice.isSpinning, notice.steps)
     }
 
     /// 回っている行の横に、組み立ての段数 (`done / total`) を添える (#4121)。

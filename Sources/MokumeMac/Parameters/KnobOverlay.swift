@@ -137,12 +137,6 @@ final class KnobOverlay: NSView {
     /// 無いことを確かめる。
     var watchStatus: WatchStatus? { watchFeed?.status }
 
-    /// watch の欄のボタンを押したのと同じことをする。**検査から呼ぶ** — 押した結果が区画へ要求として置かれるかを、
-    /// ウィンドウを操作せずに確かめる。
-    func pressWatch(_ action: WatchAction) {
-        watchFeed?.place(action)
-    }
-
     /// 面を畳む・開く (#4137)。畳むと開くボタンだけの小さな面になり、左上の留め方は変わらない。
     func setCollapsed(_ collapsed: Bool) {
         guard state.isCollapsed != collapsed else { return }

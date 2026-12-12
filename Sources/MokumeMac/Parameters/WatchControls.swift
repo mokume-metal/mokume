@@ -103,6 +103,11 @@ enum WatchControlsText {
         }
     }
 
+    /// ボタンを押したが、前に置かれた要求に見張りがまだ答えていないので置かなかったときの行 (``WatchRequestPlacer``)。
+    /// 見張りの端末には出ない、プレビューの中だけの出来事なので、行はここで持つ。
+    static let waitingLine =
+        "Not asked — the watcher has not answered the previous request yet. Press again once it has"
+
     /// ウィンドウの題に添える語。**列を畳んでも見える**ように、試聴中はここにも出す。
     static func titleSuffix(_ status: WatchStatus) -> String? {
         status == .notAuditioning ? nil : "Auditioning"

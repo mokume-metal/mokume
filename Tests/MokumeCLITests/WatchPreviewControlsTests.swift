@@ -24,10 +24,16 @@ struct WatchPreviewControlsTests {
 
     /// ボタンを押したのと同じ口で要求を置き、1 拍回して応答を読む。
     private func press(_ action: WatchAction, on harness: Harness) async throws -> (id: String, report: [String: Any]) {
-        let id = try #require(WatchRequestPlacer(facet: harness.session.watchFacet).place(action))
+        let placement = WatchRequestPlacer(facet: harness.session.watchFacet).place(action)
+        guard case .placed(let id) = placement else {
+            Issue.record("置けなかった: \(placement)")
+            throw PlaceFailure()
+        }
         await harness.beat()
         return (id, try harness.report())
     }
+
+    private struct PlaceFailure: Error {}
 
     @Test("ボタンが置いた要求に見張りが答え、入る・送る・出るが外から置いた要求と同じに効く")
     func thePlacedRequestsAreAnswered() async throws {
@@ -149,6 +155,43 @@ struct WatchPreviewControlsTests {
         let declined = try await press(.send, on: harness)
         #expect(declined.report["reason"] as? String == "noTarget")
         #expect(harness.previewLines == [WatchSession.sendDeclinedLine])
+    }
+
+    // MARK: - 作り直しの最中 (反証 1・3)
+
+    @Test("作り直しの最中に断った要求の行は、結末の行の口へ渡す (回る印を止める口へ渡さない)")
+    func refusalsDuringARebuildGoAside() async throws {
+        let harness = try Harness()
+        _ = await harness.save()
+        harness.asideKeepsSpinner = true
+        let building = try await harness.holdBuild()
+        harness.previewLines.removeAll()
+        let left = try await press(.leave, on: harness)
+        #expect(left.report["reason"] as? String == "notAuditioning")
+        let line = WatchSession.declinedLine(action: "leave", reason: .notAuditioning, detail: nil)
+        #expect(harness.asideLines == [line], "\(harness.asideLines)")
+        #expect(!harness.previewLines.contains(line), "回る印を止める口へ出した: \(harness.previewLines)")
+        harness.releaseRebuild()
+        await building.value
+    }
+
+    @Test("要求に答えた拍は、続けて作り直しを待つ間も、答えた時点の状態を押し込んでいる")
+    func theStatusIsPushedRightAfterAnswering() async throws {
+        let harness = try Harness()
+        _ = try #require(await harness.save())
+        guard case .placed = WatchRequestPlacer(facet: harness.session.watchFacet).place(.audition) else {
+            Issue.record("置けなかった")
+            return
+        }
+        harness.statuses.removeAll()
+        // 入る要求と保存を同じ拍で読ませ、その拍を作り直しの門で止める
+        let building = try await harness.holdBuild()
+        #expect(harness.session.isAuditioning)
+        #expect(
+            harness.statuses == [.auditioning(facetsAnsweredBy: .production)],
+            "作り直しを待つ拍が、答えた状態を押し込んでいない: \(harness.statuses)")
+        harness.releaseRebuild()
+        await building.value
     }
 
     @Test("受けた要求には断りの行を足さない")

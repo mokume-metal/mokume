@@ -62,13 +62,52 @@ struct WatchControlsTextTests {
         let facet = try TestScratch.directory("mokume-watch-facet")
         defer { try? FileManager.default.removeItem(at: facet) }
         let placer = WatchRequestPlacer(facet: facet)
-        let first = try #require(placer.place(.send))
+        let first = try placedID(placer.place(.send))
         let request = try readRequest(in: facet)
         #expect(request == ["id": first, "action": "send"])
-        let second = try #require(placer.place(.send))
+        try answer(first, in: facet)
+        let second = try placedID(placer.place(.send))
         #expect(first != second)
         #expect(try readRequest(in: facet)["id"] == second)
     }
+
+    @Test("まだ答えられていない要求があれば上書きせず、答えられたら置く。id の読めない要求は待たない")
+    func thePlacerDoesNotOverwriteAnUnansweredRequest() throws {
+        let facet = try TestScratch.directory("mokume-watch-facet")
+        defer { try? FileManager.default.removeItem(at: facet) }
+        let placer = WatchRequestPlacer(facet: facet)
+        let first = try placedID(placer.place(.audition))
+        #expect(placer.place(.leave) == .waiting)
+        #expect(try readRequest(in: facet) == ["id": first, "action": "audition"], "答えられていない要求を上書きした")
+
+        // 別の要求に答えた応答が残っていても、置かれた要求の答えでなければ待つ
+        try answer("someone-else", in: facet)
+        #expect(placer.place(.leave) == .waiting)
+
+        try answer(first, in: facet)
+        let second = try placedID(placer.place(.leave))
+        #expect(try readRequest(in: facet) == ["id": second, "action": "leave"])
+
+        // 見張りは id の読めない要求に答えないので、待たずに上書きする
+        try AtomicFile.write(Data(#"{"action":"send"}"#.utf8), to: WorkDirectory.requestURL(under: facet))
+        _ = try placedID(placer.place(.send))
+    }
+}
+
+/// 置けた要求の識別子。置けなければ失敗にする。
+private func placedID(_ placement: WatchRequestPlacer.Placement) throws -> String {
+    guard case .placed(let id) = placement else {
+        Issue.record("置けなかった: \(placement)")
+        throw PlacementFailure()
+    }
+    return id
+}
+
+private struct PlacementFailure: Error {}
+
+/// 見張りが `id` に答えたことを演じる (応答を置く)。
+private func answer(_ id: String, in facet: URL) throws {
+    try AtomicFile.write(Data(#"{"id":"\#(id)","accepted":true}"#.utf8), to: WorkDirectory.reportURL(under: facet))
 }
 
 /// 区画 `watch` に置かれた要求を読む。
@@ -138,6 +177,43 @@ struct WatchControlsPreviewTests {
             #expect(preview.watchControlsStatus == .notAuditioning)
             #expect(preview.stage.window?.title == "Bricks — Preview")
             #expect(preview.panelHeight == before)
+        }
+    }
+
+    @Test("前の要求が答えられていないうちに押すと、上書きせずに置かなかったと名乗る")
+    func pressingWhileUnansweredSaysSo() throws {
+        try withFacets { viewport, params, watch in
+            let preview = try SharedFramePreview(
+                gpu: try RenderDevice(), facet: viewport, params: params, watch: watch, title: "待ち")
+            preview.open()
+            defer { preview.close() }
+            preview.pressWatch(.audition)
+            let first = try readRequest(in: watch)
+            preview.pressWatch(.send)
+            #expect(try readRequest(in: watch) == first, "答えられていない要求を上書きした")
+            #expect(preview.noticeState.line == WatchControlsText.waitingLine)
+        }
+    }
+
+    @Test("回っている行が出ていれば、断りの行は印と段数を残して文字だけ差し替える。回っていなければ回らない行で出す")
+    func asideLinesKeepTheSpinner() throws {
+        try withFacets { viewport, params, watch in
+            let preview = try SharedFramePreview(
+                gpu: try RenderDevice(), facet: viewport, params: params, watch: watch, title: "印")
+            preview.open()
+            defer { preview.close() }
+            preview.report("Change spotted — rebuilding…", spinning: true)
+            preview.reportProgress(done: 3, total: 10)
+            #expect(preview.reportAside("Did not leave — the watcher is not auditioning"))
+            let during = preview.noticeState
+            #expect(during.line == "Did not leave — the watcher is not auditioning")
+            #expect(during.spinning, "作り直しの最中に印を止めた")
+            #expect(during.steps == "3 / 10", "作り直しの最中に段数を消した")
+
+            preview.report("Rebuilt", spinning: false)
+            #expect(!preview.reportAside("Not sent — …"))
+            let after = preview.noticeState
+            #expect(after.line == "Not sent — …" && !after.spinning)
         }
     }
 
