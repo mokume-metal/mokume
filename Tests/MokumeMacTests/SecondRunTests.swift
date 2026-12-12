@@ -66,7 +66,7 @@ struct SecondRunTests {
         let result = await #expect(
             processExitsWith: .success, observing: [\.standardErrorContent], Self.exitCodes
         ) { [path = report.path as String] in
-            SecondRunChild.reportPath = path
+            SecondRunChild.openReport(path)
             await SecondRunChild.recordThenStop()
         }
         report.surface(result)
@@ -88,7 +88,7 @@ struct SecondRunTests {
         let result = await #expect(
             processExitsWith: .success, observing: [\.standardErrorContent], Self.exitCodes
         ) { [path = report.path as String] in
-            SecondRunChild.reportPath = path
+            SecondRunChild.openReport(path)
             await SecondRunChild.recordThenStopCallingMain()
         }
         report.surface(result)
@@ -109,7 +109,7 @@ struct SecondRunTests {
     func runAfterStopIsNotRefused() async {
         let report = ChildReport()
         let result = await #expect(processExitsWith: .success, Self.exitCodes) { [path = report.path as String] in
-            SecondRunChild.reportPath = path
+            SecondRunChild.openReport(path)
             await SecondRunChild.runAgainAfterStop()
         }
         report.surface(result)
@@ -122,7 +122,7 @@ struct SecondRunTests {
     func secondRunKeepsTheProcessState() async {
         let report = ChildReport()
         let result = await #expect(processExitsWith: .success, Self.exitCodes) { [path = report.path as String] in
-            SecondRunChild.reportPath = path
+            SecondRunChild.openReport(path)
             await SecondRunChild.checkProcessStateKept()
         }
         report.surface(result)
@@ -131,7 +131,7 @@ struct SecondRunTests {
     /// exit test の子で走らせる中身。**子のプロセスで呼ぶものだけを置く** — 戻らず、プロセスを終える。
     ///
     /// 終了コードが判定である。0 は期待どおり。ほかは ``Failure`` の値で、何が起きたかを標準エラーと
-    /// 親の決めたファイル (``reportPath``) へ 1 行で言う。
+    /// 親の決めたファイル (``openReport(_:)``) へ 1 行で言う。
     nonisolated enum SecondRunChild {
         /// 何が起きたか。終了コードとして返す。
         enum Failure: Int32 {
@@ -158,15 +158,23 @@ struct SecondRunTests {
         nonisolated(unsafe) static var secondRunReturned = false
         /// 2 つ目を `run()` ではなく `Sketch.main()` で起こすか。
         nonisolated(unsafe) static var secondViaMain = false
-        /// ``fail(_:_:)`` の行を書く先。親が ``ChildReport`` で決め、子の最初に渡す。
-        nonisolated(unsafe) static var reportPath: String?
+        /// ``fail(_:_:)`` の行を書く先の記述子。開いていなければ -1。
+        nonisolated(unsafe) static var reportDescriptor: Int32 = -1
+
+        /// 親が ``ChildReport`` で決めた先を、子の最初に開いておく。**``fail(_:_:)`` では開かない** — 期限の糸から
+        /// 呼ばれ、main の糸がロックを握ったまま固まっていても `_exit` まで届くよう、`write(2)` だけで書く。
+        static func openReport(_ path: String) {
+            reportDescriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0o600)
+        }
 
         /// 言って、その終了コードで終わる。**後始末を走らせない** — 期限を越えた・状態が変わった、の
         /// どちらでも、続けて走らせると判定が別の理由で上書きされうる。
         static func fail(_ failure: Failure, _ message: String) -> Never {
             let line = Data("second-run: \(message)\n".utf8)
             FileHandle.standardError.write(line)
-            if let reportPath { try? line.write(to: URL(fileURLWithPath: reportPath)) }
+            if reportDescriptor >= 0 {
+                _ = line.withUnsafeBytes { write(reportDescriptor, $0.baseAddress, $0.count) }
+            }
             _exit(failure.rawValue)
         }
 
@@ -284,10 +292,11 @@ struct SecondRunTests {
                 if app.delegate !== delegate {
                     SecondRunChild.fail(.processStateChanged, "NSApp.delegate が 2 つ目に差し替わった")
                 }
-                if app.activationPolicy() != policy {
+                // 比べた値をそのまま言う — 読み直すと、落ち着く途中の値で「1 から 1 に変わった」と言いうる
+                let after = app.activationPolicy()
+                if after != policy {
                     SecondRunChild.fail(
-                        .processStateChanged,
-                        "活動の方針が \(policy.rawValue) から \(app.activationPolicy().rawValue) に変わった")
+                        .processStateChanged, "活動の方針が \(policy.rawValue) から \(after.rawValue) に変わった")
                 }
             }
         }
