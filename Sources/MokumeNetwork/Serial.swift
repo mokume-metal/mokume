@@ -64,10 +64,21 @@ import MokumeCore
 /// また出力できるように戻る。**デバイスがボーレートを受け付けないときだけは、開き直さない** — 開くたびに
 /// 多くの Arduino がリセットされるからである。ボーレートを直して、スケッチを始め直す。
 ///
+/// ## 記録と再生
+///
+/// 実行の記録 (`mokume run --record`) には、届いた行が、取り出したフレームの番号と時刻つきで載る。``Sketch/serialPorts()``
+/// の一覧も、変わった呼び出しの分が載る。記録の再生 (`mokume replay`) では**繋がっているポートを調べず、ポートも
+/// 開かない** — ``Sketch/serialPorts()`` は記録した実行が見た一覧を返し、記録した実行が受けた行が、同じフレームの
+/// ``lines`` に入る。記録に載るポートの識別子と名前は、そのまま載る (人に渡す前に見る)。
+///
+/// **記録に載るのは届いた行と一覧だけである。** ``state`` (``report`` の状態も) は載らず、再生では
+/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
+/// 理由つきで名乗る。記録した行を流す入力ソース (``Sketch/createSerial(lines:)``) は名乗らない。
+///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class Serial: Inlet, UnrecordedSource {
+public final class Serial: Inlet {
     /// このフレームの前に届いた行。届いた順。何も届いていなければ空。
     public private(set) var lines: [String] = []
 
@@ -76,6 +87,8 @@ public final class Serial: Inlet, UnrecordedSource {
     private weak var owner: (any Sketch)?
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private var stoppedByUser = false
+    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した行を流す出どころでは `nil`。
+    private var stateNotice: SourceStateNotice?
 
     /// - Parameters:
     ///   - input: 列。検査が知らせの行き先を差し替えるときに渡す。省けば `name` で作る。
@@ -86,10 +99,17 @@ public final class Serial: Inlet, UnrecordedSource {
         self.source = source
         self.owner = owner
         self.input = input ?? ExternalQueue(name: name, state: .unavailable)
+        stateNotice = source is RecordedSource<String> ? nil : SourceStateNotice(name: name)
     }
 
     /// 入力元の状態。
-    public var state: SourceState { input.state }
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
+    public var state: SourceState {
+        stateNotice?.noteRead()
+        return input.state
+    }
     /// 最後に行が届いたフレーム。まだ 1 行も届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -131,5 +151,12 @@ public final class Serial: Inlet, UnrecordedSource {
         lines = []
     }
 
-    public var report: SourceReport? { input.report }
+    /// 入力元の名前と状態。
+    ///
+    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
+    /// 名乗る (型の説明の「記録と再生」)。
+    public var report: SourceReport? {
+        stateNotice?.noteRead()
+        return input.report
+    }
 }

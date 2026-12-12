@@ -45,15 +45,23 @@ import MokumeDiagnostics
 /// 届いた瞬間の host time は、機械ごとの起点に依るので載せない。回の外 (`setup()` の中・`Task` の続き) で
 /// 取り出した値は、返す回を決められないので載せず、そう名乗る。
 ///
+/// ## 機材の一覧 (#3572)
+///
+/// 機材の一覧 (`serialPorts()`・`midiDevices()`・`midiOutputs()`・`gamepads()`) を引いた結果も、外から届く値として
+/// 載せる。一覧ごとに、**前に控えた値と変わった呼び出しだけ**を、最初の回の前 (束の `open()` と `setup()`) なら
+/// 開始の `devices` に、回の中ならその回の `devices` に、何回目の呼び出しか (``DeviceListCalls``) と値の全体で控える。
+/// 最初の値は空の一覧と比べる。回と回の間 (`Task` の続き) で変わった値は、返す呼び出しを決められないので載せず、
+/// そう名乗る。
+///
 /// ## 形は足せる向きにだけ変える
 ///
 /// 版は ``schemaVersion``。流す側が当てるべきものを足す変更で上げる (`Schemas/replay-record.schema.json`)。
-/// 版 2 は、回に外の入れ物の値 (`external`) を足した。
+/// 版 2 は、回に外の入れ物の値 (`external`) を足した。版 3 は、開始と回に機材の一覧 (`devices`) を足した。
 ///
 /// [#3570]: https://github.com/mokume-metal/mokume/issues/3570
 package final class ReplayRecorder: ExternalTaker {
     /// 記録の書式の版。
-    static let schemaVersion = 2
+    static let schemaVersion = 3
     /// 画素のハッシュを取るフレーム番号の間隔。**そのフレーム番号が 60 の倍数のとき**に取る。
     static let hashInterval = 60
     /// 書き途中のファイルの名前の末尾。
@@ -76,13 +84,12 @@ package final class ReplayRecorder: ExternalTaker {
         static let pictureUnreadable =
             "Replay cannot be checked against every picture (a picture could not be read back to hash it)"
         static let drawFailed = "Replay is not guaranteed (a frame failed to draw)"
-        /// 値を記録に載せない入り口 (ゲームパッド・MIDI・OSC・シリアル・マイク・カメラ・動画・手の姿勢) か、`Codable` でない
-        /// 値の入れ物から値が届く。
+        /// 値を記録に載せない入り口 (マイク・カメラ・動画・手の姿勢) か、`Codable` でない値の入れ物から値が届く。
         static func outsideInput(_ name: String) -> String {
             "Replay is not guaranteed (input from outside the sketch, which the record does not hold: \(name))"
         }
-        /// 記録に載せる入れ物の値を、回の外 (`setup()` の中・`Task` の続き) で取り出した。返す回を決められないので
-        /// 載せない (#3572)。
+        /// 記録に載せる入れ物の値を、回の外 (`setup()` の中・`Task` の続き) で取り出した。機材の一覧の値が、回と回の間
+        /// (`Task` の続き) で変わった。返す回を決められないので載せない (#3572)。
         static func takenOutsideStep(_ name: String) -> String {
             "Replay is not guaranteed (a value from outside the sketch was taken outside the delivery of a frame, "
                 + "so the record cannot place it: \(name))"
@@ -170,6 +177,12 @@ package final class ReplayRecorder: ExternalTaker {
     let externalChannels = ExternalChannels()
     /// 記録に見分けの事実 (`firstFrame`・`type`) を書き終えた入れ物。入れ物ごとに最初の 1 件にだけ書く。
     private var describedChannels: Set<ExternalChannels.Key> = []
+    /// 機材の一覧の呼び出しの数え方。
+    private var deviceCalls = DeviceListCalls()
+    /// 一覧ごとに、最後に控えた値 (JSON)。控えていない一覧は空の一覧 (`[]`) と比べる。
+    private var deviceLists: [String: String] = [:]
+    /// 開始の局面で控えた一覧 (記録の `start.devices` の 1 項目ずつ)。
+    private var startDevices: [String] = []
     /// 記録の値を JSON に書く道具。**1 つを使い回す** — 外の入れ物の値は毎フレーム書くので、値ごとに作らない。
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -198,6 +211,8 @@ package final class ReplayRecorder: ExternalTaker {
         var observeTime: Float?
         /// この回に外の入れ物から取り出した値 (取り出した順)。1 件が JSON の 1 項目。
         var external: [String] = []
+        /// この回に変わった機材の一覧 (呼んだ順)。1 件が JSON の 1 項目。
+        var devices: [String] = []
     }
 
     /// 読んだ資源 1 件 (記録の `resources` の 1 項目)。
@@ -383,6 +398,30 @@ package final class ReplayRecorder: ExternalTaker {
         return nil
     }
 
+    /// 機材の一覧を引いた。**値が変わっていれば控える。** 実物の一覧をそのまま返す。
+    func takeDeviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry] {
+        let value = live()
+        guard !isFinished, !failed, let json = encode(value) else { return value }
+        let changed = json != (deviceLists[list] ?? "[]")
+        guard let phase = DeviceListCalls.phase(openStep: openStep?.ordinal, nextStep: nextOrdinal) else {
+            // 回と回の間で変わった値は、返す呼び出しを決められない。控えずに名乗り、次に回の中で引いたときに控える
+            if changed { noteUnreproducible(Reason.takenOutsideStep(list)) }
+            return value
+        }
+        let take = deviceCalls.count(list, in: phase)
+        guard changed, let name = encode(list) else { return value }
+        deviceLists[list] = json
+        var item = "{\"list\":\(name)"
+        if take > 0 { item += ",\"take\":\(take)" }
+        item += ",\"value\":\(json)}"
+        if phase == DeviceListCalls.start {
+            startDevices.append(item)
+        } else {
+            openStep?.devices.append(item)
+        }
+        return value
+    }
+
     // MARK: - 回
 
     /// 入力の束を配る回が始まった。**溜めたものをこの回へ持ち込む。** 1 回の `advance()` で 1 度だけ。
@@ -419,7 +458,7 @@ package final class ReplayRecorder: ExternalTaker {
         guard !isFinished, !failed else { return }
         let hasContent =
             drew || drawFailed || !step.inputs.isEmpty || !step.params.isEmpty || step.observeTime != nil
-            || !values.isEmpty || !step.external.isEmpty
+            || !values.isEmpty || !step.external.isEmpty || !step.devices.isEmpty
         guard hasContent else { return }
         if drawFailed { noteUnreproducible(Self.Reason.drawFailed) }
         var line = "{\"step\":\(step.ordinal),\"frame\":\(frame),\"drew\":\(drew)"
@@ -432,6 +471,7 @@ package final class ReplayRecorder: ExternalTaker {
             guard let json = encode(Double(time)) else { return }
             line += ",\"observe\":{\"time\":" + json + "}"
         }
+        if !step.devices.isEmpty { line += ",\"devices\":[" + step.devices.joined(separator: ",") + "]" }
         if !step.external.isEmpty { line += ",\"external\":[" + step.external.joined(separator: ",") + "]" }
         if !values.isEmpty {
             guard let json = encode(values) else { return }
@@ -610,7 +650,9 @@ package final class ReplayRecorder: ExternalTaker {
         buffer += ",\"size\":{\"width\":\(start.width),\"height\":\(start.height)}"
         buffer += ",\"window\":\(start.window)"
         buffer += ",\"start\":{\"seed\":\(start.seed),\"seconds\":\(seconds)"
-        buffer += ",\"paused\":\(clock.paused),\"params\":\(params)}"
+        buffer += ",\"paused\":\(clock.paused),\"params\":\(params)"
+        if !startDevices.isEmpty { buffer += ",\"devices\":[" + startDevices.joined(separator: ",") + "]" }
+        buffer += "}"
         buffer += ",\"steps\":["
     }
 

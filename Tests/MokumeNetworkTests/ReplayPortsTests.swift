@@ -8,12 +8,12 @@ import Testing
 @testable import MokumeCore
 @testable import MokumeNetwork
 
-/// TCP・UDP・WebSocket で届いた文字列を記録に載せ、記録の再生ではポートを開かずに同じフレームへ届ける (#3572)。
+/// TCP・UDP・WebSocket・OSC・シリアルで届いた値を記録に載せ、記録の再生ではポートを開かずに同じフレームへ届ける (#3572)。
 ///
 /// 値は合成した `send` (入り口の列へ直に入れる) か疑似の受け口 (``FakeNetwork``) で入れ、実物のポートは開かない。
 /// GPU を要する。
 @Suite(
-    "TCP・UDP・WebSocket の記録と再生",
+    "TCP・UDP・WebSocket・OSC・シリアルの記録と再生",
     .serialized,
     .enabled(
         if: RenderDevice.isAvailable,
@@ -301,22 +301,201 @@ struct ReplayPortsTests {
         #expect(try replay(report, setup: setup, draw: readReport).unreproducible == [named])
     }
 
-    @Test("まだ記録に載せない入り口 (シリアル・OSC) は、いまどおり名乗り、値を記録に載せない")
-    func sourcesNotYetRecordedAreStillNamed() throws {
+    @Test("OSC の受け口に届いたメッセージは記録に載り、再生ではポートを開かず送りもせず、同じフレームへ届く")
+    func anOSCMessageIsRecordedAndReplayedWithoutAPort() throws {
         let url = try scratch().appendingPathComponent("take.json")
-        try record(
-            frames: 3, to: url,
-            setup: { sketch in
-                _ = sketch.createSerial(lines: [["512"]])
-                _ = sketch.createOSC(messages: [[OSCMessage("/a", 1)]])
-            }, draw: { _ in })
+        var osc: OSCPort?
+        var heard: [Int: [OSCMessage]] = [:]
+        var failure: String?
+        let setup: (OSCSketch) -> Void = { sketch in
+            do { osc = try sketch.createOSC(listen: 6000, send: ("127.0.0.1", 6001)) } catch { failure = "\(error)" }
+        }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let messages = osc?.messages ?? []
+            if !messages.isEmpty { heard[sketch.frameCount] = messages }
+            sketch.expose("addresses", messages.map(\.address).joined(separator: ","))
+            if sketch.frameCount == 4 { osc?.send("/echo", 1) }
+        }
+        let arrived = OSCMessage("/dial", Float(0.5), 3, "on")
+        let packet = try OSCCodec.encode(arrived)
+
+        let recording = FakeNetwork(port: 6000)
+        let recordingWire = FakeWire()
+        try DatagramSeams.$current.withValue(
+            DatagramSeams(acceptor: recording.acceptor, connect: recordingWire.connect)
+        ) {
+            try record(frames: 5, to: url, setup: setup, draw: draw) { frame in
+                // 3 枚目の前に受け口が開き、送り元から 1 つ届く (疑似の受け口は、返った時点で渡し終えている)
+                guard frame == 3 else { return }
+                recording.listener.play([.ready(port: 6000)])
+                let flow = recording.flow(0)
+                recording.listener.offer(flow)
+                flow.deliver(packet)
+            }
+        }
+        #expect(failure == nil)
+        #expect(recording.openedCount == 1)
+        #expect(!recordingWire.sent.isEmpty, "記録している実行は送る")
+        #expect(heard == [3: [arrived]])
         let written = try object(at: url)
-        #expect(
-            reasons(of: written) == [
-                ReplayRecorder.Reason.outsideInput("serial (recorded)"),
-                ReplayRecorder.Reason.outsideInput("osc (recorded)"),
-            ], "\(reasons(of: written))")
-        #expect(try externalNames(of: written).isEmpty)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(try externalNames(of: written) == [3: ["osc :6000"]])
+
+        osc = nil
+        heard = [:]
+        let replaying = FakeNetwork(port: 6000)
+        let replayingWire = FakeWire()
+        let report = try DatagramSeams.$current.withValue(
+            DatagramSeams(acceptor: replaying.acceptor, connect: replayingWire.connect)
+        ) {
+            try replay(url, setup: setup, draw: draw)
+        }
+        #expect(failure == nil)
+        #expect(replaying.openedCount == 0, "再生で受け口を作った (\(replaying.openedCount) 回)")
+        #expect(replayingWire.links.isEmpty, "再生で送り手を作った (\(replayingWire.links.count) 本)")
+        #expect(osc?.port == 6000, "スケッチから見えるポートの番号は同じ")
+        #expect(heard == [3: [arrived]], "同じフレームの supply() へ、同じ型の引数で届く")
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test("送るだけの OSC は、再生では送り手を作らない")
+    func aSendOnlyOSCPortSendsNothingWhenReplaying() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        var osc: OSCPort?
+        let setup: (OSCSketch) -> Void = { sketch in osc = try? sketch.createOSC(send: ("127.0.0.1", 6001)) }
+        let draw: (OSCSketch) -> Void = { _ in osc?.send("/tick", 1) }
+        let recordingWire = FakeWire()
+        try DatagramSeams.$current.withValue(DatagramSeams(acceptor: nil, connect: recordingWire.connect)) {
+            try record(frames: 2, to: url, setup: setup, draw: draw)
+        }
+        #expect(!recordingWire.sent.isEmpty, "記録している実行は送る")
+        osc = nil
+        let replayingWire = FakeWire()
+        let report = try DatagramSeams.$current.withValue(DatagramSeams(acceptor: nil, connect: replayingWire.connect)) {
+            try replay(url, setup: setup, draw: draw)
+        }
+        #expect(osc != nil)
+        #expect(replayingWire.links.isEmpty, "再生で送り手を作った (\(replayingWire.links.count) 本)")
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    /// 開く手が呼ばれた回数を数え、受け付けないボーレートと答えて開き直させない手。
+    private func countingOpener(_ opens: Opens) -> SerialDevice.Opener {
+        { path, _ in
+            opens.note(path)
+            return .failure(.rejectedRate(code: EINVAL))
+        }
+    }
+
+    @Test("シリアルの行と一覧は記録に載り、再生ではポートを開かず一覧も調べずに、同じフレームへ同じ行と一覧が届く")
+    func serialLinesAndTheListAreReplayedWithoutThePort() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let opens = Opens()
+        let lookups = Opens()
+        let opener = countingOpener(opens)
+        let connected = [SerialPort(id: "/dev/cu.usbmodem1", name: "usbmodem1")]
+        var serial: Serial?
+        var listed: [[String]] = []
+        var heard: [Int: [String]] = [:]
+        var failure: String?
+        let setup: (OSCSketch) -> Void = { sketch in
+            let ports = sketch.serialPorts(listing: {
+                lookups.note("serialPorts")
+                return connected
+            })
+            listed.append(ports.map(\.id))
+            guard let port = ports.first else { return }
+            do {
+                serial = try sketch.createSerial(port, baudRate: 9600, opener: opener, calledAs: "createSerial(_:baudRate:)")
+            } catch { failure = "\(error)" }
+        }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let lines = serial?.lines ?? []
+            if !lines.isEmpty { heard[sketch.frameCount] = lines }
+            sketch.expose("lines", lines.joined(separator: ","))
+        }
+
+        try record(frames: 5, to: url, setup: setup, draw: draw) { frame in
+            if frame == 3 { serial?.input.send("512") }
+        }
+        // 開く手は待ち行列の上で走る。止めるとき (`closePlugins()`) に待ち行列を流し終えているので、数は決まっている
+        #expect(failure == nil)
+        #expect(opens.count == 1 && lookups.count == 1, "記録している実行は開き (\(opens.count))、調べる (\(lookups.count))")
+        #expect(listed == [["/dev/cu.usbmodem1"]])
+        #expect(heard == [3: ["512"]])
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(try externalNames(of: written) == [3: ["serial: /dev/cu.usbmodem1"]])
+        let start = try #require(written["start"] as? [String: Any])
+        let devices = try #require(start["devices"] as? [[String: Any]])
+        #expect(devices.map { $0["list"] as? String } == ["serialPorts"])
+
+        serial = nil
+        listed = []
+        heard = [:]
+        let report = try replay(url, setup: setup, draw: draw)
+        #expect(failure == nil)
+        #expect(opens.count == 1, "再生でポートを開いた")
+        #expect(lookups.count == 1, "再生で繋がっているポートを調べた")
+        #expect(listed == [["/dev/cu.usbmodem1"]], "記録した実行が見た一覧を返す")
+        #expect(heard == [3: ["512"]])
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test("シリアルと OSC の状態を読むと記録と再生が名乗り、記録した列を流す入り口は名乗らずに値が記録に載る")
+    func readingSerialAndOSCStateIsNamed() throws {
+        let directory = try scratch()
+        let opener = countingOpener(Opens())
+        var serial: Serial?
+        var osc: OSCPort?
+        let setup: (OSCSketch) -> Void = { sketch in
+            serial = try? sketch.createSerial(
+                SerialPort(id: "/dev/cu.fake", name: "fake"), baudRate: 9600, opener: opener,
+                calledAs: "createSerial(_:baudRate:)")
+            osc = try? sketch.createOSC(listen: 6002)
+        }
+        let readState: (OSCSketch) -> Void = { sketch in
+            sketch.expose("serial", serial?.state.rawValue ?? "")
+            sketch.expose("osc", osc?.state.rawValue ?? "")
+        }
+        let state = directory.appendingPathComponent("state.json")
+        try DatagramSeams.$current.withValue(DatagramSeams(acceptor: FakeNetwork(port: 6002).acceptor, connect: nil)) {
+            try record(frames: 2, to: state, setup: setup, draw: readState)
+        }
+        let named = [
+            ReplayRecorder.Reason.sourceState("serial: /dev/cu.fake"),
+            ReplayRecorder.Reason.sourceState("osc :6002"),
+        ]
+        let recordedReasons = reasons(of: try object(at: state))
+        #expect(Set(recordedReasons) == Set(named), "\(recordedReasons)")
+        let replayed = try DatagramSeams.$current.withValue(
+            DatagramSeams(acceptor: FakeNetwork(port: 6002).acceptor, connect: nil)
+        ) {
+            try replay(state, setup: setup, draw: readState)
+        }
+        #expect(Set(replayed.unreproducible) == Set(named))
+
+        // 記録した列を流す入り口は、状態がフレームの数え方だけで決まるので名乗らない。値は記録に載る
+        let sequences = directory.appendingPathComponent("sequences.json")
+        var heard: [String] = []
+        let recordedSetup: (OSCSketch) -> Void = { sketch in
+            serial = sketch.createSerial(lines: [["512"], [], ["7"]])
+            osc = sketch.createOSC(messages: [[OSCMessage("/a", 1)], []])
+        }
+        let recordedDraw: (OSCSketch) -> Void = { sketch in
+            let seen = "\(serial?.lines ?? []) \(osc?.messages.map(\.address) ?? []) \(serial?.state.rawValue ?? "")"
+            heard.append(seen)
+            sketch.expose("seen", seen)
+        }
+        try record(frames: 3, to: sequences, setup: recordedSetup, draw: recordedDraw)
+        let first = heard
+        let written = try object(at: sequences)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(Set(try externalNames(of: written).values.joined()) == ["serial (recorded)", "osc (recorded)"])
+        heard = []
+        let report = try replay(sequences, setup: recordedSetup, draw: recordedDraw)
+        #expect(heard == first)
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
     @Test("再生で受け口の代わりに立つ UDP のポートは、送ると記録を流していると 1 度だけ名乗り、送り先の案内はしない")

@@ -49,9 +49,9 @@ struct ReplayExternalFormatTests {
         (record["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
     }
 
-    /// 記録の頭 (版 2)。
+    /// 記録の頭 (版 3)。
     private static let head =
-        #""schemaVersion":2,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
+        #""schemaVersion":3,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
         + #""window":false,"start":{"seed":0,"seconds":0,"paused":false,"params":[]}"#
 
     /// 記録の `steps` だけを差し替えた記録を流す係。
@@ -85,7 +85,7 @@ struct ReplayExternalFormatTests {
         recorder.finish(last: nil)
 
         let record = try object(at: destination)
-        #expect(record["schemaVersion"] as? Int == 2)
+        #expect(record["schemaVersion"] as? Int == 3)
         #expect(try externals(of: record, step: 0).isEmpty, "空の取り出しは載らない")
         let taken = try externals(of: record, step: 1)
         #expect(taken.map { $0["name"] as? String } == ["bell", "bell", "dial"])

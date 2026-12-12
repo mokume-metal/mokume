@@ -26,7 +26,10 @@
 /// let wave = OSCMessage("/size", 0.25)
 /// let hit = OSCMessage("/hit", 1)
 /// ```
-public nonisolated struct OSCMessage: Sendable, Equatable {
+///
+/// `Codable` で、実行の記録 (`mokume run --record`) にも載る (``OSCPort`` の「記録と再生」)。JSON では
+/// `{"address": "/size", "arguments": [{"float": 0.25}]}` の形になる (引数の形は ``OSCValue``)。
+public nonisolated struct OSCMessage: Sendable, Equatable, Codable {
     /// アドレス。`/` で始まる (`/size`・`/layer/1/opacity`)。
     public let address: String
     /// 引数。届いた順。
@@ -90,6 +93,10 @@ public nonisolated struct OSCMessage: Sendable, Equatable {
 ///
 /// ここに無い型 (時刻・色・MIDI・配列など) を含むメッセージは読まずに破棄する
 /// (``OSCPort`` の「読めないものは打ち切る」)。
+///
+/// JSON (`Codable`) では、case の名前を鍵に持つ 1 項目のオブジェクトになる: `{"int": 1}`・`{"float": 0.5}`・
+/// `{"string": "fade"}`・`{"blob": [1, 2]}`・`{"int64": 5000000000}`・`{"double": 0.1}`・`{"bool": true}`・
+/// `{"null": true}`・`{"impulse": true}`。
 public nonisolated enum OSCValue: Sendable, Equatable {
     /// 32 bit の整数 (`i`)。
     case int(Int32)
@@ -157,4 +164,46 @@ nonisolated extension String: OSCArgument {
 nonisolated extension Bool: OSCArgument {
     /// 真偽 (`T` / `F`) で送る。
     public var oscValue: OSCValue { .bool(self) }
+}
+
+nonisolated extension OSCValue: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case int, float, string, blob, int64, double, bool, null, impulse
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "An OSC value is an object with exactly one key, such as {\"float\": 0.5}"))
+        }
+        switch key {
+        case .int: self = .int(try container.decode(Int32.self, forKey: key))
+        case .float: self = .float(try container.decode(Float.self, forKey: key))
+        case .string: self = .string(try container.decode(String.self, forKey: key))
+        case .blob: self = .blob(try container.decode([UInt8].self, forKey: key))
+        case .int64: self = .int64(try container.decode(Int64.self, forKey: key))
+        case .double: self = .double(try container.decode(Double.self, forKey: key))
+        case .bool: self = .bool(try container.decode(Bool.self, forKey: key))
+        case .null: self = .null
+        case .impulse: self = .impulse
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .int(let value): try container.encode(value, forKey: .int)
+        case .float(let value): try container.encode(value, forKey: .float)
+        case .string(let value): try container.encode(value, forKey: .string)
+        case .blob(let value): try container.encode(value, forKey: .blob)
+        case .int64(let value): try container.encode(value, forKey: .int64)
+        case .double(let value): try container.encode(value, forKey: .double)
+        case .bool(let value): try container.encode(value, forKey: .bool)
+        case .null: try container.encode(true, forKey: .null)
+        case .impulse: try container.encode(true, forKey: .impulse)
+        }
+    }
 }

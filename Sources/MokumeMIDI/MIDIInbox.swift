@@ -11,6 +11,9 @@ import Synchronization
 /// 取り出した表がどれの最新も持つ。
 ///
 /// 表は値の中に持つ (参照を持たない)。受けるスレッドで 1 件ごとに入れて送っても、写しの確保が起きない。
+///
+/// `Codable` で、実行の記録 (`mokume run --record`) に載る (#3572)。届いた値だけを
+/// `{"channels": [[チャンネル, 番号, 値], …], "latest": [[番号, 値], …]}` の形で書く。
 nonisolated struct MIDIControllers: Sendable, Equatable {
     /// まだ届いていない印。
     private static let unset: UInt8 = 255
@@ -219,4 +222,47 @@ nonisolated final class MIDIInbox: Sendable {
     }
 
     private static func key(_ channel: Int, _ note: Int) -> Int { (channel - 1) * 128 + note }
+}
+
+nonisolated extension MIDIControllers: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case channels, latest
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        for entry in try container.decode([[Int]].self, forKey: .channels) {
+            guard entry.count == 3, (1...16).contains(entry[0]), (0...127).contains(entry[1]),
+                (0...127).contains(entry[2])
+            else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .channels, in: container,
+                    debugDescription: "A controller is [channel 1...16, controller 0...127, value 0...127]")
+            }
+            byChannel[(entry[0] - 1) * 128 + entry[1]] = UInt8(entry[2])
+        }
+        for entry in try container.decode([[Int]].self, forKey: .latest) {
+            guard entry.count == 2, (0...127).contains(entry[0]), (0...127).contains(entry[1]) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .latest, in: container,
+                    debugDescription: "A latest controller is [controller 0...127, value 0...127]")
+            }
+            latest[entry[0]] = UInt8(entry[1])
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        var channels: [[Int]] = []
+        for index in byChannel.indices where byChannel[index] != Self.unset {
+            channels.append([index / 128 + 1, index % 128, Int(byChannel[index])])
+        }
+        var latestValues: [[Int]] = []
+        for index in latest.indices where latest[index] != Self.unset {
+            latestValues.append([index, Int(latest[index])])
+        }
+        try container.encode(channels, forKey: .channels)
+        try container.encode(latestValues, forKey: .latest)
+    }
 }

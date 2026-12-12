@@ -32,12 +32,20 @@ extension Sketch {
     /// - **毎回引き直す。** 起動した後に接続したデバイスも、OS が通知した後に呼べば並ぶ
     /// - **呼んだときだけ監視を始める。** `import mokume` しただけでは、CoreMIDI に触れない
     /// - 他のアプリが作った仮想の入力 (IAC バスなど) も、デバイスと同じように並ぶ
+    /// - **実行の記録 (`mokume run --record`) には、一覧が変わった呼び出しの一覧が載る。** 記録の再生 (`mokume replay`) では
+    ///   CoreMIDI に触れず、記録した実行の同じ呼び出しが見た一覧を返す (``MIDIPort`` の「記録と再生」)
     public func midiDevices() -> [MIDIDevice] {
-        let hub = MIDIHub.shared
-        hub.start()
-        // 毎回引き直す。知らせを待つ間に挿された機材・繋げなかった機材も、呼ぶたびに繋ぎ直す
-        hub.refresh()
-        return hub.devices
+        midiDevices(from: .shared)
+    }
+
+    /// ``midiDevices()`` の中身。検査は偽の機材の係を渡す。
+    func midiDevices(from hub: MIDIHub) -> [MIDIDevice] {
+        deviceList("midiDevices") { () -> [MIDIDeviceRecord] in
+            hub.start()
+            // 毎回引き直す。知らせを待つ間に挿された機材・繋げなかった機材も、呼ぶたびに繋ぎ直す
+            hub.refresh()
+            return hub.devices.map { MIDIDeviceRecord($0) }
+        }.map(\.device)
     }
 
     /// デバイスを 1 台選んで、その入力を受け取る。届いたノートとコントロールチェンジは ``MIDIPort`` から読む。
@@ -62,6 +70,8 @@ extension Sketch {
     ///   接続されていない) か ``SourceState/disconnected`` (切断された) になり、接続されたら受け取り始める
     /// - **1 台のデバイスに、複数の ``MIDIPort`` を作ってよい。** どれにも同じメッセージが届く
     /// - OS の許可は要らない
+    /// - **記録の再生 (`mokume replay`) ではデバイスを使わない。** 記録した実行が受けたものが、同じフレームに届く
+    ///   (``MIDIPort`` の「記録と再生」)
     ///
     /// デバイスなしで確かめるときは、記録した列を ``createMIDI(messages:)`` で流す。
     ///
@@ -70,11 +80,21 @@ extension Sketch {
     ///
     /// - Parameter device: 使うデバイス (``midiDevices()`` から選ぶ)。
     public func createMIDI(_ device: MIDIDevice) -> MIDIPort {
-        let hub = MIDIHub.shared
-        hub.start()
-        let port = MIDIPort(
-            id: device.id, name: "midi: \(device.id)", source: DeviceSource(id: device.id, hub: hub))
-        attach(port, calledAs: #function, returning: "a MIDI port that never receives anything")
+        createMIDI(device, hub: .shared, calledAs: #function)
+    }
+
+    /// ``createMIDI(_:)`` の中身。検査は偽の機材の係を渡す。
+    func createMIDI(_ device: MIDIDevice, hub: MIDIHub, calledAs call: String) -> MIDIPort {
+        let source: any MIDISource
+        // 記録の再生では、CoreMIDI に触れない (#3572)
+        if isReplayingQuietly {
+            source = ReplayedMIDISource()
+        } else {
+            hub.start()
+            source = DeviceSource(id: device.id, hub: hub)
+        }
+        let port = MIDIPort(id: device.id, name: "midi: \(device.id)", source: source)
+        attach(port, calledAs: call, returning: "a MIDI port that never receives anything")
         return port
     }
 
@@ -140,13 +160,20 @@ extension Sketch {
     /// }
     /// ```
     ///
-    /// 入力の一覧 (``midiDevices()``) と同じ形で、識別子の振り方・切断したデバイスが残ること・毎回引き直すことも同じである。
+    /// 入力の一覧 (``midiDevices()``) と同じ形で、識別子の振り方・切断したデバイスが残ること・毎回引き直すこと・記録と
+    /// 再生での扱いも同じである。
     /// **入力と出力は別に数える。** 同じデバイスの入力と出力 (IAC バスの同じバスなど) は、両方の一覧に同じ名前で並ぶ。
     public func midiOutputs() -> [MIDIDevice] {
-        let hub = MIDIHub.shared
-        hub.start()
-        hub.refresh()
-        return hub.outputDevices
+        midiOutputs(from: .shared)
+    }
+
+    /// ``midiOutputs()`` の中身。検査は偽の機材の係を渡す。
+    func midiOutputs(from hub: MIDIHub) -> [MIDIDevice] {
+        deviceList("midiOutputs") { () -> [MIDIDeviceRecord] in
+            hub.start()
+            hub.refresh()
+            return hub.outputDevices.map { MIDIDeviceRecord($0) }
+        }.map(\.device)
     }
 
     /// 出力先を 1 台選んで、そこへ送る口を作る。送り方は ``MIDIOutput`` を見る。
@@ -167,16 +194,26 @@ extension Sketch {
     /// - **デバイスが接続されていなくても作れる。** ``MIDIOutput/state`` が ``SourceState/unavailable`` か
     ///   ``SourceState/disconnected`` になり、その間に送ったものは捨てる。接続されたら送れるようになる
     /// - OS の許可は要らない
+    /// - **記録の再生 (`mokume replay`) では送らない。** CoreMIDI に触れず、送っても何も出ない (1 度だけ警告する)
     ///
     /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
     /// 返る ``MIDIOutput`` は実行中のスケッチに追加されず、何も送らない。この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter device: 送るデバイス (``midiOutputs()`` から選ぶ)。
     public func createMIDIOutput(_ device: MIDIDevice) -> MIDIOutput {
-        let hub = MIDIHub.shared
-        let output = MIDIOutput(id: device.id, hub: hub)
+        createMIDIOutput(device, hub: .shared, calledAs: #function)
+    }
+
+    /// ``createMIDIOutput(_:)`` の中身。検査は偽の機材の係を渡す。
+    func createMIDIOutput(_ device: MIDIDevice, hub: MIDIHub, calledAs call: String) -> MIDIOutput {
+        // 記録の再生では、CoreMIDI に触れない係へ送る (何も見えず、何も送らない・#3572)
+        let replaying = isReplayingQuietly
+        let output = MIDIOutput(
+            id: device.id, hub: replaying ? MIDIHub(backend: InertMIDIBackend()) : hub, replaying: replaying)
         // 足せたときだけ見張りを始める (外で呼んだ回に CoreMIDI へ触れない)。状態は次のフレームの頭で読み直す
-        if attach(output, calledAs: #function, returning: "a MIDI output that never sends anything") { hub.start() }
+        if attach(output, calledAs: call, returning: "a MIDI output that never sends anything"), !replaying {
+            hub.start()
+        }
         return output
     }
 }

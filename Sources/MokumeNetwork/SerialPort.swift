@@ -46,6 +46,19 @@ public nonisolated struct SerialPort: Sendable, Equatable, Hashable {
     }
 }
 
+/// 記録に載せる、一覧のポート 1 つ (#3572)。``SerialPort`` に公開の `Codable` を足さずに、記録の形を持つ。
+nonisolated struct SerialPortRecord: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+
+    init(_ port: SerialPort) {
+        id = port.id
+        name = port.name
+    }
+
+    var port: SerialPort { SerialPort(id: id, name: name) }
+}
+
 /// IOKit のシリアルポートの問い合わせ。**IOKit の型はここの外へ出さない** ([ADR-0020] 決定 6)。
 ///
 /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md

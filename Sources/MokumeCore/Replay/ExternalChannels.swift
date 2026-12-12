@@ -170,12 +170,49 @@ protocol ExternalTaker: UnreproducibleSink {
     func takeExternal<Value: Sendable>(
         _ live: [Value], from container: AnyObject, named name: String, frame: Int, time: Float
     ) -> [Value]?
+
+    /// 機材の一覧 (`serialPorts()`・`midiDevices()`・`midiOutputs()`・`gamepads()`) を引いた。
+    ///
+    /// 記録する係は `live` を引き、前に控えた値と変わっていれば控えてそのまま返す。流す係は `live` を**引かず**
+    /// (実物の機材に触れない)、記録の同じ呼び出しの値か、直前の値 (初めは空) を返す。
+    ///
+    /// - Parameters:
+    ///   - list: 一覧の名前 (記録の `list`)。
+    ///   - live: 実物の一覧を引く。
+    func takeDeviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry]
+}
+
+/// 機材の一覧の呼び出しを、一覧ごとに数える (#3572)。記録する係と流す係が同じ数え方で、同じ呼び出しを見分ける。
+///
+/// 数えるのは局面 (最初の回の前 = 開始、または開いている回) の中の何回目かで、局面が変われば 0 から数え直す。
+struct DeviceListCalls {
+    /// 開始の局面 (最初の回の前。束の `open()` と `setup()` の中)。
+    static let start = -1
+
+    private var counts: [String: (phase: Int, calls: Int)] = [:]
+
+    /// 呼び出し 1 回を数え、その局面の中の何回目か (0 から) を返す。
+    ///
+    /// - Parameter phase: 開いている回の通し番号か ``start``。
+    mutating func count(_ list: String, in phase: Int) -> Int {
+        var entry = counts[list] ?? (phase, 0)
+        if entry.phase != phase { entry = (phase, 0) }
+        let take = entry.calls
+        entry.calls += 1
+        counts[list] = entry
+        return take
+    }
+
+    /// 呼び出しの局面。開いている回があればその通し番号、最初の回の前なら ``start``、回と回の間 (`Task` の続き) なら `nil`。
+    static func phase(openStep: Int?, nextStep: Int) -> Int? {
+        if let openStep { return openStep }
+        return nextStep == 0 ? start : nil
+    }
 }
 
 /// 値を記録に載せない入り口の印 (#3572)。
 ///
 /// 記録する実行は、入り口が ``ExternalQueue``・``ExternalInput`` から取り出した `Codable` な値を記録に載せ、再生で
 /// 同じ回へ返す。この印を持つ入り口の値は載せず、``ReplayRecorder/Reason/outsideInput(_:)`` を名乗る —
-/// カメラから作る値 (手の姿勢) のように出どころが記録の保証の外にあるものと、再生で実物のデバイスを開かない
-/// 切り替えをまだ持たない入り口が持つ。
+/// カメラから作る値 (手の姿勢) のように、出どころが記録の保証の外にある入り口が持つ。
 package protocol UnrecordedSource {}

@@ -194,7 +194,7 @@ struct ReplayExternalRunTests {
         #expect(recorded.sawReplaying == false, "記録している実行は再生ではない")
 
         let written = try object(at: url)
-        #expect(written["schemaVersion"] as? Int == 2)
+        #expect(written["schemaVersion"] as? Int == 3)
         #expect(written["unreproducible"] == nil, "記録に載る入り口は名乗らない: \(reasons(of: written))")
         let taken = try externals(of: written)
         #expect(Set(taken.keys) == [3, 5])

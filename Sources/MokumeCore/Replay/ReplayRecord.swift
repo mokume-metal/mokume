@@ -14,7 +14,8 @@ import MokumeDiagnostics
 /// 記録に足す変更は `schemaVersion` を上げる — 同じ版のまま足すと、この読み手は当てずに流して偽の一致を名乗る。同じ版の
 /// 中で足してよいのは、読み飛ばしても照合の結果が変わらない欄だけである。版 2 は、外の入れ物から取り出された値
 /// (`external`) を足した (#3572)。版 1 の記録は、その値を持たずに外の入り口を「記録が持たない」と名乗っていたもので、
-/// この読み手は版の違いを理由に断る。
+/// この読み手は版の違いを理由に断る。版 3 は、機材の一覧 (`devices`) を開始と回に足した。版 2 の記録は一覧を持たず、
+/// シリアル・MIDI・ゲームパッド・OSC を「記録が持たない」と名乗っていたもので、同じく版の違いを理由に断る。
 package struct ReplayRecord {
     /// 読めない理由 (1 文・英語)。
     package struct Unreadable: Error, Equatable {
@@ -41,6 +42,29 @@ package struct ReplayRecord {
         let pixelHash: String?
         /// その回に外の入れ物から取り出された値 (取り出した順・#3572)。
         let external: [External]
+        /// その回に変わった機材の一覧 (呼んだ順・#3572)。
+        let devices: [DeviceList]
+    }
+
+    /// 値が変わった機材の一覧の呼び出し 1 回 (記録の `start.devices`・`steps[].devices` の 1 項目)。
+    struct DeviceList: Decodable {
+        /// 一覧の名前 (`serialPorts` など)。
+        let list: String
+        /// 同じ局面 (開始か回) の中で、その一覧を呼んだ何回目か (``DeviceListCalls``)。省かれていれば 0。
+        let take: Int
+        /// 一覧の全体。**型を知るのは一覧を引く所**なので、読む時点では JSON の木のまま持つ。
+        let value: Fragment
+
+        private enum CodingKeys: String, CodingKey {
+            case list, take, value
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            list = try container.decode(String.self, forKey: .list)
+            take = try container.decodeIfPresent(Int.self, forKey: .take) ?? 0
+            value = try container.decode(Fragment.self, forKey: .value)
+        }
     }
 
     /// 外の入れ物から取り出された値 1 件 (記録の `steps[].external` の 1 項目)。
@@ -153,6 +177,8 @@ package struct ReplayRecord {
     let startPaused: Bool
     /// `setup()` の前のつまみの値 (宣言した順)。
     let startParams: [NamedParamValue]
+    /// 最初の回の前 (束の `open()` と `setup()`) に変わった機材の一覧 (呼んだ順・#3572)。
+    let startDevices: [DeviceList]
     /// 記録された回 (通し番号の順)。何も起きなかった止めた回は無い (番号の欠け)。
     let steps: [Step]
     /// 記録が名乗った、再現を保証しない理由 (記録の順)。
@@ -233,12 +259,12 @@ package struct ReplayRecord {
                     step: entry.step, frame: entry.frame, drew: entry.drew, inputs: inputs,
                     params: entry.params ?? [], observeTime: entry.observe.map { Float($0.time) },
                     expose: (entry.expose ?? [:]).mapValues(\.value), pixelHash: entry.pixelHash,
-                    external: entry.external ?? []))
+                    external: entry.external ?? [], devices: entry.devices ?? []))
         }
         return ReplayRecord(
             id: file.id, frameRate: file.clock.frameRate, width: file.size.width, height: file.size.height,
             window: file.window, startSeconds: file.start.seconds, startPaused: file.start.paused,
-            startParams: file.start.params, steps: steps,
+            startParams: file.start.params, startDevices: file.start.devices ?? [], steps: steps,
             unreproducible: (file.unreproducible ?? []).map(\.reason),
             // 同じ名前が重なっていれば、最初のもの (記録する係は名前ごとに 1 つしか書かない)
             resources: Dictionary((file.resources ?? []).map { ($0.name, $0.sha256) }, uniquingKeysWith: { first, _ in first }),
@@ -266,6 +292,7 @@ package struct ReplayRecord {
             let seconds: Double
             let paused: Bool
             let params: [NamedParamValue]
+            let devices: [DeviceList]?
         }
         struct Observe: Decodable {
             let time: Double
@@ -285,6 +312,7 @@ package struct ReplayRecord {
             let expose: [String: Exposed]?
             let pixelHash: String?
             let external: [External]?
+            let devices: [DeviceList]?
         }
         struct Note: Decodable {
             let reason: String

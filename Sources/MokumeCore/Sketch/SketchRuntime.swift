@@ -1648,9 +1648,9 @@ package final class SketchRuntime {
 
     /// 入り口の ``Inlet/report`` を、**入り口が「状態を読まれた」と名乗らない形で**読む (#3572)。
     ///
-    /// 記録に載せる入り口 (TCP・UDP・WebSocket) は、記録か再生をしている実行で状態を読まれると、記録が状態を持たないので
-    /// 名乗る (``SourceStateNotice``)。名乗る先は ``LaunchingSketch/replay`` なので、実行自身が読むとき (足したとき・
-    /// 供給の後・観測の応答) は外しておく。スケッチの読みとは違い、絵にも変数にも届かない。
+    /// 記録に載せる入り口 (TCP・UDP・WebSocket・OSC・シリアル・MIDI・ゲームパッド) は、記録か再生をしている実行で
+    /// 状態を読まれると、記録が状態を持たないので名乗る (``SourceStateNotice``)。名乗る先は ``LaunchingSketch/replay``
+    /// なので、実行自身が読むとき (足したとき・供給の後・観測の応答) は外しておく。スケッチの読みとは違い、絵にも変数にも届かない。
     private static func quietReport(of inlet: any Inlet) -> SourceReport? {
         LaunchingSketch.$replay.withValue(nil) { inlet.report }
     }

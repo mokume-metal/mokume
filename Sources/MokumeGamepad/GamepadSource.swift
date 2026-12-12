@@ -4,6 +4,9 @@
 import MokumeCore
 
 /// ボタンの押し離し 1 件。取りこぼさないキュー (``ExternalQueue``) に届いた順で入る。
+///
+/// `Codable` で、実行の記録 (`mokume run --record`) に載る (#3572)。`{"pressed": "Button A"}`・
+/// `{"released": "Button A"}`・`{"releasedAll": true}` の形で書く (ボタンは ``GamepadButton/rawValue``)。
 nonisolated enum GamepadChange: Sendable, Equatable {
     case pressed(GamepadButton)
     case released(GamepadButton)
@@ -150,4 +153,46 @@ final class RecordedGamepadSource: GamepadSource {
     private static func byName(_ lhs: GamepadButton, _ rhs: GamepadButton) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
+}
+
+nonisolated extension GamepadChange: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case pressed, released, releasedAll
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "A gamepad change is an object with exactly one key, such as {\"pressed\": \"Button A\"}"))
+        }
+        switch key {
+        case .pressed: self = .pressed(GamepadButton(rawValue: try container.decode(String.self, forKey: key)))
+        case .released: self = .released(GamepadButton(rawValue: try container.decode(String.self, forKey: key)))
+        case .releasedAll: self = .releasedAll
+        }
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .pressed(let button): try container.encode(button.rawValue, forKey: .pressed)
+        case .released(let button): try container.encode(button.rawValue, forKey: .released)
+        case .releasedAll: try container.encode(true, forKey: .releasedAll)
+        }
+    }
+}
+
+/// 記録に載せる、一覧のパッド 1 台 (#3572)。
+nonisolated struct GamepadRecord: Codable, Equatable, Sendable {
+    let id: String
+}
+
+/// 記録を流している実行の出どころ (#3572)。**機材を使わず、入れ物へ何も入れない** — 値は、入れ物の取り出しが記録から返す。
+final class ReplayedGamepadSource: GamepadSource {
+    func start(into inbox: GamepadInbox) { inbox.setState(.running) }
+    func pump(into inbox: GamepadInbox) {}
+    func stop() {}
 }

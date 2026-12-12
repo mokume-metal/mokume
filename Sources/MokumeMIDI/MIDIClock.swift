@@ -16,7 +16,9 @@
 ///
 /// **最初の開始が届く前は、走っているとして数える。** 止まるのは停止が届いた後だけで、開始を送らずクロックだけ流す
 /// 機材でも拍が進む (開始が届けば 0 に戻るので、開始を送る機材の結果は変わらない)。
-nonisolated struct MIDIClock: Sendable, Equatable {
+///
+/// `Codable` で、実行の記録 (`mokume run --record`) に数えた状態ごと載る (#3572)。
+nonisolated struct MIDIClock: Sendable, Equatable, Codable {
     /// 1 拍 (4 分音符 1 つ) のクロックの数。
     static let clocksPerBeat = 24
     /// 曲の位置の単位 (16 分音符 1 つ) のクロックの数。
