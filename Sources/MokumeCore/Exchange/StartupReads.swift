@@ -265,6 +265,18 @@ nonisolated package enum StartupReads {
             + "name shown alongside, and the tool passes it only for run and watch",
         readSite: "Sources/MokumeMac/FrameRateNotice.swift")
 
+    /// 道具の端末の状態欄へ答えるか (#3423)。
+    ///
+    /// **在ると、速さの行 (``frameRateNotice``) を自分で書かず、1 秒ごとの答え (``TerminalStatusRecord``) を
+    /// 標準出力へ書く。** 値は `1` で、道具が子の出力を擬似端末で受けて状態欄を描くときだけ渡す。
+    public static let terminalStatus = Entry(
+        name: "Terminal status", origin: .environment, key: "MOKUME_TERMINAL_STATUS", decidedBy: .tool,
+        note: "Makes the sketch answer the tool's status area once a second (frames drawn and how fast) "
+            + "instead of writing the rate line itself. The value is 1, and the tool passes it only when it "
+            + "draws the status area in a terminal",
+        readSite: "Sources/MokumeMac/TerminalStatusReport.swift",
+        schemaName: "terminal-status")
+
     /// ウィンドウの × を押した人に確かめるか。
     ///
     /// **道具が起こしたときだけ確かめる。** 直に走らせたスケッチと束ねた `.app` には渡ら
@@ -356,7 +368,7 @@ nonisolated package enum StartupReads {
 
     /// 全部。**案内も検査もここを読む。**
     public static let all: [Entry] = [
-        workDirectory, sourceStamp, frameRateNotice, closeConfirmation, render, viewportOwner,
+        workDirectory, sourceStamp, frameRateNotice, terminalStatus, closeConfirmation, render, viewportOwner,
         assetOrigin, assetBundles, keepTime, keepTimeReadOnly, keepTimeFollows, record, recordGeneration, replay,
         observe, input, params,
         viewport,

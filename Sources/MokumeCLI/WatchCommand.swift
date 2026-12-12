@@ -32,7 +32,7 @@ enum WatchCommand {
             Arguments.Option([keepTimeFlag], isSwitch: true) {
                 "\($0) takes no value"
             }
-        ] + RecordOption.options + RemoteOption.options
+        ] + RecordOption.options + RemoteOption.options + PlainOption.options
     }
 
     /// 世代をまたいで作者の時計を渡すファイルの場所。見張り 1 本ごとに別 (プロセス番号で分ける)。
@@ -141,6 +141,10 @@ enum WatchCommand {
         // `run()` から戻らず `teardown` だけを通る — 消す処理はそちらにも載せてある (2 度消しても害は無い)
         defer { if let keepTimeFile { Self.removeKeepTimeFiles(keepTimeFile) } }
 
+        // **端末なら、ログの下に状態欄を置く** (#3423)。ここから後の行は持ち主を通る (``say(_:isTerminal:)``)
+        let console = LiveConsole.start(
+            verb: .watch, configuration: context.configurationName, plain: PlainOption.requested(in: values))
+        defer { console?.close() }
         // 作り直しの糸が読んだ段数を main actor へ運ぶ (#4121)。受け手は見張りができてから据える
         let progress = BuildProgressMailbox()
         // 道具と固定の版の食い違いを名乗る手 (#4074)。起動の行と作り直しで 1 つを分け持つ
@@ -151,7 +155,7 @@ enum WatchCommand {
             hooks: .live(
                 resolver: resolver, running: running, dependencies: dependencies,
                 keepTime: keepTimeFile?.path, recording: recording,
-                progress: { progress.post($0) }))
+                progress: { progress.post($0) }, console: console))
         progress.deliver = { [weak session] in session?.receiveBuildProgress($0) }
         say("Watching: \(directory.path)")
         if let recording {
@@ -195,14 +199,16 @@ enum WatchCommand {
             let line =
                 initial ? startingLine : session.rebuildingRequested ? requestedRebuildingLine : rebuildingLine
             say(line)
+            console?.update { $0.beginBuild() }
             // **作り直しが始まったら、前の子の 1 枚目を待たない。** 遅れて来た合図がこの行を畳む
             viewer?.firstFrame.settle()
             viewer?.preview.report(line, spinning: true)
             // 作り直しの間はスマホのつまみを止める (次の版が起きたら、そちらの宣言で並べ直す)
             remote?.server.setState(.rebuilding)
         }
-        // **段数は窓にだけ添える** (#4121)。端末の行ではないので、端末へは出さない
+        // **段数は窓と状態欄に添える** (#4121・#3423)。ログの行にはしない
         session.buildProgressed = { progress in
+            console?.update { $0.buildProgressed(progress) }
             if let progress {
                 viewer?.preview.reportProgress(done: progress.done, total: progress.total)
             } else {
@@ -257,6 +263,7 @@ enum WatchCommand {
                 remote?.stop()
                 knobLog?.stop()
                 teardown(session, viewer, created: prepared, keepTimeFile: keepTimeFile)
+                console?.close()
             })
         NSApplication.shared.delegate = delegate
 
@@ -893,6 +900,7 @@ enum WatchCommand {
                 // **起こし直した子が最初の絵の前に落ちた回は、起こし直しの失敗として名乗る** (#3428)。記録は書いていない
                 // (作り直していない)。前の版を残せなかった回だけ畳む
                 if !departure.keptPrevious { await retire(after: session) }
+                LiveConsole.active.withLock { $0 }?.update { $0.startFailed() }
                 let line = WatchSession.restartLine(.failed(reason))
                 say(line)
                 viewer?.firstFrame.settle()
@@ -901,6 +909,7 @@ enum WatchCommand {
                 // **最初の絵を出す前に失敗で終わった子は、起こせなかった回である** (#3172)。作り直しが通らなかった
                 // 回と同じ言葉で言う。前の版を残せた回は、そのまま走らせ続ける — 畳むのは、残せなかった回だけ
                 if !departure.keptPrevious { await retire(after: session) }
+                LiveConsole.active.withLock { $0 }?.update { $0.startFailed() }
                 for line in failedStartLines(departure) { say(line) }
                 viewer?.firstFrame.settle()
                 showInPreview(notice(for: report, holdingPrevious: departure.keptPrevious), false)
@@ -1061,8 +1070,10 @@ enum WatchCommand {
                         // 始めなかった・止めた作り直しを「Build failed」と言うことになる
                         guard !session.stopRequested else { return }
                         report(outcome, holdingPrevious: session.keepsPreviousRunning, on: viewer)
+                        observeStatus(session, viewer: viewer)
                         return
                     }
+                    defer { observeStatus(session, viewer: viewer) }
                     if await step(session, viewer: viewer) { return }
                     guard !state.leaving else { return }
                     state.leaving = true
@@ -1468,8 +1479,34 @@ enum WatchCommand {
     /// 続く**形になり読めなくなる ([#685](https://github.com/mokume-metal/mokume/issues/685))。
     ///
     /// **隔離を持たない。** 導き直しは作り直しの糸 (main actor の外) から依存の解決を名乗る (#3427)。
+    ///
+    /// **状態欄を描いている間は、その持ち主を通す** (#3423)。持ち主が状態欄を消してから書き、描き直す。
     nonisolated static func say(_ text: String, isTerminal: Bool = isatty(STDOUT_FILENO) != 0) {
+        if let console = LiveConsole.active.withLock({ $0 }) {
+            console.say(text)
+            return
+        }
         print(line(text, isTerminal: isTerminal))
+    }
+
+    /// 見張りの様子を状態欄へ写す (#3423)。拍ごとに呼ぶ。状態欄を描いていなければ何もしない。
+    static func observeStatus(_ session: WatchSession, viewer: Viewer?) {
+        guard let console = LiveConsole.active.withLock({ $0 }) else { return }
+        let live = { (process: Process?) -> Int32? in
+            guard let process, process.isRunning else { return nil }
+            return process.processIdentifier
+        }
+        var glance = StatusBoard.WatchGlance()
+        glance.running = Set([session.outgoing, session.child, session.auditionChild].compactMap(live))
+        glance.child = live(session.child)
+        glance.audition = live(session.auditionChild)
+        glance.waiting = live(session.waitingGeneration)
+        glance.hasViewer = viewer != nil
+        glance.windowPID = viewer == nil ? nil : session.windowShowsPID()
+        glance.rebuilding = session.isRebuilding
+        glance.lastBuildFailed = session.lastReport.map { !$0.ok } ?? false
+        glance.stopping = session.stopRequested
+        console.update { $0.observe(glance) }
     }
 
     /// 書く 1 行。

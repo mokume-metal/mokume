@@ -77,7 +77,7 @@ enum RunCommand {
         -> (invocation: Invocation, values: [String: String])
     {
         try Invocation.parse(
-            arguments, adding: RecordOption.options + RemoteOption.options,
+            arguments, adding: RecordOption.options + RemoteOption.options + PlainOption.options,
             defaultConfiguration: defaultConfiguration)
     }
 
@@ -163,12 +163,19 @@ enum RunCommand {
         let remote = try RemoteOption.requested(in: values) ? openRemote(for: invocation) : nil
         defer { remote?.close() }
         let launchedAt = Date()
+        // **端末なら、子の出力の下に状態欄を置く** (#3423)。組み立ての間は `swift build` が端末を持つので、
+        // 子を起こすところから描く。終わったら (投げた回も) 畳んでから、後の行を書く
+        let console = LiveConsole.start(
+            verb: .run, configuration: context.configurationName, plain: PlainOption.requested(in: values))
+        defer { console?.close() }
         try launch(
             prepared.executable, in: directory,
             environment: childEnvironment(
                 reportingRate: context.configurationName,
                 confirmingCloseFor: "\(Command.name) \(Command.Verb.run.rawValue)",
-                recording: recording, assetBundles: prepared.assetBundles))
+                recording: recording, assetBundles: prepared.assetBundles),
+            console: console)
+        console?.close()
         // **記録を頼んだのに、この実行が書いていなければ、黙らない** (子が理由を言っている — 実時間の時計・
         // 行き先を開けない・別の実行が書いている)。在るかでは判らない: 前の回の完成品が残っているかもしれない
         if let recording, !recordWasWritten(at: recording, since: launchedAt) {
@@ -762,13 +769,19 @@ enum RunCommand {
     ///   頼みを載せる。待ち方と合図の運び方は口によらず同じなので、ここは 1 本にする。
     /// - Parameter signals: 道具が受けて子へ渡す合図。既定は ``stopSignals(sigint:)`` で、
     ///   **呼ぶたびにいまの SIGINT の受け口を見て決める。**
+    /// - Parameter console: 状態欄を描く端末の持ち主 (#3423)。在れば子の出力を擬似端末で受け、子に答えを頼む。
+    ///   擬似端末を開けなければ、今までどおり端末を継がせる。
     static func launch(
         _ executable: URL, in directory: URL, environment: [String: String],
-        forwarding signals: [Int32] = stopSignals()
+        forwarding signals: [Int32] = stopSignals(), console: LiveConsole? = nil
     ) throws(CommandFailure) {
         let process = Process()
         process.executableURL = executable
         process.currentDirectoryURL = directory
+        let terminal = console?.openTerminal()
+        terminal?.attach(to: process)
+        var environment = environment
+        environment[StartupReads.terminalStatus.key] = terminal != nil ? "1" : nil
         process.environment = environment
 
         // **起こす前に受け口を置く。** ハンドラ関数の設定は exec で既定へ戻るので子には
@@ -780,6 +793,7 @@ enum RunCommand {
         do {
             try process.run()
         } catch {
+            terminal?.abandon()
             // **起こせなかった理由を、走らせるものの不在と決めつけない** (#2314 — 道具の側と
             // 同じ読み替え)。ここへ来る実行ファイルは宣言済みで、作り直しの直後に建ったことを
             // 確かめたものなので、無いなら消えたのであって、`Package.swift` の宣言のせいではない
@@ -792,9 +806,15 @@ enum RunCommand {
         // **番号を置いてから印を見る。** 置く前に来た合図はハンドラが子へ撃てていないので、
         // ここで拾う。逆順にすると、見た後・置く前に来た合図を誰も子へ渡さない
         runChildPID = process.processIdentifier
+        if let terminal {
+            terminal.launched(pid: process.processIdentifier)
+            console?.update { $0.launched(pid: process.processIdentifier) }
+        }
         if runStopSignal != 0 { process.terminate() }
         exited.wait()
         runChildPID = 0
+        // 子が最後に書いた行を、状態欄を畳む前に流し切る
+        terminal?.waitUntilDrained(timeout: 1)
         // **合図で止めた回は、終了コードを見ずに名乗る。** 子は渡した SIGTERM で後始末を
         // 済ませて 0 で終わることも、済ませずに 15 で落ちることもある (#1219)。後者を
         // `sketchExited` で名乗ると「スケッチ自身の出力を読め」になる
@@ -932,6 +952,8 @@ enum RunCommand {
     ///   **渡さなければ、親の環境に在っても落とす。**
     /// - Parameter assetBundles: 子に探させてよい実行ファイルの隣の包み (``AssetScope``・``StartupReads/assetBundles``・
     ///   #4038)。**`nil` なら、親の環境に在っても落とす** (子は隣の包みを全部探す)。
+    /// - Parameter terminalStatus: 子の出力を擬似端末で受けて状態欄を描くか (``StartupReads/terminalStatus``・#3423)。
+    ///   **立てなければ、親の環境に在っても落とす。**
     ///
     /// **区画の基準 (`MOKUME_WORK_DIR`) だけは、道具が解いた絶対パスに置き換えて運ぶ。**
     /// 相対の値は読む側の作業ディレクトリから解かれる (`WorkDirectory.given`) が、子は作業
@@ -946,7 +968,7 @@ enum RunCommand {
         rendering request: RenderRequest? = nil, viewportOwner: String? = nil,
         assetOrigin: String? = nil, keepTime: String? = nil, keepTimeReadOnly: Bool = false,
         keepTimeFollows: Int32? = nil, recording: String? = nil, recordingGeneration: Bool = false,
-        replaying: String? = nil, assetBundles: AssetBundles.Allowance?
+        replaying: String? = nil, assetBundles: AssetBundles.Allowance?, terminalStatus: Bool = false
     ) -> [String: String] {
         var environment = base
         if let workDirectory = WorkDirectory.given(environment: base) {
@@ -982,6 +1004,9 @@ enum RunCommand {
         // **これも渡さなければ落とす。** 探してよい包みは起こす道具が自分の宣言から決める値で、継がせると
         // 別のパッケージを走らせる子が、そこで要る包みを外してしまう (#4038)
         environment[StartupReads.assetBundles.key] = assetBundles?.value
+        // **これも渡さなければ落とす。** 答えを受け取るのは子の出力を擬似端末で受けている道具だけで、継がせると
+        // 素の端末へ出す子が速さの行を書かずに答えを書く (#3423)
+        environment[StartupReads.terminalStatus.key] = terminalStatus ? "1" : nil
         return environment
     }
 

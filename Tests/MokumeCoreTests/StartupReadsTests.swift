@@ -62,6 +62,9 @@ struct StartupReadsTests {
             "子の swift が失敗した後に、その子が継いだ環境の上書き (DEVELOPER_DIR・SDKROOT・"
             + "TOOLCHAINS) を見て直し方を選ぶ (#4263)。読むのは失敗を名乗るその時だけで、"
             + "スケッチの起動を決める値ではない",
+        "Sources/MokumeCLI/LiveStatus/LiveConsole.swift":
+            "道具が自分の端末を読む (TERM・NO_COLOR・LANG)。決まるのは道具が描く状態欄の出し方と色で、"
+            + "走らせたスケッチは読まない (#3423)",
         "Sources/MokumeCLI/MCP/SchemasLocator.swift":
             "同上 — 置き場の在処を並べるために読む。規則そのものは BuildDirectory の"
             + "1 箇所にあり、ここが読んだ環境はそこへそのまま渡す",
