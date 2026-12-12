@@ -279,14 +279,19 @@ extension SketchPart {
     /// ファイルを読む・ポートを開く前に呼ぶ。**作る口が直に呼ぶのではなく、確かめて足すまでを 1 回で行う
     /// ``attached(_:calledAs:making:)``・``attachedOnSurface(_:calledAs:making:)`` が呼ぶ** (確かめと足すを分けると、足した結果の `false` を捨てる古い形を写す・#2794)。
     /// #2683 の ``requireSurface(_:calledAs:)`` と同じ形で、理由が面でないことだけが違う。
+    ///
+    /// - Returns: 足す先の実行。**道具は、確かめで引いたこの実行へそのまま足す** — 足す所で実行を引き直すと、確かめと
+    ///   足す所の引き方がずれたときに、確かめは通って足せない入り口を返す (#4229)。
+    @discardableResult
     package func requireAttachable<Failure: NotRunningFailure>(
         _ failure: Failure.Type, calledAs call: String
-    ) throws(Failure) {
-        guard activeRun(for: .attach) != nil else {
+    ) throws(Failure) -> SketchRuntime {
+        guard let runtime = activeRun(for: .attach) else {
             // 投げるだけでは `try?` で受けた側に何も残らないので、口ごとに 1 度言う
             OutsideRun.log.warn(call, .thrownUnattached)
             throw Failure.notRunning(call: call)
         }
+        return runtime
     }
 
     /// **確かめて、作って、足すまでを 1 回で行う** (投げる作る口・[#2794])。足せなければ、作る前に ``requireAttachable(_:calledAs:)`` と
@@ -296,7 +301,7 @@ extension SketchPart {
     /// (`false`) を返すだけで、呼ぶ側が捨てると黙って生きていない入り口を返す。確かめるのと足すのが 2 回の呼びに
     /// 分かれると、新しい口が古い形を写す (#2297・#2295)。写しは `scripts/check-attach-result.py` が `ci-static` で赤くする。
     ///
-    /// 足した結果の `false` は、ここで 1 か所だけ捨てる (`attachAfterCheck(_:)`)。`false` になるのは、閉じた後で断られたとき
+    /// 足した結果の `false` は、ここで 1 か所だけ捨てる (`attachAfterCheck(_:to:)`)。`false` になるのは、閉じた後で断られたとき
     /// (入り口の `state` は変わらず、診断に 1 行だけ出る) と、`open()` が投げたとき (入り口の `state` が言う。ポートが
     /// 使用中なら `unavailable` など) で、どちらも作る口は作ったものをそのまま返す。
     ///
@@ -309,8 +314,8 @@ extension SketchPart {
     package func attached<Failure: NotRunningFailure, Part: Inlet>(
         _ failure: Failure.Type, calledAs call: String, making make: () throws(Failure) -> Part
     ) throws(Failure) -> Part {
-        try requireAttachable(failure, calledAs: call)
-        return attachAfterCheck(try make())
+        let runtime = try requireAttachable(failure, calledAs: call)
+        return attachAfterCheck(try make(), to: runtime)
     }
 
     /// ``attached(_:calledAs:making:)`` の、**待って返す口** (``SketchPart/requestSound(_:)``・[#3398]) の版。
@@ -340,7 +345,7 @@ extension SketchPart {
         }
         let part = try await make()
         // 走っている実行の中ならそのまま足す (`Task` の続きでは外れているので、ふつうは下の受付を通る)
-        if activeRun(for: .attach) != nil { return attachAfterCheck(part) }
+        if let runtime = activeRun(for: .attach) { return attachAfterCheck(part, to: runtime) }
         guard let requests, await requests.request(part), !requests.isEnded else {
             // 頼む前か待っている間に実行が終わった。足されなかったものを、足されたと偽って返さない。
             // **`request` が `true` を返した後でも、`Task` が戻る前に畳まれうる** — 実行が頼みを当てて待ちを終えてから、
@@ -356,35 +361,35 @@ extension SketchPart {
     package func attached<Failure: NotRunningFailure, Part: Inlet>(
         _ failure: Failure.Type, calledAs call: String, making make: () -> Part
     ) throws(Failure) -> Part {
-        try requireAttachable(failure, calledAs: call)
-        return attachAfterCheck(make())
+        let runtime = try requireAttachable(failure, calledAs: call)
+        return attachAfterCheck(make(), to: runtime)
     }
 
-    /// ``attached(_:calledAs:making:)`` の、**面を取れる所かを確かめる** 版 (投げる作る口・[#2794])。絵の置き場 (面) の上に
-    /// 作る入り口 (``Capture``・``Movie``) の道具である。
+    /// ``attached(_:calledAs:making:)`` の、**絵の置き場 (面) の上に作る入り口** (``Capture``・``Movie``) の版 (投げる作る口・[#2794])。
     ///
-    /// 確かめは 2 段で、どちらも `make` の前に断るので、ファイルを開くなどの重い仕事は走らない。**確かめは道具自身が行う** —
-    /// 作る側が先に確かめたことを前提にしない。足した結果の `false` は ``attached(_:calledAs:making:)`` と同じ 1 か所で捨てる。
+    /// 確かめるのは足せるか (``requireAttachable(_:calledAs:)``) だけである。足せる所 (差している実行がある所) なら、`make` が
+    /// 絵を作る面もその実行から取れる。**面を取れるか (``requireSurface(_:calledAs:)``) では確かめない** — スケッチの実体の
+    /// メソッドをフレームの外 (`Task`・ホストのコード) から呼ぶと、面は自分の実行から引ける (``RunPurpose/make``) が足せない
+    /// (``RunPurpose/attach``) ので、確かめは通って足されていない入り口を返す (#4229)。確かめは `make` の前に断るので、
+    /// ファイルを開くなどの重い仕事は走らない。
     ///
-    /// 1. 面を取れるか (``requireSurface(_:calledAs:)``)。取れない所 (走る前・後片付けの後) の警告は資源を作る口の名乗り (`thrown`)
-    /// 2. 足せるか (``requireAttachable(_:calledAs:)``)。**面を取れても足せない所がある** — スケッチの実体のメソッドを
-    ///    フレームの外 (`Task`・ホストのコード) から呼ぶと、面は自分の実行から引ける (``RunPurpose/make``) が、足すのは
-    ///    差している実行だけである (``RunPurpose/attach``)。部品を、映しているスケッチが 1 つのときに外から呼んでも同じ。
-    ///    面だけで確かめると、確かめは通って足せず、足されていない入り口を返す (#4229)。警告は足せない所の名乗り (`thrownUnattached`)
+    /// 投げる値と警告の文面は、足す口の文面 (``OutsideRun/notAttachedNotice(_:)``) である。`call` は
+    /// ``OutsideRun/surfaceAttaches`` に載せる (面の上に作る入り口の型 (``ImageFailure`` など) の `notRunning(call:)` も、
+    /// それで足す口の文面になる)。
     ///
     /// [#2794]: https://github.com/mokume-metal/mokume/issues/2794
     package func attachedOnSurface<Failure: NotRunningFailure, Part: Inlet>(
         _ failure: Failure.Type, calledAs call: String, making make: () throws(Failure) -> Part
     ) throws(Failure) -> Part {
-        try requireSurface(failure, calledAs: call)
-        try requireAttachable(failure, calledAs: call)
-        return attachAfterCheck(try make())
+        assert(OutsideRun.surfaceAttaches.contains(call), "\(call) は OutsideRun.surfaceAttaches に載せる")
+        let runtime = try requireAttachable(failure, calledAs: call)
+        return attachAfterCheck(try make(), to: runtime)
     }
 
-    /// 確かめた所から、作った入り口を続けて足す。**足せなかった結果 (`false`) を捨てるのは、作る口の道具のうちここだけ**で、
-    /// ``attached(_:calledAs:making:)``・``attachedOnSurface(_:calledAs:making:)`` だけが呼ぶ。確かめてから続けて呼ぶので足せる。
-    private func attachAfterCheck<Part: Inlet>(_ part: Part) -> Part {
-        _ = attach(part)
+    /// 確かめで引いた実行へ、作った入り口を足す。**足せなかった結果 (`false`) を捨てるのは、作る口の道具のうちここだけ**で、
+    /// ``attached(_:calledAs:making:)`` の系統だけが呼ぶ。確かめで引いた実行へそのまま足すので、実行を引き直さない。
+    private func attachAfterCheck<Part: Inlet>(_ part: Part, to runtime: SketchRuntime) -> Part {
+        _ = runtime.attach(part)
         return part
     }
 

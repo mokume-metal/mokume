@@ -126,10 +126,13 @@ struct CameraOutsideRunTests {
             var made = 0
         }
 
+        /// 道具が名乗る口の名前。道具は面の上に作って足す口の名前 (``OutsideRun/surfaceAttaches``) でしか呼ばれない。
+        static let probeCall = "createCapture(frames:mirrored:)"
+
         /// 面の上に作って足す口の道具 (``SketchPart/attachedOnSurface(_:calledAs:making:)``) を、作った回数を数えて呼ぶ。
         @MainActor
         static func probe(from part: some SketchPart, counting tally: Tally) throws(ImageFailure) -> Counted {
-            try part.attachedOnSurface(ImageFailure.self, calledAs: "probe()") { () throws(ImageFailure) -> Counted in
+            try part.attachedOnSurface(ImageFailure.self, calledAs: probeCall) { () throws(ImageFailure) -> Counted in
                 tally.made += 1
                 return Counted()
             }
@@ -190,11 +193,15 @@ struct CameraOutsideRunTests {
                 OutsideRun.$current.withValue(log) { Self.failure { () throws(ImageFailure) in try studio.probe() } }
             }
             let thrown = detached ? await Task.detached { await call() }.value : await Task { call() }.value
-            #expect(thrown == .notRunning(call: "probe()"))
+            #expect(thrown == .notRunning(call: Self.probeCall))
             #expect(studio.tally.made == 1, "フレームの外では作らない (setup() の 1 回だけ)")
             #expect(log.message(for: "attach") == nil, "確かめを通った後に足せない所は無い: \(log.messages)")
             #expect(log.messages.count == 1, "\(log.messages)")
-            #expect(log.message(for: "probe()")?.contains("has to join the running sketch") == true, "\(log.messages)")
+            #expect(log.message(for: Self.probeCall)?.contains("has to join the running sketch") == true, "\(log.messages)")
+            // 面は取れているので、投げた値も面の話をせず、足せないことを言う
+            let text = try #require(thrown).description
+            #expect(text.contains("has to join the running sketch"), "\(text)")
+            #expect(!text.contains("surface"), "\(text)")
         }
 
         @Test("映しているスケッチが 1 つのとき、部品からフレームの外で呼ぶと、作る前に notRunning を投げる")
@@ -208,7 +215,7 @@ struct CameraOutsideRunTests {
             let thrown = OutsideRun.$current.withValue(log) {
                 Self.failure { () throws(ImageFailure) in try part.probe() }
             }
-            #expect(thrown == .notRunning(call: "probe()"))
+            #expect(thrown == .notRunning(call: Self.probeCall))
             #expect(part.tally.made == 0)
             #expect(log.message(for: "attach") == nil, "\(log.messages)")
             #expect(log.messages.count == 1, "\(log.messages)")
@@ -243,6 +250,7 @@ struct CameraOutsideRunTests {
             }
             #expect(thrown == .notRunning(call: "createVideo(_:)"))
             #expect(log.message(for: "attach") == nil, "\(log.messages)")
+            #expect(thrown?.description.contains("has to join the running sketch") == true)
         }
     }
 
@@ -263,7 +271,7 @@ struct CameraOutsideRunTests {
                 try Bare().createVideo("no-such-clip.mov")
             }
         }
-        // 文面は資源の口と同じで、大きさの話をしない
+        // 文面は ImageFailure と同じ足す口の文面で、大きさの話をしない
         let text = MovieFailure.notRunning(call: "createVideo(_:)").description
         #expect(text == ImageFailure.notRunning(call: "createVideo(_:)").description)
         #expect(!text.contains("pixels"))
