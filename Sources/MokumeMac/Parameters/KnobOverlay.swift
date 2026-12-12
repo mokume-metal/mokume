@@ -36,6 +36,9 @@ final class KnobOverlay: NSView {
     /// 警告の欄に出す値 (#3087)。数字を出す面 (道具のウィンドウ) だけが使う。
     private let warningFeed = WarningFeed()
 
+    /// watch の欄に出す値 (#3567)。見張りへの操作を渡された面 (`watch` のプレビューの列) にだけ在る。
+    private let watchFeed: WatchFeed?
+
     /// 畳んでいるか (#4137)。作る側が渡せば、面を作り直しても畳んだままになる。
     let state: KnobPanelState
 
@@ -54,17 +57,19 @@ final class KnobOverlay: NSView {
     init(
         boxes: [any DeclaredParam], numbers: (() -> FrameNumbers?)? = nil,
         state: KnobPanelState = KnobPanelState(), history: KnobHistory? = nil,
-        backdrop: KnobPanelBackdrop = .material
+        backdrop: KnobPanelBackdrop = .material, watch: ((WatchAction) -> Void)? = nil
     ) {
         knobCount = boxes.count
         self.state = state
         let history = history ?? KnobHistory(boxes: { boxes })
         self.history = history
+        let watchFeed = watch.map { WatchFeed(place: $0) }
+        self.watchFeed = watchFeed
         // 押されたときの行き先は、自分ができてから据える (`self` を捕まえるため)
         hosting = NSHostingView(
             rootView: KnobPanel(
                 boxes: boxes, numbers: numbers, warnings: warningFeed, state: state,
-                history: history, backdrop: backdrop))
+                history: history, backdrop: backdrop, watch: watchFeed))
         super.init(frame: NSRect(origin: .zero, size: hosting.fittingSize))
         hosting.rootView.toggle = { [weak self] in
             guard let self else { return }
@@ -116,6 +121,26 @@ final class KnobOverlay: NSView {
         guard warningFeed.summary != warnings else { return }
         warningFeed.summary = warnings
         remeasure()
+    }
+
+    /// watch の欄の状態を差し替える (#3567)。
+    ///
+    /// **状態の行が出入りすると面の丈が変わる**ので、警告と同じく、変わったら測り直して置き直す。同じ値なら何もしない
+    /// (呼ぶ側は拍ごとに押し込んでよい)。watch の欄の無い面では何もしない。
+    func show(watch status: WatchStatus) {
+        guard let watchFeed, watchFeed.status != status else { return }
+        watchFeed.status = status
+        remeasure()
+    }
+
+    /// watch の欄に出している状態。欄の無い面では `nil`。**検査から見る** — 作品のウィンドウと `run` の面に欄が
+    /// 無いことを確かめる。
+    var watchStatus: WatchStatus? { watchFeed?.status }
+
+    /// watch の欄のボタンを押したのと同じことをする。**検査から呼ぶ** — 押した結果が区画へ要求として置かれるかを、
+    /// ウィンドウを操作せずに確かめる。
+    func pressWatch(_ action: WatchAction) {
+        watchFeed?.place(action)
     }
 
     /// 面を畳む・開く (#4137)。畳むと開くボタンだけの小さな面になり、左上の留め方は変わらない。

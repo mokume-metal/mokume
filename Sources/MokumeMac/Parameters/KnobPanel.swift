@@ -77,6 +77,8 @@ struct KnobPanel: View {
     var toggle: (() -> Void)?
     /// 背景 (#4221)。
     var backdrop: KnobPanelBackdrop = .material
+    /// 見張りへの操作と試聴の状態 (#3567)。`watch` のプレビューの列だけが渡す。`nil` なら欄ごと出さない。
+    var watch: WatchFeed?
 
     /// 面の横幅。行の折り返しではなくウィンドウの隅に収まる大きさで決める。
     static let width: CGFloat = 260
@@ -122,6 +124,10 @@ struct KnobPanel: View {
                         toggleButton(systemImage: "sidebar.left", help: "Hide the knobs")
                             .buttonStyle(.plain)
                     }
+                }
+                if let watch {
+                    WatchControlsSection(feed: watch)
+                    Divider()
                 }
                 if let numbers {
                     NumbersReadout(read: numbers, warnings: warnings)

@@ -28,6 +28,8 @@ struct WatchAuditionTests {
         var previewLines: [String] = []
         /// プレビューへ出した行ごとの、回る印を出したか (``previewLines`` と同じ並び)。
         var previewSpinning: [Bool] = []
+        /// 拍ごとにプレビューへ押し込んだ試聴の状態 (#3567)。
+        var statuses: [WatchStatus] = []
         /// 台へ伝えた内容。
         var held: [[Int32]] = []
         var returned: [Int32] = []
@@ -238,12 +240,14 @@ struct WatchAuditionTests {
         /// 1 拍。
         func beat() async {
             await WatchCommand.step(
-                session, stopped: { false }, preview: { [self] line, spinning in
+                session, stopped: { false },
+                preview: { [self] line, spinning in
                     if let line {
                         previewLines.append(line)
                         previewSpinning.append(spinning)
                     }
-                })
+                },
+                status: { [self] in statuses.append($0) })
         }
 
         /// 保存を置くが、拍は回さない (見張りはまだ見ていない)。

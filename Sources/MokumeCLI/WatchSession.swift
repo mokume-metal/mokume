@@ -2244,6 +2244,21 @@ final class WatchSession {
         return nil
     }
 
+    /// 区画 `watch` の要求に答えているか。区画を作れなかった見張り (``serveRequests()`` が理由を返した) では `false` で、
+    /// プレビューは要求を置くボタンを出さない — 置いても応答が返らない。
+    var servesRequests: Bool { requests != nil }
+
+    /// プレビューに書く試聴の状態 (#3567)。口の側 (``WatchCommand``) が拍ごとにプレビューへ押し込む。
+    ///
+    /// **区画 (観測・入力・つまみ) に応える子は、走っている本番が居れば本番である** — 権利は先に居る世代が消えるまで持つ
+    /// (`FacetClaim`) ので、本番が自分で消えた後は試聴の子が引き継ぐ。どちらも走っていなければ応える子は居ない。
+    var watchStatus: WatchStatus {
+        guard isAuditioning else { return .notAuditioning }
+        if production != nil { return .auditioning(facetsAnsweredBy: .production) }
+        if auditionChild?.isRunning == true { return .auditioning(facetsAnsweredBy: .audition) }
+        return .auditioning(facetsAnsweredBy: nil)
+    }
+
     /// 要求に答えるのをやめ、区画を畳む。**見張りが終わるときに呼ぶ。**
     func closeRequests() {
         requests = nil
@@ -2299,6 +2314,12 @@ final class WatchSession {
             case .restart?: report = askRestart(request, into: &answered)
             case nil: report = refusal(id: request.id, action: request.action, .unknownAction)
             }
+        }
+        // **断った要求は、行の無いものも 1 行で名乗る** (#3567)。プレビューのボタンから置いた要求が、何も起きないように見えない
+        if !report.accepted, answered.lines.isEmpty, let reason = report.reason {
+            let line = Self.declinedLine(action: report.action, reason: reason, detail: report.detail)
+            answered.lines = [line]
+            answered.notice = line
         }
         // **待っている間に閉じられたら、応答は書かない** (書くと区画が復活する)
         if self.requests === requests {
@@ -2573,6 +2594,33 @@ final class WatchSession {
     static let sentNotice =
         "Sent: the work's window switches to the version under audition, and the version it had stops. "
         + "Still auditioning — saving changes only the preview"
+
+    /// 断った要求のうち、理由ごとの行を持たないものを名乗る行 (#3567)。送る・起こし直す要求の断りは、それぞれの行
+    /// (``sendDeclinedLine``・``restartLine(_:)``) が名乗る。
+    static func declinedLine(action: String?, reason: WatchReport.Reason, detail: String?) -> String {
+        switch (action.flatMap(WatchAction.init(rawValue:)), reason) {
+        case (.audition?, .alreadyAuditioning):
+            "Did not enter the audition — the watcher is already auditioning"
+        case (.audition?, .noPreview):
+            "Did not enter the audition — there is no preview to audition in (the sketch opened its own window)"
+        case (.audition?, .noProduction):
+            "Did not enter the audition — nothing is running in the work's window to keep. Save to start it"
+        case (.audition?, .unidentifiedGeneration):
+            "Did not enter the audition — the sketch in the work's window does not name itself in the "
+                + "shared-frame manifest (an older mokume library), so a version under audition could not be "
+                + "told apart from it"
+        case (.leave?, .notAuditioning):
+            "Did not leave — the watcher is not auditioning"
+        case (.send?, .notAuditioning):
+            "Not sent — the watcher is not auditioning. Ask for audition, then save, then send"
+        case (_, .unknownAction):
+            "Declined a request to the watcher — it does not take the action \"\(action ?? "")\""
+        case (_, .unreadable):
+            "Declined a request to the watcher — it could not be read: \(detail ?? "no detail")"
+        case (_, let reason):
+            "Declined the \(action ?? "") request to the watcher (\(reason.rawValue))"
+        }
+    }
 
     /// 送る試聴の子が居ないので断ったことを名乗る行。
     static let sendDeclinedLine =
