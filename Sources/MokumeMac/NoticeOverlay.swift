@@ -109,6 +109,22 @@ final class NoticeOverlay: NSView {
         drawNow()
     }
 
+    /// 回っている印を出したまま、行の文字だけを差し替える (#3567)。印と段数は残す。
+    ///
+    /// 回っている間に別の出来事 (断った要求) を名乗るときに使う。``show(_:spinning:)`` で差し替えると、まだ続いている
+    /// 作り直しの印と段数が止まり、終わったと読める。回っていなければ何もしない (呼ぶ側が ``show(_:spinning:)`` を使う)。
+    ///
+    /// - Returns: 差し替えたか。
+    @discardableResult
+    func replaceLineKeepingSpinner(_ line: String) -> Bool {
+        guard !isHidden, isSpinning else { return false }
+        self.line = line
+        label.stringValue = line
+        reposition()
+        drawNow()
+        return true
+    }
+
     /// 行の横に段数を添える。**回っている印を出している間だけ** — 終わった行・失敗の行に
     /// 段数が残ると、まだ組み立てていると読める。
     func showSteps(done: Int, total: Int) {

@@ -15,18 +15,8 @@ struct WatchRequest: ExchangeRequest, Equatable {
     let id: String
     let action: String
 
-    /// 受ける動作。
-    enum Action: String, CaseIterable {
-        case audition
-        case leave
-        /// 試聴の版を本番にして作品のウィンドウを乗り換え、前の本番を止める。試聴には居続ける (#3566)。
-        case send
-        /// ソースの中身が変わっていなくても、保存したときと同じ作り直しと差し替えを 1 回起こす
-        /// (#3428)。
-        case rebuild
-        /// 作り直さずに、いまの版を最初から起こし直す (#3428)。
-        case restart
-    }
+    /// 受ける動作。綴りは置く側 (プレビューのボタン) と共有する。
+    typealias Action = WatchAction
 
     var known: Action? { Action(rawValue: action) }
 }

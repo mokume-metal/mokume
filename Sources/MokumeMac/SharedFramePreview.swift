@@ -63,16 +63,25 @@ package final class SharedFramePreview {
     /// コードを直すのが主な使い方で、保存のたびに消えると「さっきの値」へ戻れない。段は宣言の名前で引くので、
     /// 子が替わっても名前が残っていれば戻る。
     private let knobHistory: KnobHistory?
+    /// 区画 `watch` へ要求を置く口 (#3567)。区画を渡されたときだけ在り、つまみの列に watch の欄が出る。
+    private let watchRequests: WatchRequestPlacer?
+    /// 見張りが最後に押し込んだ試聴の状態。**面を作り直しても持ち回る** — 新しい面へも同じ状態を渡す。
+    private var watchStatus = WatchStatus.notAuditioning
+    /// 題に添えている、絵を渡している相手 (``showReceivers(_:)``)。試聴の印と一緒に題を組み直すので控える。
+    private var receivers: [String] = []
 
     /// - Parameters:
     ///   - facet: 差し出し元の PID が置かれるディレクトリ (`.mokume/viewport`)。
     ///   - params: パラメータのディレクトリ (`.mokume/params`)。渡さなければノブは出ない。
+    ///   - watch: 見張りが答える区画のディレクトリ (`.mokume/watch`・#3567)。渡すと、つまみの列に見張りへの操作の
+    ///     ボタンが出る。つまみの列が無ければ (`params` を渡さなければ) 出ない。
     ///   - title: ウィンドウの名前。
-    public init(gpu: RenderDevice, facet: URL, params: URL? = nil, title: String)
+    public init(gpu: RenderDevice, facet: URL, params: URL? = nil, watch: URL? = nil, title: String)
         throws(RenderFailure)
     {
         let remote = params.map { RemoteParams(directory: $0) }
         self.params = remote
+        self.watchRequests = watch.map { WatchRequestPlacer(facet: $0) }
         self.knobHistory = remote.map { remote in KnobHistory(boxes: { remote.boxes }) }
         self.baseTitle = title
         self.stage = try SharedFrameStage(
@@ -259,7 +268,8 @@ package final class SharedFramePreview {
             // ([ADR-0030] 決定 7) — 届いていなければ `nil` が返り、面は「—」と描く
             let overlay = KnobOverlay(
                 boxes: params.boxes, numbers: { [stage] in stage.numbers }, state: knobState,
-                history: knobHistory, backdrop: .glass)
+                history: knobHistory, backdrop: .glass,
+                watch: watchRequests == nil ? nil : { [weak self] in self?.pressWatch($0) })
             // 前の面は列が外す
             stage.placeKnobs(overlay)
             knobs = overlay
@@ -267,6 +277,31 @@ package final class SharedFramePreview {
         // **警告は拍ごとに押し込む** ([#3087](https://github.com/mokume-metal/mokume/issues/3087))。欄が出入りすると
         // 面の丈が変わるので、顔ぶれが変わらなくても枠を置き直す必要がある (面が作り直されたときも、ここで載る)
         knobs?.show(warnings: stage.warnings)
+        knobs?.show(watch: watchStatus)
+    }
+
+    /// 試聴の状態を描く (#3567)。**見張りが拍ごとに押し込む** — 同じ値なら何もしない。
+    ///
+    /// つまみの列の watch の欄に状態の行を出し、試聴中は題にも添える (列を畳んでも見える)。
+    package func showWatch(_ status: WatchStatus) {
+        guard status != watchStatus else { return }
+        watchStatus = status
+        knobs?.show(watch: status)
+        updateTitle()
+    }
+
+    /// watch の欄に出している状態。欄が無ければ `nil`。**検査から見る。**
+    var watchControlsStatus: WatchStatus? { knobs?.watchStatus }
+
+    /// watch の欄のボタンが押された。区画 `watch` へ要求を置く。
+    ///
+    /// 前の要求に見張りがまだ答えていなければ置かず、置かなかったことを 1 行で名乗る (``WatchRequestPlacer/place(_:)``)。
+    /// **検査からも呼ぶ。**
+    func pressWatch(_ action: WatchAction) {
+        guard let watchRequests else { return }
+        if watchRequests.place(action) == .waiting {
+            reportAside(WatchControlsText.waitingLine)
+        }
     }
 
     /// 題に、絵を渡している相手を添える ([ADR-0049] 決定 6・[#3921])。相手が居なければ元の題に戻す。
@@ -277,8 +312,14 @@ package final class SharedFramePreview {
     /// [ADR-0049]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0049-share-frames-to-other-processes.md
     /// [#3921]: https://github.com/mokume-metal/mokume/issues/3921
     package func showReceivers(_ names: [String]) {
-        let line = SketchPresence.receiversLine(names)
-        stage.window?.title = line.map { "\(baseTitle) — \($0)" } ?? baseTitle
+        receivers = names
+        updateTitle()
+    }
+
+    /// 題を組む: 元の題に、試聴の印 (``showWatch(_:)``) と渡している相手を添える。
+    private func updateTitle() {
+        let parts = [baseTitle, WatchControlsText.titleSuffix(watchStatus), SketchPresence.receiversLine(receivers)]
+        stage.window?.title = parts.compactMap { $0 }.joined(separator: " — ")
     }
 
     /// 重ねる 1 行を差し替える。
@@ -291,6 +332,24 @@ package final class SharedFramePreview {
     ///   - spinning: スピナーを出すか。
     public func report(_ line: String?, spinning: Bool) {
         notice.show(line, spinning: spinning)
+    }
+
+    /// 作り直しの状態の外の出来事 (断った要求など) を 1 行で名乗る (#3567)。
+    ///
+    /// **回っている行が出ていれば、印と段数を残したまま行だけを差し替える** — 作り直しや起動はまだ続いているので、印を
+    /// 止めると終わったと読める。回っていなければ ``report(_:spinning:)`` と同じく、回らない行として出す。
+    ///
+    /// - Returns: 回っている印を残したか。残したなら、続いている作業の結果の行が後から上書きする。
+    @discardableResult
+    package func reportAside(_ line: String) -> Bool {
+        if notice.replaceLineKeepingSpinner(line) { return true }
+        notice.show(line, spinning: false)
+        return false
+    }
+
+    /// いま重ねている行と、回っている印・段数。**検査から見る。**
+    var noticeState: (line: String?, spinning: Bool, steps: String?) {
+        (notice.line, !notice.isHidden && notice.isSpinning, notice.steps)
     }
 
     /// 回っている行の横に、組み立ての段数 (`done / total`) を添える (#4121)。

@@ -521,8 +521,10 @@ enum WatchCommand {
         let name = session.directory.lastPathComponent
         guard let gpu = try? RenderDevice(),
             let window = try? SharedFrameWindow(gpu: gpu, facet: facet, title: name),
+            // 見張りへの操作のボタンは、区画 `watch` に答えている見張りでだけ出す (#3567)。置いても応答が返らない
             let preview = try? SharedFramePreview(
-                gpu: gpu, facet: facet, params: params, title: "\(name) — Preview"),
+                gpu: gpu, facet: facet, params: params,
+                watch: session.servesRequests ? session.watchFacet : nil, title: "\(name) — Preview"),
             (try? FileManager.default.createDirectory(
                 at: facet, withIntermediateDirectories: true)) != nil
         else {
@@ -848,17 +850,36 @@ enum WatchCommand {
     /// 場面である。代わりに**終われと言われたことを ``WatchSession`` へ覚えさせ**、
     /// 走っている作り直しが終わっても子を起こさないようにする。
     ///
-    /// - Parameter stopped: 終わりの合図が来たか。検査から差し替える。
+    /// - Parameters:
+    ///   - stopped: 終わりの合図が来たか。検査から差し替える。
+    ///   - status: プレビューへ試聴の状態を押し込む口 (#3567)。検査から差し替える。
+    ///   - aside: 要求に答えた結末の行 (断った理由など) をプレビューへ出す口 (#3567)。回っている行が出ていれば印と段数を
+    ///     残したかを返す。検査から差し替える。渡さず `preview` を渡した検査では、`preview` へ回らない行として出す。
     /// - Returns: 続けるなら `true`。**合図を見てからは作り直さない** — 見ないと、
     ///   終われと言われた後に 1 回だけ作り直して子を起こすことになる。
     @discardableResult
     static func step(
         _ session: WatchSession, viewer: Viewer? = nil,
         stopped: () -> Bool = { watchStopRequested != 0 },
-        preview: ((String?, Bool) -> Void)? = nil
+        preview: ((String?, Bool) -> Void)? = nil,
+        status: ((WatchStatus) -> Void)? = nil,
+        aside: ((String) -> Bool)? = nil
     ) async -> Bool {
         // プレビューへ出す口。**検査はウィンドウを作らずに、出した行を見られる**ように差し替える
         let showInPreview = preview ?? { line, spinning in viewer?.preview.report(line, spinning: spinning) }
+        // **拍の終わりに、試聴の状態をプレビューへ押し込む** (#3567)。役を決めるのは見張りで、プレビューは描くだけである。
+        // 要求に答えた拍・子が消えた拍・作り直した拍のどれで変わっても、同じ拍のうちに欄と題が追い付く
+        let showStatus = status ?? { viewer?.preview.showWatch($0) }
+        defer { showStatus(session.watchStatus) }
+        // **要求の結末の行は、作り直しの印を止めずに出す** (#3567)。作り直しや起動の最中に断った要求を名乗っても、印と段数は
+        // 続いている作業のものとして残す
+        let showAside: (String) -> Bool =
+            aside
+            ?? { line in
+                guard let preview else { return viewer?.preview.reportAside(line) ?? false }
+                preview(line, false)
+                return false
+            }
         if stopped() {
             session.noteStopRequested()
             return false
@@ -868,11 +889,13 @@ enum WatchCommand {
         if let answered = await session.answerRequests() {
             for line in answered.lines { say(line) }
             announce(answered.stopped)
-            // 起こし直す要求を断った回は、プレビューにも出す (#3428)
-            if let notice = answered.notice {
+            // 断った要求は、プレビューにも出す (#3428・#3567)。回っている印を残したなら、1 枚目の待ちも残す — 待っている
+            // 子の 1 枚目が、この行ごと畳む
+            if let notice = answered.notice, !showAside(notice) {
                 viewer?.firstFrame.settle()
-                showInPreview(notice, false)
             }
+            // **答えた拍のうちに状態を押し込む** — この拍が続けて作り直しを待つと、拍の終わりまで欄が古いままになる
+            showStatus(session.watchStatus)
         }
         // **作り直しの契機より先に見る。** 保存と同時に消えた回では、後に置くと新しい子が
         // 起きて印が下り、消えたことを見逃す。名乗った行は作り直しが始まれば
