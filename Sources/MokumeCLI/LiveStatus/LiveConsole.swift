@@ -25,6 +25,8 @@ nonisolated final class LiveConsole: Sendable {
         var closed = false
         /// 開いている子の擬似端末 (大きさを合わせる先)。
         var terminals: [Int32: ChildTerminal] = [:]
+        /// 答えずに自分の速さの行を書き換えている子 (道具より古いライブラリ)。居る間は状態欄を描かない。
+        var legacy: Set<Int32> = []
     }
 
     private let state: Mutex<State>
@@ -34,12 +36,15 @@ nonisolated final class LiveConsole: Sendable {
     private let sources: Mutex<[any DispatchSourceProtocol]> = Mutex([])
 
     /// いま端末を持っている持ち主。道具の行 (``WatchCommand/say(_:isTerminal:)``) はここを通る。
-    static let active = Mutex<LiveConsole?>(nil)
+    private static let active = Mutex<LiveConsole?>(nil)
+
+    /// いま端末を持っている持ち主。描いていなければ `nil`。
+    static var current: LiveConsole? { active.withLock { $0 } }
 
     /// 描き直す間隔 (秒)。動く印と、答えが途切れたことはこの間隔で見る。
     static let interval = 0.25
 
-    private init(board: StatusBoard, output: Int32, columns: Int, style: StatusBoard.Style) {
+    init(board: StatusBoard, output: Int32, columns: Int, style: StatusBoard.Style) {
         self.state = Mutex(State(board: board, columns: columns))
         self.output = output
         self.style = style
@@ -119,9 +124,13 @@ nonisolated final class LiveConsole: Sendable {
     }
 
     /// 子の出力を書く。
+    ///
+    /// 答える前に書き換えの行 (`\r`) を書いた子は、自分で速さの行を書く古いライブラリとみなし、その子が
+    /// 居る間は状態欄を描かない — 子の表示は今までどおりになる。
     func child(_ text: String, from pid: Int32) {
         state.withLock { state in
             guard !state.closed else { return }
+            if text.contains("\r"), !state.board.answers(pid: pid) { state.legacy.insert(pid) }
             var out = state.region.write(text, from: .child(pid), columns: state.columns)
             out += redraw(&state, force: true)
             emit(out)
@@ -169,8 +178,11 @@ nonisolated final class LiveConsole: Sendable {
     }
 
     /// 擬似端末が閉じた。
-    func terminalClosed(_ terminal: ChildTerminal) {
-        state.withLock { _ = $0.terminals.removeValue(forKey: terminal.master) }
+    func terminalClosed(_ terminal: ChildTerminal, pid: Int32) {
+        state.withLock { state in
+            state.terminals.removeValue(forKey: terminal.master)
+            state.legacy.remove(pid)
+        }
     }
 
     // MARK: - 内側
@@ -198,6 +210,7 @@ nonisolated final class LiveConsole: Sendable {
 
     /// 描き直す列。`force` でなければ、行が変わったときだけ描く。
     private func redraw(_ state: inout State, force: Bool) -> String {
+        guard state.legacy.isEmpty else { return state.region.erase(columns: state.columns) }
         let lines = state.board.lines(
             columns: state.columns, now: FrameRateNotice.monotonicSeconds, tick: state.tick, style: style)
         guard force || lines != state.lastLines || !state.region.isDrawn else { return "" }

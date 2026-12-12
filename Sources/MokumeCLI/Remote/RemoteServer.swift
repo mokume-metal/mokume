@@ -48,8 +48,14 @@ nonisolated final class RemoteServer: @unchecked Sendable {
     /// 状態の配信が黙っている間に送る空行の間隔 (拍の数)。途中の機器に切られないため。
     static let keepAliveTicks = 300
 
-    /// 名乗り (面に要求を置けなかったなど)。列の上で呼ばれる。
-    var warn: @Sendable (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+    /// 名乗り (面に要求を置けなかったなど)。列の上で呼ばれる。状態欄を描いている間は、その持ち主を通す (#3423)。
+    var warn: @Sendable (String) -> Void = { line in
+        if let console = LiveConsole.current {
+            console.say(line)
+        } else {
+            FileHandle.standardError.write(Data((line + "\n").utf8))
+        }
+    }
 
     /// - Parameters:
     ///   - facet: つまみの面の区画。

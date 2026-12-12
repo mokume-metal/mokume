@@ -367,3 +367,46 @@ nonisolated struct TerminalStatusRecordTests {
         #expect(TerminalStatusRecord(pid: 1, frames: 1, frameRate: .infinity, declaredFrameRate: 60).frameRate == nil)
     }
 }
+
+@Suite("端末の持ち主")
+nonisolated struct LiveConsoleTests {
+    /// 管へ書く持ち主を作り、`body` の後に書かれたものを返す。時計も合図も仕掛けない。
+    static func written(_ body: (LiveConsole) -> Void) -> String {
+        let pipe = Pipe()
+        let console = LiveConsole(
+            board: StatusBoard(verb: .run, configuration: "release"),
+            output: pipe.fileHandleForWriting.fileDescriptor, columns: 80,
+            style: .init(color: false, unicode: true))
+        body(console)
+        console.close()
+        try? pipe.fileHandleForWriting.close()
+        return String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
+
+    static let starting = "◌ Starting — waiting for its first frame"
+
+    @Test("答える子の行は状態欄の上に流れ、終わりに状態欄を消す")
+    func answeringChild() {
+        let out = Self.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.answered(TerminalStatusRecord(pid: 7, frames: 0, frameRate: nil, declaredFrameRate: 60), from: 7)
+            console.child("粒子 1\n", from: 7)
+        }
+        #expect(out.contains(Self.starting))
+        #expect(out.contains("粒子 1\n" + LiveRegion.wrapOff + Self.starting))
+        #expect(out.hasSuffix(LiveRegion.eraseBelow))
+    }
+
+    @Test("答える前に速さの行を書き換える古い子の間は、状態欄を描かない")
+    func legacyChild() {
+        let out = Self.written { console in
+            console.update { $0.launched(pid: 7) }
+            console.child("\r\u{1B}[2KRate: 60.0 fps (release)", from: 7)
+            console.child("粒子 1\n", from: 7)
+            console.say("Rebuilt")
+        }
+        let afterLegacy = out.components(separatedBy: "Rate: 60.0 fps").last ?? ""
+        #expect(!afterLegacy.contains(Self.starting))
+        #expect(afterLegacy.contains("粒子 1\nRebuilt\n"))
+    }
+}

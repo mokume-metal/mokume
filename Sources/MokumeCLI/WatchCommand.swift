@@ -900,7 +900,7 @@ enum WatchCommand {
                 // **起こし直した子が最初の絵の前に落ちた回は、起こし直しの失敗として名乗る** (#3428)。記録は書いていない
                 // (作り直していない)。前の版を残せなかった回だけ畳む
                 if !departure.keptPrevious { await retire(after: session) }
-                LiveConsole.active.withLock { $0 }?.update { $0.startFailed() }
+                LiveConsole.current?.update { $0.startFailed() }
                 let line = WatchSession.restartLine(.failed(reason))
                 say(line)
                 viewer?.firstFrame.settle()
@@ -909,7 +909,7 @@ enum WatchCommand {
                 // **最初の絵を出す前に失敗で終わった子は、起こせなかった回である** (#3172)。作り直しが通らなかった
                 // 回と同じ言葉で言う。前の版を残せた回は、そのまま走らせ続ける — 畳むのは、残せなかった回だけ
                 if !departure.keptPrevious { await retire(after: session) }
-                LiveConsole.active.withLock { $0 }?.update { $0.startFailed() }
+                LiveConsole.current?.update { $0.startFailed() }
                 for line in failedStartLines(departure) { say(line) }
                 viewer?.firstFrame.settle()
                 showInPreview(notice(for: report, holdingPrevious: departure.keptPrevious), false)
@@ -1482,7 +1482,7 @@ enum WatchCommand {
     ///
     /// **状態欄を描いている間は、その持ち主を通す** (#3423)。持ち主が状態欄を消してから書き、描き直す。
     nonisolated static func say(_ text: String, isTerminal: Bool = isatty(STDOUT_FILENO) != 0) {
-        if let console = LiveConsole.active.withLock({ $0 }) {
+        if let console = LiveConsole.current {
             console.say(text)
             return
         }
@@ -1491,7 +1491,7 @@ enum WatchCommand {
 
     /// 見張りの様子を状態欄へ写す (#3423)。拍ごとに呼ぶ。状態欄を描いていなければ何もしない。
     static func observeStatus(_ session: WatchSession, viewer: Viewer?) {
-        guard let console = LiveConsole.active.withLock({ $0 }) else { return }
+        guard let console = LiveConsole.current else { return }
         let live = { (process: Process?) -> Int32? in
             guard let process, process.isRunning else { return nil }
             return process.processIdentifier

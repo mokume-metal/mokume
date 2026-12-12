@@ -86,7 +86,7 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
         try? slave?.close()
         slave = nil
         Darwin.close(master)
-        console?.terminalClosed(self)
+        console?.terminalClosed(self, pid: 0)
         drained.signal()
     }
 
@@ -131,7 +131,7 @@ nonisolated final class ChildTerminal: @unchecked Sendable {
         carry = Data()
         source?.cancel()
         source = nil
-        console?.terminalClosed(self)
+        console?.terminalClosed(self, pid: pid)
         drained.signal()
     }
 
