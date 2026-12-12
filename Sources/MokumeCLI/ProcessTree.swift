@@ -14,15 +14,26 @@ import Foundation
 /// 起こせず、終わった子を刈り取れない — 引いた子の番号は、撃つまで別のプロセスへ使い回されない。全員を止め終えて
 /// から `SIGKILL` を撃つ。
 ///
-/// **辿れないもの**: 撃つ前にもう親から離れていた子孫 (二重 fork で launchd に付け替わったもの)。
+/// **撃つのは自分の直接の子の木だけ。** 根を止めた後に、親が自分かを見る — 生きているのを見てから撃つまでの間に
+/// 子が終わって刈り取られ、番号が別のプロセスへ使い回されていたら、そのプロセスを動かし直して何も撃たない。
+///
+/// **辿れないもの**: 撃つ前にもう親から離れていた子孫 — 二重 fork で launchd に付け替わったものと、子が自分で
+/// 終わった後に残ったもの (管の書き口を継いで読みを塞ぐ孫など)。後者は子が終わった時点で付け替わっているので、
+/// 呼び手は撃たずに諦める。
 nonisolated enum ProcessTree {
-    /// `root` を子孫ごと止めてから落とし、消えるのを `deadline` まで待つ。
+    /// `root` を子孫ごと止めてから落とし、消えるのを `deadline` まで待つ。止める・撃つ・消えるのを待つのは、全部
+    /// 合わせて `deadline` まで — 割り込めない待ちに入っていて期限までに消えない者は、置いて戻る。
     ///
     /// - Parameter root: 落とす子の番号。0 以下なら何もしない (`kill(0, …)` は自分のプロセスグループごと落とす)。
-    /// - Returns: 期限までに全員が消えたか (ゾンビは消えたと見る)。
+    ///   自分の直接の子でなければ何もしない。
+    /// - Returns: 期限までに全員が消えたか (ゾンビは消えたと見る)。`root` が自分の子でなかった回も `true`。
     @discardableResult
     static func kill(_ root: pid_t, waitingUntil deadline: DispatchTime) -> Bool {
-        guard root > 0 else { return true }
+        guard root > 0, Darwin.kill(root, SIGSTOP) == 0 else { return true }
+        guard parent(of: root) == getpid() else {
+            _ = Darwin.kill(root, SIGCONT)
+            return true
+        }
         let found = stopAll(from: root, until: deadline)
         for pid in found { _ = Darwin.kill(pid, SIGKILL) }
         return waitUntilGone(found, until: deadline)
@@ -47,11 +58,20 @@ nonisolated enum ProcessTree {
 
     /// 番号の子の状態 (`SRUN`・`SSTOP`・`SZOMB` など)。居なければ `nil`。
     static func state(of pid: pid_t) -> Int32? {
+        info(of: pid).map { Int32($0.kp_proc.p_stat) }
+    }
+
+    /// 番号の子の親。居なければ `nil`。
+    static func parent(of pid: pid_t) -> pid_t? {
+        info(of: pid).map { $0.kp_eproc.e_ppid }
+    }
+
+    private static func info(of pid: pid_t) -> kinfo_proc? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
-        return Int32(info.kp_proc.p_stat)
+        return info
     }
 
     /// 直接の子の番号。
