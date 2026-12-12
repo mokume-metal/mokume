@@ -82,6 +82,8 @@ public struct Shape {
     let thinnestRecordedWeight: Float
     /// 置いた後に細くなった輪郭を組み直した頂点の控え (#1637)。形 1 つに 1 つ。
     let thinCache = ThinStrokeCache()
+    /// 置き場所を重なりの層に分けるための、形自身の座標の外接の控え (#2533 の案 1・試作)。
+    let placementBounds = PlacementBoundsCache()
     /// ``solidVertices`` のうち**立体の線の頂点**の区間と、その線の元 (点と繋がり・スタイル)。
     ///
     /// 立体の線の帯は視点に合わせて組むので、記録したときの視点で組んだ位置のままでは

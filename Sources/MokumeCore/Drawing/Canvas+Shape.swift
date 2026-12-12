@@ -636,12 +636,15 @@ extension Canvas {
         // 置き場所を外に回すなら、区間の並びを置き場所の数だけ繰り返して 1 度に通す — 区間の設定の
         // 出入り (``replaying(_:_:)``) は並び全体で 1 度のままにする。`turn` が何巡目のどの区間かを持つ
         let byPlacement = usable.count > 1 && runs.count > 1
+        // 案 1 (#2533 の試作): 置き場所を重なりの層に分け、層ごとに区間を一巡して積む。同じ層の置き場所は
+        // 画面で重ならないので、層の中で区間を外に回しても画素は変わらない
+        let layers: [[Placement]] = byPlacement ? placementLayers(of: shape, at: usable) : [usable]
         var turn = 0
-        replaying(repeatElement(runs, count: byPlacement ? usable.count : 1).joined()) { run in
+        replaying(repeatElement(runs, count: layers.count).joined()) { run in
             let index = turn % runs.count
             let round = turn / runs.count
             turn += 1
-            let targets = byPlacement ? usable[round...round] : usable[...]
+            let targets = layers[round][...]
             switch run.source {
             case .flat:
                 let carved = translucent ? carvedByRun[index] : []
