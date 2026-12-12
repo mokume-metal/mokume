@@ -101,6 +101,159 @@ struct CameraOutsideRunTests {
         }
     }
 
+    /// 面は取れるが足せない所 — 走っている間のフレームの外 — から、面の上に作って足す口を呼ぶ ([#4229])。
+    ///
+    /// 資源の口は、スケッチ自身のメソッドならフレームの外でも自分の実行の面を取れ、部品も映しているスケッチが 1 つなら
+    /// それの面を取れる (#3847)。足す所はフレームの中でしか足さない (``RunPurpose/attach``)。確かめを面だけで行うと、
+    /// 確かめは通って足せず、投げずに足されていない入り口を返していた。**確かめが通れば足せる**ことを、作った回数と
+    /// 入り口が開かれた回数で数えて見る。カメラの装置は開かない (`createCapture(frames:)` と、数える入り口を使う)。
+    ///
+    /// [#4229]: https://github.com/mokume-metal/mokume/issues/4229
+    @MainActor
+    @Suite(
+        "走っている間にフレームの外から呼んだ、面の上に作って足す口",
+        .enabled(if: RenderDevice.isAvailable, "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする"))
+    struct OutsideTheFrameWhileRunning {
+        /// 開かれた回数を数える入り口。
+        final class Counted: Inlet {
+            private(set) var opened = 0
+            func open() throws { opened += 1 }
+            func supply() {}
+        }
+
+        /// 作った回数。部品は値の型なので、数える所を参照で持つ。
+        final class Tally {
+            var made = 0
+        }
+
+        /// 道具が名乗る口の名前。道具は面の上に作って足す口の名前 (``OutsideRun/surfaceAttaches``) でしか呼ばれない。
+        static let probeCall = "createCapture(frames:mirrored:)"
+
+        /// 面の上に作って足す口の道具 (``SketchPart/attachedOnSurface(_:calledAs:making:)``) を、作った回数を数えて呼ぶ。
+        @MainActor
+        static func probe(from part: some SketchPart, counting tally: Tally) throws(ImageFailure) -> Counted {
+            try part.attachedOnSurface(ImageFailure.self, calledAs: probeCall) { () throws(ImageFailure) -> Counted in
+                tally.made += 1
+                return Counted()
+            }
+        }
+
+        /// `setup()` で 1 つ作って足すスケッチ。フレームの外からは、検査が同じメソッドを呼ぶ。
+        final class Studio: Sketch {
+            let tally = Tally()
+            var fromSetup: Counted?
+            init() {}
+            static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+            func setup() throws { fromSetup = try probe() }
+            func draw() {}
+            func probe() throws(ImageFailure) -> Counted { try OutsideTheFrameWhileRunning.probe(from: self, counting: tally) }
+            func film() throws(ImageFailure) -> Capture {
+                let red = DisplayImage(width: 4, height: 4, bytes: Array(repeating: [255, 0, 0, 255], count: 16).flatMap { $0 })
+                return try createCapture(frames: [red])
+            }
+            func play(_ path: String) throws(MovieFailure) -> Movie { try createVideo(path) }
+        }
+
+        /// 映しているスケッチから、フレームの外で呼ばれる部品。
+        struct Part: SketchPart {
+            let tally = Tally()
+            func probe() throws(ImageFailure) -> Counted { try OutsideTheFrameWhileRunning.probe(from: self, counting: tally) }
+        }
+
+        /// 呼んで、投げたものを返す (投げなければ `nil`)。
+        private static func failure<Failure: Error, Value>(_ body: () throws(Failure) -> Value) -> Failure? {
+            do {
+                _ = try body()
+                return nil
+            } catch {
+                return error
+            }
+        }
+
+        @Test("フレームの中で呼べば、作って足す (確かめが通れば足せる)")
+        func insideTheFrameMakesAndAttaches() throws {
+            let studio = Studio()
+            let runtime = try SketchRuntime(sketch: studio, gpu: try RenderDevice())
+            defer { runtime.closePlugins() }
+            try runtime.advance()
+            #expect(studio.tally.made == 1)
+            #expect(studio.fromSetup?.opened == 1, "足されて開かれた")
+        }
+
+        @Test(
+            "スケッチ自身のメソッドを Task から呼ぶと、作る前に notRunning を投げ、足す所の警告は出ない",
+            arguments: [false, true])
+        func sketchMethodFromATaskThrowsBeforeMaking(detached: Bool) async throws {
+            let studio = Studio()
+            let runtime = try SketchRuntime(sketch: studio, gpu: try RenderDevice())
+            defer { runtime.closePlugins() }
+            try runtime.advance()
+            let log = OutsideRun()
+            let call: @MainActor () -> ImageFailure? = {
+                OutsideRun.$current.withValue(log) { Self.failure { () throws(ImageFailure) in try studio.probe() } }
+            }
+            let thrown = detached ? await Task.detached { await call() }.value : await Task { call() }.value
+            #expect(thrown == .notRunning(call: Self.probeCall))
+            #expect(studio.tally.made == 1, "フレームの外では作らない (setup() の 1 回だけ)")
+            #expect(log.message(for: "attach") == nil, "確かめを通った後に足せない所は無い: \(log.messages)")
+            #expect(log.messages.count == 1, "\(log.messages)")
+            #expect(log.message(for: Self.probeCall)?.contains("has to join the running sketch") == true, "\(log.messages)")
+            // 面は取れているので、投げた値も面の話をせず、足せないことを言う
+            let text = try #require(thrown).description
+            #expect(text.contains("has to join the running sketch"), "\(text)")
+            #expect(!text.contains("surface"), "\(text)")
+        }
+
+        @Test("映しているスケッチが 1 つのとき、部品からフレームの外で呼ぶと、作る前に notRunning を投げる")
+        func partWithTheSolePresentedRunThrowsBeforeMaking() throws {
+            let runtime = try SketchRuntime(sketch: Studio(), gpu: try RenderDevice())
+            defer { runtime.closePlugins() }
+            try runtime.advance()
+            let log = OutsideRun()
+            log.present(runtime)
+            let part = Part()
+            let thrown = OutsideRun.$current.withValue(log) {
+                Self.failure { () throws(ImageFailure) in try part.probe() }
+            }
+            #expect(thrown == .notRunning(call: Self.probeCall))
+            #expect(part.tally.made == 0)
+            #expect(log.message(for: "attach") == nil, "\(log.messages)")
+            #expect(log.messages.count == 1, "\(log.messages)")
+        }
+
+        @Test("スケッチ自身のメソッドを Task から呼ぶと、createCapture(frames:) は足されていない Capture を返さずに notRunning を投げる")
+        func captureFromATaskThrows() async throws {
+            let studio = Studio()
+            let runtime = try SketchRuntime(sketch: studio, gpu: try RenderDevice())
+            defer { runtime.closePlugins() }
+            try runtime.advance()
+            let log = OutsideRun()
+            let thrown = await Task {
+                OutsideRun.$current.withValue(log) { Self.failure { () throws(ImageFailure) in try studio.film() } }
+            }.value
+            #expect(thrown == .notRunning(call: "createCapture(frames:mirrored:)"))
+            #expect(log.message(for: "attach") == nil, "\(log.messages)")
+        }
+
+        @Test(
+            "スケッチ自身のメソッドをホストのコードから呼ぶと、createVideo は足されていない Movie を返さずに notRunning を投げる",
+            .enabled(if: TestMovie.canWrite, "この機械には H.264 の符号化器が無い"))
+        func videoFromTheHostThrows() async throws {
+            let url = try await TestMovie.write(frames: 2)
+            let studio = Studio()
+            let runtime = try SketchRuntime(sketch: studio, gpu: try RenderDevice())
+            defer { runtime.closePlugins() }
+            try runtime.advance()
+            let log = OutsideRun()
+            let thrown = OutsideRun.$current.withValue(log) {
+                Self.failure { () throws(MovieFailure) in try studio.play(url.path) }
+            }
+            #expect(thrown == .notRunning(call: "createVideo(_:)"))
+            #expect(log.message(for: "attach") == nil, "\(log.messages)")
+            #expect(thrown?.description.contains("has to join the running sketch") == true)
+        }
+    }
+
     @Test(
         "読める動画でも、createVideo は大きさの失敗ではなく notRunning を投げる",
         .enabled(if: TestMovie.canWrite, "この機械には H.264 の符号化器が無い"))
@@ -118,7 +271,7 @@ struct CameraOutsideRunTests {
                 try Bare().createVideo("no-such-clip.mov")
             }
         }
-        // 文面は資源の口と同じで、大きさの話をしない
+        // 文面は ImageFailure と同じ足す口の文面で、大きさの話をしない
         let text = MovieFailure.notRunning(call: "createVideo(_:)").description
         #expect(text == ImageFailure.notRunning(call: "createVideo(_:)").description)
         #expect(!text.contains("pixels"))

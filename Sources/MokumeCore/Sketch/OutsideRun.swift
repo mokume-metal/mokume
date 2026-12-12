@@ -202,6 +202,14 @@ package final class OutsideRun {
     /// 呼べる場所をそう言い分ける。名前は口の `#function` である。
     nonisolated static let waitingAttaches: Set<String> = ["requestSound(_:)"]
 
+    /// 面の上に作って、走っている実行へ足す口の名前 (MokumeCamera の `createCapture`・`createVideo`。
+    /// ``SketchPart/attachedOnSurface(_:calledAs:making:)`` が通る)。資源の口の型 (``ImageFailure`` など) で投げるが、断る理由は
+    /// 足せないことなので、``notRunningNotice(_:)`` は足す口の文面 (``notAttachedNotice(_:)``) を返す。スケッチ自身のメソッドとして
+    /// `Task` から呼ぶと、面は取れるが足せずに投げる (#4229) ので、面の文面では理由が事実と違う。名前は口の `#function` である。
+    nonisolated static let surfaceAttaches: Set<String> = [
+        "createCapture(_:_:device:mirrored:)", "createCapture(frames:mirrored:)", "createVideo(_:)",
+    ]
+
     /// 外から読まれた ``SketchPart/canvas`` が止めるときの文面。
     ///
     /// **資源の口の文面 (``notRunningNotice(_:)``) を使わない** (#2683 の反証 B5)。`canvas` は読む
@@ -225,6 +233,8 @@ package final class OutsideRun {
     /// 1 行目が起きたこと、2 行目が次にすることで、走っている最中の警告の 1 行 (``RenderFailure``
     /// の `headline`) は 1 行目になる。
     ///
+    /// 面の上に作って足す口 (``surfaceAttaches``) には、足す口の文面 (``notAttachedNotice(_:)``) を返す。
+    ///
     /// **「走っていない」「面が無い」とは言わない** (上の冒頭と同じく [#1322])。`draw()` が回っている
     /// 最中に、そこで起こした `Task` から同期の口を呼んでもここへ来る。そのとき面はあるが、そこからは
     /// 取れない。どちらでも事実である「どこからなら面を取れるか」を言う。場合の名前 (`notRunning`) は
@@ -233,7 +243,9 @@ package final class OutsideRun {
     /// [#1322]: https://github.com/mokume-metal/mokume/issues/1322
     /// [#2683]: https://github.com/mokume-metal/mokume/issues/2683
     nonisolated static func notRunningNotice(_ call: String) -> String {
-        if waitingLoads.contains(call) {
+        if surfaceAttaches.contains(call) {
+            notAttachedNotice(call)
+        } else if waitingLoads.contains(call) {
             "\(call) only works inside setup(), draw() or an input callback, or in a Task started "
                 + "there, because it makes what it returns on the sketch's surface, which can only be "
                 + "reached from those places. It was called from somewhere else — an initialiser, "
@@ -247,8 +259,9 @@ package final class OutsideRun {
         }
     }
 
-    /// 走っている実行へ足して使うものを作る口 (音・通信・シリアル) を外から呼んだときの文面 (`AudioFailure`・
-    /// `NetworkFailure`・`OSCFailure`・`SerialFailure` の `notRunning(call:)` と、その前に 1 度言う警告) ([#2740])。
+    /// 走っている実行へ足して使うものを作る口 (音・通信・シリアル・カメラと動画) を外から呼んだときの文面 (`AudioFailure`・
+    /// `NetworkFailure`・`OSCFailure`・`SerialFailure` の `notRunning(call:)` と、その前に 1 度言う警告) ([#2740])。カメラと動画の口
+    /// (``surfaceAttaches``) は資源の口の型で投げるので、``notRunningNotice(_:)`` がここへ回す。
     ///
     /// 返すもの (音・ポート) は、走っている実行へ足されて毎フレーム回され、終わるときに閉じられる。足せない所で
     /// 作ると、音は鳴らず、ポートは受けない (送るだけなら届くが、終わっても閉じられない)。理由は面ではないので、

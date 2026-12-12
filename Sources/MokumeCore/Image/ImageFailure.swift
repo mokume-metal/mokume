@@ -52,6 +52,10 @@ public enum ImageFailure: Error, Equatable, Sendable {
     /// `draw()` で生成した `Task` の中で同期の API を呼び、ウィンドウに映しているスケッチがちょうど 1 つでない
     /// (ウィンドウを開かずに書き出している、など) とこの場合になる ([#1322](https://github.com/mokume-metal/mokume/issues/1322)
     /// と同じ事情)。
+    ///
+    /// **カメラの口 (MokumeCamera の `createCapture`) は、作ったものを走っている実行へ足すので、スケッチ自身のメソッドとして
+    /// 呼んでも、`setup()`・`draw()`・入力のコールバックの外 (`Task`・`Task.detached`・ホストのコード) ではこの場合になる。**
+    /// 文面も、足せないことを言う。
     case notRunning(call: String)
 }
 

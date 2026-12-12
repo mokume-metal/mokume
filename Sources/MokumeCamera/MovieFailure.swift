@@ -28,10 +28,11 @@ public enum MovieFailure: Error, Equatable, Sendable {
     case noVideo(path: String)
     /// 動画の大きさの画像を GPU に置けない。
     case unplaceable(width: Int, height: Int)
-    /// 実行中のスケッチを参照できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
-    /// 終了処理の後・`Task` の中) で呼んだ。`call` は呼んだ API の名前 (`"createVideo(_:)"`)。
-    /// 映す画像を実行中のスケッチからしか作れないので、`setup()` などから呼び直す
-    /// ([#2683](https://github.com/mokume-metal/mokume/issues/2683))。
+    /// 実行中のスケッチへ足せない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
+    /// 終了処理の後・`Task` の中・ホストのコード) で呼んだ。`call` は呼んだ API の名前 (`"createVideo(_:)"`)。
+    /// 映す画像を実行中のスケッチからしか作れず、作った動画はスケッチへ足して流すので、`setup()` などから呼び直す
+    /// ([#2683](https://github.com/mokume-metal/mokume/issues/2683))。スケッチ自身のメソッドとして呼んでも、外では足せないので
+    /// この case になる。
     ///
     /// **名前に反して、スケッチが実行中の最中にも起こる** — `draw()` が回っている間に、そこで
     /// 開始した `Task` から呼んでもこの case になる (``ImageFailure/notRunning(call:)`` と同じ)。
