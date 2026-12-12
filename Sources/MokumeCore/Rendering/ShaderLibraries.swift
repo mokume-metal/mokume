@@ -50,6 +50,7 @@ final class ShaderLibraries {
     /// 組んだ `Present`。最初に頼まれたときに組む。
     private var present: (any MTLLibrary)?
     private var imageInput: (any MTLLibrary)?
+    private var drawBack: (any MTLLibrary)?
     private var builtinEffect: (any MTLLibrary)?
     /// パイプラインの組み立て器。最初に頼まれたときに作る。
     private var madeCompiler: (any MTL4Compiler)?
@@ -74,6 +75,14 @@ final class ShaderLibraries {
         if let imageInput { return imageInput }
         let library = try makeLibrary(named: "ImageInput")
         imageInput = library
+        return library
+    }
+
+    /// 4x の描き切りの頭で正本を全標本へ描き戻す断片 (`DrawBack.metal`)。初めて描き戻すときに 1 度だけ組む。
+    func drawBackLibrary() throws(RenderFailure) -> any MTLLibrary {
+        if let drawBack { return drawBack }
+        let library = try makeLibrary(named: "DrawBack")
+        drawBack = library
         return library
     }
 

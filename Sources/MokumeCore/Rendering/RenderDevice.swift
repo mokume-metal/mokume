@@ -246,6 +246,42 @@ import MokumeDiagnostics
         return pipeline
     }
 
+    /// 三角形の経路を含む描き切りを、標本を増やして描けるか (ADR-0039 決定 3)。描けない GPU では
+    /// どの描き切りも 1 標本で描く。
+    package private(set) lazy var multisamplesTriangles =
+        device.supportsTextureSampleCount(ShapePipeline.multisampleCount)
+
+    /// 4x の描き切りの頭で、正本の写しを全標本へ描き戻すパイプライン (``RenderTarget/drawBackSource``)。
+    /// 出力形式ごとに、初めて描き戻すときに組む。
+    private var drawBackStates: [MTLPixelFormat: any MTLRenderPipelineState] = [:]
+
+    /// 描き戻すパイプライン。**まだ組んでいなければここで組む。** 色はそのまま置き、ブレンドは切る。
+    func drawBackState(pixelFormat: MTLPixelFormat) throws(RenderFailure) -> any MTLRenderPipelineState {
+        if let made = drawBackStates[pixelFormat] { return made }
+        let library = try shaders.drawBackLibrary()
+        let vertexFunction = MTL4LibraryFunctionDescriptor()
+        vertexFunction.name = "drawBackVertex"
+        vertexFunction.library = library
+        let fragmentFunction = MTL4LibraryFunctionDescriptor()
+        fragmentFunction.name = "drawBackFragment"
+        fragmentFunction.library = library
+        let descriptor = MTL4RenderPipelineDescriptor()
+        descriptor.label = "mokume.draw-back.x\(ShapePipeline.multisampleCount)"
+        descriptor.vertexFunctionDescriptor = vertexFunction
+        descriptor.fragmentFunctionDescriptor = fragmentFunction
+        descriptor.rasterSampleCount = ShapePipeline.multisampleCount
+        descriptor.colorAttachments[0]!.pixelFormat = pixelFormat
+        let compiler = try shaders.compiler()
+        let state: any MTLRenderPipelineState
+        do {
+            state = try compiler.makeRenderPipelineState(descriptor: descriptor)
+        } catch {
+            throw .pipelineUnavailable(reason: error.localizedDescription)
+        }
+        drawBackStates[pixelFormat] = state
+        return state
+    }
+
     /// 利用者の断片 (``Shader``・``EffectShader``・``Computation``) の保存を、裏で組むか ([#2365])。
     ///
     /// **立てるのはウィンドウ・共有面の経路だけ** (``SketchApplication`` が、時計と出口を決める同じ所で

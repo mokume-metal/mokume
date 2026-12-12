@@ -75,6 +75,7 @@ let package = Package(
                 .copy("Drawing/Shaders/Compute.metal"),
                 .copy("Drawing/Shaders/Computations/Particles.metal"),
                 .copy("Image/ImageInput.metal"),
+                .copy("Rendering/DrawBack.metal"),
                 .copy("Drawing/Shaders/Effect.metal"),
                 .copy("Drawing/Shaders/Effects/Builtin.metal"),
                 .copy("Drawing/Shaders/Kinds.metal"),
