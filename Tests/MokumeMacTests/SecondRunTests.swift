@@ -118,7 +118,7 @@ struct SecondRunTests {
 
     /// **1 つ目をウィンドウを持たない経路 (`.accessory`) で走らせる** — 書き出しが決めた枚数を描き終えると、
     /// 1 つ目が自分で終わる。活動の方針は読み返さず、2 つ目が `setActivationPolicy:` を呼んだかを数える
-    /// (``SecondRunChild/policiesSet(during:)``)。
+    /// (``SecondRunChild/policiesSet(failingOnSet:during:)``)。
     @Test("2 つ目の run() は、delegate と活動の方針を 1 つ目のまま残して戻る")
     func secondRunKeepsTheProcessState() async {
         let report = ChildReport()
@@ -163,7 +163,8 @@ struct SecondRunTests {
         nonisolated(unsafe) static var reportDescriptor: Int32 = -1
 
         /// 親が ``ChildReport`` で決めた先を、子の最初に開いておく。**``fail(_:_:)`` では開かない** — 期限の糸から
-        /// 呼ばれ、main の糸がロックを握ったまま固まっていても `_exit` まで届くよう、`write(2)` だけで書く。
+        /// 呼ばれるので、ファイルを開く・置き換える Foundation の書き出しを持ち込まず、`write(2)` で足す。行を組むのと
+        /// 標準エラーへの書き込みは、報告先が無かったときから同じである。
         static func openReport(_ path: String) {
             reportDescriptor = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0o600)
         }
@@ -277,17 +278,19 @@ struct SecondRunTests {
             }
         }
 
-        /// ``policiesSet(during:)`` が数えている間に `setActivationPolicy:` へ渡った値 (`rawValue`)。呼ばれた順。
+        /// ``policiesSet(failingOnSet:during:)`` が数えている間に `setActivationPolicy:` へ渡った値 (`rawValue`)。呼ばれた順。
         nonisolated(unsafe) static var policySets: [Int] = []
+        /// 差し替えた `setActivationPolicy:` を元へ戻す仕事。差していなければ `nil`。
+        nonisolated(unsafe) static var restorePolicySetter: (() -> Void)?
 
-        /// `body` の間だけ `-[NSApplication setActivationPolicy:]` を数え、渡った値を返す。**方針は読み返して比べない** —
-        /// 負荷の高い機械では、`activationPolicy()` の読みが LaunchServices の側の揺れで数 ms だけ `.prohibited` を返し、
-        /// 誰も据えていないのに変わって見える (`NSRunningApplication.current` の方針と `isFinishedLaunching` も同時に
-        /// 揺れる・#4240)。
+        /// `body` の間だけ `-[NSApplication setActivationPolicy:]` を数え、渡った値を返す。`failingOnSet` なら、呼ばれた
+        /// その場で ``Failure/processStateChanged`` で終わる。**方針は読み返して比べない** — 負荷の高い機械では、
+        /// `activationPolicy()` の読みが LaunchServices の側の揺れで数 ms だけ `.prohibited` を返し、誰も据えていないのに
+        /// 変わって見える (`NSRunningApplication.current` の方針と `isFinishedLaunching` も同時に揺れる・#4240)。
         ///
-        /// **数えるのは `body` の間だけで、抜けたら元の実装へ戻す** — 差したまま終わりの経路 (`terminate:`) へ入ると、
-        /// 後始末を待つ返事が届かず、子が期限まで固まる。
-        @MainActor static func policiesSet(during body: () -> Void) -> [Int] {
+        /// **差したまま終わりの経路 (`terminate:`) へ入らない** — 入ると、後始末を待つ返事が届かず、子が期限まで固まる。
+        /// `body` が戻れば戻し、戻らなくても 1 つ目の次のフレームが ``stopCountingPolicySets()`` で戻す。
+        @MainActor static func policiesSet(failingOnSet: Bool = false, during body: () -> Void) -> [Int] {
             let selector = #selector(NSApplication.setActivationPolicy(_:))
             guard let method = class_getInstanceMethod(NSApplication.self, selector) else {
                 fail(.cannotStart, "-[NSApplication setActivationPolicy:] が見つからない")
@@ -296,14 +299,24 @@ struct SecondRunTests {
             typealias Original = @convention(c) (AnyObject, Selector, Int) -> Bool
             let original = unsafeBitCast(originalImplementation, to: Original.self)
             let counting: @convention(block) (AnyObject, Int) -> Bool = { app, policy in
+                if failingOnSet {
+                    fail(.processStateChanged, "2 つ目の run() が活動の方針を据えようとした: \(policy)")
+                }
                 policySets.append(policy)
                 return original(app, selector, policy)
             }
             policySets = []
             method_setImplementation(method, imp_implementationWithBlock(counting))
+            restorePolicySetter = { method_setImplementation(method, originalImplementation) }
             body()
-            method_setImplementation(method, originalImplementation)
+            stopCountingPolicySets()
             return policySets
+        }
+
+        /// 差し替えた `setActivationPolicy:` を元へ戻す。差していなければ何もしない。
+        static func stopCountingPolicySets() {
+            restorePolicySetter?()
+            restorePolicySetter = nil
         }
 
         /// 途中で 2 つ目を呼び、前後のプロセス全体の状態を比べる 1 つ目。
@@ -312,6 +325,8 @@ struct SecondRunTests {
 
             func draw() {
                 background(0, 120, 0)
+                // 2 つ目が戻らずに入れ子で回っても、差したまま終わりの経路へ入らない
+                if frameCount > 5 { SecondRunChild.stopCountingPolicySets() }
                 guard frameCount == 5 else { return }
                 let app = NSApplication.shared
                 let delegate = app.delegate
@@ -321,15 +336,13 @@ struct SecondRunTests {
                 guard check == [NSApplication.ActivationPolicy.accessory.rawValue] else {
                     SecondRunChild.fail(.cannotStart, "setActivationPolicy: を数えられなかった: \(check)")
                 }
-                let setBySecond = SecondRunChild.policiesSet {
+                // 据えようとしたら、その場で終わる (戻らずに入れ子で回る退行でも、据えた時点で言える)
+                _ = SecondRunChild.policiesSet(failingOnSet: true) {
                     try? SketchApplication(sketch: Second(), gpu: RenderDevice()).run()
                 }
                 SecondRunChild.secondRunReturned = true
                 if app.delegate !== delegate {
                     SecondRunChild.fail(.processStateChanged, "NSApp.delegate が 2 つ目に差し替わった")
-                }
-                if !setBySecond.isEmpty {
-                    SecondRunChild.fail(.processStateChanged, "2 つ目の run() が活動の方針を据えた: \(setBySecond)")
                 }
             }
         }
