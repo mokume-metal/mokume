@@ -35,32 +35,31 @@ jobs:
       - uses: actions/checkout@v7
       - run: bash scripts/runner-preflight.sh
       - run: swift build --build-tests 2>&1 | tail -5
-      - name: 負荷の下で 1 本を繰り返す・負荷なしと比べる
+      - name: --filter MokumeMacTests を CPU 負荷の有無で交互に繰り返す
         run: |
           set -u
           out="$PWD/out"; mkdir -p "$out/diag"
           export SECOND_RUN_DIAG_DIR="$out/diag"
           export MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_WARNING_MODE=nslog
-          one() {
-            local tag=$1 i=$2 code=0
-            swift test --skip-build --filter "SecondRunTests/secondRunKeepsTheProcessState" > "$out/$tag-$i.txt" 2>&1 || code=$?
-            local child; child=$(ls -t "$out/diag" | head -1)
-            echo "$tag $i exit=$code $(grep -o 'exitCode([0-9]*)' "$out/$tag-$i.txt" | head -1) child=$child" | tee -a "$out/summary.txt"
-          }
-          end=$((SECONDS + 1200))
-          for i in $(seq 1 10); do [ "$SECONDS" -ge "$end" ] && break; one idle "$i"; done
           pids=()
-          for _ in $(seq 1 20); do yes > /dev/null & pids+=($!); done
-          trap 'kill "${pids[@]}" 2>/dev/null' EXIT
-          for i in $(seq 1 40); do [ "$SECONDS" -ge "$end" ] && break; one load "$i"; done
-          for i in $(seq 1 2); do
+          stop_load() { [ "${#pids[@]}" -gt 0 ] && kill "${pids[@]}" 2>/dev/null; pids=(); }
+          trap stop_load EXIT
+          end=$((SECONDS + 1260))
+          for i in $(seq 1 40); do
             [ "$SECONDS" -ge "$end" ] && break
-            code=0
+            tag=idle
+            if [ $((i % 2)) -eq 1 ]; then
+              tag=load
+              for _ in $(seq 1 20); do yes > /dev/null & pids+=($!); done
+            fi
+            code=0; start=$SECONDS
             swift test --skip-build --filter MokumeMacTests > "$out/full-$i.txt" 2>&1 || code=$?
-            echo "full $i exit=$code $(grep -c 'recorded an issue' "$out/full-$i.txt") issues; $(grep -o 'SecondRunTests.swift:[0-9]*:[0-9]*: Expectation failed.*' "$out/full-$i.txt" | head -3)" | tee -a "$out/summary.txt"
+            stop_load
+            line=$(grep -E 'delegate と活動の方針を 1 つ目のまま残して戻る.*(passed|failed)' "$out/full-$i.txt" | grep -oE '(passed|failed) after [0-9.]+ seconds' | head -1)
+            echo "full $i $tag exit=$code $((SECONDS - start))s state-test: $line; $(grep -oE 'SecondRunTests.swift:[0-9]+:[0-9]+: Expectation failed.*' "$out/full-$i.txt" | head -2 | tr '\n' ' ')" | tee -a "$out/summary.txt"
           done
-          kill "${pids[@]}" 2>/dev/null || true
-          sed -E "s#$HOME#~#g" -i '' "$out"/*.txt "$out"/diag/* 2>/dev/null || true
+          for f in "$out"/*.txt "$out"/diag/*; do [ -f "$f" ] && sed -i '' -E "s#$HOME#~#g" "$f"; done
+          true
       - uses: actions/upload-artifact@v7
         if: always()
         with:

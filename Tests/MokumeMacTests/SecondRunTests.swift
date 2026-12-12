@@ -214,7 +214,7 @@ struct SecondRunTests {
 
         @MainActor static func probe(_ label: String) {
             let app = NSApplication.shared
-            let delegateID = app.delegate.map { "\(ObjectIdentifier($0).hashValue)" } ?? "nil"
+            let delegateID = app.delegate.map { "\(type(of: $0))#\(ObjectIdentifier($0).hashValue)" } ?? "nil"
             let ms = Int(Date().timeIntervalSince(probeStart) * 1000)
             probeLines.append(
                 "\(ms)ms \(label): policy=\(app.activationPolicy().rawValue) delegate=\(delegateID) running=\(app.isRunning) active=\(app.isActive)"
