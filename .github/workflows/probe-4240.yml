@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 mokume-metal
+# SPDX-License-Identifier: MIT
+#
+# 使い捨て (#4240)。マージしない。SecondRunTests の 2 つ目の run() の赤を負荷の下で再現し、
+# 子の記録 (毎フレームの活動の方針と delegate) を artifact に上げる。
+name: probe-4240
+on:
+  pull_request:
+
+concurrency:
+  group: probe-4240-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  turn-a:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/render-turn.sh wait
+
+  measure-a:
+    needs: turn-a
+    runs-on: [self-hosted, mokume-render]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/runner-preflight.sh
+      - run: swift build --build-tests 2>&1 | tail -5
+      - name: 負荷の下で 1 本を繰り返す・負荷なしと比べる
+        run: |
+          set -u
+          out="$PWD/out"; mkdir -p "$out/diag"
+          export SECOND_RUN_DIAG_DIR="$out/diag"
+          export MTL_DEBUG_LAYER=1 MTL_DEBUG_LAYER_WARNING_MODE=nslog
+          one() {
+            local tag=$1 i=$2 code=0
+            swift test --skip-build --filter "SecondRunTests/secondRunKeepsTheProcessState" > "$out/$tag-$i.txt" 2>&1 || code=$?
+            local child; child=$(ls -t "$out/diag" | head -1)
+            echo "$tag $i exit=$code $(grep -o 'exitCode([0-9]*)' "$out/$tag-$i.txt" | head -1) child=$child" | tee -a "$out/summary.txt"
+          }
+          end=$((SECONDS + 1200))
+          for i in $(seq 1 10); do [ "$SECONDS" -ge "$end" ] && break; one idle "$i"; done
+          pids=()
+          for _ in $(seq 1 20); do yes > /dev/null & pids+=($!); done
+          trap 'kill "${pids[@]}" 2>/dev/null' EXIT
+          for i in $(seq 1 40); do [ "$SECONDS" -ge "$end" ] && break; one load "$i"; done
+          for i in $(seq 1 2); do
+            [ "$SECONDS" -ge "$end" ] && break
+            code=0
+            swift test --skip-build --filter MokumeMacTests > "$out/full-$i.txt" 2>&1 || code=$?
+            echo "full $i exit=$code $(grep -c 'recorded an issue' "$out/full-$i.txt") issues; $(grep -o 'SecondRunTests.swift:[0-9]*:[0-9]*: Expectation failed.*' "$out/full-$i.txt" | head -3)" | tee -a "$out/summary.txt"
+          done
+          kill "${pids[@]}" 2>/dev/null || true
+          sed -E "s#$HOME#~#g" -i '' "$out"/*.txt "$out"/diag/* 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-4240
+          path: out/
+          if-no-files-found: ignore

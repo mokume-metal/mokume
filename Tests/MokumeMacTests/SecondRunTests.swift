@@ -131,6 +131,8 @@ struct SecondRunTests {
         /// 言って、その終了コードで終わる。**後始末を走らせない** — 期限を越えた・状態が変わった、の
         /// どちらでも、続けて走らせると判定が別の理由で上書きされうる。
         static func fail(_ failure: Failure, _ message: String) -> Never {
+            probeLines.append("fail \(failure.rawValue): \(message)")
+            flushProbe()
             FileHandle.standardError.write(Data("second-run: \(message)\n".utf8))
             _exit(failure.rawValue)
         }
@@ -205,6 +207,26 @@ struct SecondRunTests {
             }
         }
 
+        // MARK: - 調べ用 (#4240・使い捨て)
+
+        nonisolated(unsafe) static var probeLines: [String] = []
+        static let probeStart = Date()
+
+        @MainActor static func probe(_ label: String) {
+            let app = NSApplication.shared
+            let delegateID = app.delegate.map { "\(ObjectIdentifier($0).hashValue)" } ?? "nil"
+            let ms = Int(Date().timeIntervalSince(probeStart) * 1000)
+            probeLines.append(
+                "\(ms)ms \(label): policy=\(app.activationPolicy().rawValue) delegate=\(delegateID) running=\(app.isRunning) active=\(app.isActive)"
+            )
+        }
+
+        static func flushProbe() {
+            guard let dir = ProcessInfo.processInfo.environment["SECOND_RUN_DIAG_DIR"] else { return }
+            let url = URL(fileURLWithPath: dir).appendingPathComponent("child-\(getpid()).log")
+            try? Data((probeLines.joined(separator: "\n") + "\n").utf8).write(to: url)
+        }
+
         // MARK: - 条件 2: delegate と活動の方針が 1 つ目のまま
 
         /// 1 つ目を書き出す経路 (ウィンドウを持たない・`.accessory`) で走らせ、5 枚目で 2 つ目の `run()` を
@@ -216,6 +238,7 @@ struct SecondRunTests {
                 .appendingPathComponent("second-run-state-\(getpid()).mov")
             atexit {
                 try? FileManager.default.removeItem(at: SecondRunChild.movie)
+                SecondRunChild.flushProbe()
                 guard SecondRunChild.secondRunReturned else {
                     SecondRunChild.fail(.secondRunDidNotReturn, "2 つ目の run() が戻らなかった")
                 }
@@ -237,22 +260,32 @@ struct SecondRunTests {
         @MainActor final class Watching: Sketch {
             static var settings = SketchSettings(width: 64, height: 48, frameRate: 30, title: "second-run A")
 
+            func setup() { SecondRunChild.probe("setup") }
+
             func draw() {
                 background(0, 120, 0)
+                SecondRunChild.probe("draw \(frameCount)")
                 guard frameCount == 5 else { return }
                 let app = NSApplication.shared
                 let delegate = app.delegate
                 let policy = app.activationPolicy()
                 // 2 つ目はウィンドウを開く経路 (`.regular`) で組む — 1 つ目の `.accessory` と違う値を据えうる
-                try? SketchApplication(sketch: Second(), gpu: RenderDevice()).run()
+                let second = try? SketchApplication(sketch: Second(), gpu: RenderDevice())
+                SecondRunChild.probe("after init")
+                second?.run()
+                SecondRunChild.probe("after run")
                 SecondRunChild.secondRunReturned = true
                 if app.delegate !== delegate {
+                    SecondRunChild.flushProbe()
                     SecondRunChild.fail(.processStateChanged, "NSApp.delegate が 2 つ目に差し替わった")
                 }
-                if app.activationPolicy() != policy {
-                    SecondRunChild.fail(
-                        .processStateChanged,
-                        "活動の方針が \(policy.rawValue) から \(app.activationPolicy().rawValue) に変わった")
+                let after = app.activationPolicy()
+                if after != policy {
+                    SecondRunChild.probe("policy \(policy.rawValue) -> \(after.rawValue)")
+                    SecondRunChild.flushProbe()
+                    FileHandle.standardError.write(Data("second-run: policy \(policy.rawValue) -> \(after.rawValue)\n".utf8))
+                    // 調べ用: 20 + 3 * 前 + 後
+                    _exit(Int32(20 + 3 * min(policy.rawValue, 2) + min(after.rawValue, 2)))
                 }
             }
         }
