@@ -30,25 +30,47 @@ import Testing
         "この機械には ProRes 4444 の符号化器が無い")
 )
 struct SecondRunTests {
-    /// 終了コードの読み方。**終わり方が期待と違うと、子の標準エラーは返らない** (`#expect` が
-    /// 結果を `nil` で返す) ので、何が起きたかは終了コードから引く。
+    /// 終了コードの読み方。子が言った行は ``ChildReport`` が赤の文面に載せるが、行を書く前に終わった回
+    /// (シグナル・ほかの終了コード) も、何が起きたかを終了コードから引けるようにしておく。
     static let exitCodes: Comment = """
         終了コードの意味は SecondRunChild.Failure \
         (1: 動画に目次が無い・2: 1 つ目を組めない・3: 期限切れ・4: プロセス全体の状態が変わった・\
         5: 2 つ目が戻らない・6: 止めて戻った後の run() が断った)
         """
 
+    /// 子が言った行を親へ渡す一時ファイル。**終わり方が期待と違うと、子の標準エラーは返らない**
+    /// (`#expect` が結果を `nil` で返す) ので、子は ``SecondRunChild/fail(_:_:)`` の行をここへも書く (#4240)。
+    struct ChildReport {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("second-run-report-\(UUID().uuidString).txt").path
+
+        /// 終わり方が期待と違った (`result` が `nil`) なら、子が書いた行を赤の文面に載せる。読んだら消す。
+        func surface(_ result: ExitTest.Result?, sourceLocation: SourceLocation = #_sourceLocation) {
+            defer { try? FileManager.default.removeItem(atPath: path) }
+            guard result == nil else { return }
+            let said = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            Issue.record(
+                said.isEmpty
+                    ? "子は second-run: の行を書かずに終わった (終了コードで引く)"
+                    : "子が言ったこと: \(said)",
+                sourceLocation: sourceLocation)
+        }
+    }
+
     /// 起票時の再現 (probes の `secondApplication`) と同じ形。**道具と同じ合図 (SIGTERM) で終わらせ、
     /// 残った `.mov` に目次 (`moov`) が在るかを見る。** 2 つ目は 2 回呼び、断りの 1 行が 1 度だけ
     /// 出ることも見る。
     @Test("2 つ目の run() は、1 つ目が撮っている動画を、合図で終わっても開けるまま残す")
     func firstRecordingSurvivesASecondRun() async throws {
+        let report = ChildReport()
         let result = await #expect(
             processExitsWith: .success, observing: [\.standardErrorContent], Self.exitCodes
-        ) {
+        ) { [path = report.path as String] in
+            SecondRunChild.reportPath = path
             await SecondRunChild.recordThenStop()
         }
-        // 終わり方が違えば、赤は上の `#expect` が記録済みである
+        report.surface(result)
+        // 終わり方が違えば、赤は上の `#expect` と `surface` が記録済みである
         guard let result else { return }
         let errors = String(decoding: result.standardErrorContent, as: UTF8.self)
         let refusals = errors.split(separator: "\n").filter {
@@ -62,11 +84,14 @@ struct SecondRunTests {
     /// 前に断らないと、1 つ目の後始末を飛ばして `.mov` が開けないまま残る。
     @Test("Sketch.main() で起こした 2 つ目も、組み立てる前に断り、1 つ目の動画を開けるまま残す")
     func secondMainIsRefusedBeforeBuilding() async throws {
+        let report = ChildReport()
         let result = await #expect(
             processExitsWith: .success, observing: [\.standardErrorContent], Self.exitCodes
-        ) {
+        ) { [path = report.path as String] in
+            SecondRunChild.reportPath = path
             await SecondRunChild.recordThenStopCallingMain()
         }
+        report.surface(result)
         guard let result else { return }
         let errors = String(decoding: result.standardErrorContent, as: UTF8.self)
         let refusals = errors.split(separator: "\n").filter {
@@ -82,9 +107,12 @@ struct SecondRunTests {
     /// 戻した後の `run()` は、断らずに走る。
     @Test("止めて戻った後の run() は、既に走っていると言って断らない")
     func runAfterStopIsNotRefused() async {
-        await #expect(processExitsWith: .success, Self.exitCodes) {
+        let report = ChildReport()
+        let result = await #expect(processExitsWith: .success, Self.exitCodes) { [path = report.path as String] in
+            SecondRunChild.reportPath = path
             await SecondRunChild.runAgainAfterStop()
         }
+        report.surface(result)
     }
 
     /// **1 つ目をウィンドウを持たない経路 (`.accessory`) で走らせる。** 2 つ目はウィンドウを開く経路
@@ -92,15 +120,18 @@ struct SecondRunTests {
     /// 決め直しても同じ値で、検査が見逃す。
     @Test("2 つ目の run() は、delegate と活動の方針を 1 つ目のまま残して戻る")
     func secondRunKeepsTheProcessState() async {
-        await #expect(processExitsWith: .success, Self.exitCodes) {
+        let report = ChildReport()
+        let result = await #expect(processExitsWith: .success, Self.exitCodes) { [path = report.path as String] in
+            SecondRunChild.reportPath = path
             await SecondRunChild.checkProcessStateKept()
         }
+        report.surface(result)
     }
 
     /// exit test の子で走らせる中身。**子のプロセスで呼ぶものだけを置く** — 戻らず、プロセスを終える。
     ///
-    /// 終了コードが判定である。0 は期待どおり。ほかは ``Failure`` の値で、何が起きたかを標準エラーへ
-    /// 1 行で言う。
+    /// 終了コードが判定である。0 は期待どおり。ほかは ``Failure`` の値で、何が起きたかを標準エラーと
+    /// 親の決めたファイル (``reportPath``) へ 1 行で言う。
     nonisolated enum SecondRunChild {
         /// 何が起きたか。終了コードとして返す。
         enum Failure: Int32 {
@@ -127,11 +158,15 @@ struct SecondRunTests {
         nonisolated(unsafe) static var secondRunReturned = false
         /// 2 つ目を `run()` ではなく `Sketch.main()` で起こすか。
         nonisolated(unsafe) static var secondViaMain = false
+        /// ``fail(_:_:)`` の行を書く先。親が ``ChildReport`` で決め、子の最初に渡す。
+        nonisolated(unsafe) static var reportPath: String?
 
         /// 言って、その終了コードで終わる。**後始末を走らせない** — 期限を越えた・状態が変わった、の
         /// どちらでも、続けて走らせると判定が別の理由で上書きされうる。
         static func fail(_ failure: Failure, _ message: String) -> Never {
-            FileHandle.standardError.write(Data("second-run: \(message)\n".utf8))
+            let line = Data("second-run: \(message)\n".utf8)
+            FileHandle.standardError.write(line)
+            if let reportPath { try? line.write(to: URL(fileURLWithPath: reportPath)) }
             _exit(failure.rawValue)
         }
 
