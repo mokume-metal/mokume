@@ -260,9 +260,11 @@ nonisolated extension Toolchain {
             errorData.withLock { $0 = data }
         }
         guard exited.wait(until: deadline) else {
+            // 子孫ごと落とす (``BundleCommand/ask(_:timeout:running:)`` と同じ・#4241)
             let pid = process.processIdentifier
-            if pid > 0, process.isRunning { kill(pid, SIGKILL) }
-            _ = exited.wait(until: .now() + 2)
+            let grace = DispatchTime.now() + 2
+            if pid > 0, process.isRunning { ProcessTree.kill(pid, waitingUntil: grace) }
+            _ = exited.wait(until: grace)
             return nil
         }
         guard read.wait(timeout: deadline) == .success else { return nil }
