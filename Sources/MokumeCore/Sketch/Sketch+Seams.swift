@@ -381,7 +381,7 @@ extension SketchPart {
     package func attachedOnSurface<Failure: NotRunningFailure, Part: Inlet>(
         _ failure: Failure.Type, calledAs call: String, making make: () throws(Failure) -> Part
     ) throws(Failure) -> Part {
-        assert(OutsideRun.surfaceAttaches.contains(call), "\(call) は OutsideRun.surfaceAttaches に載せる")
+        assert(OutsideRun.surfaceAttaches.contains(call), "\(call) must be listed in OutsideRun.surfaceAttaches")
         let runtime = try requireAttachable(failure, calledAs: call)
         return attachAfterCheck(try make(), to: runtime)
     }
