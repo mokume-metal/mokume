@@ -50,8 +50,10 @@ struct WatchControlsTextTests {
     func everyButtonHasAFace() {
         let labels = WatchAction.allCases.map(WatchControlsText.label)
         #expect(Set(labels).count == WatchAction.allCases.count)
+        // 説明は名前から始まる — ポインタを重ねた人が、どのボタンの説明かを読み違えない
         for action in WatchAction.allCases {
-            #expect(!WatchControlsText.help(action).isEmpty)
+            let help = WatchControlsText.help(action)
+            #expect(help.hasPrefix(WatchControlsText.label(action) + ":"), "\(help)")
         }
     }
 

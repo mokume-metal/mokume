@@ -75,7 +75,7 @@ enum WatchControlsText {
             "Audition: from now on, saving changes only this preview, and the work's window keeps running "
                 + "the version it has"
         case .leave:
-            "Leave the audition: stop the version under audition, and show the work's version here again"
+            "Leave: stop the version under audition, and show the work's version here again"
         case .send:
             "Send: the work's window switches to the version under audition. Saving still changes only "
                 + "this preview"
