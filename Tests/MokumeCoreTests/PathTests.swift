@@ -525,7 +525,7 @@ nonisolated struct PathValueTests {
         #expect(wrong.isEmpty, "\(wrong.count) 通り: \(wrong.prefix(5))")
     }
 
-    @Test("辺を共有する 2 つの四角を回しても、共有する辺の両端の 2 点を返す (Float で足した座標で、角どうしがずれても)")
+    @Test("辺を共有する 2 つの四角を回しても、共有する辺の両端の 2 点を返す (Float で足した座標で、角どうしがずれても。どちらから問うても)")
     func sharedEdgeEndsSurviveRotation() {
         var sequence = Sequence(state: 4287)
         var wrong: [String] = []
@@ -534,41 +534,100 @@ nonisolated struct PathValueTests {
             let size = pow(10, sequence.next(in: -2...2)) / 100
             let origin = SIMD2(sequence.next(in: -300...300), sequence.next(in: -300...300))
             let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin)
-            if found.count != 2 { wrong.append("\(angle) \(size) \(origin): \(found)") }
+            if found.forward.count != 2 || found.backward.count != 2 { wrong.append("\(angle) \(size) \(origin): \(found)") }
         }
         #expect(wrong.isEmpty, "\(wrong.count) 通り: \(wrong.prefix(3))")
         // 座標が 1e3 を越えると刻み (1.2e-4) が 1e-4 より粗い。共有する辺の端は、隣り合う辺が刻みほど離れた所で数えても
         // 1 つに畳む
         let corners = Self.floatAddedTiles(
             angle: 0.6063500917826765, size: 4.6282805083580126, origin: [798.5105486485281, 849.5361213154881])
-        #expect(corners.count == 2, "\(corners)")
+        #expect(corners.forward.count == 2 && corners.backward.count == 2, "\(corners)")
         var far: [String] = []
         for _ in 0..<5000 {
             let angle = sequence.next(in: 0...(2 * .pi))
             let size = pow(10, sequence.next(in: 0...1)) / 100 * 50
             let origin = SIMD2(sequence.next(in: 1000...3000), sequence.next(in: 1000...3000))
             let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin)
-            if found.count != 2 { far.append("\(angle) \(size) \(origin): \(found)") }
+            if found.forward.count != 2 || found.backward.count != 2 { far.append("\(angle) \(size) \(origin): \(found)") }
         }
         #expect(far.isEmpty, "\(far.count) 通り: \(far.prefix(3))")
-        // 角が浅い平行四辺形 (共有する辺が隣の辺と 5.7° で交わる): 交点が動きうる量は角の sin で割れて広がる
+        // 角が浅い平行四辺形 (共有する辺が隣の辺と 5.7°・26.6° で交わる): 交点が動きうる量は角の sin で割れて広がる。
+        // 共有する辺の端では、両方の形の上の辺が同じ直線に乗り、どちらの角の頂点も相手の辺のわずかに外にありうる
         var leaning: [String] = []
-        for _ in 0..<2000 {
-            let angle = sequence.next(in: 0...(2 * .pi))
-            let size = pow(10, sequence.next(in: -2...2)) / 100
-            let origin = SIMD2(sequence.next(in: -300...300), sequence.next(in: -300...300))
-            let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin, lean: 100)
-            if found.count != 2 { leaning.append("\(angle) \(size) \(origin): \(found)") }
+        for lean in [100.0, 20] {
+            for _ in 0..<2000 {
+                let angle = sequence.next(in: 0...(2 * .pi))
+                let size = pow(10, sequence.next(in: -2...2)) / 100
+                let origin = SIMD2(sequence.next(in: -300...300), sequence.next(in: -300...300))
+                let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin, lean: lean)
+                if found.forward.count != 2 || found.backward.count != 2 {
+                    leaning.append("\(lean): \(angle) \(size) \(origin): \(found)")
+                }
+            }
         }
         #expect(leaning.isEmpty, "\(leaning.count) 通り: \(leaning.prefix(3))")
     }
 
-    /// 辺を共有する 2 つの四角 (一辺 100 × `size` を `angle` 回して `origin` に置く) の交点。右の四角は、回した形と回した
-    /// 置き場を別々に Float に丸めて Float で足す (スケッチで Float の座標をずらすのと同じ) ので、共有する辺の端は、
-    /// 1 度丸めたより大きくずれる。`lean` を与えると、高さ 10 で上の辺を `lean` ずらした平行四辺形にする (角が浅い)。
+    @Test("半分ずらして重ねた 2 つの四角を回しても、角の 4 点を返す (座標 1e3〜3e3 に置き、Float で足した座標が打ち消さない所で)")
+    func halfOverlapCornersSurviveRotation() {
+        var sequence = Sequence(state: 4290)
+        var wrong: [String] = []
+        for _ in 0..<5000 {
+            let angle = sequence.next(in: 0...(2 * .pi))
+            let size = pow(10, sequence.next(in: 0...1)) / 100 * 50
+            let origin = SIMD2(sequence.next(in: 1000...3000), sequence.next(in: 1000...3000))
+            let found = Self.floatAddedTiles(angle: angle, size: size, origin: origin, place: [50, 0])
+            if found.forward.count != 4 || found.backward.count != 4 { wrong.append("\(angle) \(size) \(origin): \(found)") }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) 通り: \(wrong.prefix(3))")
+    }
+
+    @Test("重なりの端の角は、どちらのパスから問うても拾う。Float の和が打ち消した座標では、説明文のとおり角を落としうる")
+    func cornersFromBothSides() {
+        // 説明文で名乗る崩れ: 下の辺どうしが同じ直線に乗るはずだが、right[2].y は Float(-100.05) + Float(88.95) の和で、
+        // y ≈ 89 の刻み (7.6e-6) ぶん外れうる。幅は座標自身の刻み (9.5e-7) から取るので、下の辺どうしを同じ直線と
+        // みなせず、left の角 left[2] (right の下の辺の途中にある) が抜けて 3 点になる (期待なら 4 点)
+        let left = polyline(
+            [[-9.299163, 90.087364], [-107.088394, 87.8223], [-104.823326, -9.966923], [-7.0341015, -7.701861]],
+            closed: true)
+        let right = polyline(
+            [[-58.19378, 88.954834], [-155.983, 86.68977], [-153.71796, -11.099457], [-55.92872, -8.834396]],
+            closed: true)
+        #expect(left.intersections(with: right).count == 3, "\(left.intersections(with: right))")
+        #expect(right.intersections(with: left).count == 3, "\(right.intersections(with: left))")
+        // 辺を共有する平行四辺形。上の端では left[2] と right[3] が x で 1 刻み違い、どちらも相手の辺のわずかに外にある。
+        // どちらから問うても、角は外れた頂点を相手の辺へ下ろした所で拾う
+        let leaning = polyline(
+            [[-64.2582015991211, -81.65199279785156], [-3.3975517749786377, -51.67557144165039],
+             [5.77693510055542, -39.59422302246094], [-55.08371353149414, -69.57064819335938]],
+            closed: true)
+        let neighbour = polyline(
+            [[-3.3975517749786377, -51.67557144165039], [57.46309280395508, -21.699148178100586],
+             [66.63758087158203, -9.6177978515625], [5.776935577392578, -39.59422302246094]],
+            closed: true)
+        #expect(leaning.intersections(with: neighbour).count == 2, "\(leaning.intersections(with: neighbour))")
+        #expect(neighbour.intersections(with: leaning).count == 2, "\(neighbour.intersections(with: leaning))")
+        // 傾き 20 の平行四辺形の上の端。right[3] を left の上の辺へ下ろした足は、right[3] の y の 1 刻み (3e-5) が辺に
+        // 沿って x へ 1.2e-5 動かす。left の斜めの辺と right の上の辺が交わる同じ角と 1 点に畳む
+        let steep = polyline(
+            [[7.755799770355225, 274.5325012207031], [7.041693210601807, 273.0904846191406],
+             [7.0430755615234375, 272.73065185546875], [7.757181644439697, 274.1726989746094]],
+            closed: true)
+        let beside = polyline(
+            [[7.041693210601807, 273.0904846191406], [6.327587127685547, 271.6484375],
+             [6.3289690017700195, 271.28863525390625], [7.043075084686279, 272.7306823730469]],
+            closed: true)
+        #expect(steep.intersections(with: beside).count == 2, "\(steep.intersections(with: beside))")
+        #expect(beside.intersections(with: steep).count == 2, "\(beside.intersections(with: steep))")
+    }
+
+    /// 辺を共有する 2 つの四角 (一辺 100 × `size` を `angle` 回して `origin` に置く) の交点を、両方の向きから問う。右の
+    /// 四角は、回した形と回した置き場 (`place`。既定は辺を共有する `[100, 0]`) を別々に Float に丸めて Float で足す
+    /// (スケッチで Float の座標をずらすのと同じ) ので、共有する辺の端は 1 度丸めたより大きくずれる。`lean` を与えると、
+    /// 高さ 10 で上の辺を `lean` ずらした平行四辺形にする (角が浅い)。
     private static func floatAddedTiles(
-        angle: Double, size: Double, origin: SIMD2<Double>, lean: Double? = nil
-    ) -> [Vector2] {
+        angle: Double, size: Double, origin: SIMD2<Double>, place offset: SIMD2<Double> = [100, 0], lean: Double? = nil
+    ) -> (forward: [Vector2], backward: [Vector2]) {
         let local: [SIMD2<Double>] = lean.map { [[0, 0], [100, 0], [100 + $0, 10], [$0, 10]] } ?? [[0, 0], [100, 0], [100, 100], [0, 100]]
         let (sine, cosine) = (sin(angle), cos(angle))
         func turn(_ point: SIMD2<Double>) -> SIMD2<Double> {
@@ -580,17 +639,17 @@ nonisolated struct PathValueTests {
                     points: local.map { SIMD2(Float(turn($0).x + origin.x), Float(turn($0).y + origin.y)) },
                     isClosed: true, isCurveStep: [Bool](repeating: false, count: 4))
             ])
-        let place = turn([100, 0]) + origin
+        let place = turn(offset) + origin
         let right = Path(
             subpaths: [
                 Path.Subpath(
                     points: local.map { SIMD2(Float(turn($0).x) + Float(place.x), Float(turn($0).y) + Float(place.y)) },
                     isClosed: true, isCurveStep: [Bool](repeating: false, count: 4))
             ])
-        return left.intersections(with: right)
+        return (left.intersections(with: right), right.intersections(with: left))
     }
 
-    @Test("同じ直線とみなす幅は辺の両端の座標の丸めから軸ごとに取り、長い辺や大きな座標の軸で、交わる短い辺を飛ばさない")
+    @Test("同じ直線とみなす幅は部分道の座標の丸めから軸ごとに取り、長い辺や大きな座標の軸で、交わる短い辺を飛ばさない")
     func collinearWidthIsPerEdgeAndAxis() {
         // ±1e6 の水平線 (x の刻みは 0.0625) と、長さ 0.4 の縦の辺。y の丸めは細かいので、縦の辺は直線に乗らない
         let long = polyline([[-1e6, 0], [1e6, 0]])
