@@ -277,7 +277,7 @@ extension SketchPart {
     /// 1 度だけ警告して `notRunning(call:)` を投げる (文面は ``OutsideRun/notAttachedNotice(_:)``)。
     ///
     /// ファイルを読む・ポートを開く前に呼ぶ。**作る口が直に呼ぶのではなく、確かめて足すまでを 1 回で行う
-    /// ``attached(_:calledAs:making:)`` が呼ぶ** (確かめと足すを分けると、足した結果の `false` を捨てる古い形を写す・#2794)。
+    /// ``attached(_:calledAs:making:)``・``attachedOnSurface(_:calledAs:making:)`` が呼ぶ** (確かめと足すを分けると、足した結果の `false` を捨てる古い形を写す・#2794)。
     /// #2683 の ``requireSurface(_:calledAs:)`` と同じ形で、理由が面でないことだけが違う。
     package func requireAttachable<Failure: NotRunningFailure>(
         _ failure: Failure.Type, calledAs call: String
@@ -363,16 +363,21 @@ extension SketchPart {
     /// ``attached(_:calledAs:making:)`` の、**面を取れる所かを確かめる** 版 (投げる作る口・[#2794])。絵の置き場 (面) の上に
     /// 作る入り口 (``Capture``・``Movie``) の道具である。
     ///
-    /// 確かめるのは ``requireSurface(_:calledAs:)`` で、外で呼んだときの警告は資源を作る口の名乗り (`thrown`) のまま変わらない
-    /// (``attached(_:calledAs:making:)`` の確かめは、足せない所の名乗り `thrownUnattached` になる)。面を取れなければ
-    /// `make` の前に断るので、ファイルを開くなどの重い仕事も走らない。**確かめは道具自身が行う** — 作る側が先に確かめたことを
-    /// 前提にしない。足した結果の `false` は ``attached(_:calledAs:making:)`` と同じ 1 か所で捨てる。
+    /// 確かめは 2 段で、どちらも `make` の前に断るので、ファイルを開くなどの重い仕事は走らない。**確かめは道具自身が行う** —
+    /// 作る側が先に確かめたことを前提にしない。足した結果の `false` は ``attached(_:calledAs:making:)`` と同じ 1 か所で捨てる。
+    ///
+    /// 1. 面を取れるか (``requireSurface(_:calledAs:)``)。取れない所 (走る前・後片付けの後) の警告は資源を作る口の名乗り (`thrown`)
+    /// 2. 足せるか (``requireAttachable(_:calledAs:)``)。**面を取れても足せない所がある** — スケッチの実体のメソッドを
+    ///    フレームの外 (`Task`・ホストのコード) から呼ぶと、面は自分の実行から引ける (``RunPurpose/make``) が、足すのは
+    ///    差している実行だけである (``RunPurpose/attach``)。部品を、映しているスケッチが 1 つのときに外から呼んでも同じ。
+    ///    面だけで確かめると、確かめは通って足せず、足されていない入り口を返す (#4229)。警告は足せない所の名乗り (`thrownUnattached`)
     ///
     /// [#2794]: https://github.com/mokume-metal/mokume/issues/2794
     package func attachedOnSurface<Failure: NotRunningFailure, Part: Inlet>(
         _ failure: Failure.Type, calledAs call: String, making make: () throws(Failure) -> Part
     ) throws(Failure) -> Part {
         try requireSurface(failure, calledAs: call)
+        try requireAttachable(failure, calledAs: call)
         return attachAfterCheck(try make())
     }
 

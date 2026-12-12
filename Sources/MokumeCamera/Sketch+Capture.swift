@@ -47,8 +47,9 @@ extension Sketch {
     ///   - device: 使うカメラ (``captureDevices()`` から選ぶ)。省けば既定の 1 台。
     ///   - mirrored: 鏡に映したように左右を入れ替えるか。省けば `false`。
     /// - Throws: 大きさが画像として確保できないとき (``SketchPart/createImage(_:_:)`` と同じ ``ImageFailure``)。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
-    ///   デバイスを開く前に ``ImageFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
+    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中・ホストのコード) で呼ぶと、
+    ///   デバイスを開く前に ``ImageFailure/notRunning(call:)`` (プロセスはクラッシュしない)。スケッチ自身のメソッドとして呼んでも、
+    ///   外ではスケッチへ足せないので同じく投げる。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     // shot: 撮れない カメラの映像が要る。鏡像は記録した絵を流す口 (createCapture(frames:mirrored:)) の検査で見る
@@ -95,8 +96,9 @@ extension Sketch {
     ///   - frames: 流す画像。大きさは最初の 1 枚に揃える。
     ///   - mirrored: 鏡に映したように左右を入れ替えるか。省けば `false`。
     /// - Throws: 列が空のとき (大きさが決まらない) か、大きさが画像として確保できないとき (``ImageFailure``)。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと
-    ///   ``ImageFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
+    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中・ホストのコード) で呼ぶと
+    ///   ``ImageFailure/notRunning(call:)`` (プロセスはクラッシュしない)。スケッチ自身のメソッドとして呼んでも、外ではスケッチへ
+    ///   足せないので同じく投げる。
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     public func createCapture(frames: [DisplayImage], mirrored: Bool = false) throws(ImageFailure) -> Capture {

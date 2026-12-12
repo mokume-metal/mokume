@@ -60,14 +60,15 @@ extension Sketch {
     ///   ``MovieFailure/unopenable(path:location:reason:)``)・動画として読めない・映像が入っていない・
     ///   画像として確保できないとき
     ///   (``MovieFailure``)。`setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・
-    ///   `Task` の中) で呼ぶと、ファイルを開く前に ``MovieFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
+    ///   `Task` の中・ホストのコード) で呼ぶと、ファイルを開く前に ``MovieFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
+    ///   スケッチ自身のメソッドとして呼んでも、外ではスケッチへ足せないので同じく投げる。
     ///
     /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     public func createVideo(_ file: String) throws(MovieFailure) -> Movie {
         let call = #function
-        // 映す絵を作る面を取れなければ、`attachedOnSurface` がファイルを開く (最初のコマまで読む) 前に断る
+        // 映す絵を作る面を取れない・スケッチへ足せない所なら、`attachedOnSurface` がファイルを開く (最初のコマまで読む) 前に断る
         return try attachedOnSurface(MovieFailure.self, calledAs: call) { () throws(MovieFailure) -> Movie in
             let url: URL
             do throws(AssetFailure) {
