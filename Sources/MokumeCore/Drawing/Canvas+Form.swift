@@ -41,6 +41,9 @@ extension Canvas {
         /// (``FormInstance/mayHaveObliqueEdge(unitsPerDrawnPixel:)``・#2991)。立っていれば、閉じるときに
         /// ``FormInstance/obliqueEdgesFlag`` を足す。``hasThinFill`` と同じく、変わっても列を切らない。
         var hasObliqueEdge = false
+        /// 置いた平面の三角形 (``FormInstance/flatTriangleKind``) だけの列か (#2533 の案 2・試作)。三角形は塗り / 輪郭の
+        /// 特化に依らないので、立っている間は次の基本図形の旗に合わせ、列を切らない
+        var trianglesOnly = false
     }
 
     /// 基本図形をこの経路で描いてよいか。
@@ -78,15 +81,32 @@ extension Canvas {
             openSource = .form
         }
         if let open = openForm,
-            open.flags != flags || isBatchFull(formInstances.count, since: open.instanceStart)
+            (open.flags != flags && !open.trianglesOnly) || isBatchFull(formInstances.count, since: open.instanceStart)
         {
             closeBatch()
         }
         if openForm == nil {
             openForm = OpenForm(instanceStart: formInstances.count, flags: flags)
+        } else if openForm?.trianglesOnly == true {
+            openForm?.flags = flags
+            openForm?.trianglesOnly = false
         }
         if thinFill { openForm?.hasThinFill = true }
         if obliqueEdge { openForm?.hasObliqueEdge = true }
+    }
+
+    /// 置いた平面の三角形を基本図形の列へ積む側へ移る (#2533 の案 2・試作)。塗り / 輪郭の旗では列を切らない。
+    func beginFormTriangle(view: FlatView) {
+        enterFlatView(view.clip)
+        if openSource != .form {
+            closeBatch()
+            openSource = .form
+        }
+        if let open = openForm, isBatchFull(formInstances.count, since: open.instanceStart) { closeBatch() }
+        if openForm == nil {
+            openForm = OpenForm(instanceStart: formInstances.count, flags: FormInstance.fillsFlag)
+            openForm?.trianglesOnly = true
+        }
     }
 
     /// 開いている基本図形の列を閉じる。

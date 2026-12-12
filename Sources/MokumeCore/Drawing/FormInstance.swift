@@ -78,6 +78,10 @@ struct FormInstance {
     }
 
     /// 塗りを持つ。
+    /// 置いた平面の三角形の種別 (`kFormFlatTriangle`・#2533 の案 2・試作)。``Kind`` には足さない (三角形は CPU の外接・
+    /// 細さの判定を通らない)
+    static let flatTriangleKind: UInt32 = 4
+
     static let fillsFlag: UInt32 = 1
     /// 輪郭を持つ。
     static let strokesFlag: UInt32 = 2

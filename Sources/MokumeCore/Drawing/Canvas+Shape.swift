@@ -636,6 +636,9 @@ extension Canvas {
         // 置き場所を外に回すなら、区間の並びを置き場所の数だけ繰り返して 1 度に通す — 区間の設定の
         // 出入り (``replaying(_:_:)``) は並び全体で 1 度のままにする。`turn` が何巡目のどの区間かを持つ
         let byPlacement = usable.count > 1 && runs.count > 1
+        // 案 2 (#2533 の試作): 立体を含まず距離関数の区間を持つ形は、平面の区間を置いた三角形として距離関数の列へ
+        // 積む。置き場所を外に回した順のまま 1 つの列に並ぶ。**置き場所の数で分けない** — 1 つずつ置く経路も同じ変換を通す
+        let mergesIntoForms = !recordingShape && Self.mergesFlatIntoForms(shape)
         var turn = 0
         replaying(repeatElement(runs, count: byPlacement ? usable.count : 1).joined()) { run in
             let index = turn % runs.count
@@ -645,13 +648,92 @@ extension Canvas {
             switch run.source {
             case .flat:
                 let carved = translucent ? carvedByRun[index] : []
-                for placement in targets { place(run, of: shape, at: placement, carved: carved) }
+                for placement in targets
+                where !(mergesIntoForms && placeFlatAsForms(run, of: shape, at: placement, carved: carved)) {
+                    place(run, of: shape, at: placement, carved: carved)
+                }
             case .solid:
                 placeSolid(run, of: shape, at: targets)
             case .form:
                 for placement in targets { placeForms(run, of: shape, at: placement) }
             }
         }
+    }
+
+    // MARK: - 案 2 の試作 (#2533)
+
+    /// 平面の区間を距離関数の列へ三角形として積む形か。区間が 2 つ以上で、立体を含まず、距離関数の区間を持ち、
+    /// 平面の区間がどれも組み込みの塗りで字の焼き場 (白い区画) を読むもの。
+    static func mergesFlatIntoForms(_ shape: Shape) -> Bool {
+        guard shape.runs.count > 1 else { return false }
+        var hasForm = false
+        for run in shape.runs {
+            switch run.source {
+            case .solid: return false
+            case .form: hasForm = true
+            case .flat:
+                if run.paint.shader != nil || !run.texture.isGlyphPage || run.count % 3 != 0 { return false }
+            }
+        }
+        return hasForm
+    }
+
+    /// 平面の区間を、置き場所 1 つで、三角形 1 つ = 置き場所 1 つとして距離関数の列へ積む。積めない区間 (組み直す・
+    /// 刻み直す輪郭がある・型板の区間が要る・三角形の中で色か読む位置が違う) は何もせず偽を返し、呼ぶ側がいまの
+    /// 経路で置く。どれも置き場所ごとの判定なので、まとめて置いても 1 つずつ置いても同じ側へ倒れる。
+    private func placeFlatAsForms(
+        _ run: Shape.Run, of shape: Shape, at placement: Placement, carved candidates: [StrokeRange]
+    ) -> Bool {
+        let view = flatView(of: transform.matrix * placement.transform.matrix)
+        let matrix = view.placing.matrix
+        let runRange = run.start..<(run.start + run.count)
+        let tint = placement.fill
+        let translucent = (tint?.alpha ?? 1) < 1
+        let replaced = replacements(
+            in: runRange, of: shape, placedBy: matrix, translucent: translucent,
+            carved: translucent ? candidates : [])
+        guard replaced.isEmpty else { return false }
+        // 輪郭の区間は半画素寄せる。重なりが絵に出る輪郭は型板の区間が要るので、いまの経路へ
+        var shifted: [Range<Int>] = []
+        for index in shape.strokeRanges.indices {
+            let whole = shape.strokeRanges[index].range
+            guard whole.overlaps(runRange) else { continue }
+            if shape.strokeRanges[index].stacked
+                && Self.overlapsShow(
+                    blendMode: run.mode, shaded: false,
+                    alpha: shape.vertices[whole.lowerBound].color.w * (tint?.alpha ?? 1))
+            {
+                return false
+            }
+            shifted.append(max(whole.lowerBound, runRange.lowerBound)..<min(whole.upperBound, runRange.upperBound))
+        }
+        let uv = shape.vertices[run.start].uv
+        var corner = run.start
+        while corner < runRange.upperBound {
+            let (a, b, c) = (shape.vertices[corner], shape.vertices[corner + 1], shape.vertices[corner + 2])
+            guard a.uv == uv, b.uv == uv, c.uv == uv, a.color == b.color, a.color == c.color else { return false }
+            corner += 3
+        }
+        var placed = Array(shape.vertices[runRange])
+        placed.withUnsafeMutableBufferPointer { buffer in
+            for index in buffer.indices { Self.move(&buffer[index], by: matrix, tint: tint) }
+        }
+        for range in shifted {
+            for index in range { placed[index - run.start].position += 0.5 }
+        }
+        var first = 0
+        while first < placed.count {
+            beginFormTriangle(view: view)
+            let (a, b, c) = (placed[first].position, placed[first + 1].position, placed[first + 2].position)
+            var triangle = FormInstance(
+                kind: .rect, linear: SIMD4(a.x, a.y, b.x, b.y), offset: SIMD2(c.x, c.y), half: .zero,
+                halfWeight: 0, fill: placed[first].color, stroke: .zero, fills: true, strokes: false,
+                cap: .round, join: .miter)
+            triangle.meta = SIMD4(FormInstance.flatTriangleKind, 0, 0, FormInstance.fillsFlag)
+            formInstances.append(triangle)
+            first += 3
+        }
+        return true
     }
 
     // MARK: - 合成の単位の範囲を持つ形 (#3564)

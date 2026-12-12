@@ -41,6 +41,8 @@ constant uint kFormRect = 0;
 constant uint kFormEllipse = 1;
 constant uint kFormArc = 2;
 constant uint kFormLine = 3;
+/// 置いた平面の三角形 (#2533 の案 2・試作)。`linear` の xy・zw と `offset` の xy が 3 つの角 (描画先の座標)、`fill` が色
+constant uint kFormFlatTriangle = 4;
 
 // 扇 (`kFormArc`) の閉じ方 (#2428)。Swift 側は `FormInstance.ArcClosure`。置き場所の `size.w` (矩形の角の半径の欄・
 // 扇では未使用) に入る。0 は変更前から扇の置き場所が持っていた値で、塗りも輪郭も扇 (`.pie`)。

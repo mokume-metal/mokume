@@ -1831,6 +1831,14 @@ vertex FormFragmentIn formVertexMain(
     constant FormInstance *instances [[buffer(10)]])
 {
     FormInstance form = instances[instance];
+    // 置いた平面の三角形 (#2533 の案 2・試作)。角 0〜2 が三角形、3〜5 は 1 点に潰して面積 0 にする
+    if (form.meta.x == kFormFlatTriangle) {
+        float2 point = index == 1 ? form.linear.zw : (index == 2 ? form.offset.xy : form.linear.xy);
+        FormFragmentIn flat = {};
+        flat.position = frame.projection * float4(point, 0.0, 1.0);
+        flat.instance = instance;
+        return flat;
+    }
     float halfWeight = form.size.z;
 
     // 形が収まる半幅・半高 (形自身の座標)。輪郭のぶんだけ膨らませる。線は端の形が
@@ -2855,6 +2863,17 @@ static inline FormPaint mokume_formPaint(
     FormFragmentIn in, constant FormInstance *instances, bool layered, bool replacing)
 {
     FormInstance form = instances[in.instance];
+    // 置いた平面の三角形 (#2533 の案 2・試作) は、塗りの色を被覆 1 で置く (平面の経路の `texel * color` の白い区画)
+    if (form.meta.x == kFormFlatTriangle) {
+        FormPaint flat;
+        flat.fill = form.fill;
+        flat.stroke = float4(0.0);
+        flat.fillCoverage = 1.0;
+        flat.strokeCoverage = 0.0;
+        flat.overlap = 0.0;
+        flat.remainder = 0.0;
+        return flat;
+    }
     float2 p = in.local;
     // 輪郭と線を評価する位置 (頂点関数の説明)。塗りは `p` のまま
     float2 q = p - in.strokeShift;
