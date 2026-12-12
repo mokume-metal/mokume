@@ -997,10 +997,12 @@ enum BundleCommand {
         }
         // **期限は全体で 1 つ。** 子の終わりと管の読み切りを、同じ期限までしか待たない
         guard exited.wait(until: deadline) else {
-            // 越えたら直接の子を落とす (見張りが作り直しの子を止めるのと同じく、`SIGKILL` を撃ち、消えるのを短く待つ)
+            // 越えたら子孫ごと落とし、消えるのを短く (`grace` まで) 待つ。**直接の子だけを撃つと、宣言の評価などの孫が
+            // 残る** (#4241)。宣言を読む口は戻った後に使い捨ての置き場を消すので、孫が消えるのを待ってから戻る
             let pid = process.processIdentifier
-            if pid > 0, process.isRunning { kill(pid, SIGKILL) }
-            _ = exited.wait(until: .now() + 2)
+            let grace = DispatchTime.now() + 2
+            if pid > 0, process.isRunning { ProcessTree.kill(pid, waitingUntil: grace) }
+            _ = exited.wait(until: grace)
             return unanswered
         }
         // 子は終わった。管の書き口を継いだ孫が残っていても、同じ期限より長くは待たない
