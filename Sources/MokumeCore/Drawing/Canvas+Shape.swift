@@ -637,8 +637,12 @@ extension Canvas {
         // 出入り (``replaying(_:_:)``) は並び全体で 1 度のままにする。`turn` が何巡目のどの区間かを持つ
         let byPlacement = usable.count > 1 && runs.count > 1
         // 案 1 (#2533 の試作): 置き場所を重なりの層に分け、層ごとに区間を一巡して積む。同じ層の置き場所は
-        // 画面で重ならないので、層の中で区間を外に回しても画素は変わらない
-        let layers: [[Placement]] = byPlacement ? placementLayers(of: shape, at: usable) : [usable]
+        // 画面で重ならないので、層の中で区間を外に回しても画素は変わらない。形の組み立ての中では画面が決まらない
+        // (外側の形を置く変換・視点で重なりが変わる) ので、置き場所ごとに 1 層にする
+        let layers: [[Placement]] =
+            !byPlacement
+            ? [usable]
+            : recordingShape ? usable.map { [$0] } : placementLayers(of: shape, at: usable)
         var turn = 0
         replaying(repeatElement(runs, count: layers.count).joined()) { run in
             let index = turn % runs.count
