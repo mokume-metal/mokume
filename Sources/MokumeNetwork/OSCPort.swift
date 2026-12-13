@@ -88,6 +88,17 @@ import MokumeDiagnostics
 /// 保証せず、拒否は次の送信の失敗として返るので、宛先に拒否された後は、間 (既定 0.5 秒) を空けた次の送信まで
 /// 拒否されずに終わって初めて「送信できた」と判断する)。
 ///
+/// ## 記録と再生
+///
+/// 実行の記録 (`mokume run --record`) には、届いたメッセージが、取り出したフレームの番号と時刻つきで載る。記録の再生
+/// (`mokume replay`) では**ポートを開かず、送りもしない** — 記録した実行が受けたメッセージが、同じフレームの
+/// ``messages`` に入る。再生中に送っても何も出ない (1 度だけ警告する)。
+///
+/// **記録に載るのは届いたメッセージだけである。** ``state`` (``report`` の状態も) は載らず、再生では
+/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
+/// 理由つきで名乗る。記録した列を流す入力ソース (``Sketch/createOSC(messages:)``) と送信専用の入力ソースは、状態が外から
+/// 届くものに依らないので名乗らない。
+///
 /// ## 観測・操作用のインターフェースとは別のもの
 ///
 /// OSC は、実行中のスケッチを外から観測・操作するインターフェース ([ADR-0018]) ではない。あちらは socket も
@@ -128,18 +139,27 @@ public final class OSCPort: Inlet {
     private var closed = false
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private var stoppedByUser = false
+    /// 記録を流している実行で作った (受け口も送り手も持たない)。
+    private let replaying: Bool
+    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した列と送信専用の出どころでは `nil` (状態が外から
+    /// 届くものに依らない)。
+    private var stateNotice: SourceStateNotice?
 
+    /// - Parameter replaying: 記録を流している実行で作ったか。送っても何も出ないことを、その理由で言う。
     init(
         port: Int?, name: String, source: any MessageSource<OSCMessage>,
         outbound: (any DatagramSending)?,
-        owner: (any Sketch)?, warn: @escaping (String) -> Void = Diagnostics.warn
+        owner: (any Sketch)?, replaying: Bool = false, warn: @escaping (String) -> Void = Diagnostics.warn
     ) {
         self.port = port
+        self.replaying = replaying
         self.source = source
         self.outbound = outbound
         self.owner = owner
         self.warn = warn
         input = ExternalQueue(name: name, state: .unavailable)
+        stateNotice =
+            source is RecordedSource<OSCMessage> || source is SendOnlySource ? nil : SourceStateNotice(name: name)
     }
 
     /// アドレス `address` の、最後に届いたメッセージ。まだ 1 つも届いていなければ `nil`。
@@ -170,7 +190,13 @@ public final class OSCPort: Inlet {
     }
 
     /// 入力元の状態。送信専用の入力ソース (``Sketch/createOSC(send:)``) は受信しないので、動いている間は `running`。
-    public var state: SourceState { input.state }
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
+    public var state: SourceState {
+        stateNotice?.noteRead()
+        return input.state
+    }
     /// 最後にメッセージが届いたフレーム。まだ 1 つも届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -257,7 +283,14 @@ public final class OSCPort: Inlet {
     }
 
     /// 送信専用の入力ソースは受信ソケットではないので、`observe` の応答の `inputs` に行を出さない。
-    public var report: SourceReport? { source is SendOnlySource ? nil : input.report }
+    ///
+    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
+    /// 名乗る (型の説明の「記録と再生」)。
+    public var report: SourceReport? {
+        guard !(source is SendOnlySource) else { return nil }
+        stateNotice?.noteRead()
+        return input.report
+    }
 
     // MARK: - 送る
 
@@ -267,7 +300,7 @@ public final class OSCPort: Inlet {
             return
         }
         guard let outbound else {
-            if port == nil {
+            if port == nil || replaying {
                 tellOnce(
                     "recorded",
                     "This OSC port replays recorded messages and has nowhere to send, so "
@@ -310,4 +343,72 @@ public final class OSCPort: Inlet {
 
     /// 大きすぎて送らなかったことを知らせた鍵の頭。後ろに宛名が付く。
     private static let tooLarge = "tooLarge "
+}
+
+/// 記録に載せる OSC のメッセージの形 (#3572)。``OSCMessage`` に公開の `Codable` を足さずに、記録の往復を持つ
+/// (``ExternalRecordable``)。JSON では `{"address": "/size", "arguments": [{"float": 0.25}]}` になる。
+package nonisolated struct OSCMessageRecord: Codable, Sendable {
+    let address: String
+    let arguments: [OSCValueRecord]
+}
+
+/// 記録に載せる OSC の引数 1 つの形。case の名前を鍵に持つ 1 項目のオブジェクトで、型まで戻る: `{"int": 1}`・
+/// `{"float": 0.5}`・`{"string": "fade"}`・`{"blob": [1, 2]}`・`{"int64": 5000000000}`・`{"double": 0.1}`・
+/// `{"bool": true}`・`{"null": true}`・`{"impulse": true}`。
+package nonisolated struct OSCValueRecord: Codable, Sendable {
+    let value: OSCValue
+
+    init(_ value: OSCValue) {
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case int, float, string, blob, int64, double, bool, null, impulse
+    }
+
+    package init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "An OSC value is an object with exactly one key, such as {\"float\": 0.5}"))
+        }
+        switch key {
+        case .int: value = .int(try container.decode(Int32.self, forKey: key))
+        case .float: value = .float(try container.decode(Float.self, forKey: key))
+        case .string: value = .string(try container.decode(String.self, forKey: key))
+        case .blob: value = .blob(try container.decode([UInt8].self, forKey: key))
+        case .int64: value = .int64(try container.decode(Int64.self, forKey: key))
+        case .double: value = .double(try container.decode(Double.self, forKey: key))
+        case .bool: value = .bool(try container.decode(Bool.self, forKey: key))
+        case .null: value = .null
+        case .impulse: value = .impulse
+        }
+    }
+
+    package func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch value {
+        case .int(let value): try container.encode(value, forKey: .int)
+        case .float(let value): try container.encode(value, forKey: .float)
+        case .string(let value): try container.encode(value, forKey: .string)
+        case .blob(let value): try container.encode(value, forKey: .blob)
+        case .int64(let value): try container.encode(value, forKey: .int64)
+        case .double(let value): try container.encode(value, forKey: .double)
+        case .bool(let value): try container.encode(value, forKey: .bool)
+        case .null: try container.encode(true, forKey: .null)
+        case .impulse: try container.encode(true, forKey: .impulse)
+        }
+    }
+}
+
+nonisolated extension OSCMessage: ExternalRecordable {
+    package var externalRecord: OSCMessageRecord {
+        OSCMessageRecord(address: address, arguments: arguments.map(OSCValueRecord.init))
+    }
+
+    package init(externalRecord record: OSCMessageRecord) {
+        self.init(record.address, arguments: record.arguments.map(\.value))
+    }
 }

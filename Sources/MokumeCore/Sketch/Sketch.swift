@@ -1013,6 +1013,27 @@ extension SketchPart {
     /// 載らず、再生でも届かない (``Inlet/report``)。
     public var isReplaying: Bool { liveRuntime(.read(returning: "false"))?.isReplaying ?? false }
 
+    /// ``isReplaying`` と同じ答えを、**実行の外で読んでも警告せずに**返す (外では `false`)。
+    ///
+    /// 実行の外でも呼べる作る API (`createMIDI(_:)`・`gamepads()`) が、自分の「外で呼んだ」警告と重ねずに読む (#3572)。
+    @MainActor
+    package var isReplayingQuietly: Bool { activeRun(for: .read, from: self)?.isReplaying ?? false }
+
+    /// 機材の一覧 (`serialPorts()`・`midiDevices()`・`midiOutputs()`・`gamepads()`) を、実行の記録と再生に通して引く (#3572)。
+    ///
+    /// 記録している実行は `live` を引き、値が変われば記録に載せる。流している実行は `live` を**引かず** (IOKit・CoreMIDI・
+    /// GameController に触れない)、記録の値を返す。どちらでもない実行と、実行の外では `live` をそのまま引く (警告しない —
+    /// 一覧はいまどおり実行の外でも引ける)。
+    ///
+    /// - Parameters:
+    ///   - list: 一覧の名前 (記録の `list`)。
+    ///   - live: 実物の一覧を引く。
+    @MainActor
+    package func deviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry] {
+        guard let taker = activeRun(for: .read, from: self)?.externalTaker else { return live() }
+        return taker.takeDeviceList(list, live: live)
+    }
+
     /// これまでに描いたフレームの数。最初の ``Sketch/draw()`` の最中は 1。
     public var frameCount: Int { liveRuntime(.read(returning: "0"))?.frameCount ?? 0 }
     /// いまのフレームの時刻 (秒)。最初のフレームは 0。

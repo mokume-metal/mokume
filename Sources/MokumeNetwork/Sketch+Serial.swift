@@ -34,9 +34,17 @@ extension Sketch {
     /// 1 台だけ接続していれば `serialPorts().first` がそれになる。どちらの組の中も
     /// ``SerialPort/id`` の順。
     ///
+    /// **実行の記録 (`mokume run --record`) には、一覧が変わった呼び出しの一覧が載る。** 記録の再生 (`mokume replay`) では
+    /// 繋がっているポートを調べず、記録した実行の同じ呼び出しが見た一覧を返す (``Serial`` の「記録と再生」)。
+    ///
     /// Processing の `Serial.list()` に当たる。
     public func serialPorts() -> [SerialPort] {
-        SerialPort.connected()
+        serialPorts(listing: SerialPort.connected)
+    }
+
+    /// ``serialPorts()`` の中身。`listing` は繋がっているポートを調べる手続きで、検査は偽の一覧を渡す。
+    func serialPorts(listing: () -> [SerialPort]) -> [SerialPort] {
+        deviceList("serialPorts") { listing().map { SerialPortRecord($0) } }.map(\.port)
     }
 
     /// シリアルポートを開く。届いた行は ``Serial/lines`` から読む。
@@ -63,6 +71,8 @@ extension Sketch {
     /// ノブを回すと円が左右に動き、USB を切断すると円が止まって「切断」と出る。
     ///
     /// - **呼んだときだけポートを開く。** `import mokume` しただけでポートが開くことはない
+    /// - **記録の再生 (`mokume replay`) ではポートを開かない。** 記録した実行が受けた行が、同じフレームに届く
+    ///   (``Serial`` の「記録と再生」)
     /// - 8 ビット・パリティなし・ストップビット 1・フロー制御なしで開く (Arduino の `Serial.begin` の
     ///   既定と同じ)。変えられるのはボーレートだけ
     /// - **開いている間は、他のアプリはそのポートを開けない** (Arduino IDE の書き込みとシリアル
@@ -86,12 +96,23 @@ extension Sketch {
     ///   入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼んだときは、ポートを開く前に
     ///   ``SerialFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createSerial(_ port: SerialPort, baudRate: Int) throws(SerialFailure) -> Serial {
+        try createSerial(port, baudRate: baudRate, opener: SerialDevice.open, calledAs: #function)
+    }
+
+    /// ``createSerial(_:baudRate:)`` の中身。`opener` はポートを開く手続きで、検査は開いた回数を数える手続きを渡す。
+    func createSerial(
+        _ port: SerialPort, baudRate: Int, opener: @escaping SerialDevice.Opener, calledAs call: String
+    ) throws(SerialFailure) -> Serial {
         guard baudRate >= 1 else { throw .invalidBaudRate(baudRate) }
         // ポートを開く前に断る (`attached` が確かめてから作る)
-        return try attached(SerialFailure.self, calledAs: #function) {
-            Serial(
-                name: "serial: \(port.id)",
-                source: SerialSource(path: port.id, baudRate: baudRate, warn: { Diagnostics.warn($0) }),
+        return try attached(SerialFailure.self, calledAs: call) {
+            let name = "serial: \(port.id)"
+            // 記録の再生では、ポートを開かない (#3572)
+            if isReplaying { return Serial(name: name, source: ReplayedSource(), owner: self) }
+            return Serial(
+                name: name,
+                source: SerialSource(
+                    path: port.id, baudRate: baudRate, opener: opener, warn: { Diagnostics.warn($0) }),
                 owner: self)
         }
     }

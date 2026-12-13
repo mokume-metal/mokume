@@ -87,7 +87,7 @@ mokume replay take.json         # 同じ入力を同じフレームへ入れ直�
 
 すべて一致すれば `mokume replay` は 0 で終わります。食い違えば、最初に食い違ったフレームの番号を表示して 1 で終わります。どちらの場合も `.mokume/replay/report.json` に、フレームごとの時間といちばん重いフレームが書かれます。作品の CI からは、終了コードとこのファイルで使えます。
 
-記録に入るのは、マウスやキーの入力、外から書いた `@Param` の値、TCP・UDP・WebSocket で届いたメッセージです。OSC・MIDI・シリアル・ゲームパッド・カメラやマイクの入力は記録に入らず、流し直したときに同じフレームに届くとは限りません。その場合は記録と `mokume replay` が名前を挙げて知らせます。時計が `clock: .frames` でないスケッチは、記録しない理由を表示して、記録せずにそのまま動きます。`mokume watch --record take.json` は、ビルドのたびに `take-1.json`・`take-2.json` … と別のファイルへ記録します。
+記録に入るのは、マウスやキーの入力、外から書いた `@Param` の値、TCP・UDP・WebSocket・OSC・MIDI・シリアル・ゲームパッドから届いた値と、`serialPorts()`・`midiDevices()`・`midiOutputs()`・`gamepads()` の一覧です。`mokume replay` はこれらのポートや機材を開かずに、記録した値を同じフレームへ返します。記録にはポートのパスや機材の名前がそのまま入るので、人に渡す前に見てください。カメラやマイクの入力は記録に入らず、流し直したときに同じフレームに届くとは限りません。その場合は記録と `mokume replay` が名前を挙げて知らせます。時計が `clock: .frames` でないスケッチは、記録しない理由を表示して、記録せずにそのまま動きます。`mokume watch --record take.json` は、ビルドのたびに `take-1.json`・`take-2.json` … と別のファイルへ記録します。
 
 ### 動画に書き出す
 

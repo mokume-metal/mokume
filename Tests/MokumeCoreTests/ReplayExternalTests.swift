@@ -49,9 +49,9 @@ struct ReplayExternalFormatTests {
         (record["unreproducible"] as? [[String: Any]])?.compactMap { $0["reason"] as? String } ?? []
     }
 
-    /// 記録の頭 (版 2)。
+    /// 記録の頭 (版 3)。
     private static let head =
-        #""schemaVersion":2,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
+        #""schemaVersion":3,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
         + #""window":false,"start":{"seed":0,"seconds":0,"paused":false,"params":[]}"#
 
     /// 記録の `steps` だけを差し替えた記録を流す係。
@@ -85,7 +85,7 @@ struct ReplayExternalFormatTests {
         recorder.finish(last: nil)
 
         let record = try object(at: destination)
-        #expect(record["schemaVersion"] as? Int == 2)
+        #expect(record["schemaVersion"] as? Int == 3)
         #expect(try externals(of: record, step: 0).isEmpty, "空の取り出しは載らない")
         let taken = try externals(of: record, step: 1)
         #expect(taken.map { $0["name"] as? String } == ["bell", "bell", "dial"])
@@ -278,6 +278,17 @@ struct ReplayExternalFormatTests {
         #expect(try fragments[5].decoded(as: Double.self).isNaN)
         #expect(try fragments[2].decoded(as: Float.self) == -3)
         #expect(throws: (any Error).self) { try fragments[5].decoded(as: Int.self) }
+    }
+
+    @Test("負の 0 は符号を保ったまま読み直す。整数の 0 は整数のまま")
+    func negativeZeroKeepsItsSign() throws {
+        typealias Fragment = ReplayRecord.Fragment
+        // 止まっているゲームパッドの縦軸は、下向きに読み替えた -0 で届く。符号が落ちると、文字列にした値が記録と食い違う
+        let fragments = try JSONDecoder().decode([Fragment].self, from: Data("[-0,0,-0.0]".utf8))
+        #expect(try fragments[0].decoded(as: Float.self).sign == .minus)
+        #expect(try fragments[2].decoded(as: Double.self).sign == .minus)
+        #expect(fragments[1] == .integer(0))
+        #expect(try fragments[1].decoded(as: Float.self).sign == .plus)
     }
 
     // MARK: - 差し出された値の置き場

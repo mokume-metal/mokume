@@ -104,3 +104,24 @@ final class RecordedMIDISource: MIDISource {
         detached.close()
     }
 }
+
+/// 記録を流している実行の出どころ (#3572)。**機材を使わず、入れ物へ何も入れない** — 値は、入れ物の取り出し
+/// (``MIDIInbox/take()``) が記録から返す。
+final class ReplayedMIDISource: MIDISource {
+    func start(into inbox: MIDIInbox) { inbox.setState(.running) }
+    func pump(into inbox: MIDIInbox) {}
+    func stop() {}
+}
+
+/// 何も見えず、何も送らない MIDI の層 (#3572)。記録を流している実行の ``MIDIOutput`` が、CoreMIDI に触れずに持つ。
+final class InertMIDIBackend: MIDIBackend {
+    func start(changed: @escaping @Sendable () -> Void) {}
+    func sources() -> [MIDISourceInfo] { [] }
+    func connect(
+        _ source: MIDISourceInfo, handler: @escaping @Sendable (_ words: [UInt32], _ hostTime: UInt64) -> Void
+    ) -> Bool { false }
+    func disconnect(_ source: MIDISourceInfo) {}
+    func destinations() -> [MIDISourceInfo] { [] }
+    func send(_ events: [MIDIScheduledWord], to destination: MIDISourceInfo) -> Bool { false }
+    func flush(_ destination: MIDISourceInfo) {}
+}

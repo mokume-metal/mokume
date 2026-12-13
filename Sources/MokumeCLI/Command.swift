@@ -120,13 +120,17 @@ enum Command {
                     clock (clock: .frames) is recorded; on the wall clock it says why, does not
                     record, and keeps running. The previous run's file at that path is removed when
                     the sketch starts (also when it does not record), and a second run writing to the
-                    same path does not record. The messages a TCP, UDP or WebSocket port receives are
-                    recorded with the frame and time they reached the sketch, and mokume replay hands
-                    them back at the same frame without opening the port. What the record cannot hold
+                    same path does not record. What a TCP, UDP, WebSocket or OSC port, a serial port, a
+                    MIDI device or a gamepad brings in is recorded with the frame and time it reached the
+                    sketch, and so are the lists serialPorts(), midiDevices(), midiOutputs() and gamepads()
+                    whenever they change; mokume replay hands them back at the same frame without opening
+                    a port or a device. The record keeps the names of the ports and devices as they are
+                    (a host, a URL, the path of a serial port, the name of a device): look before handing
+                    it to someone. What the record cannot hold
                     is named under unreproducible with its reason, and mokume replay names it too: other
-                    input from outside the sketch (a gamepad, MIDI, OSC, serial, a camera or microphone,
-                    a movie; not the frames you give createCapture(frames:)), the state of a recorded
-                    port once the sketch reads it (state, clientCount, report), a dropped or chosen file, a
+                    input from outside the sketch (a camera or microphone, a movie, a hand pose; not the
+                    frames you give createCapture(frames:)), the state of a recorded port or device once
+                    the sketch reads it (state, clientCount, report), a dropped or chosen file, a
                     file fetched from a URL,
                     a request… load (the frame its result arrives at), a .metal fragment swapped in while
                     it runs, and in a window, reading a sound's analysis (level, spectrum, waveform,
@@ -233,12 +237,13 @@ enum Command {
                     Build the sketch and play a record (from run --record or watch --record) back with no
                     window, at full speed, checking every frame against what the record holds: the values the
                     sketch exposed and the picture every 60 frames and at the end. It feeds the record's input,
-                    knob writes and timed observations to the same frames, hands back the messages the record
-                    holds from a TCP, UDP or WebSocket port at the frame they arrived without opening those
-                    ports, starts from the record's knob values and clock, and opens no facets. Other input from
-                    outside the sketch (OSC, MIDI, serial, a gamepad, a camera or microphone) still opens as in a
-                    run, so what it brings in reaches the sketch and OSC sends for real; the replay names such
-                    input as not promised to replay. A message goes back to the port with the same name that the
+                    knob writes and timed observations to the same frames, hands back what the record holds
+                    from a TCP, UDP, WebSocket or OSC port, a serial port, a MIDI device or a gamepad at the
+                    frame it arrived and the device lists as the run saw them, without opening a port or a
+                    device or looking for one (nothing is sent either), starts from the record's knob values and
+                    clock, and opens no facets. A camera or microphone still opens as in a run, so what it
+                    brings in reaches the sketch; the replay names such input as not promised to replay. A
+                    message goes back to the port with the same name that the
                     sketch first took from in the same order; if the sketch now makes two ports of the same name
                     in the other order, the replay notices only when they were first taken at different frames
                     or carry different types. It reads records of the version this mokume writes. Ends with 0 when every

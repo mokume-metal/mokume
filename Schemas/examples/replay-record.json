@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "id": "6f1d6b0e-52a7-4c9e-9a1d-3f58f1a3c0de",
   "clock": { "kind": "frames", "frameRate": 60 },
   "size": { "width": 640, "height": 360 },
@@ -12,6 +12,15 @@
       { "name": "radius", "type": "float", "value": 120 },
       { "name": "spinning", "type": "bool", "value": false },
       { "name": "gain", "type": "float", "value": "nan" }
+    ],
+    "devices": [
+      {
+        "list": "serialPorts",
+        "value": [
+          { "id": "/dev/cu.usbmodem14101", "name": "Arduino Uno" },
+          { "id": "/dev/cu.Bluetooth-Incoming-Port", "name": "Bluetooth-Incoming-Port" }
+        ]
+      }
     ]
   },
   "steps": [
@@ -37,6 +46,10 @@
       "drew": true,
       "inputs": [{ "type": "keyUp", "code": 124 }],
       "params": [{ "name": "radius", "type": "float", "value": 150 }],
+      "devices": [
+        { "list": "gamepads", "value": [{ "id": "Xbox Wireless Controller #1" }] },
+        { "list": "midiDevices", "take": 1, "value": [{ "id": "Launchpad Mini #1", "name": "Launchpad Mini", "isConnected": true }] }
+      ],
       "external": [
         { "name": "udp :6000", "frame": 3, "time": 0.033333335, "firstFrame": 1, "type": "String", "value": "0.3" },
         { "name": "udp :6000", "frame": 3, "time": 0.033333335, "value": "hit" },
@@ -49,6 +62,15 @@
           "firstFrame": 2,
           "type": "String",
           "value": "ready"
+        },
+        { "name": "serial: /dev/cu.usbmodem14101", "frame": 3, "time": 0.033333335, "firstFrame": 1, "type": "String", "value": "512" },
+        {
+          "name": "osc :9000",
+          "frame": 3,
+          "time": 0.033333335,
+          "firstFrame": 1,
+          "type": "OSCMessage",
+          "value": { "address": "/size", "arguments": [{ "float": 0.25 }] }
         }
       ],
       "expose": { "score": { "type": "int", "value": 10 } }
@@ -78,7 +100,7 @@
     { "step": 1, "reason": "Replay is not guaranteed (non-finite input)" },
     {
       "step": 0,
-      "reason": "Replay is not guaranteed (input from outside the sketch, which the record does not hold: MIDI)"
+      "reason": "Replay is not guaranteed (input from outside the sketch, which the record does not hold: camera)"
     }
   ],
   "resources": [

@@ -34,6 +34,12 @@ import MokumeDiagnostics
 /// (``MIDIMessage/stop``) を送る。DAW の音が鳴りっぱなしにならず、再生も止まる。追加し直せば、クロックは
 /// 再開 (``MIDIMessage/continue``) を送って続ける。
 ///
+/// ## 記録と再生
+///
+/// 記録の再生 (`mokume replay`) では CoreMIDI に触れず、送っても何も出ない (1 度だけ警告する)。``state`` は記録に
+/// 載らず、再生では ``SourceState/running`` を返す。記録か再生をしている実行で読むと、記録と再生の結果は「再現を保証
+/// しない」と理由つきで名乗る。
+///
 /// 許可は要らない。
 public final class MIDIOutput: Inlet {
     let id: String
@@ -53,22 +59,39 @@ public final class MIDIOutput: Inlet {
     /// 範囲外のメッセージを送らなかったと言った。
     private var toldInvalid = false
     private var lastState: SourceState = .unavailable
+    /// 記録を流している実行で作った (送らない)。
+    private let replaying: Bool
+    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。
+    private var stateNotice: SourceStateNotice
 
+    /// - Parameter replaying: 記録を流している実行で作ったか。送っても何も出ないことを、その理由で言う。
     init(
-        id: String, hub: MIDIHub, now: @escaping () -> UInt64 = mach_absolute_time,
+        id: String, hub: MIDIHub, replaying: Bool = false, now: @escaping () -> UInt64 = mach_absolute_time,
         ticksPerSecond: Double = MIDIClockSender.hostTicksPerSecond,
         warn: @escaping (String) -> Void = Diagnostics.warn
     ) {
         self.id = id
         self.hub = hub
+        self.replaying = replaying
+        stateNotice = SourceStateNotice(name: "midi output: \(id)")
         self.now = now
         self.warn = warn
         clock = MIDIClockSender(bpm: 120, ticksPerSecond: ticksPerSecond)
     }
 
     /// 出力先の状態。
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
     public var state: SourceState {
+        stateNotice.noteRead()
+        return currentState
+    }
+
+    /// 出力先の状態 (読まれたことを名乗らない。出力自身がフレームの頭に読む)。
+    private var currentState: SourceState {
         guard isOpen else { return lastState }
+        if replaying { return .running }
         if hub.destination(for: id) != nil { return .running }
         return hub.outputSlots.known.contains(id) ? .disconnected : .unavailable
     }
@@ -154,7 +177,7 @@ public final class MIDIOutput: Inlet {
 
     public func open() throws {
         isOpen = true
-        lastState = state
+        lastState = currentState
         if clockSuspended, hub.destination(for: id) != nil {
             clockSuspended = false
             if deliver([Self.immediately(.continue)]) {
@@ -165,7 +188,7 @@ public final class MIDIOutput: Inlet {
     }
 
     public func supply() {
-        let current = state
+        let current = currentState
         defer { lastState = current }
         guard current == .running else { return }
         if lastState != .running {
@@ -198,12 +221,14 @@ public final class MIDIOutput: Inlet {
 
     /// 送る。追加されていない・切断されているなら捨てて、1 度だけ言う。
     private func deliver(_ events: [MIDIScheduledWord]) -> Bool {
-        guard isOpen, hub.send(events, to: id) else {
+        guard isOpen, !replaying, hub.send(events, to: id) else {
             if !toldDropped {
                 toldDropped = true
-                warn(
-                    "midi: \(id) dropped what was sent while it is \(state): "
-                        + (isOpen ? "the device is not connected" : "it is not added to a running sketch"))
+                let reason =
+                    !isOpen
+                    ? "it is not added to a running sketch"
+                    : replaying ? "the sketch is replaying a record (mokume replay)" : "the device is not connected"
+                warn("midi: \(id) dropped what was sent while it is \(currentState): \(reason)")
             }
             return false
         }

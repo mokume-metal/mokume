@@ -2,14 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://mokume.org/schemas/replay-record.schema.json",
   "title": "The record of a run",
-  "description": "A sketch on the frame clock, run from its first frame to its end and written into one file (`mokume run --record <path>`, `mokume watch --record <path>`). It holds what is needed to play the same run again and get the same pictures on the same machine (ADR-0045 decision 10): the state the run started from, and for every advance() the inputs, the knob writes, the timed observation and the values from outside the sketch that reached the frame, plus the values a replay compares against (the exposed values of every frame and a hash of the picture every 60 frames and at the end). **The file is complete only when `complete` is true.** While the run is being written it is `<path>.<pid>.partial`, and `<path>` appears only when the run ended cleanly (the window closed, SIGTERM, or Control + C) and was synced to disk; a run that was killed, or whose setup() threw, leaves only the `.partial` file, which is not a record. Only one run writes to a path at a time (`<path>.lock`); a second run does not record. A sketch on the wall clock is not recorded. `mokume watch --record` writes one record per build, a file each (`take.json` → `take-1.json`, `take-2.json`, …): a rebuild is a cut between two records. A reader that meets a key it does not know in a record of its own `schemaVersion` skips it. A change that adds something a replay must apply therefore raises `schemaVersion`; within one version, only keys that a replay can skip without changing the result of its checks may be added. Version 2 added `external` to a step (the values that arrived from outside the sketch, which a replay hands back): a record of version 1 does not hold them, and a reader of version 2 refuses it and says so. The keys listed here are the whole set of this version (additionalProperties is false), so a writer that adds one updates this schema first.",
+  "description": "A sketch on the frame clock, run from its first frame to its end and written into one file (`mokume run --record <path>`, `mokume watch --record <path>`). It holds what is needed to play the same run again and get the same pictures on the same machine (ADR-0045 decision 10): the state the run started from, and for every advance() the inputs, the knob writes, the timed observation and the values from outside the sketch that reached the frame, plus the values a replay compares against (the exposed values of every frame and a hash of the picture every 60 frames and at the end). **The file is complete only when `complete` is true.** While the run is being written it is `<path>.<pid>.partial`, and `<path>` appears only when the run ended cleanly (the window closed, SIGTERM, or Control + C) and was synced to disk; a run that was killed, or whose setup() threw, leaves only the `.partial` file, which is not a record. Only one run writes to a path at a time (`<path>.lock`); a second run does not record. A sketch on the wall clock is not recorded. `mokume watch --record` writes one record per build, a file each (`take.json` → `take-1.json`, `take-2.json`, …): a rebuild is a cut between two records. A reader that meets a key it does not know in a record of its own `schemaVersion` skips it. A change that adds something a replay must apply therefore raises `schemaVersion`; within one version, only keys that a replay can skip without changing the result of its checks may be added. Version 2 added `external` to a step (the values that arrived from outside the sketch, which a replay hands back): a record of version 1 does not hold them. Version 3 added `devices` to `start` and to a step (the lists of serial ports, MIDI devices and gamepads the sketch read, which a replay hands back without looking at the devices): a record of version 2 does not hold them, and named a gamepad, MIDI, OSC or serial source as one the record does not hold. A reader of version 3 refuses a record of version 1 or 2 and says so. The keys listed here are the whole set of this version (additionalProperties is false), so a writer that adds one updates this schema first.",
   "type": "object",
   "required": ["schemaVersion", "id", "clock", "size", "window", "start", "steps", "complete"],
   "additionalProperties": false,
   "properties": {
     "schemaVersion": {
-      "const": 2,
-      "description": "The version of this format. A reader refuses a version it does not read, and says so: `mokume replay` reads version 2 only, so a run kept as a record of version 1 is recorded again."
+      "const": 3,
+      "description": "The version of this format. A reader refuses a version it does not read, and says so: `mokume replay` reads version 3 only, so a run kept as a record of version 1 or 2 is recorded again."
     },
     "id": {
       "type": "string",
@@ -66,6 +66,11 @@
           "type": "array",
           "description": "The values of every knob the sketch declares (@Param), in the order they were declared. A value the saved state restored is included. A number that is not finite is written as the string \"nan\", \"inf\" or \"-inf\".",
           "items": { "$ref": "#/$defs/namedValue" }
+        },
+        "devices": {
+          "type": "array",
+          "description": "The device lists the sketch read before the first advance() (in setup(), or while the input sources of `plugins` were opened), **only the calls whose list changed**: a list is compared with the one the same list returned before, starting from an empty list, so a list that stays empty is never written. A replay does not look at the devices (IOKit, CoreMIDI and GameController are not touched): the same call of the same list returns the value here, and a call with no value here returns what the list returned last (empty at first). A change the replay never calls for (the sketch no longer reads that list, or reads it fewer times) is a mismatch of the start. **The ids and names of the devices are written as they are** (the path of a serial port, the name of a MIDI device or a gamepad): look at them before handing the record to someone else. Omitted when no list changed.",
+          "items": { "$ref": "#/$defs/deviceList" }
         }
       }
     },
@@ -119,9 +124,14 @@
               }
             }
           },
+          "devices": {
+            "type": "array",
+            "description": "The device lists the sketch read in this advance() whose list changed, in the order they were called: the same as `devices` in `start`, for this advance(). A list that changed in a task that runs between frames is not here, and `unreproducible` says so (the record cannot place it); a replay returns the list it last had. A change the replay never calls for is a mismatch of the step. Omitted when no list changed.",
+            "items": { "$ref": "#/$defs/deviceList" }
+          },
           "external": {
             "type": "array",
-            "description": "The values that arrived from outside the sketch and that the sketch took in this advance(), one item per value, in the order they were taken: the messages of a TCP, UDP or WebSocket port, and whatever an input source hands the sketch through `ExternalQueue` or `ExternalInput` when the value is `Codable`. They are kept **as the sketch received them** from `take()` (after a queue dropped what overflowed, and after an `ExternalInput` kept only the latest), each with the frame and the time it was taken at. A replay does not open a TCP, UDP or WebSocket port: in the same advance(), the same take() of the same container returns these values, and anything that arrives while replaying is dropped. A value the replay never takes (the sketch no longer makes that input) is a mismatch of the step, and so is a container the replay counts as the same one (`name` and `instance`) when it was first taken at another frame or holds another type than `firstFrame` and `type` say; the replay then hands it nothing. Two containers of the same name that the run first took at the same frame and that hold the same type cannot be told apart: if the sketch now takes from them in the other order, the values go to the other one, and only the exposed values or the picture show it. Values of a source the record does not hold (a gamepad, MIDI, OSC, serial, microphone, camera, movie, hand pose; a value that is not `Codable`) are not here, and `unreproducible` names the source. A value taken outside an advance() (in setup(), or in a task that runs between frames) is not here either, and `unreproducible` says so. **The values are what arrived, as it arrived, and `name` can carry where it came from** (the host and port of `createTCPClient`, the URL of `createWebSocketClient`): look at them before handing the record to someone else. Omitted when the sketch took none.",
+            "description": "The values that arrived from outside the sketch and that the sketch took in this advance(), one item per value, in the order they were taken: the messages of a TCP, UDP, WebSocket or OSC port, the lines of a serial port, the messages, controller values and counted beat of a MIDI device, the stick and buttons of a gamepad, and whatever an input source hands the sketch through `ExternalQueue` or `ExternalInput` when the value is `Codable`. They are kept **as the sketch received them** from `take()` (after a queue dropped what overflowed, and after an `ExternalInput` kept only the latest), each with the frame and the time it was taken at. A replay does not open a port or a device: in the same advance(), the same take() of the same container returns these values, and anything that arrives while replaying is dropped. A value the replay never takes (the sketch no longer makes that input) is a mismatch of the step, and so is a container the replay counts as the same one (`name` and `instance`) when it was first taken at another frame or holds another type than `firstFrame` and `type` say; the replay then hands it nothing. Two containers of the same name that the run first took at the same frame and that hold the same type cannot be told apart: if the sketch now takes from them in the other order, the values go to the other one, and only the exposed values or the picture show it. Values of a source the record does not hold (a microphone, camera, movie, hand pose; a value that is not `Codable`) are not here, and `unreproducible` names the source. A value taken outside an advance() (in setup(), or in a task that runs between frames) is not here either, and `unreproducible` says so. **The values are what arrived, as it arrived, and `name` can carry where it came from** (the host and port of `createTCPClient`, the URL of `createWebSocketClient`, the path of a serial port, the name of a MIDI device or a gamepad): look at them before handing the record to someone else. Omitted when the sketch took none.",
             "items": {
               "type": "object",
               "required": ["name", "frame", "time", "value"],
@@ -129,7 +139,7 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "description": "The name of the container the value was taken from, as the input source named it: `tcp :5204`, `websocket :8025`, `udp :6000`, `tcp client 127.0.0.1:7000`, `websocket client wss://relay.example/room`. It is the name an observation lists the source under (`inputs` in `observe-report.schema.json`)."
+                  "description": "The name of the container the value was taken from, as the input source named it: `tcp :5204`, `websocket :8025`, `udp :6000`, `tcp client 127.0.0.1:7000`, `websocket client wss://relay.example/room`, `osc :9000`, `serial: /dev/cu.usbmodem14101`, `midi: Launchpad Mini #1`, `gamepad: Xbox Wireless Controller #1`. A MIDI device has three containers of its name (its messages, its controller values and its counted beat) and a gamepad two (its stick and its buttons); `instance` tells them apart. It is the name an observation lists the source under (`inputs` in `observe-report.schema.json`)."
                 },
                 "instance": {
                   "type": "integer",
@@ -151,7 +161,7 @@
                   "description": "The author's clock, in seconds, at the frame the value was taken at (`Arrival.time`). It is the time of the frame, not a finer time of arrival: the moment a value arrived (the host time) depends on the machine and is not recorded."
                 },
                 "value": {
-                  "description": "The value, as its type encodes itself to JSON (a message of a TCP, UDP or WebSocket port is a string). A float that is not finite is the string \"nan\", \"inf\" or \"-inf\"."
+                  "description": "The value, as its type encodes itself to JSON (a message of a TCP, UDP or WebSocket port and a line of a serial port is a string; an OSC message is `{\"address\", \"arguments\"}`, each argument an object with one key such as `{\"float\": 0.5}`). A float that is not finite is the string \"nan\", \"inf\" or \"-inf\"."
                 },
                 "firstFrame": {
                   "type": "integer",
@@ -188,7 +198,7 @@
     },
     "unreproducible": {
       "type": "array",
-      "description": "What was used that a replay cannot be promised to match, each with a reason, once per reason. A record with this key is not promised to replay frame for frame; a replay names it too. Omitted when there is nothing. The reasons: input that is not finite; too many inputs between two frames; a dropped or chosen file (the record holds its path, not its contents) and a file fetched from a URL; **a source from outside the sketch whose values the record does not hold** (a gamepad, MIDI, OSC, serial, microphone, camera, movie, hand pose, and any input source whose values are not `Codable` or do not pass through `ExternalQueue` or `ExternalInput`), named by kind, but not a source whose values are in `external` (TCP, UDP, WebSocket), nor frames the sketch gives `createCapture(frames:)`, which arrive one per frame; **the state of a recorded source that the sketch read** (`state`, or `clientCount`: the record holds the values that arrived, not whether the port was running or how many clients it had, and a replay opens no port), named by source; a value from outside taken outside an advance() (in setup() or in a task between frames), which the record cannot place; a `request…` load, whose result arrives at a frame the record does not hold; a shader fragment swapped in while the sketch ran, named by file; a local file (`resources`) whose contents changed while the sketch ran, or, in a replay, differ from what the record read, named by file, and one that was read but could not be read again to hash it; **the analysis of a sound read in a window** and **a value that follows the clock of a sound read in a window** (`soundTime`, or a sound file's `position` or `isPlaying`), named by the kind of sound or by the value read (`window` is true; a sound that only plays is not named); a picture that could not be read back to hash; a frame that failed to draw. A reason about a local file (`resources`) names it as the sketch passed it, so a file loaded by an absolute path puts that path, home directory and user name included, in the reason: look at the reasons before handing the record to someone else.",
+      "description": "What was used that a replay cannot be promised to match, each with a reason, once per reason. A record with this key is not promised to replay frame for frame; a replay names it too. Omitted when there is nothing. The reasons: input that is not finite; too many inputs between two frames; a dropped or chosen file (the record holds its path, not its contents) and a file fetched from a URL; **a source from outside the sketch whose values the record does not hold** (a microphone, camera, movie, hand pose, and any input source whose values are not `Codable` or do not pass through `ExternalQueue` or `ExternalInput`), named by kind, but not a source whose values are in `external` (TCP, UDP, WebSocket, OSC, serial, MIDI, gamepad), nor frames the sketch gives `createCapture(frames:)`, which arrive one per frame; **the state of a recorded source that the sketch read** (`state`, `report` or `clientCount`: the record holds the values that arrived, not whether the port or device was running or how many clients it had, and a replay opens no port or device), named by source; a value from outside taken outside an advance() (in setup() or in a task between frames), and a device list that changed in a task between frames, which the record cannot place; a `request…` load, whose result arrives at a frame the record does not hold; a shader fragment swapped in while the sketch ran, named by file; a local file (`resources`) whose contents changed while the sketch ran, or, in a replay, differ from what the record read, named by file, and one that was read but could not be read again to hash it; **the analysis of a sound read in a window** and **a value that follows the clock of a sound read in a window** (`soundTime`, or a sound file's `position` or `isPlaying`), named by the kind of sound or by the value read (`window` is true; a sound that only plays is not named); a picture that could not be read back to hash; a frame that failed to draw. A reason about a local file (`resources`) names it as the sketch passed it, so a file loaded by an absolute path puts that path, home directory and user name included, in the reason: look at the reasons before handing the record to someone else.",
       "items": {
         "type": "object",
         "required": ["step", "reason"],
@@ -242,6 +252,28 @@
     }
   },
   "$defs": {
+    "deviceList": {
+      "type": "object",
+      "required": ["list", "value"],
+      "additionalProperties": false,
+      "description": "One call of a device list whose list changed.",
+      "properties": {
+        "list": {
+          "enum": ["serialPorts", "midiDevices", "midiOutputs", "gamepads"],
+          "description": "Which list the sketch read: `serialPorts()`, `midiDevices()`, `midiOutputs()` or `gamepads()`."
+        },
+        "take": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Which call of this list within the same part of the run (before the first advance(), or this advance()), counted from 0. Every call is counted, and only a call whose list differs from the one before is written. Omitted for 0."
+        },
+        "value": {
+          "type": "array",
+          "description": "The whole list the call returned, in its order. A serial port is `{\"id\", \"name\"}` (the path of the port and the name the device reports), a MIDI device `{\"id\", \"name\", \"isConnected\"}`, a gamepad `{\"id\"}` (the model name and its number).",
+          "items": { "type": "object" }
+        }
+      }
+    },
     "pixelHash": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",

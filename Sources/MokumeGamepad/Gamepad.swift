@@ -42,8 +42,19 @@ import MokumeCore
 ///
 /// 振動・ライト・傾きの検出は持たない。
 ///
+/// ## 記録と再生
+///
+/// 実行の記録 (`mokume run --record`) には、スティックの傾きとボタンの押し離しが、取り出したフレームの番号と時刻つきで
+/// 載る。``Sketch/gamepads()`` の一覧も、変わった呼び出しの分が載る。記録の再生 (`mokume replay`) では
+/// **GameController に触れない** — ``Sketch/gamepads()`` は記録した実行が見たパッドを返し、記録した実行が受けた入力が
+/// 同じフレームに届く。記録に載るパッドの識別子 (機種名) は、そのまま載る。
+///
+/// **記録に載るのは届いた入力と一覧だけである。** ``state`` (``report`` の状態も) は載らず、再生では
+/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
+/// 理由つきで名乗る。記録した入力を流すパッド (``Sketch/createGamepad(inputs:)``) は名乗らない。
+///
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class Gamepad: Inlet, UnrecordedSource {
+public final class Gamepad: Inlet {
     /// 識別子。``Sketch/gamepads()`` が「機種名 #番号」の形で割り当てる (`"Xbox Wireless Controller #1"`)。
     ///
     /// **再接続しても同じ値になる。** 再接続したパッドには、同じ機種名で切断中の番号のうち
@@ -71,15 +82,24 @@ public final class Gamepad: Inlet, UnrecordedSource {
     /// このパッドを一覧に載せている係 (``Sketch/gamepads()`` が作ったパッドだけ。記録のパッドは一覧に載らない)。
     /// 足し直されたとき (``open()``)、外されている間に一覧が代わりに作ったパッドを外して、同じ機材を 1 台に戻す。
     weak var roster: GamepadRoster?
+    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した入力を流す出どころでは `nil`。
+    private var stateNotice: SourceStateNotice?
 
     init(id: String, name: String, source: any GamepadSource) {
         self.id = id
         self.source = source
         inbox = GamepadInbox(name: name, state: .unavailable)
+        stateNotice = source is RecordedGamepadSource ? nil : SourceStateNotice(name: name)
     }
 
     /// 入力ソースの状態。
-    public var state: SourceState { inbox.state }
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
+    public var state: SourceState {
+        stateNotice?.noteRead()
+        return inbox.state
+    }
 
     /// 指定したボタンが押されているか。
     ///
@@ -126,5 +146,12 @@ public final class Gamepad: Inlet, UnrecordedSource {
         pressed.removeAll()
     }
 
-    public var report: SourceReport? { inbox.report }
+    /// 入力ソースの名前と状態。
+    ///
+    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
+    /// 名乗る (型の説明の「記録と再生」)。
+    public var report: SourceReport? {
+        stateNotice?.noteRead()
+        return inbox.report
+    }
 }

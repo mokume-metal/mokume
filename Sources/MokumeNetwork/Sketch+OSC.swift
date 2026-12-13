@@ -36,6 +36,8 @@ extension Sketch {
     /// ```
     ///
     /// - **呼んだときだけポートを開く。** `import mokume` しただけでポートが開くことはない
+    /// - **記録の再生 (`mokume replay`) ではポートを開かず、送りもしない。** 記録した実行が受けたメッセージが、同じフレームに
+    ///   届く (``OSCPort`` の「記録と再生」)
     /// - このマシンのすべてのネットワークインターフェースで待ち受ける。別のマシンの TouchDesigner や、携帯の TouchOSC からも届く
     /// - **ちょうど 9216 バイトのパケットは破棄する。** macOS の受信ソケットは、ループバックで届いた 9216 バイトを
     ///   超える datagram を通知なしに 9216 バイトに切る (別のマシンから届いたものは全長で届き、バンドルとして読める)。
@@ -82,6 +84,12 @@ extension Sketch {
             }
         }
         return try attached(OSCFailure.self, calledAs: #function) {
+            // 記録の再生では、受け口も送り手も作らない (#3572)
+            if isReplaying {
+                return OSCPort(
+                    port: port, name: "osc :\(port)", source: ReplayedSource(), outbound: nil, owner: self,
+                    replaying: true)
+            }
             let seams = DatagramSeams.current
             let outbound = destination.map {
                 DatagramSender(
@@ -108,6 +116,7 @@ extension Sketch {
     /// ```
     ///
     /// - ``OSCPort/port`` は `nil`、``OSCPort/messages`` は常に空、``OSCPort/latest(_:)`` は常に `nil`
+    /// - **記録の再生 (`mokume replay`) では送らない** (送っても何も出ず、1 度だけ警告する)
     /// - 受信ソケットではないので、`observe` の応答の `inputs` に行を出さない。``OSCPort/state`` は、動いている間は
     ///   ``SourceState/running``、止めたら ``SourceState/stopped``
     /// - **送れないことは ``OSCPort/state`` に出ない** ([ADR-0028] 決定 4)。送れないとき (宛先で誰も
@@ -130,7 +139,13 @@ extension Sketch {
             throw .invalidHost(destination.host)
         }
         return try attached(OSCFailure.self, calledAs: #function) {
-            OSCPort(
+            // 記録の再生では、送り手を作らない (#3572)
+            if isReplaying {
+                return OSCPort(
+                    port: nil, name: "osc (send only)", source: SendOnlySource(), outbound: nil, owner: self,
+                    replaying: true)
+            }
+            return OSCPort(
                 port: nil, name: "osc (send only)", source: SendOnlySource(),
                 outbound: DatagramSender(
                     host: destination.host, port: destination.port, connect: DatagramSeams.current.connect,

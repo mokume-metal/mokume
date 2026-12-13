@@ -46,6 +46,9 @@ extension Sketch {
     ///   `gamepads().first { $0.id == "Xbox Wireless Controller #1" }`
     /// - **呼んだときに初めて監視を始める。** `import mokume` しただけでは、GameController に触れない
     /// - 許可は要らない。入力が届くのは、スケッチのウィンドウが前面にある間だけである
+    /// - **実行の記録 (`mokume run --record`) には、一覧が変わった呼び出しの識別子の並びが載る。** 記録の再生
+    ///   (`mokume replay`) では GameController に触れず、記録した実行の同じ呼び出しが見たパッドを返し、記録した実行が
+    ///   受けた入力が同じフレームに届く (``Gamepad`` の「記録と再生」)
     ///
     /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。それ以外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
     /// 返るパッドは実行中のスケッチに追加されず、値が入らない。接続中のパッドが 0 台でも、この関数の名前を添えて 1 度だけ警告する。
@@ -130,11 +133,16 @@ final class GamepadRoster {
     func gamepads(for sketch: any Sketch, from hub: GamepadHub, calledAs call: String) -> [Gamepad] {
         // 繋がっているパッドが 0 台でも、外なら 1 度言う。他の作る口と同じく、見張り始める前に確かめる
         _ = sketch.canAttach(calledAs: call, returning: Self.inertPads)
-        hub.start()
-        return hub.slots.known.map { id in
+        // 記録の再生では GameController に触れず、記録の一覧のパッドを、何も入れない出どころで作る (#3572)
+        let replaying = sketch.isReplayingQuietly
+        let ids = sketch.deviceList("gamepads") { () -> [GamepadRecord] in
+            hub.start()
+            return hub.slots.known.map { GamepadRecord(id: $0) }
+        }.map(\.id)
+        return ids.map { id in
             if let pad = pads[id]?.pad, !pad.isClosed { return pad }
-            let pad = Gamepad(
-                id: id, name: "gamepad: \(id)", source: ControllerSource(id: id, hub: hub))
+            let source: any GamepadSource = replaying ? ReplayedGamepadSource() : ControllerSource(id: id, hub: hub)
+            let pad = Gamepad(id: id, name: "gamepad: \(id)", source: source)
             pad.roster = self
             // 走っていなければ足せない (上で言った)。次に呼ばれたとき作り直す
             if sketch.attach(pad, calledAs: call, returning: Self.inertPads) {

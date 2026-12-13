@@ -35,6 +35,21 @@ public nonisolated struct MIDIDevice: Sendable, Equatable {
     }
 }
 
+/// 記録に載せる、一覧のデバイス 1 台 (#3572)。``MIDIDevice`` に公開の `Codable` を足さずに、記録の形を持つ。
+nonisolated struct MIDIDeviceRecord: Codable, Equatable, Sendable {
+    let id: String
+    let name: String
+    let isConnected: Bool
+
+    init(_ device: MIDIDevice) {
+        id = device.id
+        name = device.name
+        isConnected = device.isConnected
+    }
+
+    var device: MIDIDevice { MIDIDevice(id: id, name: name, isConnected: isConnected) }
+}
+
 /// MIDI デバイス 1 台からの入力ソース。``Sketch/createMIDI(_:)`` が作り、実行中のスケッチへ追加する。
 ///
 /// 毎フレーム呼ぶ API は無い。`draw()` の前に、前のフレームの後に届いたメッセージが ``messages`` に
@@ -63,12 +78,24 @@ public nonisolated struct MIDIDevice: Sendable, Equatable {
 /// | ``SourceState/unavailable`` | そのデバイスが一度も接続されていない・実行中でないスケッチから作った・記録した列が空 |
 /// | ``SourceState/stopped`` | スケッチから外した (``SketchPart/detach(_:)-(Inlet)``)。追加し直せば戻る |
 ///
+/// ## 記録と再生
+///
+/// 実行の記録 (`mokume run --record`) には、届いたメッセージ・コントロールチェンジの現在値・数えたビートが、取り出した
+/// フレームの番号と時刻つきで載る。``Sketch/midiDevices()``・``Sketch/midiOutputs()`` の一覧も、変わった呼び出しの分が
+/// 載る。記録の再生 (`mokume replay`) では **CoreMIDI に触れない** — 一覧は記録した実行が見たものを返し、記録した実行が
+/// 受けたものが同じフレームに届く。``MIDIOutput`` は再生中に送っても何も出ない (1 度だけ警告する)。記録に載る
+/// デバイスの識別子と名前は、そのまま載る (人に渡す前に見る)。
+///
+/// **記録に載るのは届いたものと一覧だけである。** ``state`` (``report`` の状態も) は載らず、再生では
+/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
+/// 理由つきで名乗る。記録した列を流す入力ソース (``Sketch/createMIDI(messages:)``) は名乗らない。
+///
 /// 許可は要らない。受け取るのは ノートオン・ノートオフ・コントロールチェンジと、ビートを数えるクロック (``beat``)
 /// だけで、ピッチベンドなどほかのメッセージは「読めなかったもの」として数え、診断に出す
 /// (アクティブセンシングなど、デバイスが絶えず送るものは数えずに無視する)。
 ///
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class MIDIPort: Inlet, UnrecordedSource {
+public final class MIDIPort: Inlet {
     /// 前のフレームの後に届いたメッセージ。届いた順で、無ければ空。
     ///
     /// **1 つも落とさない。** 1 フレームに押して離したキーも、全部入る。キューには上限があり、読まれないまま溜まりすぎると
@@ -80,15 +107,24 @@ public final class MIDIPort: Inlet, UnrecordedSource {
     private let source: any MIDISource
     private var controllers = MIDIControllers()
     private var clock = MIDIClock()
+    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した列を流す出どころでは `nil`。
+    private var stateNotice: SourceStateNotice?
 
     init(id: String, name: String, source: any MIDISource, capacity: Int = 4096) {
         self.id = id
         self.source = source
         inbox = MIDIInbox(name: name, state: .unavailable, capacity: capacity)
+        stateNotice = source is RecordedMIDISource ? nil : SourceStateNotice(name: name)
     }
 
     /// 入力元の状態。
-    public var state: SourceState { inbox.state }
+    ///
+    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
+    /// (型の説明の「記録と再生」)。
+    public var state: SourceState {
+        stateNotice?.noteRead()
+        return inbox.state
+    }
 
     /// 受信したクロックから数えたビート (0 から)。何も届いていなければ 0。
     ///
@@ -174,5 +210,12 @@ public final class MIDIPort: Inlet, UnrecordedSource {
         messages = []
     }
 
-    public var report: SourceReport? { inbox.report }
+    /// 入力元の名前と状態。
+    ///
+    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
+    /// 名乗る (型の説明の「記録と再生」)。
+    public var report: SourceReport? {
+        stateNotice?.noteRead()
+        return inbox.report
+    }
 }

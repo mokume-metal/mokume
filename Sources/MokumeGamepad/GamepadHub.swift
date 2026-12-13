@@ -37,9 +37,9 @@ final class GamepadHub {
     private(set) var slots = GamepadSlots()
     /// 繋がっている機材と、振った識別子。
     private var bound: [ObjectIdentifier: (controller: GCController, id: String)] = [:]
-    private var feeds: [String: GamepadFeed] = [:]
+    private(set) var feeds: [String: GamepadFeed] = [:]
     private var observers: [any NSObjectProtocol] = []
-    private var started = false
+    private(set) var started = false
     private let watches: Bool
 
     /// - Parameter watches: 接続の知らせを受け、いま繋がっている機材を並べるか。検査は偽にして、
