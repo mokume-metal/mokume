@@ -639,7 +639,11 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         StopSignals.install()
         // **与えられたときだけ仕掛ける。** 与えられなければ何も足さないので、MCP サーバから
         // 立てたスケッチの出力は 1 バイトも変わらない ([ADR-0029] 決定 5 の 2 番目)
-        if FrameRateNotice.announces(
+        //
+        // **道具が状態欄を描くなら、速さの行を書かずに答えだけを渡す** (#3423)。速さは道具が構成と同じ行に描く
+        if TerminalStatusReport.requested {
+            startTerminalStatusReport()
+        } else if FrameRateNotice.announces(
             configuration: FrameRateNotice.configuration, isTerminal: FrameRateNotice.isTerminal),
             let configuration = FrameRateNotice.configuration
         {
@@ -978,6 +982,32 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
                     columns: FrameRateNotice.columns)
                 print(FrameRateNotice.rewriting(line), terminator: "")
                 fflush(stdout)
+            }
+        }
+    }
+
+    /// 1 秒ごとに道具の状態欄へ答える (``TerminalStatusReport``)。
+    ///
+    /// **付け足しは本体を妨げない** ([ADR-0029] 決定 5)。読むのは既に測ってある値だけで、書くのは
+    /// 速さの行と同じ標準出力への 1 回分である。最初の答えは仕掛けた直後に書く — 道具はそれで
+    /// 子が答えることを知り、1 枚目を待つ間も状態欄を出せる。
+    private func startTerminalStatusReport() {
+        let report: @MainActor (SketchApplication) -> Void = { application in
+            print(
+                TerminalStatusReport.record(
+                    frames: application.runtime.frameNumbers.frameCount,
+                    frameRate: application.currentFrameRate,
+                    declaredFrameRate: application.runtime.declaredFrameRate),
+                terminator: "")
+            fflush(stdout)
+        }
+        report(self)
+        frameRateNotice = Timer.scheduledTimer(
+            withTimeInterval: TerminalStatusReport.interval, repeats: true
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                report(self)
             }
         }
     }

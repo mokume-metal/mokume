@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mokume.org/schemas/terminal-status.schema.json",
+  "title": "A running sketch's answer to the tool's status area",
+  "description": "What a running sketch tells the tool four times a second while the tool draws the status area under the output in a terminal (`run`, `watch`, `render`). **It travels in the sketch's own standard output**, which the tool reads through a pseudo-terminal of its own for each sketch it starts, wrapped in an operating system command escape: `ESC ] 5113 ; <this JSON> BEL`. The tool takes the escape out before it writes the output to the terminal, and a terminal that sees one ignores an escape it does not know. **A sketch answers only when the tool passes `MOKUME_TERMINAL_STATUS=1`**, and then it does not write its own rate line: a sketch started directly, with its output piped, or by the MCP server writes nothing of this. A sketch that does not answer (a library older than the tool) keeps writing its rate line, and the tool shows that instead of the status area. The first answer is written as soon as the sketch starts, before its first frame. The keys listed here are the whole set of this version (additionalProperties is false), so a writer that adds one updates this schema first.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "pid",
+    "frames",
+    "frameRate",
+    "declaredFrameRate"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "The version of this format. A reader ignores an answer of a version it does not know."
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The process id of the sketch that answered."
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The number of frames drawn so far. 0 means the first frame has not been drawn yet, so the tool does not say the version is showing."
+    },
+    "frameRate": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Frames per second over the last second. null when frames are not advancing (it cannot tell), which is never written as 0."
+    },
+    "declaredFrameRate": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The frame rate the sketch declared, read once at start. The tool uses it as the top of the rate trend, so the scale does not move with the values."
+    }
+  }
+}

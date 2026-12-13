@@ -124,13 +124,16 @@ final class WatchSession {
         ///   (偽の問いを持たせる)。省けば本物の問いを、`running` に掴ませて期限つきで起こす (作り直しを止めると一緒に止まる)。
         /// - Parameter rebuilding: 作り直す手。**渡すのは検査だけである** (`swift build` を走らせずに、作り直しの後の段取りが
         ///   起こす子へ届くまでを通す)。省けば `RunCommand.rebuild`。
+        /// - Parameter console: 状態欄を描く端末の持ち主 (#3423)。在れば子ごとに擬似端末を開いて出力を受け、子に答えを頼む。
+        ///   開けなかった子は今までどおり端末を継ぐ。省けば継がせる。
         static func live(
             resolver: BuildResolver, running: RunningBuild,
             dependencies: DoctorCommand.MismatchNotice,
             stamps: SourceStamp.Reader = SourceStamp.Reader(), keepTime: String? = nil,
             recording: String? = nil, progress: (@Sendable (BuildProgress) -> Void)? = nil,
             assetBundles given: AssetScope.Carried? = nil,
-            rebuilding: (@Sendable (URL, BuildResolution) -> Result<RunCommand.Rebuilt, CommandFailure>)? = nil
+            rebuilding: (@Sendable (URL, BuildResolution) -> Result<RunCommand.Rebuilt, CommandFailure>)? = nil,
+            console: LiveConsole? = nil
         ) -> Hooks {
             // 起こした子の数。**作り直しは記録の切れ目**で、世代ごとに別の行き先を渡す (#3570)
             let generations = recording.map { RecordGenerations(destination: $0) }
@@ -191,6 +194,9 @@ final class WatchSession {
                     // ([ADR-0032] 決定 4)。継がずに親の標準入力を渡すと、書き込む先が
                     // 端末になってしまう
                     process.standardInput = Pipe()
+                    // **端末なら子の出力を擬似端末で受け、状態欄の上に流す** (#3423)
+                    let terminal = console?.openTerminal()
+                    terminal?.attach(to: process)
                     // 観測は刻印を応答へそのまま載せる。読み手は刻印の変化で「保存した
                     // 内容が反映されたか」を待ち時間ではなく判定できる。組み立ては
                     // RunCommand が持つ — 子へ渡す環境の作り方を 2 通りにしない
@@ -206,10 +212,11 @@ final class WatchSession {
                         keepTime: clock.path, keepTimeReadOnly: clock.readsOnly, keepTimeFollows: clock.follows,
                         // 世代の名前は道具が作ったもので、子は記録でないものを置き換えない (#3999)
                         recording: generations?.next(), recordingGeneration: true,
-                        assetBundles: assetBundles.current)
+                        assetBundles: assetBundles.current, terminalStatus: terminal != nil)
                     do {
                         try process.run()
                     } catch {
+                        terminal?.abandon()
                         // **起こせなかった理由を捨てない** (#2521)。読み分けは `run` の口と同じ
                         // 1 つを使う — 場所が使えないのか・走らせるものが無いのか・在るのに
                         // 起こせないのか (#2314)
@@ -219,6 +226,10 @@ final class WatchSession {
                         throw RunCommand.launchFailure(
                             of: process, error: error,
                             executableMissing: .executableVanished(path: executable.path))
+                    }
+                    if let terminal {
+                        terminal.launched(pid: process.processIdentifier)
+                        console?.update { $0.launched(pid: process.processIdentifier) }
                     }
                     return process
                 },

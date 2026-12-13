@@ -106,7 +106,7 @@ enum Command {
                 (
                     """
                     run [<directory>] [-c <configuration>] [--scratch-path <directory>] [--record <path>] \
-                    [--remote]
+                    [--remote] [--plain]
                     """,
                     """
                     Build a sketch and run it. Defaults to the current directory.
@@ -148,13 +148,14 @@ enum Command {
                     the port they came through (the host of createTCPClient, the URL of
                     createWebSocketClient): look inside before you hand the record to someone else
                     \(remoteHelp)
+                    \(PlainOption.help)
                     """
                 )
             case .watch:
                 (
                     """
                     watch [<directory>] [-c <configuration>] [--scratch-path <directory>] \
-                    [--keep-time] [--record <path>] [--remote]
+                    [--keep-time] [--record <path>] [--remote] [--plain]
                     """,
                     """
                     Rebuild the sketch and swap it in whenever you save.
@@ -195,13 +196,15 @@ enum Command {
                     (Schemas/watch-request.schema.json).
                     \(remoteHelp) A rebuild pauses the knobs on the phone; the page comes back with the
                     new version's knobs without reloading.
+                    \(PlainOption.help) Each build gets a number (#1, #2, …) there, and a version is said to be
+                    showing only once its first frame is on screen.
                     """
                 )
             case .render:
                 (
                     """
                     render [<directory>] [-c <configuration>] [--scratch-path <directory>] \
-                    --fps <n> --seconds <s> --out <path> [--scale <n>]
+                    --fps <n> --seconds <s> --out <path> [--scale <n>] [--plain]
                     """,
                     """
                     Build the sketch and write its motion at a fixed frame rate, with no window.
@@ -220,6 +223,7 @@ enum Command {
                     sketch's coordinates: a 1920×1080 sketch is written at 3840×2160 with --scale 2.
                     Drawing targets from createGraphics are scaled too, and one whose size times n is
                     past 16384 pixels a side is refused where setup() or draw() creates it
+                    \(PlainOption.help)
                     """
                 )
             case .replay:

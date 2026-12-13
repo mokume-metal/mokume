@@ -41,7 +41,7 @@ import MokumeCore
 /// 変わらないことが、この既定で保たれる ([ADR-0029] 決定 5 の 2 番目)。
 ///
 /// [ADR-0029]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0029-post-run-surfaces.md
-package enum FrameRateNotice {
+nonisolated package enum FrameRateNotice {
     /// 一緒に出す構成の名前。**無ければ報告しない。**
     ///
     /// 環境変数名は一覧が持つ ([StartupReads])。空白だけの値は書かれていないものとして扱う。
@@ -148,7 +148,7 @@ package enum FrameRateNotice {
     /// 書く間だけ折り返しを切る (``rewriting(_:)``)。
     ///
     /// [ADR-0029]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0029-post-run-surfaces.md
-    static func line(
+    package static func line(
         rate: Double?, configuration: String, history: History, columns: Int
     ) -> String {
         let bare = line(rate: rate, configuration: configuration, trend: "")
@@ -181,7 +181,7 @@ package enum FrameRateNotice {
     /// ([ADR-0029] 決定 5 の 1 番目)。
     ///
     /// [ADR-0029]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0029-post-run-surfaces.md
-    struct History: Equatable {
+    package struct History: Equatable, Sendable {
         /// 残す秒数。古いほうから落ちる。
         static let capacity = 30
 
@@ -199,7 +199,7 @@ package enum FrameRateNotice {
         /// 最後に標本を取った時刻 (単調な時計の秒)。
         private var lastTime: Double?
 
-        init(declaredFrameRate: Int) {
+        package init(declaredFrameRate: Int) {
             self.declaredFrameRate = Double(max(1, declaredFrameRate))
         }
 
@@ -208,7 +208,7 @@ package enum FrameRateNotice {
         /// 前の標本から 1 秒より長く空いていたら、その間の秒は欠測で埋めてから足す。
         /// 時計が戻った・止まった (経過が 1 秒に満たない) ときも 1 秒の進みとして数える —
         /// 呼ばれた 1 回は、少なくとも 1 文字の重みを持つ。
-        mutating func record(rate: Double?, at time: Double) {
+        package mutating func record(rate: Double?, at time: Double) {
             if let lastTime {
                 let elapsed = Int(max(1, (time - lastTime).rounded()))
                 append(Array(repeating: nil, count: min(elapsed - 1, Self.capacity)))
@@ -240,7 +240,7 @@ package enum FrameRateNotice {
 
     /// 単調な時計の秒。**眠っていた間も進む** (`CLOCK_MONOTONIC`) ので、眠って起きた後は
     /// その間が欠測として並ぶ。壁時計は調整で飛ぶので使わない。
-    static var monotonicSeconds: Double {
+    package static var monotonicSeconds: Double {
         Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000
     }
 }

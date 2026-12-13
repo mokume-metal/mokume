@@ -57,6 +57,15 @@ curl -fsSL https://github.com/mokume-metal/mokume/releases/latest/download/mokum
 
 `mokume watch` で保存後のビルドに失敗したときは、直前の絵が動き続け、エラーがターミナルに表示されます。
 
+ターミナルで `mokume run` / `mokume watch` / `mokume render` を実行すると、出力の下に状態欄が出ます。スケッチの `print` やビルドのエラーは状態欄の上へ流れてスクロールバックに残り、状態欄は最下部に留まります。`watch` ではビルドごとに番号 (`#1`・`#2` …) を振り、ビルド中・失敗・最初のフレーム待ち・実行中と、いま表示している版を示します (例: `✖ Build failed (#4) · still showing #3 — fix and save`)。表示中と名乗るのは、その版の最初のフレームが画面に出た後だけです。2 行目はフレームレートと構成で、`render` では書き出したフレームの数を示します。
+
+```
+✖ Build failed (#4) · still showing #3 — fix and save
+Rate: 59.9 fps ████████████▇███ (release)
+```
+
+`--plain` を付けると状態欄を出さず、行を足していくだけの表示になります。出力をパイプやファイルへ流したとき、`TERM=dumb` のとき、MCP サーバの経路では状態欄は出ず、出力は変わりません。`NO_COLOR` は色だけを消します。依存の mokume が道具より古いスケッチでは状態欄は出ず、これまでどおりスケッチ自身がフレームレートの 1 行を書き換えて表示します。
+
 `mokume run --remote` / `mokume watch --remote` は、スケッチの `@Param` のつまみを同じネットワークのスマホから動かせるようにします。ターミナルに出る QR コードをスマホのカメラで読むと、ブラウザにつまみが並びます。スケッチには何も書き足しません。ローカルでの簡単なデモやプロトタイプ向けで、`mokume bundle` の `.app` では使えません。
 
 `mokume watch` が監視するのは、`Package.swift`・`Sources/` の下の `.swift` (ディレクトリへのシンボリックリンクの中も含みます)・`Sources/<名前>/assets/` の下の通常のファイルです (隠しファイルと、`assets/` の中のシンボリックリンクは含みません)。`.metal` のシェーダはプロセスを再起動せず、実行したまま差し替わります。**範囲の外を変えても再ビルドしません** — `Package.swift` で `assets/` 以外に宣言したリソース (`.process("Resources")`・`.copy("data.json")`・`path:` で `Sources/` の外へ動かした target)・`Package.resolved`・パスで指定した依存 (`--local` の mokume のチェックアウト) です。変えたときは `mokume watch` を再起動してください。

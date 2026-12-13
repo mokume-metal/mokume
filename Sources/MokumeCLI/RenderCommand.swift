@@ -45,6 +45,8 @@ enum RenderCommand {
         var invocation: Invocation
         /// 子へ渡す頼み。**行き先は既に絶対パスになっている。**
         var request: RenderRequest
+        /// 状態欄を出さない (``PlainOption``)。
+        var plain = false
     }
 
     static let frameRateFlags = ["--fps"]
@@ -69,6 +71,9 @@ enum RenderCommand {
         ]
     }
 
+    /// `render` だけが受ける旗 (値を取らない)。値を取る選択肢 (``options``) は `doctor` にも渡すので分けておく。
+    static var switches: [Arguments.Option] { PlainOption.options }
+
     static func run(_ arguments: [String]) throws(CommandFailure) {
         // **ビルドの前に解く。** 引数の誤りを、数分のビルドの後で知らせない
         let options = try parse(arguments)
@@ -86,8 +91,14 @@ enum RenderCommand {
         // いまの宣言に無い包みは、子に探させない。道具と固定の版の食い違いを名乗る (`run` と同じ口・#4038・#4074)
         let prepared = try RunCommand.prepare(
             in: directory, context: context, dependencies: RunCommand.dependencyNotice(say: { print($0) }))
+        // **端末なら、書き出す間は状態欄にフレームの数を出す** (#3423)。終わったら畳んでから結果を書く
+        let console = LiveConsole.start(verb: .render, configuration: nil, plain: options.plain)
+        console?.update { $0.renderTotal = options.request.frameCount }
+        defer { console?.close() }
         try render(
-            prepared.executable, in: directory, request: options.request, assetBundles: prepared.assetBundles)
+            prepared.executable, in: directory, request: options.request, assetBundles: prepared.assetBundles,
+            console: console)
+        console?.close()
         print(report(options.request))
     }
 
@@ -99,11 +110,12 @@ enum RenderCommand {
     ///
     /// - Parameter assetBundles: 子に探させてよい包み (``AssetScope``)。`nil` なら渡さない。
     static func render(
-        _ executable: URL, in directory: URL, request: RenderRequest, assetBundles: AssetBundles.Allowance?
+        _ executable: URL, in directory: URL, request: RenderRequest, assetBundles: AssetBundles.Allowance?,
+        console: LiveConsole? = nil
     ) throws(CommandFailure) {
         // 子を起こす前の時刻。前の回が同じ行き先に残したファイルを、この回のものと取り違えない
         let start = Date()
-        try launch(executable, in: directory, request: request, assetBundles: assetBundles)
+        try launch(executable, in: directory, request: request, assetBundles: assetBundles, console: console)
         if let shortfall = request.inspectOutput(since: start) {
             throw .renderOutputShort(
                 destination: request.destination, expected: request.frameCount,
@@ -121,13 +133,15 @@ enum RenderCommand {
     /// 子が 0 以外で終わったら、揃わなかったと名乗る。理由は子が既に名乗っている。
     /// 0 で終わった後の書き出し先の確かめは、呼び出し側 (``render(_:in:request:)``) が持つ。
     static func launch(
-        _ executable: URL, in directory: URL, request: RenderRequest, assetBundles: AssetBundles.Allowance?
+        _ executable: URL, in directory: URL, request: RenderRequest, assetBundles: AssetBundles.Allowance?,
+        console: LiveConsole? = nil
     ) throws(CommandFailure) {
         do {
             try RunCommand.launch(
                 executable, in: directory,
                 environment: RunCommand.childEnvironment(
-                    rendering: request, assetBundles: assetBundles))
+                    rendering: request, assetBundles: assetBundles),
+                console: console)
         } catch {
             // **合図で落ちた回も揃わなかった回である** (#2315)。名乗るのは終わり方そのもの
             switch error {
@@ -177,7 +191,7 @@ enum RenderCommand {
         _ arguments: [String], currentDirectory: URL? = GivenPath.currentDirectory
     ) throws(CommandFailure) -> Options {
         let (invocation, values) = try Invocation.parse(
-            arguments, adding: options, from: currentDirectory)
+            arguments, adding: options + switches, from: currentDirectory)
 
         guard let rateText = values[frameRateFlags[0]], let secondsText = values[secondsFlags[0]],
             let out = values[outFlags[0]]
@@ -250,7 +264,7 @@ enum RenderCommand {
         if let long = RenderRequest.nameTooLong(destination: destination, frameCount: frameCount) {
             throw .usage("\(outFlags[0]): \(RenderRequest.tooLongReason(long))")
         }
-        return Options(invocation: invocation, request: request)
+        return Options(invocation: invocation, request: request, plain: PlainOption.requested(in: values))
     }
 
     /// `--fps` の値。**1 以上の整数だけ** — 時計がフレーム番号から導く刻みは整数である。
