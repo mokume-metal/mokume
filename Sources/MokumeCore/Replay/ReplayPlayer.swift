@@ -272,7 +272,7 @@ package final class ReplayPlayer: ExternalTaker {
     ) -> [Value]? {
         guard report == nil else { return nil }
         let taken = externalChannels.take(
-            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openOrdinal,
+            from: container, named: name, isCodable: ReplayRecorder.isRecordable(Value.self), step: openOrdinal,
             frame: frame, valueType: String(describing: Value.self))
         switch taken.role {
         case .determinedByFrames:
@@ -302,11 +302,10 @@ package final class ReplayPlayer: ExternalTaker {
             }
             return []
         }
-        guard let type = Value.self as? any Decodable.Type else { return [] }
         var values: [Value] = []
         values.reserveCapacity(fragments.count)
         for fragment in fragments {
-            guard let value = (try? fragment.decoded(as: type)) as? Value else {
+            guard let value = Self.decodeExternal(fragment, as: Value.self) else {
                 problem =
                     "The record holds a value for \(name) at step \(ordinal) that this sketch does not read as "
                     + "\(Value.self), so it cannot be replayed"
@@ -315,6 +314,21 @@ package final class ReplayPlayer: ExternalTaker {
             values.append(value)
         }
         return values
+    }
+
+    /// 記録の値 1 つを入れ物の値の型として読む。記録の形を持つ型 (``ExternalRecordable``) はその形で読んで戻す。
+    private static func decodeExternal<Value>(_ fragment: ReplayRecord.Fragment, as _: Value.Type) -> Value? {
+        if let recordable = Value.self as? any ExternalRecordable.Type {
+            return (try? decodeOpened(recordable, fragment)) as? Value
+        }
+        guard let type = Value.self as? any Decodable.Type else { return nil }
+        return (try? fragment.decoded(as: type)) as? Value
+    }
+
+    private static func decodeOpened<Recordable: ExternalRecordable>(
+        _ type: Recordable.Type, _ fragment: ReplayRecord.Fragment
+    ) throws -> Recordable {
+        Recordable(externalRecord: try fragment.decoded(as: Recordable.Record.self))
     }
 
     /// 記録のこの回の外の値を、取り出しごとに並べて待たせる。

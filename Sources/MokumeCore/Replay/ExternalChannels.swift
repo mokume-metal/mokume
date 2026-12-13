@@ -210,6 +210,21 @@ struct DeviceListCalls {
     }
 }
 
+/// 公開の型に `Codable` を足さずに、外の入れ物の値を記録に載せる準拠 (#3572)。
+///
+/// 記録する係は値を ``externalRecord`` (`Codable` な記録の形) へ写して書き、流す係は記録の形を読んで
+/// ``init(externalRecord:)`` で戻す。公開の型に `Codable` を足すと、利用者が書いた同じ準拠と衝突し、JSON の形も
+/// 公開の約束になるので、記録の形は非公開の型に持たせる。準拠が `package` なので、外の利用者からは見えない。
+/// 両方を持つ型は、こちらで書く。
+package protocol ExternalRecordable: Sendable {
+    /// 記録に書く形。
+    associatedtype Record: Codable
+    /// 記録に書く形へ写した値。
+    var externalRecord: Record { get }
+    /// 記録の形から戻す。
+    init(externalRecord: Record)
+}
+
 /// 値を記録に載せない入り口の印 (#3572)。
 ///
 /// 記録する実行は、入り口が ``ExternalQueue``・``ExternalInput`` から取り出した `Codable` な値を記録に載せ、再生で

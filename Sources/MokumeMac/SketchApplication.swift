@@ -563,12 +563,11 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
             sketchType: sketchType, making: make, gpu: gpu, clock: clock, now: { CACurrentMediaTime() },
             displays: displays, onScreen: !offScreen, persistsParams: replay == nil, opensFacets: !offScreen,
             handover: replay != nil ? replay?.clockStart : Self.handover(given: handover, render: render),
-            outputScale: render?.scale ?? 1, embedded: embedded, settings: settings)
+            outputScale: render?.scale ?? 1, embedded: embedded, settings: settings,
+            // **記録と再生は、実体を作る前に組み立てが始める** (途中から始める口は無い・#3570・#3572)。実時間の時計なら
+            // 記録を始めず、理由を言って走り続ける。流す子は記録しない
+            record: replay == nil ? record : nil, replaying: replay)
         self.clock = runtime.clock
-        // **記録は最初の枚の前に始める** (途中から始める口は無い・#3570)。実時間の時計なら始めず、理由を言って走り続ける。
-        // 流す子は記録しない
-        if let record, replay == nil { runtime.startRecording(record) }
-        if let replay { runtime.startReplaying(replay) }
         // 先送りを許すのは、ウィンドウ・共有面で回すときだけ。書き出す経路は絵が残るので、焼き切る (#2446)
         // **記録している実行は送らない** (ウィンドウなしで流す側と同じ手順で描くので、画素のハッシュが割れない・#3570)
         runtime.defersEnlargedGlyphBakes = !offScreen && runtime.replay == nil

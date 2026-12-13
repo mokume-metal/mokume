@@ -47,7 +47,7 @@
         "step": {
           "type": "integer",
           "minimum": 0,
-          "description": "The step (as in the record) it differed at. Omitted for the start's knobs and the last frame."
+          "description": "The step (as in the record) it differed at. Omitted for the start's knobs, a change of a device list in the record's `start.devices`, and the last frame."
         },
         "frame": {
           "type": "integer",
@@ -56,7 +56,7 @@
         },
         "what": {
           "enum": ["frame", "drew", "expose", "pixelHash", "step", "last", "params", "external"],
-          "description": "What differed: the frame number the step ended on, whether it drew, an exposed value, the picture hash, a step the record has nothing for but the replay drew or exposed in, the last frame (its number or its hash), a knob value the sketch did not take as the record has it (it no longer declares the knob, refused the value, or clamped it to another one), or values from outside that the record holds for the step (`external`) and the replay never took (the sketch no longer makes that input source, or takes from it in another order) or did not hand back because the container the replay counts as the same one was first taken at another frame or holds another type (`recorded` and `replayed` then say which); also a device list the record holds a change of (`devices`) that the replay never called for as many times (a mismatch of the start when the change is in `start`)."
+          "description": "What differed: the frame number the step ended on, whether it drew, an exposed value, the picture hash, a step the record has nothing for but the replay drew or exposed in, the last frame (its number or its hash), a knob value the sketch did not take as the record has it (it no longer declares the knob, refused the value, or clamped it to another one), or values from outside that the record holds for the step (`external`) and the replay never took (the sketch no longer makes that input source, or takes from it in another order) or did not hand back because the container the replay counts as the same one was first taken at another frame or holds another type (`recorded` and `replayed` then say which); also a change of a device list that the record holds (in `start.devices` or a step's `devices`) and the replay did not reach because the sketch called that list fewer times; `name` is then the name of the list (such as `serialPorts`), and the mismatch has no `step` when the change was in `start.devices`."
         },
         "name": {
           "type": "string",

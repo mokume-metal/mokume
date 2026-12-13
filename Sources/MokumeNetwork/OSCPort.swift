@@ -344,3 +344,71 @@ public final class OSCPort: Inlet {
     /// 大きすぎて送らなかったことを知らせた鍵の頭。後ろに宛名が付く。
     private static let tooLarge = "tooLarge "
 }
+
+/// 記録に載せる OSC のメッセージの形 (#3572)。``OSCMessage`` に公開の `Codable` を足さずに、記録の往復を持つ
+/// (``ExternalRecordable``)。JSON では `{"address": "/size", "arguments": [{"float": 0.25}]}` になる。
+package nonisolated struct OSCMessageRecord: Codable, Sendable {
+    let address: String
+    let arguments: [OSCValueRecord]
+}
+
+/// 記録に載せる OSC の引数 1 つの形。case の名前を鍵に持つ 1 項目のオブジェクトで、型まで戻る: `{"int": 1}`・
+/// `{"float": 0.5}`・`{"string": "fade"}`・`{"blob": [1, 2]}`・`{"int64": 5000000000}`・`{"double": 0.1}`・
+/// `{"bool": true}`・`{"null": true}`・`{"impulse": true}`。
+package nonisolated struct OSCValueRecord: Codable, Sendable {
+    let value: OSCValue
+
+    init(_ value: OSCValue) {
+        self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case int, float, string, blob, int64, double, bool, null, impulse
+    }
+
+    package init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(
+                DecodingError.Context(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "An OSC value is an object with exactly one key, such as {\"float\": 0.5}"))
+        }
+        switch key {
+        case .int: value = .int(try container.decode(Int32.self, forKey: key))
+        case .float: value = .float(try container.decode(Float.self, forKey: key))
+        case .string: value = .string(try container.decode(String.self, forKey: key))
+        case .blob: value = .blob(try container.decode([UInt8].self, forKey: key))
+        case .int64: value = .int64(try container.decode(Int64.self, forKey: key))
+        case .double: value = .double(try container.decode(Double.self, forKey: key))
+        case .bool: value = .bool(try container.decode(Bool.self, forKey: key))
+        case .null: value = .null
+        case .impulse: value = .impulse
+        }
+    }
+
+    package func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch value {
+        case .int(let value): try container.encode(value, forKey: .int)
+        case .float(let value): try container.encode(value, forKey: .float)
+        case .string(let value): try container.encode(value, forKey: .string)
+        case .blob(let value): try container.encode(value, forKey: .blob)
+        case .int64(let value): try container.encode(value, forKey: .int64)
+        case .double(let value): try container.encode(value, forKey: .double)
+        case .bool(let value): try container.encode(value, forKey: .bool)
+        case .null: try container.encode(true, forKey: .null)
+        case .impulse: try container.encode(true, forKey: .impulse)
+        }
+    }
+}
+
+nonisolated extension OSCMessage: ExternalRecordable {
+    package var externalRecord: OSCMessageRecord {
+        OSCMessageRecord(address: address, arguments: arguments.map(OSCValueRecord.init))
+    }
+
+    package init(externalRecord record: OSCMessageRecord) {
+        self.init(record.address, arguments: record.arguments.map(\.value))
+    }
+}

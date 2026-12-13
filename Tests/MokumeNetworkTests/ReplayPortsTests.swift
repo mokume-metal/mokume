@@ -358,6 +358,76 @@ struct ReplayPortsTests {
         #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
+    @Test("OSC のメッセージは公開の Codable を持たずに、記録の形 (package の準拠) で記録と再生を往復する")
+    func oscMessagesRoundTripWithoutAPublicCodable() throws {
+        #expect(!(OSCMessage.self is any Codable.Type), "公開の型に Codable を足すと、利用者の準拠と衝突する")
+        #expect(!(OSCValue.self is any Codable.Type))
+        #expect(ReplayRecorder.isRecordable(OSCMessage.self))
+        let message = OSCMessage(
+            "/mix", arguments: [
+                .int(1), .float(-0.5), .string("a"), .blob([1, 2]), .int64(5_000_000_000), .double(0.1), .bool(true),
+                .null, .impulse,
+            ])
+        let data = try JSONEncoder().encode(message.externalRecord)
+        #expect(String(decoding: data, as: UTF8.self).contains(#"{"float":-0.5}"#))
+        let back = OSCMessage(externalRecord: try JSONDecoder().decode(OSCMessageRecord.self, from: data))
+        #expect(back == message)
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(OSCValueRecord.self, from: Data(#"{"int":1,"float":0.5}"#.utf8))
+        }
+    }
+
+    /// `init` で機材の一覧を引くスケッチ (#3572)。
+    final class ListingSketch: Sketch {
+        nonisolated(unsafe) static var listing: () -> [SerialPort] = { [] }
+        var ports: [SerialPort] = []
+        init() { ports = serialPorts(listing: Self.listing) }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 8) }
+        func draw() {
+            background(0, 0, 0)
+            expose("ports", ports.map(\.id).joined(separator: ","))
+        }
+    }
+
+    @Test("init で引いた機材の一覧も開始の一覧として記録に載り、再生では実物を調べずに記録の一覧を返す")
+    func aListReadInInitIsRecordedAndReplayed() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let lookups = Opens()
+        ListingSketch.listing = {
+            lookups.note("serialPorts")
+            return [SerialPort(id: "/dev/cu.usbmodem1", name: "usbmodem1")]
+        }
+        defer { ListingSketch.listing = { [] } }
+        let recording = try SketchRuntime(
+            sketchType: ListingSketch.self, making: { ListingSketch() }, gpu: RenderDevice(),
+            clock: .frameIndex(frameRate: 60), now: { 0 }, persistsParams: false, opensFacets: false,
+            record: try #require(ReplayRequest(destination: url.path, generation: false)))
+        for _ in 0..<2 { try recording.advance() }
+        recording.closePlugins()
+        #expect(lookups.count == 1)
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        let start = try #require(written["start"] as? [String: Any])
+        #expect((start["devices"] as? [[String: Any]])?.map { $0["list"] as? String } == ["serialPorts"])
+
+        let record = try ReplayRecord.read(from: url)
+        let player = ReplayPlayer(record: record, source: url.path, reportURL: nil)
+        let replaying = try SketchRuntime(
+            sketchType: ListingSketch.self, making: { ListingSketch() }, gpu: RenderDevice(),
+            clock: .frameIndex(frameRate: record.frameRate), now: { 0 }, persistsParams: false, opensFacets: false,
+            handover: player.clockStart, replaying: player)
+        var advances = 0
+        while !player.isFinished, advances < record.steps.count * 2 + 10 {
+            player.beginAdvance(at: Double(advances))
+            try replaying.advance()
+            advances += 1
+        }
+        let report = try #require(replaying.finishReplaying())
+        replaying.closePlugins()
+        #expect(lookups.count == 1, "再生で init の一覧が実物を調べた")
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
     @Test("送るだけの OSC は、再生では送り手を作らない")
     func aSendOnlyOSCPortSendsNothingWhenReplaying() throws {
         let url = try scratch().appendingPathComponent("take.json")

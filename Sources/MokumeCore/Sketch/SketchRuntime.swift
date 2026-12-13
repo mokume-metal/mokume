@@ -780,6 +780,8 @@ package final class SketchRuntime {
     ///     全画面を読まず・メニューバーの名乗りを出さない。
     ///   - settings: 呼ぶ側が既に型から読んだ設定 (``settings``)。**ウィンドウの経路 (`SketchApplication`) が渡す** —
     ///     題名と組み立てが同じ 1 度の読みから来る。省けばここで型から 1 度だけ読む。
+    ///   - record: 記録の頼み (``startRecording(_:)``)。**実体を作る前に始める。**
+    ///   - player: 記録を流す係 (``startReplaying(_:)``)。**実体を作る前に差す。** 在れば `record` は使わない。
     ///
     /// [#1642]: https://github.com/mokume-metal/mokume/issues/1642
     /// [#1619]: https://github.com/mokume-metal/mokume/issues/1619
@@ -798,7 +800,9 @@ package final class SketchRuntime {
         outputScale: Int = 1,
         presenceClock: @escaping () -> Double = { CACurrentMediaTime() },
         embedded: Bool = false,
-        settings: SketchSettings? = nil
+        settings: SketchSettings? = nil,
+        record: ReplayRequest? = nil,
+        replaying player: ReplayPlayer? = nil
     ) throws(RenderFailure) {
         let settings = settings ?? sketchType.settings
         try Self.checkFrameRates(declared: settings.frameRate, clock: clock)
@@ -845,6 +849,13 @@ package final class SketchRuntime {
         // 側である (``relayToolInput(from:)``・#2024)
         self.relayed = nil
         canvas.isRuntimeSurface = true
+        // **記録と再生は実体を作る前に始める。** `init` とプロパティの初期値で引いた機材の一覧も記録に載り、再生では
+        // 実物の機材に触れずに記録の一覧を返す (#3572)
+        if let player {
+            startReplaying(player)
+        } else if let record {
+            startRecording(record)
+        }
         // **実体は、ここまでで立てた実行の文脈の中で作る** (#4183)。索引は実体ができてから 1 度だけ引き、保存と面と
         // ウィンドウが同じものを持ち回る
         adopt(make)

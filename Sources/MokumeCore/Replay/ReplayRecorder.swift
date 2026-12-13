@@ -179,8 +179,8 @@ package final class ReplayRecorder: ExternalTaker {
     private var describedChannels: Set<ExternalChannels.Key> = []
     /// 機材の一覧の呼び出しの数え方。
     private var deviceCalls = DeviceListCalls()
-    /// 一覧ごとに、最後に控えた値 (JSON)。控えていない一覧は空の一覧 (`[]`) と比べる。
-    private var deviceLists: [String: String] = [:]
+    /// 一覧ごとに、最後に控えた値。控えていない一覧は空の一覧と比べる。
+    private var deviceLists: [String: any Sendable] = [:]
     /// 開始の局面で控えた一覧 (記録の `start.devices` の 1 項目ずつ)。
     private var startDevices: [String] = []
     /// 記録の値を JSON に書く道具。**1 つを使い回す** — 外の入れ物の値は毎フレーム書くので、値ごとに作らない。
@@ -361,7 +361,7 @@ package final class ReplayRecorder: ExternalTaker {
     ) -> [Value]? {
         guard !isFinished, !failed else { return nil }
         let taken = externalChannels.take(
-            from: container, named: name, isCodable: Value.self is any Codable.Type, step: openStep?.ordinal,
+            from: container, named: name, isCodable: Self.isRecordable(Value.self), step: openStep?.ordinal,
             frame: frame, valueType: String(describing: Value.self))
         switch taken.role {
         case .determinedByFrames:
@@ -390,7 +390,7 @@ package final class ReplayRecorder: ExternalTaker {
             description = ",\"firstFrame\":\(taken.firstFrame),\"type\":\(type)"
         }
         for value in live {
-            guard let encodable = value as? any Encodable, let json = encode(encodable) else { return nil }
+            guard let json = encodeExternal(value) else { return nil }
             openStep?.external.append(prefix + description + ",\"value\":" + json + "}")
             description = ""
         }
@@ -398,19 +398,36 @@ package final class ReplayRecorder: ExternalTaker {
         return nil
     }
 
+    /// 値の型を記録に載せられるか。`Codable` か、記録の形を持つ (``ExternalRecordable``) 型。
+    static func isRecordable<Value>(_ type: Value.Type) -> Bool {
+        type is any ExternalRecordable.Type || type is any Codable.Type
+    }
+
+    /// 外の入れ物の値 1 つを JSON にする。記録の形を持つ型はその形で、ほかは `Codable` のまま書く。
+    private func encodeExternal<Value>(_ value: Value) -> String? {
+        if let recordable = value as? any ExternalRecordable { return encodeRecord(recordable) }
+        guard let encodable = value as? any Encodable else { return nil }
+        return encode(encodable)
+    }
+
+    private func encodeRecord<Recordable: ExternalRecordable>(_ value: Recordable) -> String? {
+        encode(value.externalRecord)
+    }
+
     /// 機材の一覧を引いた。**値が変わっていれば控える。** 実物の一覧をそのまま返す。
     func takeDeviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry] {
         let value = live()
-        guard !isFinished, !failed, let json = encode(value) else { return value }
-        let changed = json != (deviceLists[list] ?? "[]")
+        guard !isFinished, !failed else { return value }
+        // 毎フレーム呼ばれうるので、値で比べ、変わったときだけ JSON にする
+        let changed = value != (deviceLists[list] as? [Entry] ?? [])
         guard let phase = DeviceListCalls.phase(openStep: openStep?.ordinal, nextStep: nextOrdinal) else {
             // 回と回の間で変わった値は、返す呼び出しを決められない。控えずに名乗り、次に回の中で引いたときに控える
             if changed { noteUnreproducible(Reason.takenOutsideStep(list)) }
             return value
         }
         let take = deviceCalls.count(list, in: phase)
-        guard changed, let name = encode(list) else { return value }
-        deviceLists[list] = json
+        guard changed, let name = encode(list), let json = encode(value) else { return value }
+        deviceLists[list] = value
         var item = "{\"list\":\(name)"
         if take > 0 { item += ",\"take\":\(take)" }
         item += ",\"value\":\(json)}"
