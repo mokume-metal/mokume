@@ -68,8 +68,8 @@ struct TextReplaceMarginTests {
 
     /// どれかの成分の差が許容を超えるか。
     private func differs(_ a: Color, _ b: Color) -> Bool {
-        abs(a.red - b.red) > Self.tolerance || abs(a.green - b.green) > Self.tolerance
-            || abs(a.blue - b.blue) > Self.tolerance || abs(a.alpha - b.alpha) > Self.tolerance
+        abs(a.premultipliedRed - b.premultipliedRed) > Self.tolerance || abs(a.premultipliedGreen - b.premultipliedGreen) > Self.tolerance
+            || abs(a.premultipliedBlue - b.premultipliedBlue) > Self.tolerance || abs(a.alpha - b.alpha) > Self.tolerance
     }
 
     /// 字形の被覆 0 の画素 — 重ねる混ぜ方で描いた絵で、下地のまま残った画素。
@@ -215,7 +215,7 @@ struct TextReplaceMarginTests {
                 if differs(b, ground) && differs(b, ink) { edge += 1 }
                 let r = replaced[x, y]
                 let gap = max(
-                    abs(r.red - b.red), abs(r.green - b.green), abs(r.blue - b.blue),
+                    abs(r.premultipliedRed - b.premultipliedRed), abs(r.premultipliedGreen - b.premultipliedGreen), abs(r.premultipliedBlue - b.premultipliedBlue),
                     abs(r.alpha - b.alpha))
                 if gap > 1.0 / 255 { wrong += 1 }
             }
@@ -247,7 +247,7 @@ struct TextReplaceMarginTests {
         for y in 0..<Self.size {
             for x in 0..<Self.size {
                 let (p, q) = (a[x, y], b[x, y])
-                brightest = max(brightest, p.red, p.green, p.blue, p.alpha)
+                brightest = max(brightest, p.premultipliedRed, p.premultipliedGreen, p.premultipliedBlue, p.alpha)
                 if !differs(p, first) && !differs(q, second) { continue }
                 touched += 1
                 if differs(p, q) { dependent += 1 }
@@ -343,7 +343,7 @@ struct TextReplaceMarginTests {
                     if differs(b, red) && differs(b, white) { edge += 1 }
                     let r = onRed[x, y]
                     let gap = max(
-                        abs(r.red - b.red), abs(r.green - b.green), abs(r.blue - b.blue),
+                        abs(r.premultipliedRed - b.premultipliedRed), abs(r.premultipliedGreen - b.premultipliedGreen), abs(r.premultipliedBlue - b.premultipliedBlue),
                         abs(r.alpha - b.alpha))
                     if gap > 1.0 / 255 { wrong += 1 }
                 }

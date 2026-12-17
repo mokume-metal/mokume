@@ -32,7 +32,7 @@ struct TextureModeWrapTests {
 
     /// 2 つの色が `tolerance` の内で同じか (半精度と線形の読みの丸めを許す)。
     private func close(_ a: Color, _ b: Color, _ tolerance: Float = 0.02) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance && abs(a.blue - b.blue) <= tolerance
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance
     }
 
     /// 左上 (0, 0) から右下 (`width`, `height`) の四角を、`uv` の右下の角を指定して置く。
@@ -114,7 +114,7 @@ struct TextureModeWrapTests {
         let normal = try drawn(.normal)
         let image = try drawn(.image)
         #expect(normal.0 == image.0 && normal.1 == image.1)
-        #expect(abs(normal.1.red - 56.5 / 64) < 0.02, "書いた値が割られた: \(normal.1)")
+        #expect(abs(normal.1.premultipliedRed - 56.5 / 64) < 0.02, "書いた値が割られた: \(normal.1)")
     }
 
     // MARK: - textureWrap (完了条件 2)
@@ -190,7 +190,7 @@ struct TextureModeWrapTests {
         let clamped = try drawn(.clamp)
         let repeated = try drawn(.repeat)
         #expect(clamped == repeated)
-        #expect(clamped.red > 0.95, "端の外が端の色でない: \(clamped)")
+        #expect(clamped.premultipliedRed > 0.95, "端の外が端の色でない: \(clamped)")
     }
 
     // MARK: - push / pop (完了条件 3)

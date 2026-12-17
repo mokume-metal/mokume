@@ -108,7 +108,7 @@ final class ScenesAndLooks: Sketch {
         shown = Look.mix(from, to, amount: progress)
         expose("radius", shown.radius)
         expose("heading", shown.heading)
-        expose("red", shown.tint.red)
+        expose("red", shown.tint.premultipliedRed)
         expose("filled", shown.filled)
         expose("progress", progress)
         expose("target", target)

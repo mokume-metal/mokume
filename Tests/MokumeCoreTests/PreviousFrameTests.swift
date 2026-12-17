@@ -58,8 +58,8 @@ struct PreviousFrameTests {
     private static func near(_ pixel: Color, _ expected: Color, tolerance: Float = 0.02)
         -> Bool
     {
-        abs(pixel.red - expected.red) <= tolerance && abs(pixel.green - expected.green) <= tolerance
-            && abs(pixel.blue - expected.blue) <= tolerance
+        abs(pixel.premultipliedRed - expected.premultipliedRed) <= tolerance && abs(pixel.premultipliedGreen - expected.premultipliedGreen) <= tolerance
+            && abs(pixel.premultipliedBlue - expected.premultipliedBlue) <= tolerance
     }
 
     // MARK: - 1. 前の絵を 0.96 倍で読む
@@ -145,7 +145,7 @@ struct PreviousFrameTests {
         let drawn = try canvas.target.readPixels()
         // 描く画素の面は 32×32。1 枚目の円の中心は (8, 16)
         let centre = drawn[8, 16]
-        #expect(abs(centre.red - 0.96) < 0.02 && centre.green < 0.02, "描く画素の面で、0.96 倍の赤が残る")
+        #expect(abs(centre.premultipliedRed - 0.96) < 0.02 && centre.premultipliedGreen < 0.02, "描く画素の面で、0.96 倍の赤が残る")
     }
 
     // MARK: - 4. 描き場所

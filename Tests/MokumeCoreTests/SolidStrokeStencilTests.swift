@@ -62,7 +62,7 @@ struct SolidStrokeStencilTests {
     private func overpainted(_ pixels: PixelBuffer) -> [SIMD2<Int>] {
         var found: [SIMD2<Int>] = []
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 { found.append(SIMD2(x, y)) }
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 { found.append(SIMD2(x, y)) }
         }
         return found
     }
@@ -71,14 +71,14 @@ struct SolidStrokeStencilTests {
     private func painted(_ pixels: PixelBuffer) -> Set<SIMD2<Int>> {
         var found: Set<SIMD2<Int>> = []
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.05 { found.insert(SIMD2(x, y)) }
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.05 { found.insert(SIMD2(x, y)) }
         }
         return found
     }
 
     /// 画面の点 `p` を含む画素の赤。
     private func red(_ pixels: PixelBuffer, at p: SIMD2<Float>) -> Float {
-        pixels[Int(p.x.rounded(.down)), Int(p.y.rounded(.down))].red
+        pixels[Int(p.x.rounded(.down)), Int(p.y.rounded(.down))].premultipliedRed
     }
 
     // MARK: - 形
@@ -212,9 +212,9 @@ struct SolidStrokeStencilTests {
             Self.closedSquare(canvas, depth: false)
         }
         #expect(overpainted(solid).count == 0, "重ね塗り \(overpainted(solid).count) 画素")
-        #expect(abs(solid[45, 45].red - Self.once) < 0.01, "角 (45, 45) は \(solid[45, 45].red)")
+        #expect(abs(solid[45, 45].premultipliedRed - Self.once) < 0.01, "角 (45, 45) は \(solid[45, 45].premultipliedRed)")
         #expect(overpainted(solid).count == overpainted(flat).count)
-        #expect(solid[45, 45].red == flat[45, 45].red)
+        #expect(solid[45, 45].premultipliedRed == flat[45, 45].premultipliedRed)
     }
 
     @Test("奥行きを持つ開いた 2 点は、丸い端でも 1 回だけ混ぜる")
@@ -224,7 +224,7 @@ struct SolidStrokeStencilTests {
             Self.segment(canvas, SIMD2(40, 80), SIMD2(120, 80))
         }
         #expect(overpainted(pixels).count == 0, "重ね塗り \(overpainted(pixels).count) 画素")
-        #expect(abs(pixels[44, 80].red - Self.once) < 0.01, "(44, 80) は \(pixels[44, 80].red)")
+        #expect(abs(pixels[44, 80].premultipliedRed - Self.once) < 0.01, "(44, 80) は \(pixels[44, 80].premultipliedRed)")
     }
 
     @Test("box(80) の稜線は、稜の集まる角も 1 回だけ混ぜ、CPU の帯で組む")
@@ -338,15 +338,15 @@ struct SolidStrokeStencilTests {
             Self.segment(canvas, SIMD2(40, 80), SIMD2(120, 80))
             Self.segment(canvas, SIMD2(80, 40), SIMD2(80, 120))
         }
-        #expect(abs(pixels[80, 80].red - Self.twice) < 0.01)
+        #expect(abs(pixels[80, 80].premultipliedRed - Self.twice) < 0.01)
         var wrong: [SIMD2<Int>] = []
         for y in 76..<84 {
-            for x in 76..<84 where abs(pixels[x, y].red - Self.twice) >= 0.01 { wrong.append(SIMD2(x, y)) }
+            for x in 76..<84 where abs(pixels[x, y].premultipliedRed - Self.twice) >= 0.01 { wrong.append(SIMD2(x, y)) }
         }
         #expect(wrong.isEmpty, "2 回でない交わりの画素: \(wrong)")
         // 交わりの外は 1 回
-        #expect(abs(pixels[50, 80].red - Self.once) < 0.01)
-        #expect(abs(pixels[80, 50].red - Self.once) < 0.01)
+        #expect(abs(pixels[50, 80].premultipliedRed - Self.once) < 0.01)
+        #expect(abs(pixels[80, 50].premultipliedRed - Self.once) < 0.01)
     }
 
     /// 半透明の線の後に、線を持つ保持した形を透けた色で置くと、同じ列に裏 → 表で描く部品が足される。
@@ -382,7 +382,7 @@ struct SolidStrokeStencilTests {
                 ])
         }
         let pixels = try canvas.target.readPixels()
-        #expect(abs(pixels[45, 45].red - Self.once) < 0.01, "角 (45, 45) は \(pixels[45, 45].red)")
+        #expect(abs(pixels[45, 45].premultipliedRed - Self.once) < 0.01, "角 (45, 45) は \(pixels[45, 45].premultipliedRed)")
         #expect(overpainted(pixels).count == 0, "重ね塗り \(overpainted(pixels).count) 画素")
     }
 
@@ -481,7 +481,7 @@ struct SolidStrokeStencilTests {
                 Self.crossedRing(canvas)
             }
         }
-        #expect(abs(pixels[80, 80].red - Self.once) < 0.01, "交点 (80, 80) は \(pixels[80, 80].red)")
+        #expect(abs(pixels[80, 80].premultipliedRed - Self.once) < 0.01, "交点 (80, 80) は \(pixels[80, 80].premultipliedRed)")
         #expect(overpainted(pixels).count == 0, "重ね塗り \(overpainted(pixels).count) 画素")
     }
 
@@ -581,9 +581,9 @@ struct SolidStrokeStencilTests {
         var differing = 0
         var compared = 0
         for y in 0..<160 {
-            for x in 0..<160 where !strokePixels.contains(SIMD2(x, y)) && bare.pixels[x, y].blue > 0.05 {
+            for x in 0..<160 where !strokePixels.contains(SIMD2(x, y)) && bare.pixels[x, y].premultipliedBlue > 0.05 {
                 compared += 1
-                if abs(stroked.pixels[x, y].blue - bare.pixels[x, y].blue) > 1e-4 { differing += 1 }
+                if abs(stroked.pixels[x, y].premultipliedBlue - bare.pixels[x, y].premultipliedBlue) > 1e-4 { differing += 1 }
             }
         }
         #expect(compared > 500)
@@ -619,8 +619,8 @@ struct SolidStrokeStencilTests {
         }
         #expect(overpainted(solid).count == 0, "重ね塗り \(overpainted(solid).count) 画素")
         for (x, y) in [(45, 45), (115, 115), (80, 45)] {
-            #expect(abs(solid[x, y].red - Self.once) < 0.01, "(\(x), \(y)) は \(solid[x, y].red)")
-            #expect(solid[x, y].red == flat[x, y].red, "(\(x), \(y)) が平面と違う")
+            #expect(abs(solid[x, y].premultipliedRed - Self.once) < 0.01, "(\(x), \(y)) は \(solid[x, y].premultipliedRed)")
+            #expect(solid[x, y].premultipliedRed == flat[x, y].premultipliedRed, "(\(x), \(y)) が平面と違う")
         }
         #expect(overpainted(flat).count == 0)
     }
@@ -644,7 +644,7 @@ struct SolidStrokeStencilTests {
             Self.segment(canvas, SIMD2(40, 80), SIMD2(120, 80))
             Self.segment(canvas, SIMD2(80, 40), SIMD2(80, 120))
         }
-        #expect(abs(pixels[80, 80].red - 0.617) < 0.01, "交点 (80, 80) は \(pixels[80, 80].red)")
+        #expect(abs(pixels[80, 80].premultipliedRed - 0.617) < 0.01, "交点 (80, 80) は \(pixels[80, 80].premultipliedRed)")
     }
 
     /// 断片が `discard_fragment()` で捨てた画素には、線は奥行きも書かない (反証 #2)。消し描きを組み込みの断片で
@@ -677,10 +677,10 @@ struct SolidStrokeStencilTests {
         }
         let pixels = try canvas.target.readPixels()
         // 捨てた左の辺は、奥の板が見える
-        #expect(pixels[40, 80].green > 0.9, "左の辺 (40, 80) は \(pixels[40, 80])")
+        #expect(pixels[40, 80].premultipliedGreen > 0.9, "左の辺 (40, 80) は \(pixels[40, 80])")
         // 残した右の辺は、線が板を隠す (奥行きを書いている)
-        #expect(pixels[120, 80].green < 0.1, "右の辺 (120, 80) は \(pixels[120, 80])")
-        #expect(abs(pixels[120, 80].red - Self.once) < 0.01, "右の辺 (120, 80) は \(pixels[120, 80].red)")
+        #expect(pixels[120, 80].premultipliedGreen < 0.1, "右の辺 (120, 80) は \(pixels[120, 80])")
+        #expect(abs(pixels[120, 80].premultipliedRed - Self.once) < 0.01, "右の辺 (120, 80) は \(pixels[120, 80].premultipliedRed)")
     }
 
     // MARK: - 細い線 (#3578・#2185)
@@ -707,7 +707,7 @@ struct SolidStrokeStencilTests {
 
     /// 細い線が塗った画素がどれも 1 回だけ混ぜた値 (0.411 ± 0.01) か。外れた画素を返す。
     private func notOnce(_ pixels: PixelBuffer) -> [SIMD2<Int>] {
-        painted(pixels).filter { abs(pixels[$0.x, $0.y].red - 0.411) >= 0.01 }.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        painted(pixels).filter { abs(pixels[$0.x, $0.y].premultipliedRed - 0.411) >= 0.01 }.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
     @Test("細い不透明の線の box(80) は、GPU で広げる骨のまま、稜の集まる角も 1 回だけ混ぜる")
@@ -804,7 +804,7 @@ struct SolidStrokeStencilTests {
             canvas.vertex(40, 0, 0)
             canvas.endShape()
         }.pixels
-        let ceiling = painted(single).map { single[$0.x, $0.y].red }.max() ?? 0
+        let ceiling = painted(single).map { single[$0.x, $0.y].premultipliedRed }.max() ?? 0
         let (pixels, batches) = try thin { canvas in
             if roundJoin { canvas.strokeJoin(.round) }
             canvas.translate(80, 80, 0)
@@ -815,7 +815,7 @@ struct SolidStrokeStencilTests {
             canvas.box(80)
         }
         #expect(batches.compactMap(\.strokeGeometry).count == (roundJoin ? 0 : 1))
-        let brighter = painted(pixels).filter { pixels[$0.x, $0.y].red > ceiling + 0.005 }
+        let brighter = painted(pixels).filter { pixels[$0.x, $0.y].premultipliedRed > ceiling + 0.005 }
         #expect(ceiling > 0.4)
         #expect(brighter.isEmpty, "45° の線 1 本の値 \(ceiling) を越える画素 \(brighter.count)")
     }

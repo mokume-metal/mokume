@@ -48,7 +48,7 @@ struct FlatThroughCameraTests {
     private func litBox(_ pixels: PixelBuffer) -> (x: ClosedRange<Int>, y: ClosedRange<Int>)? {
         var (left, right, top, bottom) = (Int.max, Int.min, Int.max, Int.min)
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 {
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 {
                 left = min(left, x)
                 right = max(right, x)
                 top = min(top, y)
@@ -149,7 +149,7 @@ struct FlatThroughCameraTests {
             var (left, right) = (Int.max, Int.min)
             let columns = isRight ? (Self.width / 2)..<pixels.width : 0..<(Self.width / 2)
             for y in 0..<pixels.height {
-                for x in columns where pixels[x, y].red > 0.5 {
+                for x in columns where pixels[x, y].premultipliedRed > 0.5 {
                     (left, right) = (min(left, x), max(right, x))
                 }
             }
@@ -289,7 +289,7 @@ struct FlatThroughCameraTests {
         // 箱より奥に置いた矩形でも、後に呼んだので見える
         var red = 0
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 && pixels[x, y].blue < 0.5 { red += 1 }
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 && pixels[x, y].premultipliedBlue < 0.5 { red += 1 }
         }
         #expect(red > 400, "奥の rect が箱に隠れた (赤 \(red) 画素)")
     }

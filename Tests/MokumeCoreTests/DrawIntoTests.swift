@@ -565,7 +565,7 @@ struct DrawIntoTests {
                         if changesSeed { main.noiseSeed(99) }
                     }
                 }
-                observed = direct.get(4, 4).red
+                observed = direct.get(4, 4).premultipliedRed
             }
             if changesSeed { gap = observed } else { gapWithoutChange = observed }
         }
@@ -601,7 +601,7 @@ struct DrawIntoTests {
                     probe.rect(0, 0, 8, 8)
                 }
             }
-            painted = direct.get(4, 4).red
+            painted = direct.get(4, 4).premultipliedRed
             timeAfter = direct.time
             sameAfter = direct.timebase === main.timebase
         }

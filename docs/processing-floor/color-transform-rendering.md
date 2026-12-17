@@ -33,7 +33,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 | --- | --- | --- | --- | --- |
 | `color()` | `color(_:_:_:_:)`・`color(_:_:)` (灰色と不透明度)・`color(hex:)`・`color(hue:saturation:brightness:alpha:)`・`color(_:_:)` (色の値と不透明度) | 同等 | 灰色 (1 つ・2 つ)・赤緑青 (3 つ・4 つ) を 0–255 で渡す形は同じ並び。返すのは `int` でなく `Color`。16 進で書く色 (`color(#FFCC00)`) は `color(hex: 0xFFCC00)` で、上位バイトの不透明度は読まない。HSB は `colorMode(HSB)` の代わりに、ラベルを付けた別の形 (色相は度・彩度と明度は百分率) で書く。色の値と不透明度の形は、不透明度を置き換えずに掛ける | [#669]・[#1553]・[#2422] |
 | `red()`・`green()`・`blue()` (3 件) | `red(_:)`・`green(_:)`・`blue(_:)` | 同等 | 0–255 の sRGB の目盛りで返す。`red(color(255, 204, 0))` は 255 に戻る。範囲の外を丸めない (`red(color(510, 0, 0))` は 510)。不透明度が 0 の色は 0、数でない成分は 0 を返す。Processing は `colorMode()` の最大値で返す | [#669] |
-| `alpha()` | `alpha(_:)` | 同等 | 0–255 で返す。不透明度は光の量でなく覆いの割合なので、伝達関数を通さない | [#669] |
+| `alpha()` | `Color.alpha255` (トップレベルの `alpha(_:)` は非推奨) | 同等 | 0–255 で返す。不透明度は光の量でなく覆いの割合なので、伝達関数を通さない。色の値は 0…1 の割合の `alpha` も持つので、255 の尺度はプロパティの名前 `alpha255` が名乗る。`alpha(c)` は同じ値を返すが、次の破壊的変更の版で削除する | [#669]・[#2756] |
 | `hue()`・`saturation()`・`brightness()` (3 件) | `hue(_:)`・`saturation(_:)`・`brightness(_:)` | 同等 | 色相は 0 以上 360 未満の度、彩度と明度は 0–100 の百分率で返す。Processing は `colorMode()` の最大値 (既定 255) で返す。灰色の色相は 0。色域の外の色では 100 を超えることがある | [#669] |
 | `lerpColor()` | `lerpColor(_:_:_:)`・`lerpColor(_:_:amount:)` | 同等 | 引数は始まり・終わり・割合の順。`amount` は 0…1 に締める (Processing も締める)。**中間の色は Processing と違う**: 線形の光の量で混ぜるので Processing より明るく (黒と白の真ん中は約 187.5)、乗算済みの値で混ぜるので透明へ寄せても暗くならない。HSB で混ぜる形は無い (`colorMode()` を持たないので混ぜる空間は 1 つ) | [#669] |
 | `background()` | `background(_:_:)`・`background(_:_:_:_:)`・`background(_:)` (色の値)・`background(_:)` (`Surroundings`) | 同等 | 下地を置き換える。**不透明度は下地に重ならず、キャンバスをその色で置き換える** (`background(0, 20)` は残像にならない。Processing は本体のキャンバスで不透明度を使えない)。切り抜き (`clip`) の中で呼べばその中だけを置き換える。ウィンドウは半透明の下地を黒に重ねた色で出し、画像・動画は不透明度を保つ。無い形: 画像を渡す `background(image)` (`image(img, 0, 0, width, height)` で敷く) | [#669]・[#1550] |
@@ -146,6 +146,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 [#2201]: https://github.com/mokume-metal/mokume/issues/2201
 [#2399]: https://github.com/mokume-metal/mokume/issues/2399
 [#2422]: https://github.com/mokume-metal/mokume/issues/2422
+[#2756]: https://github.com/mokume-metal/mokume/issues/2756
 [#3471]: https://github.com/mokume-metal/mokume/issues/3471
 [#3686]: https://github.com/mokume-metal/mokume/issues/3686
 [#3778]: https://github.com/mokume-metal/mokume/issues/3778

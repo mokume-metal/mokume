@@ -68,8 +68,8 @@ struct ImageRegionTests {
     }
 
     private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
-            && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance
+            && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
 
     /// 4x2 の絵。左の 2x2 が赤、右の 2x2 が青 (完了条件 1・2 の絵)。
@@ -134,7 +134,7 @@ struct ImageRegionTests {
         let piece = try image.cropped(x: 1, y: 0, width: 2, height: 1)
         #expect(same(piece.get(0, 0), image.get(1, 0)))
         #expect(same(piece.get(1, 0), image.get(2, 0)))
-        #expect(piece.get(0, 0).red > 2)
+        #expect(piece.get(0, 0).premultipliedRed > 2)
     }
 
     @Test("面の内・一部が外・全部が外・足して Int があふれる位置で、元の画素を半精度のビットのまま写し、外は透明 (#4252)")
@@ -178,10 +178,10 @@ struct ImageRegionTests {
         let small = try image.resized(width: 1, height: 1)
         #expect(small.width == 1 && small.height == 1)
         let color = small.get(0, 0)
-        #expect(abs(color.red - 0.5) < 0.001 && abs(color.green - 0.5) < 0.001 && abs(color.blue - 0.5) < 0.001)
+        #expect(abs(color.premultipliedRed - 0.5) < 0.001 && abs(color.premultipliedGreen - 0.5) < 0.001 && abs(color.premultipliedBlue - 0.5) < 0.001)
         #expect(abs(color.alpha - 1) < 0.001)
         // エンコードした値のまま平均すると 0.5 のエンコード (約 0.214 の光) になる。そうなっていない
-        #expect(abs(color.red - 0.214) > 0.1)
+        #expect(abs(color.premultipliedRed - 0.214) > 0.1)
     }
 
     @Test("黒と白の 2x1 を 4x1 へ広げると、中心どうしの間を直線で補う (0・0.25・0.75・1)")
@@ -191,7 +191,7 @@ struct ImageRegionTests {
         image.set(0, 0, black)
         image.set(1, 0, white)
         let wide = try image.resized(width: 4, height: 1)
-        let reds = (0..<4).map { wide.get($0, 0).red }
+        let reds = (0..<4).map { wide.get($0, 0).premultipliedRed }
         for (got, want) in zip(reds, [Float(0), 0.25, 0.75, 1]) {
             #expect(abs(got - want) < 0.001, "\(reds)")
         }
@@ -217,8 +217,8 @@ struct ImageRegionTests {
         image.set(0, 0, red)
         image.set(1, 0, .transparent)
         let color = try image.resized(width: 1, height: 1).get(0, 0)
-        #expect(abs(color.red - 0.5) < 0.001 && abs(color.alpha - 0.5) < 0.001)
-        #expect(color.green == 0 && color.blue == 0)
+        #expect(abs(color.premultipliedRed - 0.5) < 0.001 && abs(color.alpha - 0.5) < 0.001)
+        #expect(color.premultipliedGreen == 0 && color.premultipliedBlue == 0)
     }
 
     @Test("同じ大きさなら copy() と同じ画素で、元は変わらない")

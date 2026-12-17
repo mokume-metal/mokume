@@ -54,7 +54,7 @@ nonisolated enum DisplayScale {
             premultiplied.isFinite ? OutputStage.straighten(premultiplied, alpha: color.alpha) : 0
         }
         let sRGB = ColorPrimaries.sRGB(
-            fromWorking: SIMD3(straight(color.red), straight(color.green), straight(color.blue)))
+            fromWorking: SIMD3(straight(color.premultipliedRed), straight(color.premultipliedGreen), straight(color.premultipliedBlue)))
         return SIMD3(component(sRGB.x), component(sRGB.y), component(sRGB.z))
     }
 
@@ -112,8 +112,8 @@ nonisolated enum DisplayScale {
         // 書き順は決定 3 の改訂と揃える (`max` は第 1 引数の NaN をそのまま返す)
         let rate = min(max(alpha / maximum, 0), 1)
         return Color(
-            premultipliedRed: color.red * rate, green: color.green * rate,
-            blue: color.blue * rate, alpha: color.alpha * rate)
+            premultipliedRed: color.premultipliedRed * rate, green: color.premultipliedGreen * rate,
+            blue: color.premultipliedBlue * rate, alpha: color.alpha * rate)
     }
 }
 
@@ -405,9 +405,9 @@ public nonisolated func lerpColor(
     // 乗算済みの 4 成分を、そのまま成分ごとに混ぜる。割り戻しも掛け直しもしない
     // ([ADR-0011] 決定 4) — `init(straightRed:…)` を通すと、もう 1 度掛けてしまう
     return Color(
-        premultipliedRed: interpolate(start.red, stop.red, amount),
-        green: interpolate(start.green, stop.green, amount),
-        blue: interpolate(start.blue, stop.blue, amount),
+        premultipliedRed: interpolate(start.premultipliedRed, stop.premultipliedRed, amount),
+        green: interpolate(start.premultipliedGreen, stop.premultipliedGreen, amount),
+        blue: interpolate(start.premultipliedBlue, stop.premultipliedBlue, amount),
         alpha: interpolate(start.alpha, stop.alpha, amount))
 }
 
@@ -460,7 +460,12 @@ public nonisolated func blue(_ color: Color) -> Float {
     DisplayScale.readComponents(color).z
 }
 
-/// 不透明度を 0–255 の目盛りで読む。
+/// 不透明度を 0–255 の目盛りで読む。**非推奨。** 同じ尺度で同じ値を返す ``Color/alpha255`` を使う。
+///
+/// `alpha(c)` は `c.alpha255` に置き換える — 範囲の外の値・数でない値も含めて、どの色でも同じ値が返る。
+/// 色の値は 0…1 の割合の ``Color/alpha`` も持つので、`alpha(c)` と `c.alpha` で同じ語が 2 つの尺度を
+/// 指していた。255 の尺度は名前 (`alpha255`) で名乗る ([ADR-0033] 決定 6 の改訂)。**次の破壊的変更の
+/// 版で削除する。**
 ///
 /// **伝達関数を通さない** — 不透明度は光の量ではなく覆いの割合なので、目盛りを
 /// 255 倍するだけである。数でない値は 0 にする。
@@ -471,7 +476,7 @@ public nonisolated func blue(_ color: Color) -> Float {
 /// (``Color/init(premultipliedRed:green:blue:alpha:)``) で作った色は締めずに読む。
 ///
 /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
+@available(*, deprecated, message: "read c.alpha255 instead; it returns the same value on the same 0 to 255 scale")
 public nonisolated func alpha(_ color: Color) -> Float {
-    guard color.alpha.isFinite else { return 0 }
-    return color.alpha * DisplayScale.maximum
+    color.alpha255
 }

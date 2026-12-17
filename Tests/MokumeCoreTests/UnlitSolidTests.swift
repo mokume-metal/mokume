@@ -854,12 +854,12 @@ struct UnlitSolidTests {
             let blended = try picture(opaque: false, value: value)
             let unblended = try picture(opaque: true, value: value)
             for (x, y) in covered {
-                #expect(!blended[x, y].red.isFinite, "\(name): ブレンドありの箱 (\(x), \(y)) は数でない値のまま")
+                #expect(!blended[x, y].premultipliedRed.isFinite, "\(name): ブレンドありの箱 (\(x), \(y)) は数でない値のまま")
                 #expect(unblended[x, y] == finite[x, y], "\(name): ブレンドなしの箱 (\(x), \(y)) が有限の色で出ていない")
             }
             // 箱の外の下地は、どちらも書いた値のまま
             #expect(bits(blended)[0] == bits(unblended)[0])
-            #expect(!unblended[2, 2].red.isFinite && !blended[2, 2].red.isFinite)
+            #expect(!unblended[2, 2].premultipliedRed.isFinite && !blended[2, 2].premultipliedRed.isFinite)
         }
     }
 
@@ -961,7 +961,7 @@ struct UnlitSolidTests {
             let specialized = try render(unlit: true, opaque: true, sharesUnitShapes: shares, scene: scene)
             #expect(bits(plain) == bits(specialized), "−0 の塗りで画素の符号ビットが変わった (共有 \(shares)・光 \(withLights))")
             // 対照: 光なしでは、ブレンドありは箱の中心で +0 になっていて、−0 を書いていない
-            if !withLights { #expect(plain[30, 36].red.bitPattern == 0, "ブレンドありの箱の赤が +0 でない") }
+            if !withLights { #expect(plain[30, 36].premultipliedRed.bitPattern == 0, "ブレンドありの箱の赤が +0 でない") }
         }
     }
 

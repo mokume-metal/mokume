@@ -736,7 +736,7 @@ struct VectorCaptureTests {
             canvas.vertex(50, 50)
             canvas.endShape()
             // 中心から (+9, -9) の画素。円の半径 10 の外 (距離 12.7)、正方形の半幅 10 の内
-            corner = canvas.get(59, 40).red
+            corner = canvas.get(59, 40).premultipliedRed
         }
         if cap == .round {
             #expect(corner > 0.9, "円の外は白のまま: \(corner)")

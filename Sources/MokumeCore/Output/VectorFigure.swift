@@ -48,7 +48,7 @@ nonisolated struct VectorColor: Sendable, Equatable {
             self.init(red: 0, green: 0, blue: 0, opacity: 0)
             return
         }
-        let straight = SIMD3(color.red, color.green, color.blue) / alpha
+        let straight = SIMD3(color.premultipliedRed, color.premultipliedGreen, color.premultipliedBlue) / alpha
         let linear = ColorPrimaries.sRGB(fromWorking: straight)
         func byte(_ value: Float) -> UInt8 {
             guard value.isFinite else { return 0 }

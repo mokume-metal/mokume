@@ -907,7 +907,7 @@ struct ParticleTests {
             for y in 0..<pixels.height {
                 for x in 0..<pixels.width {
                     let pixel = pixels[x, y]
-                    values.append(contentsOf: [pixel.red, pixel.green, pixel.blue])
+                    values.append(contentsOf: [pixel.premultipliedRed, pixel.premultipliedGreen, pixel.premultipliedBlue])
                 }
             }
             return values
@@ -1262,7 +1262,7 @@ struct ParticleTests {
         let pixels = try runtime.target.readPixels()
         var (count, inside) = (0, false)
         for x in 0..<pixels.width {
-            let on = pixels[x, pixels.height / 2].red > 0.3
+            let on = pixels[x, pixels.height / 2].premultipliedRed > 0.3
             if on && !inside { count += 1 }
             inside = on
         }

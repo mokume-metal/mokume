@@ -544,9 +544,9 @@ public nonisolated enum ShaderValue: Equatable, Sendable {
             put(x, 0)
             put(y, 4)
         case .color(let color):
-            put(color.red, 0)
-            put(color.green, 4)
-            put(color.blue, 8)
+            put(color.premultipliedRed, 0)
+            put(color.premultipliedGreen, 4)
+            put(color.premultipliedBlue, 8)
             put(color.alpha, 12)
         case .vector3(let vector):
             put(vector.x, 0)

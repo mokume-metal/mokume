@@ -44,7 +44,7 @@ struct ClipShapeTests {
         canvas.rect(0, 0, Float(size), Float(size))
     }
 
-    private static func isRed(_ pixels: PixelBuffer, _ x: Int, _ y: Int) -> Bool { pixels[x, y].red > 0.5 }
+    private static func isRed(_ pixels: PixelBuffer, _ x: Int, _ y: Int) -> Bool { pixels[x, y].premultipliedRed > 0.5 }
 
     /// 円の切り抜きの内と外を、縁の帯を除いて全画素で確かめる。`inside` は切り抜きに入るはずの画素の条件 (円の内に足す条件)。
     private func expectDisc(
@@ -474,12 +474,12 @@ struct ClipShapeTests {
             canvas.rect(0, 0, 400, 10)
         }
         let pixels = result.pixels
-        #expect(pixels[100, 100].red > 0.5 && pixels[100, 100].green < 0.5, "1 つ目の切り抜きは赤")
-        #expect(pixels[300, 300].green > 0.5 && pixels[300, 300].red < 0.5, "2 つ目の切り抜きは緑")
-        #expect(pixels[150, 300].blue > 0.5, "3 つ目の交わり")
-        #expect(pixels[50, 300].blue < 0.5, "3 つ目の外の段だけの所")
-        #expect(pixels[300, 100].red < 0.5 && pixels[300, 100].green < 0.5, "どの切り抜きの外")
-        #expect(pixels[300, 5].red > 0.5 && pixels[300, 5].green > 0.5 && pixels[300, 5].blue > 0.5, "切り抜きなし")
+        #expect(pixels[100, 100].premultipliedRed > 0.5 && pixels[100, 100].premultipliedGreen < 0.5, "1 つ目の切り抜きは赤")
+        #expect(pixels[300, 300].premultipliedGreen > 0.5 && pixels[300, 300].premultipliedRed < 0.5, "2 つ目の切り抜きは緑")
+        #expect(pixels[150, 300].premultipliedBlue > 0.5, "3 つ目の交わり")
+        #expect(pixels[50, 300].premultipliedBlue < 0.5, "3 つ目の外の段だけの所")
+        #expect(pixels[300, 100].premultipliedRed < 0.5 && pixels[300, 100].premultipliedGreen < 0.5, "どの切り抜きの外")
+        #expect(pixels[300, 5].premultipliedRed > 0.5 && pixels[300, 5].premultipliedGreen > 0.5 && pixels[300, 5].premultipliedBlue > 0.5, "切り抜きなし")
     }
 
     @Test("切り抜きの中の background() は切り抜きの中だけを置き換える")
@@ -490,7 +490,7 @@ struct ClipShapeTests {
             canvas.background(255, 0, 0)
         }
         expectDisc(result.pixels, center: SIMD2(200, 200), radius: 100)
-        #expect(result.pixels[10, 10].blue > 0.5)
+        #expect(result.pixels[10, 10].premultipliedBlue > 0.5)
     }
 
     @Test("途中の描き切り (loadPixels) の後も、次のパスの頭で型板を描き直して切り抜きが効く")
@@ -550,9 +550,9 @@ struct ClipShapeTests {
             canvas.endShape()
         }
         let pixels = result.pixels
-        #expect(abs(pixels[80, 80].red - 0.413) <= 0.01, "交点: \(pixels[80, 80].red)")
+        #expect(abs(pixels[80, 80].premultipliedRed - 0.413) <= 0.01, "交点: \(pixels[80, 80].premultipliedRed)")
         var outside = 0
-        for y in 0..<160 { for x in 101..<160 where pixels[x, y].red > 0.01 { outside += 1 } }
+        for y in 0..<160 { for x in 101..<160 where pixels[x, y].premultipliedRed > 0.01 { outside += 1 } }
         #expect(outside == 0, "切り抜きの外に塗られた画素 \(outside)")
     }
 

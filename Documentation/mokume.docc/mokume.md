@@ -634,6 +634,7 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``red(_:)``
 - ``green(_:)``
 - ``blue(_:)``
+- ``Color/alpha255``
 - ``alpha(_:)``
 - ``hue(_:)``
 - ``saturation(_:)``

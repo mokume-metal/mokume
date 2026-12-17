@@ -95,7 +95,7 @@ extension Image {
         transformPixels { x, y, color in
             let level = levels[y * columns + x]
             return Color(
-                premultipliedRed: color.red * level, green: color.green * level, blue: color.blue * level,
+                premultipliedRed: color.premultipliedRed * level, green: color.premultipliedGreen * level, blue: color.premultipliedBlue * level,
                 alpha: color.alpha * level)
         }
     }

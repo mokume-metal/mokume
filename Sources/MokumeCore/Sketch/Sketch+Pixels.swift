@@ -21,7 +21,8 @@ extension SketchPart {
     ///         for x in 0..<(pixelWidth / 2) {
     ///             let color = pixels[x, y]
     ///             pixels[x, y] = Color(
-    ///                 premultipliedRed: color.green, green: color.blue, blue: color.red,
+    ///                 premultipliedRed: color.premultipliedGreen, green: color.premultipliedBlue,
+    ///                 blue: color.premultipliedRed,
     ///                 alpha: color.alpha)
     ///         }
     ///     }
@@ -278,7 +279,7 @@ extension SketchPart {
     /// **返す値は線形・アルファ乗算済みの ``Color`` である** ([ADR-0011] 決定 4)。塗りの色
     /// (``fill(_:)-(Color)``) や ``set(_:_:_:)`` が受けるのも同じ表現なので、読んだ値を
     /// そのまま渡せば、半透明の画素でも同じ色が出る。0–255 の乗算していない数として読むときは
-    /// ``red(_:)`` / ``green(_:)`` / ``blue(_:)`` / ``alpha(_:)`` を通す。
+    /// ``red(_:)`` / ``green(_:)`` / ``blue(_:)`` と ``Color/alpha255`` を通す。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     ///

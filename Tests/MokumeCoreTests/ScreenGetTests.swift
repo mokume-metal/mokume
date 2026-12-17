@@ -32,8 +32,8 @@ struct ScreenGetTests {
     }
 
     private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
-            && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance
+            && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
 
     /// 黒い下地の左上 100 x 100 に赤い四角 (完了条件 1・2 の絵)。
@@ -328,12 +328,12 @@ struct SketchScreenGetTests {
         let shot = try #require(sketch.shot)
         #expect(shot.width == 400 && shot.height == 300)
         #expect(try #require(sketch.region).width == 100)
-        #expect(runtime.canvas.get(50, 50).red > 0.99)
-        #expect(runtime.canvas.get(150, 150).red < 0.01)
+        #expect(runtime.canvas.get(50, 50).premultipliedRed > 0.99)
+        #expect(runtime.canvas.get(150, 150).premultipliedRed < 0.01)
 
         try runtime.advance()
-        #expect(runtime.canvas.get(50, 50).green > 0.99, "検査の前提: 2 枚目が描かれていない")
-        #expect(shot.get(50, 50).red > 0.99 && shot.get(50, 50).green < 0.01)
+        #expect(runtime.canvas.get(50, 50).premultipliedGreen > 0.99, "検査の前提: 2 枚目が描かれていない")
+        #expect(shot.get(50, 50).premultipliedRed > 0.99 && shot.get(50, 50).premultipliedGreen < 0.01)
     }
 }
 

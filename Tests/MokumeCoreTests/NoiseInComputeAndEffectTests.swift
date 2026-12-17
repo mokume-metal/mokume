@@ -228,7 +228,7 @@ struct NoiseInComputeAndEffectTests {
             canvas.background(.linear(red: 0, green: 0, blue: 0))
             apply(canvas, shader)
         }
-        return canvas.get(4, 4).red
+        return canvas.get(4, 4).premultipliedRed
     }
 
     @Test(

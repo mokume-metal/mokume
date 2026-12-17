@@ -100,7 +100,7 @@ struct ScenesAndLooksTests {
             let (before, after) = (looks[index - 1], looks[index])
             #expect(abs(after.radius - before.radius) <= radiusLimit, "radius \(index)")
             #expect(Self.angleStep(before.heading, after.heading) <= headingLimit, "heading \(index)")
-            #expect(abs(after.tint.red - before.tint.red) <= redLimit, "red \(index)")
+            #expect(abs(after.tint.premultipliedRed - before.tint.premultipliedRed) <= redLimit, "red \(index)")
         }
 
         // 切り替えた枚そのもの (3 を押した枚) は、前の枚と同じ値から始まる

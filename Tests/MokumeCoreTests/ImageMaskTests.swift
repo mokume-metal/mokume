@@ -21,7 +21,7 @@ struct MaskLevelTests {
         let gray = Color.display(red: 0.5, green: 0.5, blue: 0.5)
         #expect(abs(Image.maskLevel(gray) - 0.5) < 0.001)
         // 表示で中間の灰色は、線形の成分では約 0.214 (線形の成分で読んではいない)
-        #expect(abs(gray.red - 0.214) < 0.01)
+        #expect(abs(gray.premultipliedRed - 0.214) < 0.01)
         // 線形の 0.5 の灰色は、表示では中間より明るい
         #expect(Image.maskLevel(.linear(red: 0.5, green: 0.5, blue: 0.5)) > 0.7)
     }
@@ -53,8 +53,8 @@ struct ImageMaskTests {
     }
 
     private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
-            && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance
+            && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
 
     private func saying<T>(_ body: () throws -> T) rethrows -> (value: T, lines: [String]) {
@@ -96,7 +96,7 @@ struct ImageMaskTests {
         let quarter = a.get(1, 0)
         #expect(abs(quarter.alpha - 0.25) < 0.002, "\(quarter)")
         // 乗算を戻した色は元と同じ (0.3 / 0.5 = 0.6)
-        #expect(abs(quarter.red / quarter.alpha - 0.6) < 0.01 && abs(quarter.green / quarter.alpha - 0.2) < 0.01)
+        #expect(abs(quarter.premultipliedRed / quarter.alpha - 0.6) < 0.01 && abs(quarter.premultipliedGreen / quarter.alpha - 0.2) < 0.01)
     }
 
     @Test("大きさの違うマスクでは何も変えず、理由を 1 度だけ警告する")

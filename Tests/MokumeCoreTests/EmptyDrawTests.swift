@@ -64,7 +64,7 @@ struct EmptyDrawTests {
         try canvas.draw { canvas.background(red) }
         #expect(gpu.submissionCount > submissions, "背景だけの draw が投入されていない")
         let pixel = canvas.get(2, 2)
-        #expect(pixel.red > 0.9 && pixel.green < 0.1, "背景が塗られていない: \(pixel)")
+        #expect(pixel.premultipliedRed > 0.9 && pixel.premultipliedGreen < 0.1, "背景が塗られていない: \(pixel)")
     }
 
     @Test("書き込んだ画素だけの draw は、仕事として投入し、画素を面へ戻す")
@@ -218,7 +218,7 @@ struct EmptyDrawTests {
             canvas.shape(plane, at: [Placement(x: 80, y: 80, z: -20, fill: blue)])
         }
         let overlap = canvas.get(70, 70)
-        #expect(overlap.red > 0.4 && overlap.blue < 0.1, "引き継ぐ奥行きが失われ、奥の青が手前の赤を覆った: \(overlap)")
+        #expect(overlap.premultipliedRed > 0.4 && overlap.premultipliedBlue < 0.1, "引き継ぐ奥行きが失われ、奥の青が手前の赤を覆った: \(overlap)")
     }
 
     @Test("フレームの途中で省かれる描き切りは、途中の描き切りが持ち越した落とす側を保つ")
@@ -271,7 +271,7 @@ struct EmptyDrawTests {
         // 次のフレームの最初のパスが、引き継いだ奥行きを読む
         try canvas.draw { canvas.shape(plane, at: [Placement(x: 80, y: 80, z: -20, fill: blue)]) }
         let overlap = canvas.get(70, 70)
-        #expect(overlap.red > 0.4 && overlap.blue < 0.1, "奥行きの引き継ぎが失われた: \(overlap)")
+        #expect(overlap.premultipliedRed > 0.4 && overlap.premultipliedBlue < 0.1, "奥行きの引き継ぎが失われた: \(overlap)")
     }
 
     @Test("画素を読む draw は、読み戻しを投入する")

@@ -377,7 +377,7 @@ struct FormShapeTests {
                 return try canvas.target.readPixels()
             }
             func gap(_ p: Color, _ q: Color) -> Float {
-                max(abs(p.red - q.red), abs(p.green - q.green), abs(p.blue - q.blue), abs(p.alpha - q.alpha))
+                max(abs(p.premultipliedRed - q.premultipliedRed), abs(p.premultipliedGreen - q.premultipliedGreen), abs(p.premultipliedBlue - q.premultipliedBlue), abs(p.alpha - q.alpha))
             }
             // 帯に丸ごと入る画素: 輪郭だけを不透明な白で重ねた被覆率がちょうど 1
             let band: PixelBuffer = try {
@@ -392,7 +392,7 @@ struct FormShapeTests {
                 return try canvas.target.readPixels()
             }()
             let inBand = (0..<band.height).flatMap { y in
-                (0..<band.width).compactMap { x in band[x, y].red >= 1 ? (x, y) : nil }
+                (0..<band.width).compactMap { x in band[x, y].premultipliedRed >= 1 ? (x, y) : nil }
             }
             #expect(inBand.count > 100, "\(shape.name): 帯に丸ごと入る画素が少ない (\(inBand.count))")
             let once = try render(.once, strokeAlpha: strokeAlpha)
@@ -416,7 +416,7 @@ struct FormShapeTests {
                 let inner = once[26, 48]
                 #expect(abs(inner.alpha - strokeAlpha / 255) <= 1.0 / 255, "(26, 48) の α: \(inner.alpha)")
                 #expect(
-                    inner.blue <= strokeColor(strokeAlpha).blue + 1.0 / 255,
+                    inner.premultipliedBlue <= strokeColor(strokeAlpha).premultipliedBlue + 1.0 / 255,
                     "(26, 48) に塗りが透けている: \(inner)")
             }
         }
@@ -450,7 +450,7 @@ struct FormShapeTests {
 
         /// 画素 (x, y) の塗り `f`・帯 `s`・重なり `o`
         func at(_ x: Int, _ y: Int) -> (f: Float, s: Float, o: Float) {
-            let (f, outer, inner) = (fills[x, y].red, outers[x, y].red, inners[x, y].red)
+            let (f, outer, inner) = (fills[x, y].premultipliedRed, outers[x, y].premultipliedRed, inners[x, y].premultipliedRed)
             return (f, max(0, outer - inner), max(0, min(f, outer) - min(f, inner)))
         }
 
@@ -470,7 +470,7 @@ struct FormShapeTests {
         var bandMismatchCount: Int {
             var count = 0
             for y in 0..<fills.height {
-                for x in 0..<fills.width where abs(at(x, y).s - strokes[x, y].red) > 1.0 / 255 {
+                for x in 0..<fills.width where abs(at(x, y).s - strokes[x, y].premultipliedRed) > 1.0 / 255 {
                     count += 1
                 }
             }
@@ -541,8 +541,8 @@ struct FormShapeTests {
         func placed(_ color: Color) -> Color {
             guard let tint else { return color }
             return Color(
-                premultipliedRed: color.red * tint.red, green: color.green * tint.green,
-                blue: color.blue * tint.blue, alpha: color.alpha * tint.alpha)
+                premultipliedRed: color.premultipliedRed * tint.premultipliedRed, green: color.premultipliedGreen * tint.premultipliedGreen,
+                blue: color.premultipliedBlue * tint.premultipliedBlue, alpha: color.alpha * tint.alpha)
         }
         let (fillPlaced, strokePlaced) = (placed(fillColor), placed(strokeColor))
         for rect in Self.edgeRects {
@@ -576,15 +576,15 @@ struct FormShapeTests {
                     // どちらでもない面積には下地が残る (#3111)。透明な地では 0
                     let rest = onGround ? max(0, 1 - (f + s - o)) : 0
                     let expected = [
-                        strokePlaced.red * s + fillPlaced.red * (f - o) + ground.red * rest,
-                        strokePlaced.green * s + fillPlaced.green * (f - o) + ground.green * rest,
-                        strokePlaced.blue * s + fillPlaced.blue * (f - o) + ground.blue * rest,
+                        strokePlaced.premultipliedRed * s + fillPlaced.premultipliedRed * (f - o) + ground.premultipliedRed * rest,
+                        strokePlaced.premultipliedGreen * s + fillPlaced.premultipliedGreen * (f - o) + ground.premultipliedGreen * rest,
+                        strokePlaced.premultipliedBlue * s + fillPlaced.premultipliedBlue * (f - o) + ground.premultipliedBlue * rest,
                         strokePlaced.alpha * s + fillPlaced.alpha * (f - o) + ground.alpha * rest,
                     ]
                     let actual = once[x, y]
                     let gap = max(
-                        abs(actual.red - expected[0]), abs(actual.green - expected[1]),
-                        abs(actual.blue - expected[2]), abs(actual.alpha - expected[3]))
+                        abs(actual.premultipliedRed - expected[0]), abs(actual.premultipliedGreen - expected[1]),
+                        abs(actual.premultipliedBlue - expected[2]), abs(actual.alpha - expected[3]))
                     if gap > 1.0 / 255 { differing += 1 }
                     if gap > worst.gap { worst = (gap, x, y, f, s) }
                 }
@@ -639,7 +639,7 @@ struct FormShapeTests {
         let blended = try render(.blend)
         func near(_ a: Color, _ b: Color) -> Bool {
             max(
-                abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue),
+                abs(a.premultipliedRed - b.premultipliedRed), abs(a.premultipliedGreen - b.premultipliedGreen), abs(a.premultipliedBlue - b.premultipliedBlue),
                 abs(a.alpha - b.alpha)) <= 1.0 / 255
         }
         // 下地と色は、描き場所を通した値で読む (8 ビットの丸めを避ける)。(2, 2) は形の外に取ってある
@@ -692,21 +692,21 @@ struct FormShapeTests {
         var differing = 0
         for y in 0..<punched.height {
             for x in 0..<punched.width {
-                let c = areas[x, y].red
+                let c = areas[x, y].premultipliedRed
                 if c > 0.05 && c < 0.95 { edge += 1 }
-                let want = [ground.red, ground.green, ground.blue, ground.alpha].map { $0 * (1 - c) }
+                let want = [ground.premultipliedRed, ground.premultipliedGreen, ground.premultipliedBlue, ground.alpha].map { $0 * (1 - c) }
                 let got = punched[x, y]
                 let gap = max(
-                    abs(got.red - want[0]), abs(got.green - want[1]), abs(got.blue - want[2]),
+                    abs(got.premultipliedRed - want[0]), abs(got.premultipliedGreen - want[1]), abs(got.premultipliedBlue - want[2]),
                     abs(got.alpha - want[3]))
                 if gap > 1.0 / 255 { differing += 1 }
             }
         }
         #expect(edge > 40, "縁の画素が少ない (\(edge))")
         #expect(differing == 0, "\(differing) 画素が (1 − c)·下地と違う")
-        #expect(punched[41, 47].alpha == 0 && punched[41, 47].red == 0, "中は透明")
+        #expect(punched[41, 47].alpha == 0 && punched[41, 47].premultipliedRed == 0, "中は透明")
         #expect(
-            abs(punched[2, 2].red - ground.red) <= 1.0 / 255 && punched[2, 2].alpha == 1,
+            abs(punched[2, 2].premultipliedRed - ground.premultipliedRed) <= 1.0 / 255 && punched[2, 2].alpha == 1,
             "形の外は下地のまま")
     }
 
@@ -762,7 +762,7 @@ struct FormShapeTests {
             return (pixels[48, 48], pixels[20, 48], pixels[12, 48], pixels[2, 2])
         }()
         func components(_ color: Color) -> SIMD4<Float> {
-            SIMD4(color.red, color.green, color.blue, color.alpha)
+            SIMD4(color.premultipliedRed, color.premultipliedGreen, color.premultipliedBlue, color.alpha)
         }
         for rect in Self.edgeRects {
             let areas = try rectAreas(rect)
@@ -890,14 +890,14 @@ struct FormShapeTests {
             var worst = (gap: Float(0), x: 0, y: 0)
             for y in 0..<once.height {
                 for x in 0..<once.width {
-                    let (f, s) = (fills[x, y].red, strokes[x, y].red)
+                    let (f, s) = (fills[x, y].premultipliedRed, strokes[x, y].premultipliedRed)
                     let whole = (f == 0 || f == 1) && (s == 0 || s == 1)
                     guard comparesEdges || whole else { continue }
                     if s == 1 { inBand += 1 }
                     let (p, q) = (once[x, y], split[x, y])
                     let gap = max(
-                        abs(p.red - q.red), abs(p.green - q.green),
-                        abs(p.blue - q.blue), abs(p.alpha - q.alpha))
+                        abs(p.premultipliedRed - q.premultipliedRed), abs(p.premultipliedGreen - q.premultipliedGreen),
+                        abs(p.premultipliedBlue - q.premultipliedBlue), abs(p.alpha - q.alpha))
                     if gap > 1.0 / 255 { differing += 1 }
                     if gap > worst.gap { worst = (gap, x, y) }
                 }
@@ -2955,9 +2955,9 @@ struct FormShapeTests {
             let expected = Float(index + 1) / Float(count + 1)
             let pixel = canvas.get(index * 8 + 4, 40)
             #expect(
-                abs(pixel.red - expected) < 0.01,
-                "\(index) 番目の立体の赤 \(pixel.red) が値 \(expected) と合わない")
-            #expect(canvas.get(index * 8 + 4, 12).blue > 0.9, "\(index) 番目の円が出ていない")
+                abs(pixel.premultipliedRed - expected) < 0.01,
+                "\(index) 番目の立体の赤 \(pixel.premultipliedRed) が値 \(expected) と合わない")
+            #expect(canvas.get(index * 8 + 4, 12).premultipliedBlue > 0.9, "\(index) 番目の円が出ていない")
         }
     }
 }

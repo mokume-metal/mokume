@@ -44,7 +44,7 @@ struct OutputScaleGraphicsTests {
     ) -> (minX: Int, minY: Int, maxX: Int, maxY: Int, count: Int)? {
         var bounds = (minX: Int.max, minY: Int.max, maxX: -1, maxY: -1, count: 0)
         for y in 0..<buffer.height {
-            for x in 0..<buffer.width where buffer[x, y].red > 0.5 {
+            for x in 0..<buffer.width where buffer[x, y].premultipliedRed > 0.5 {
                 bounds.minX = min(bounds.minX, x)
                 bounds.maxX = max(bounds.maxX, x)
                 bounds.minY = min(bounds.minY, y)
@@ -88,7 +88,7 @@ struct OutputScaleGraphicsTests {
             }
             let pixels = try graphics.output.readPixels()
             var sum: Float = 0
-            for y in 0..<pixels.height { sum += pixels[30 * scale, y].red }
+            for y in 0..<pixels.height { sum += pixels[30 * scale, y].premultipliedRed }
             return (sum, graphics)
         }
         let one = try crossing(scale: 1)
@@ -96,14 +96,14 @@ struct OutputScaleGraphicsTests {
         #expect(abs(one.sum - 2) < 0.2, "倍率 1 の線の太さ: \(one.sum)")
         #expect(abs(scaled.sum - Float(2 * factor)) < 0.2, "倍率 \(factor) の線の太さ: \(scaled.sum)")
         // get / set は実際の画素 (倍率 N の線の中心 y = 64N は、線の上)
-        #expect(scaled.graphics.get(30 * factor, 64 * factor).red > 0.5)
-        #expect(scaled.graphics.get(30 * factor, 20 * factor).red < 0.01)
+        #expect(scaled.graphics.get(30 * factor, 64 * factor).premultipliedRed > 0.5)
+        #expect(scaled.graphics.get(30 * factor, 20 * factor).premultipliedRed < 0.01)
         let last = factor * 128 - 1
         try Self.draw(on: scaled.graphics) {
             scaled.graphics.set(last, last, .linear(red: 1, green: 0, blue: 0))
         }
-        #expect(scaled.graphics.get(last, last).red == 1)
-        #expect(scaled.graphics.get(last - 1, last).red < 0.01)
+        #expect(scaled.graphics.get(last, last).premultipliedRed == 1)
+        #expect(scaled.graphics.get(last - 1, last).premultipliedRed < 0.01)
     }
 
     // MARK: - 置く (完了条件 2)
@@ -212,8 +212,8 @@ struct OutputScaleGraphicsTests {
             canvas.endShape(.close)
         }
         let left = canvas.get(16 * factor, 32 * factor), right = canvas.get(48 * factor, 32 * factor)
-        #expect(left.red > 0.9 && left.green < 0.1, "左半分は赤: \(left)")
-        #expect(right.green > 0.9 && right.red < 0.1, "右半分は緑: \(right)")
+        #expect(left.premultipliedRed > 0.9 && left.premultipliedGreen < 0.1, "左半分は赤: \(left)")
+        #expect(right.premultipliedGreen > 0.9 && right.premultipliedRed < 0.1, "右半分は緑: \(right)")
     }
 
     /// 断片の面に渡した描き場所は、倍率 N の画素の描き場所をそのまま標本にする (大きさは読まない)。
@@ -235,8 +235,8 @@ struct OutputScaleGraphicsTests {
             canvas.rect(0, 0, 64, 64)
         }
         let left = canvas.get(16 * factor, 32 * factor), right = canvas.get(48 * factor, 32 * factor)
-        #expect(left.red > 0.9 && left.green < 0.1, "左半分は赤: \(left)")
-        #expect(right.green > 0.9 && right.red < 0.1, "右半分は緑: \(right)")
+        #expect(left.premultipliedRed > 0.9 && left.premultipliedGreen < 0.1, "左半分は赤: \(left)")
+        #expect(right.premultipliedGreen > 0.9 && right.premultipliedRed < 0.1, "右半分は緑: \(right)")
     }
 
     /// 走っているスケッチの `draw(into:)` の中で描いた描き場所も、倍率の画素で刻まれ、`image` が座標で置く。
@@ -248,13 +248,13 @@ struct OutputScaleGraphicsTests {
         let pixels = try runtime.target.readPixels()
         #expect(pixels.width == 64 * factor)
         // 左半分 (赤い四角) は座標 (0..32)。右半分は暗く、白い線 (太さ 2) だけが横切る
-        #expect(pixels[16 * factor, 10 * factor].red > 0.9)
-        #expect(pixels[48 * factor, 10 * factor].red < 0.01)
+        #expect(pixels[16 * factor, 10 * factor].premultipliedRed > 0.9)
+        #expect(pixels[48 * factor, 10 * factor].premultipliedRed < 0.01)
         var crossing: Float = 0
-        for y in 0..<pixels.height { crossing += pixels[48 * factor, y].red }
+        for y in 0..<pixels.height { crossing += pixels[48 * factor, y].premultipliedRed }
         #expect(abs(crossing - Float(2 * factor)) < 0.3, "線の太さ: \(crossing)")
         // 赤い四角の右端は座標 32 の画素の境目
-        #expect(pixels[32 * factor - 1, 10 * factor].red > 0.9 && pixels[32 * factor, 10 * factor].red < 0.1)
+        #expect(pixels[32 * factor - 1, 10 * factor].premultipliedRed > 0.9 && pixels[32 * factor, 10 * factor].premultipliedRed < 0.1)
     }
 
     // MARK: - 上限 (完了条件 5)

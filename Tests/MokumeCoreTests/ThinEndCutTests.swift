@@ -98,7 +98,7 @@ struct ThinEndCutRenderTests {
         let pixels = try canvas.target.readPixels()
         var total = 0.0
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width { total += Double(pixels[x, y].red) }
+            for x in 0..<pixels.width { total += Double(pixels[x, y].premultipliedRed) }
         }
         return total
     }
@@ -280,7 +280,7 @@ struct ThinEndCutRenderTests {
             let reference = try direct(dy: dy)
             var worst: Float = 0
             for y in 0..<reference.height {
-                for x in 0..<reference.width { worst = max(worst, abs(placed[x, y].red - reference[x, y].red)) }
+                for x in 0..<reference.width { worst = max(worst, abs(placed[x, y].premultipliedRed - reference[x, y].premultipliedRed)) }
             }
             // 8 bit の 2 段まで (被覆を運ぶ値の丸め)
             if worst > 2 / 255 { broken.append("dy \(dy): 画素の差 \(worst)") }
@@ -329,7 +329,7 @@ struct ThinEndCutRenderTests {
         let shader = try canvas.makeShader("float4 paint(Fragment in, Values values) { return in.color; }")
         func total(_ pixels: PixelBuffer) -> Double {
             var sum = 0.0
-            for y in 0..<pixels.height { for x in 0..<pixels.width { sum += Double(pixels[x, y].red) } }
+            for y in 0..<pixels.height { for x in 0..<pixels.width { sum += Double(pixels[x, y].premultipliedRed) } }
             return sum
         }
         var rebuilt = 0

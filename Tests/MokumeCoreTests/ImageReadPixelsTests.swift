@@ -52,7 +52,7 @@ struct ImageReadPixelsTests {
                 #expect(buffer[x, y] == picture.get(x, y), "(\(x), \(y)) の添字")
             }
         }
-        #expect(buffer[1, 1].red == 2.5)
+        #expect(buffer[1, 1].premultipliedRed == 2.5)
     }
 
     @Test("幅と高さが違う絵でも、行優先・左上原点で並ぶ (行と列を取り違えない)")

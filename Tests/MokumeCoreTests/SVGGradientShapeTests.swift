@@ -46,11 +46,11 @@ struct SVGGradientShapeTests {
     private static let red = Color.display(red: 1, green: 0, blue: 0)
 
     /// 赤寄り (赤が `red` の 85% より上・青 < 0.15) か。
-    private func isReddish(_ pixel: Color) -> Bool { pixel.red > Self.red.red * 0.85 && pixel.blue < 0.15 }
+    private func isReddish(_ pixel: Color) -> Bool { pixel.premultipliedRed > Self.red.premultipliedRed * 0.85 && pixel.premultipliedBlue < 0.15 }
     /// 青寄り (青 > 0.8・赤 < 0.15) か。
-    private func isBluish(_ pixel: Color) -> Bool { pixel.blue > 0.8 && pixel.red < 0.15 }
+    private func isBluish(_ pixel: Color) -> Bool { pixel.premultipliedBlue > 0.8 && pixel.premultipliedRed < 0.15 }
     /// 赤と青を半分ずつ混ぜた所か (線形の空間で混ぜる)。
-    private func isHalfway(_ pixel: Color) -> Bool { abs(pixel.red - Self.red.red / 2) < 0.04 }
+    private func isHalfway(_ pixel: Color) -> Bool { abs(pixel.premultipliedRed - Self.red.premultipliedRed / 2) < 0.04 }
 
     // MARK: - 条件 4・5
 
@@ -86,7 +86,7 @@ struct SVGGradientShapeTests {
         #expect(isBluish(pixels[216, 80]), "横の縁の手前: \(pixels[216, 80])")
         #expect(isBluish(pixels[120, 118]), "縦の縁の手前: \(pixels[120, 118])")
         // 縦の 20 画素は、横の 50 画素と同じ位置 (半分)
-        #expect(abs(pixels[120, 100].red - pixels[170, 80].red) < 0.05, "\(pixels[120, 100]) / \(pixels[170, 80])")
+        #expect(abs(pixels[120, 100].premultipliedRed - pixels[170, 80].premultipliedRed) < 0.05, "\(pixels[120, 100]) / \(pixels[170, 80])")
     }
 
     // MARK: - 条件 6・7・8
@@ -97,7 +97,7 @@ struct SVGGradientShapeTests {
             "<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='40'>\(Self.stops)</linearGradient>"
                 + "<rect width='80' height='50' fill='url(#g)'/>")
         #expect(isReddish(pixels[1, 25]), "\(pixels[1, 25])")
-        #expect(pixels[60, 25] == pixels[79, 25] && pixels[60, 25].red < 0.001, "端の外は最後の色: \(pixels[60, 25])")
+        #expect(pixels[60, 25] == pixels[79, 25] && pixels[60, 25].premultipliedRed < 0.001, "端の外は最後の色: \(pixels[60, 25])")
         #expect(isHalfway(pixels[20, 25]), "x = 20 で半分: \(pixels[20, 25])")
     }
 
@@ -108,7 +108,7 @@ struct SVGGradientShapeTests {
                 + "<rect width='80' height='50' fill='url(#g)'/>")
         #expect(isReddish(pixels[40, 1]), "上: \(pixels[40, 1])")
         #expect(isBluish(pixels[40, 48]), "下: \(pixels[40, 48])")
-        #expect(abs(pixels[2, 25].red - pixels[77, 25].red) < 0.02, "左右には変わらない")
+        #expect(abs(pixels[2, 25].premultipliedRed - pixels[77, 25].premultipliedRed) < 0.02, "左右には変わらない")
     }
 
     @Test("href (条件 8): 区切りを持たない勾配が、xlink:href で指した勾配の色で塗る")
@@ -208,7 +208,7 @@ struct SVGGradientShapeTests {
                 + "<rect width='60' height='30' fill='url(#u)'/></svg>")
         #expect(isReddish(pixels[1, 110]), "\(pixels[1, 110])")
         #expect(isHalfway(pixels[30, 110]), "内側の 15 (外の 30) で半分: \(pixels[30, 110])")
-        #expect(pixels[90, 110].red < 0.001 && pixels[90, 110].blue > 0.8, "外の 60 より右は最後の色: \(pixels[90, 110])")
+        #expect(pixels[90, 110].premultipliedRed < 0.001 && pixels[90, 110].premultipliedBlue > 0.8, "外の 60 より右は最後の色: \(pixels[90, 110])")
     }
 
     @Test("勾配の要素の後ろの色の要素は、勾配が外れて色一色で出る")
@@ -218,7 +218,7 @@ struct SVGGradientShapeTests {
                 + "<rect x='100' width='60' height='50' fill='red'/>")
         #expect(pixels[102, 25] == pixels[157, 25], "\(pixels[102, 25]) / \(pixels[157, 25])")
         #expect(
-            abs(pixels[130, 25].red - Self.red.red) < 0.01 && abs(pixels[130, 25].blue - Self.red.blue) < 0.005,
+            abs(pixels[130, 25].premultipliedRed - Self.red.premultipliedRed) < 0.01 && abs(pixels[130, 25].premultipliedBlue - Self.red.premultipliedBlue) < 0.005,
             "SVG の red のまま: \(pixels[130, 25])")
     }
 
@@ -230,6 +230,6 @@ struct SVGGradientShapeTests {
         #expect(isReddish(pixels[1, 25]), "\(pixels[1, 25])")
         #expect(isBluish(pixels[98, 25]), "\(pixels[98, 25])")
         #expect(pixels[50, 25].alpha == 0, "部分パスの間は塗らない")
-        #expect(pixels[38, 25].red > pixels[62, 25].red, "左の部分パスの右端は、右の左端より赤い")
+        #expect(pixels[38, 25].premultipliedRed > pixels[62, 25].premultipliedRed, "左の部分パスの右端は、右の左端より赤い")
     }
 }

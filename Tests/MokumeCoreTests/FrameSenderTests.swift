@@ -105,7 +105,7 @@ struct FrameSenderTests {
         let last = try #require(frames.last)
         let surface = receiver.surfaces[Int(last.slot)]
         let actual = ModelReceiver.pixel(of: surface, x: 8, y: 4)
-        #expect(actual == [expected.red, expected.green, expected.blue, expected.alpha])
+        #expect(actual == [expected.premultipliedRed, expected.premultipliedGreen, expected.premultipliedBlue, expected.alpha])
         #expect(actual[0] > 1, "1.0 を超える値が残っていない: \(actual)")
 
         func attribute(_ name: String) -> Any? { IOSurfaceCopyValue(surface, name as CFString) }

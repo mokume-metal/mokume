@@ -29,7 +29,7 @@ struct EffectSurfaceExchangeTests {
     private static func isVignetted(_ pixels: PixelBuffer) -> Bool {
         let corner = pixels[2, 2]
         let centre = pixels[pixels.width / 2, pixels.height / 2]
-        return corner.red < centre.red * 0.8
+        return corner.premultipliedRed < centre.premultipliedRed * 0.8
     }
 
     /// 積んである投入の結末がすべて届くまで待つ。
@@ -205,7 +205,7 @@ struct EffectSurfaceExchangeTests {
         #expect(canvas.effectRestoreBarriersEncoded == 1, "重ね段の書き込みを待つ仕掛けを積んでいない")
         let pixels = try canvas.output.readPixels()
         let kept = pixels[80, 80]
-        #expect(kept.red > 0.99 && kept.green < 0.01 && kept.blue < 0.01, "書いた画素が次のフレームへ残っていない")
+        #expect(kept.premultipliedRed > 0.99 && kept.premultipliedGreen < 0.01 && kept.premultipliedBlue < 0.01, "書いた画素が次のフレームへ残っていない")
     }
 
     // MARK: - 打ち切られた投入の取り消し (反証 4・5)

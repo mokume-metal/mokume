@@ -28,7 +28,7 @@ struct HeadlessRunTests {
         // 押す前は赤 (作業空間の値)、押した後は青 (表示に変換した値)。作業空間は sRGB の原色を
         // そのまま (1, 0, 0) には持たないので、どちらの成分が勝つかで読む
         let red = reading.before[16, 16]
-        #expect(red.red > red.blue + 0.5, "押す前の絵が赤でない: \(red)")
+        #expect(red.premultipliedRed > red.premultipliedBlue + 0.5, "押す前の絵が赤でない: \(red)")
         let blue = reading.after[16, 16]
         #expect(Int(blue.blue) > Int(blue.red) + 128, "押した後の絵が青でない: \(blue)")
         #expect(reading.pngBytes > 0)

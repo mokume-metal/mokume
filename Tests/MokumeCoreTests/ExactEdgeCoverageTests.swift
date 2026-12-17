@@ -79,7 +79,7 @@ struct ExactEdgeCoverageTests {
     private static func total(_ pixels: PixelBuffer) -> Double {
         var sum = 0.0
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width { sum += Double(pixels[x, y].red) }
+            for x in 0..<pixels.width { sum += Double(pixels[x, y].premultipliedRed) }
         }
         return sum
     }
@@ -423,10 +423,10 @@ struct ExactEdgeCoverageTests {
         var at = ""
         for y in 0..<base.height {
             for x in 0..<base.width {
-                let diff = abs(base[x, y].red - turned[x, y].red)
+                let diff = abs(base[x, y].premultipliedRed - turned[x, y].premultipliedRed)
                 if diff > worst {
                     worst = diff
-                    at = "(\(x), \(y)): \(base[x, y].red) → \(turned[x, y].red)"
+                    at = "(\(x), \(y)): \(base[x, y].premultipliedRed) → \(turned[x, y].premultipliedRed)"
                 }
             }
         }
@@ -459,8 +459,8 @@ struct ExactEdgeCoverageTests {
                     let d = simd_abs(SIMD2(Float(x) + 0.5, Float(y) + 0.5) - center)
                     // 外縁の角の領域は、折れ目の形で値が違ってよい
                     if d.x > half.x - 3 && d.y > half.y - 3 { continue }
-                    if abs(miter[x, y].red - other[x, y].red) > 1e-5 {
-                        moved.append("\(join) (\(x), \(y)): \(miter[x, y].red) → \(other[x, y].red)")
+                    if abs(miter[x, y].premultipliedRed - other[x, y].premultipliedRed) > 1e-5 {
+                        moved.append("\(join) (\(x), \(y)): \(miter[x, y].premultipliedRed) → \(other[x, y].premultipliedRed)")
                     }
                 }
             }
@@ -492,8 +492,8 @@ struct ExactEdgeCoverageTests {
                     let d = simd_abs(SIMD2(Float(x) + 0.5, Float(y) + 0.5) - centre)
                     // 角の領域 (縮めた箱の角の外 ± 帯の幅) は比べない
                     if d.x > half.x - 12 - 4 && d.y > half.y - 12 - 4 { continue }
-                    if abs(sharp[x, y].red - round[x, y].red) > 1e-5 {
-                        displaced.append("(\(x), \(y)): \(sharp[x, y].red) → \(round[x, y].red)")
+                    if abs(sharp[x, y].premultipliedRed - round[x, y].premultipliedRed) > 1e-5 {
+                        displaced.append("(\(x), \(y)): \(sharp[x, y].premultipliedRed) → \(round[x, y].premultipliedRed)")
                     }
                 }
             }
@@ -535,10 +535,10 @@ struct ExactEdgeCoverageTests {
                     if abs(abs(u) - half) < 1.5 && abs(abs(v) - half) < 1.5 { continue }
                     if abs(u) > half + 1.5 || abs(v) > half + 1.5 { continue }
                     let exact = CoverageReference.sampledArea(x, y, samples: 64, inside: inside)
-                    let diff = abs(pixels[x, y].red - exact)
+                    let diff = abs(pixels[x, y].premultipliedRed - exact)
                     if diff > worst {
                         worst = diff
-                        where_ = "(\(x), \(y)) ずらし \(offset): 値 \(pixels[x, y].red)・面積 \(exact)"
+                        where_ = "(\(x), \(y)) ずらし \(offset): 値 \(pixels[x, y].premultipliedRed)・面積 \(exact)"
                     }
                 }
             }
@@ -565,10 +565,10 @@ struct ExactEdgeCoverageTests {
                 let center = SIMD2(Float(x) + 0.5, Float(y) + 0.5)
                 if skipping.contains(where: { simd_distance($0 + shift, center) < 2.2 }) { continue }
                 let exact = CoverageReference.sampledArea(x, y) { inside($0 - shift) }
-                let diff = abs(pixels[x, y].red - exact)
+                let diff = abs(pixels[x, y].premultipliedRed - exact)
                 if diff > worst {
                     worst = diff
-                    at = "(\(x), \(y)): 値 \(pixels[x, y].red)・面積 \(exact)"
+                    at = "(\(x), \(y)): 値 \(pixels[x, y].premultipliedRed)・面積 \(exact)"
                 }
             }
         }

@@ -188,7 +188,7 @@ final class ColorAndScale: Sketch {
         func rounded(_ value: Float) -> Int { Int(value.rounded()) }
         return [
             "rgb \(rounded(red(sample))) \(rounded(green(sample))) \(rounded(blue(sample)))",
-            "a \(rounded(alpha(sample)))",
+            "a \(rounded(sample.alpha255))",
             "hsb \(rounded(hue(sample))) \(rounded(saturation(sample))) \(rounded(brightness(sample)))",
         ]
     }

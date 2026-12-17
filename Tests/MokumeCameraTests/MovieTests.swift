@@ -963,9 +963,9 @@ struct MovieTests {
         // 象限の中心の色 (作業空間の値): 左上は青、右上は赤
         func dominant(_ x: Int, _ y: Int) -> String {
             let c = pixels[y * 32 + x]
-            if min(c.red, c.green, c.blue) > 0.5 { return "white" }
-            if c.red > c.green, c.red > c.blue { return "red" }
-            if c.green > c.red, c.green > c.blue { return "green" }
+            if min(c.premultipliedRed, c.premultipliedGreen, c.premultipliedBlue) > 0.5 { return "white" }
+            if c.premultipliedRed > c.premultipliedGreen, c.premultipliedRed > c.premultipliedBlue { return "red" }
+            if c.premultipliedGreen > c.premultipliedRed, c.premultipliedGreen > c.premultipliedBlue { return "green" }
             return "blue"
         }
         #expect([dominant(8, 16), dominant(24, 16), dominant(8, 48), dominant(24, 48)] == ["blue", "red", "white", "green"])

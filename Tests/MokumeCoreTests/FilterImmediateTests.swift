@@ -411,7 +411,7 @@ struct FilterImmediateTests {
             #expect(result[2] == Color.transparent, "何も無い画素が塗られた")
         }
         // 光は本当に持っている (検査が空振りしていない): 0.02 の弱い光が 1 の光にならない
-        #expect(original[1].red < 0.1 && original[1].red > 0, "前提が崩れている: \(original[1])")
+        #expect(original[1].premultipliedRed < 0.1 && original[1].premultipliedRed > 0, "前提が崩れている: \(original[1])")
         #expect(original[1].alpha == 0)
     }
 
@@ -439,7 +439,7 @@ struct FilterImmediateTests {
                 let image = try thresholded(colors, level: Float(k) / 255)
                 var wrong: [Int] = []
                 // 乗算済みの色が半精度の正規数の下限 (約 6e-5) に近いほど暗く薄い画素は、丸めが幅を越えるので除く
-                for v in 0...255 where image[v, 0].alpha > 0 && colors[v].red >= 2e-4 {
+                for v in 0...255 where image[v, 0].alpha > 0 && colors[v].premultipliedRed >= 2e-4 {
                     if (image[v, 0].red == 255) != (v >= k) { wrong.append(v) }
                 }
                 #expect(wrong.isEmpty, "不透明度 \(alpha)・level \(k)/255 で白黒が違う灰: \(wrong.prefix(8))")
@@ -608,7 +608,7 @@ struct FilterImmediateTests {
         func draw() {
             background(0)
             guard let source, let effect else { return }
-            seen.append(source.filtered([.custom(effect)]).get(0, 0).red)
+            seen.append(source.filtered([.custom(effect)]).get(0, 0).premultipliedRed)
         }
     }
 
@@ -635,7 +635,7 @@ struct FilterImmediateTests {
         let timed = try canvas.makeEffect(
             "float4 effect(Pixel in, Values values) { return float4(float3(in.time * 10.0 + 0.25), 1.0); }")
         let result = source.filtered([.custom(timed)])
-        #expect(abs(result.get(0, 0).red - 0.25) < 0.01, "\(result.get(0, 0))")
+        #expect(abs(result.get(0, 0).premultipliedRed - 0.25) < 0.01, "\(result.get(0, 0))")
     }
 
     @Test("同じ大きさの別の絵・写しは作業の面を使い回し、大きさが違えば別の面になる。ライブラリは組み直さない")

@@ -89,7 +89,7 @@ struct FillCoverageTests {
         for y in 0..<pixels.height {
             for x in 0..<pixels.width where !skipping(x, y) {
                 let expected = reference[y * pixels.width + x]
-                let measured = Double(pixels[x, y].red)
+                let measured = Double(pixels[x, y].premultipliedRed)
                 let diff = measured - expected
                 let ratio = diff >= 0 ? diff / tolerance : -diff / darkTolerance
                 if ratio > worst {

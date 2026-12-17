@@ -291,7 +291,7 @@ struct ArcModeTests {
         var count = 0
         for y in 0..<pixels.height {
             for x in 0..<pixels.width {
-                let value = pixels[x, y].red
+                let value = pixels[x, y].premultipliedRed
                 if value > 0.05 && value < 0.95 { count += 1 }
             }
         }
@@ -300,7 +300,7 @@ struct ArcModeTests {
 
     private func ink(_ pixels: PixelBuffer) -> Double {
         var sum = 0.0
-        for y in 0..<pixels.height { for x in 0..<pixels.width { sum += Double(pixels[x, y].red) } }
+        for y in 0..<pixels.height { for x in 0..<pixels.width { sum += Double(pixels[x, y].premultipliedRed) } }
         return sum
     }
 
