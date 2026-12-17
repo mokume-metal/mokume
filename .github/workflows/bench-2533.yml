@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 mokume-metal
+# SPDX-License-Identifier: MIT
+#
+# #2533 の一時の計測 (使い捨ての Draft PR だけが持つ・merge しない)。入れる版 (perf/shape-at-placement-layers) と main を並べる。
+name: bench-2533 (使い捨て)
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+    paths: [.github/workflows/bench-2533.yml, scripts/bench-2533/**]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: [self-hosted, mokume-render]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: bash scripts/bench-2533/run.sh
+        env:
+          BENCH_MAIN_SHA: 56a26097f00de5e47b30dd02f060964bc8e80c88
+          BENCH_FINAL_SHA: 17870312a46b427f7550b445f8ab8401060af72e
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: bench-2533
+          path: bench-out/
+          if-no-files-found: ignore
+          retention-days: 14
