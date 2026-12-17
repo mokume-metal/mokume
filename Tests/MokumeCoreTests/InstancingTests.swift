@@ -569,16 +569,22 @@ struct InstancingTests {
         #expect(gap == 0, "形の中でまとめて置いた形を置いた絵が 1 つずつと \(gap) 画素違う")
     }
 
-    @Test("区間が複数の平面・距離関数の形は、置き場所ごとに区間の数だけ描く (1 つずつ置いたときと同じ回数)")
-    func flatRegionsDrawOncePerRegionAndPlacement() throws {
-        // **速さの代償を数で名乗る** (#2305 の決定 B)。前後を置き場所の順に守るため、区間が 2 つ以上で
-        // 平面・距離関数の区間を含む形は、置き場所ごとに区間を一巡して積む。平面と距離関数は列の種類が
-        // 違うので、切り替わるたびに列が閉じる。重ならない置き場所でも同じ数え方である
-        let placements = [Placement(x: 10, y: 10), Placement(x: 60, y: 10), Placement(x: 110, y: 10)]
-        let result = try togetherAndOneByOne(squareAndTriangle, at: placements)
-        #expect(result.togetherCalls == 2 * placements.count, "区間数 × 置き場所数で描いていない")
-        #expect(result.togetherCalls == result.oneByOneCalls, "1 つずつ置いたときと描く回数が違う")
-        #expect(differingPixels(result.together, result.oneByOne) == 0)
+    @Test("区間が複数の平面・距離関数の形は、重なりの層ごとに区間の数だけ描く (重ならなければ層 1 つ・重なれば置き場所ごと)")
+    func flatRegionsDrawOncePerRegionAndLayer() throws {
+        // **速さの代償を数で名乗る** (#2305 の決定 B・#2533)。前後を置き場所の順に守るため、区間が 2 つ以上で
+        // 平面・距離関数の区間を含む形は、置き場所を画面で重なりの層に分け、層ごとに区間を一巡して積む。平面と
+        // 距離関数は列の種類が違うので、切り替わるたびに列が閉じる
+        let apart = [Placement(x: 10, y: 10), Placement(x: 60, y: 10), Placement(x: 110, y: 10)]
+        let tiled = try togetherAndOneByOne(squareAndTriangle, at: apart)
+        #expect(tiled.togetherCalls == 2, "重ならない置き場所が 1 つの層に入っていない (区間数 × 層 1 で描いていない)")
+        #expect(tiled.oneByOneCalls == 2 * apart.count, "1 つずつ置いたときが区間数 × 置き場所数で描いていない")
+        #expect(differingPixels(tiled.together, tiled.oneByOne) == 0)
+
+        let stacked = [Placement(x: 10, y: 10), Placement(x: 20, y: 15), Placement(x: 30, y: 20)]
+        let piled = try togetherAndOneByOne(squareAndTriangle, at: stacked)
+        #expect(piled.togetherCalls == 2 * stacked.count, "重なる置き場所が別々の層に入っていない")
+        #expect(piled.togetherCalls == piled.oneByOneCalls, "すべて重なる置き場所で 1 つずつ置いたときと描く回数が違う")
+        #expect(differingPixels(piled.together, piled.oneByOne) == 0)
     }
 
     @Test("区間が 1 つの形はまとめて置いても描く回数が増えず、立体だけで区間が複数の形は置き場所ごとに区間の数だけ描く")
