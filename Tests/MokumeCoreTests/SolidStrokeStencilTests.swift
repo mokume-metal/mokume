@@ -32,7 +32,7 @@ import simd
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct SolidStrokeStencilTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 1 回だけ混ぜたときの赤 (線形)。`stroke(255, 0, 0, 128)` を黒地に 1 回 `blend` した値。
     private static let once: Float = 0.413
@@ -378,7 +378,7 @@ struct SolidStrokeStencilTests {
                 at: [
                     Placement(
                         x: 150, y: 150,
-                        fill: LinearRGBA(premultipliedRed: 0, green: 0, blue: veil, alpha: veil))
+                        fill: Color(premultipliedRed: 0, green: 0, blue: veil, alpha: veil))
                 ])
         }
         let pixels = try canvas.target.readPixels()

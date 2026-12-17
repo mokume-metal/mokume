@@ -48,14 +48,14 @@ extension SketchPart {
     ///   ときや、止まっている間の入力のコールバックで置いた光はどのフレームにも
     ///   属さないので、警告して無視される。
     // shot: 1 snippet=1d22246a image=c0cd4941abcb5738
-    public func ambientLight(_ color: LinearRGBA) { liveCanvas()?.ambientLight(color) }
+    public func ambientLight(_ color: Color) { liveCanvas()?.ambientLight(color) }
 
     /// 向きだけを持つ光を置く (無限に遠くから差す光)。
     ///
     /// 渡すのは**光が進む向き**である。縦軸は下向きなので、`(0, 1, 0)` が真上から
     /// 差す光になる。斜めの成分を入れると、陰の境目が左右どちらかへ寄る。
     ///
-    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(LinearRGBA)`` と同じ)。
+    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(Color)`` と同じ)。
     /// 素の数値で渡す同じ名前の API ``directionalLight(_:_:_:_:_:_:)`` は塗りと同じ 0–255 の
     /// 目盛りなので、そちらへ `0.72` のように渡すとほぼ光が無くなる。
     ///
@@ -93,7 +93,7 @@ extension SketchPart {
     ///
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
     // shot: 1 snippet=77beef0a image=a39f22343af63399
-    public func directionalLight(_ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
+    public func directionalLight(_ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         canvas.directionalLight(color, x, y, z)
@@ -101,7 +101,7 @@ extension SketchPart {
 
     /// 位置を持つ光を置く。面から光源へ向かう向きで明るさが決まる。
     ///
-    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(LinearRGBA)`` と同じ)。
+    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(Color)`` と同じ)。
     /// 素の数値で渡す同じ名前の API ``pointLight(_:_:_:_:_:_:)`` は塗りと同じ 0–255 の
     /// 目盛りなので、そちらへ `0.72` のように渡すとほぼ光が無くなる。
     ///
@@ -136,7 +136,7 @@ extension SketchPart {
     ///
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
     // shot: 1 snippet=d3da13b6 image=5580e116867d955b
-    public func pointLight(_ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
+    public func pointLight(_ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         canvas.pointLight(color, x, y, z)
@@ -144,7 +144,7 @@ extension SketchPart {
 
     /// 位置と向きと広がりを持つ光を置く。広がりの外へは当たらない。
     ///
-    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(LinearRGBA)`` と同じ)。
+    /// **色の目盛りは 0…1** で、明るさの倍率を兼ねる (``ambientLight(_:)-(Color)`` と同じ)。
     /// 素の数値で渡す同じ名前の API ``spotLight(_:_:_:_:_:_:_:_:_:angle:)`` は塗りと同じ 0–255 の
     /// 目盛りなので、そちらへ `0.72` のように渡すとほぼ光が無くなる。
     ///
@@ -222,7 +222,7 @@ extension SketchPart {
     // shot: 1 snippet=501de3b1 image=d44df847a91ad4b6
     // shot: 2 snippet=6842b8d1 image=049bb5de42056406
     public func spotLight(
-        _ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible,
+        _ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible,
         _ directionX: some ScalarConvertible, _ directionY: some ScalarConvertible, _ directionZ: some ScalarConvertible,
         angle: some ScalarConvertible = Float.pi / 6
     ) {
@@ -244,7 +244,7 @@ extension SketchPart {
     ///
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
     // shot: 参照 directionalLight(_:_:_:_:)
-    public func directionalLight(color: LinearRGBA, direction: Vector3) {
+    public func directionalLight(color: Color, direction: Vector3) {
         guard let canvas = liveCanvas() else { return }
         canvas.directionalLight(color: color, direction: direction)
     }
@@ -262,7 +262,7 @@ extension SketchPart {
     ///
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
     // shot: 参照 pointLight(_:_:_:_:)
-    public func pointLight(color: LinearRGBA, position: Vector3) {
+    public func pointLight(color: Color, position: Vector3) {
         guard let canvas = liveCanvas() else { return }
         canvas.pointLight(color: color, position: position)
     }
@@ -285,7 +285,7 @@ extension SketchPart {
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
     // shot: 参照 spotLight(_:_:_:_:_:_:_:angle:)
     public func spotLight(
-        color: LinearRGBA, position: Vector3, direction: Vector3, angle: some ScalarConvertible = Float.pi / 6
+        color: Color, position: Vector3, direction: Vector3, angle: some ScalarConvertible = Float.pi / 6
     ) {
         guard let canvas = liveCanvas() else { return }
         canvas.spotLight(color: color, position: position, direction: direction, angle: angle.asFloat)
@@ -294,7 +294,7 @@ extension SketchPart {
     /// ひととおりの光を置く — 底上げの光と、斜め上から差す光。
     ///
     /// 立体を「とりあえず立体らしく」見せるための組み合わせ。細かく決めたくなったら
-    /// ``ambientLight(_:)-(LinearRGBA)`` と ``directionalLight(_:_:_:_:)`` を自分で並べる。
+    /// ``ambientLight(_:)-(Color)`` と ``directionalLight(_:_:_:_:)`` を自分で並べる。
     ///
     /// **中身は絵で確かめられる。** 下は左から、底上げの光だけ・斜め上から差す光だけ・
     /// ``lights()`` の 3 つ。3 つ目には前の 2 つが両方出ている — **暗い側は 1 つ目と

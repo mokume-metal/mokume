@@ -17,7 +17,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 この領域に共通すること:
 
-- **色の型は `LinearRGBA`、素の数値は 0–255 の sRGB** ([ADR-0033](../decisions/0033-color-specification-surface.md) 決定 1・[#669])。Processing の `color` は `int` だが、mokume の `color()` は `LinearRGBA` を返す。作業空間は線形で、数を渡す口 (`fill(242, 115, 64)`) と `color(…)` は同じ目盛りと同じ変換を通る。`.display(red:green:blue:alpha:)` は 0–1 の目盛りの口。色相・彩度・明度は目盛りが量ごとに違う (色相は度・彩度と明度は百分率) ので、`colorMode()` を持たない
+- **色の型は `Color`、素の数値は 0–255 の sRGB** ([ADR-0033](../decisions/0033-color-specification-surface.md) 決定 1・[#669])。Processing の `color` は `int` だが、mokume の `color()` は `Color` を返す。作業空間は線形で、数を渡す口 (`fill(242, 115, 64)`) と `color(…)` は同じ目盛りと同じ変換を通る。`.display(red:green:blue:alpha:)` は 0–1 の目盛りの口。色相・彩度・明度は目盛りが量ごとに違う (色相は度・彩度と明度は百分率) ので、`colorMode()` を持たない
 - **不透明度は 0–255 に締め、色の成分は締めない。** 締めたときは 1 度だけ注意する ([ADR-0033](../decisions/0033-color-specification-surface.md) 決定 3 の改訂・決定 6・[#1842])。数でない値は受けず、毎フレーム呼ぶ API が数でない色を返さない (ADR-0020 決定 5)
 - **角度はラジアンで、`angleMode()` は持たない** ([ADR-0020](../decisions/0020-api-naming-and-surface.md) 決定 1 の `angleMode()` の項)。`rotate`・`rotateX`・`shearX` の引数も、`perspective()` の画角もラジアン
 - **平面と立体は 1 つの変換・1 つの視点を通る** ([ADR-0021](../decisions/0021-solid-space-and-frame-assembly.md) 決定 1 の改訂 (2026-11-07)・[#3830])。`rect`・`circle` などの平面の図形も視点 (`camera`・`perspective`・`ortho`) と変換の奥行きを通り、画面に重ねる字や印は `camera()` で視点を戻してから描く。**光・視点・投影・材質・変換・切り抜きはフレームを越えない**ので、`draw()` の中で毎フレーム書く
@@ -31,7 +31,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 | API | mokume の API | 区分 | 理由 | 根拠の Issue・PR |
 | --- | --- | --- | --- | --- |
-| `color()` | `color(_:_:_:_:)`・`color(_:_:)` (灰色と不透明度)・`color(hex:)`・`color(hue:saturation:brightness:alpha:)`・`color(_:_:)` (色の値と不透明度) | 同等 | 灰色 (1 つ・2 つ)・赤緑青 (3 つ・4 つ) を 0–255 で渡す形は同じ並び。返すのは `int` でなく `LinearRGBA`。16 進で書く色 (`color(#FFCC00)`) は `color(hex: 0xFFCC00)` で、上位バイトの不透明度は読まない。HSB は `colorMode(HSB)` の代わりに、ラベルを付けた別の形 (色相は度・彩度と明度は百分率) で書く。色の値と不透明度の形は、不透明度を置き換えずに掛ける | [#669]・[#1553]・[#2422] |
+| `color()` | `color(_:_:_:_:)`・`color(_:_:)` (灰色と不透明度)・`color(hex:)`・`color(hue:saturation:brightness:alpha:)`・`color(_:_:)` (色の値と不透明度) | 同等 | 灰色 (1 つ・2 つ)・赤緑青 (3 つ・4 つ) を 0–255 で渡す形は同じ並び。返すのは `int` でなく `Color`。16 進で書く色 (`color(#FFCC00)`) は `color(hex: 0xFFCC00)` で、上位バイトの不透明度は読まない。HSB は `colorMode(HSB)` の代わりに、ラベルを付けた別の形 (色相は度・彩度と明度は百分率) で書く。色の値と不透明度の形は、不透明度を置き換えずに掛ける | [#669]・[#1553]・[#2422] |
 | `red()`・`green()`・`blue()` (3 件) | `red(_:)`・`green(_:)`・`blue(_:)` | 同等 | 0–255 の sRGB の目盛りで返す。`red(color(255, 204, 0))` は 255 に戻る。範囲の外を丸めない (`red(color(510, 0, 0))` は 510)。不透明度が 0 の色は 0、数でない成分は 0 を返す。Processing は `colorMode()` の最大値で返す | [#669] |
 | `alpha()` | `alpha(_:)` | 同等 | 0–255 で返す。不透明度は光の量でなく覆いの割合なので、伝達関数を通さない | [#669] |
 | `hue()`・`saturation()`・`brightness()` (3 件) | `hue(_:)`・`saturation(_:)`・`brightness(_:)` | 同等 | 色相は 0 以上 360 未満の度、彩度と明度は 0–100 の百分率で返す。Processing は `colorMode()` の最大値 (既定 255) で返す。灰色の色相は 0。色域の外の色では 100 を超えることがある | [#669] |
@@ -86,9 +86,9 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 | API | mokume の API | 区分 | 理由 | 根拠の Issue・PR |
 | --- | --- | --- | --- | --- |
-| `ambientLight()` | `ambientLight(_:_:_:)`・`ambientLight(_:)` (灰色)・`ambientLight(_:)` (`LinearRGBA`) | 同等 | 全体を底上げする光。素の数は 0–255 (`LinearRGBA` の形は 0…1 で、1 を超える明るさも書ける)。数の形は表示の目盛りを線形へ戻して掛けるので、Processing と同じ数から同じ明るさは出ない。無い形: 光の位置を渡す `ambientLight(v1, v2, v3, x, y, z)` (mokume の底上げの光は位置を持たない) | [#913] |
-| `directionalLight()` | `directionalLight(_:_:_:_:_:_:)`・`directionalLight(_:_:_:_:)` (`LinearRGBA`)・`directionalLight(color:direction:)` | 同等 | 向きだけを持つ光。数の形は 0–255、色の値の形は 0…1。向きは光が進む向きで、いまの変換を通る | [#913]・[#3780] |
-| `pointLight()` | `pointLight(_:_:_:_:_:_:)`・`pointLight(_:_:_:_:)` (`LinearRGBA`)・`pointLight(color:position:)` | 同等 | 位置を持つ光。**距離で弱まらない** (面から光源へ向かう向きだけで明るさが決まる)。位置はいまの変換を通る | [#913]・[#3780]・[#907] |
+| `ambientLight()` | `ambientLight(_:_:_:)`・`ambientLight(_:)` (灰色)・`ambientLight(_:)` (`Color`) | 同等 | 全体を底上げする光。素の数は 0–255 (`Color` の形は 0…1 で、1 を超える明るさも書ける)。数の形は表示の目盛りを線形へ戻して掛けるので、Processing と同じ数から同じ明るさは出ない。無い形: 光の位置を渡す `ambientLight(v1, v2, v3, x, y, z)` (mokume の底上げの光は位置を持たない) | [#913] |
+| `directionalLight()` | `directionalLight(_:_:_:_:_:_:)`・`directionalLight(_:_:_:_:)` (`Color`)・`directionalLight(color:direction:)` | 同等 | 向きだけを持つ光。数の形は 0–255、色の値の形は 0…1。向きは光が進む向きで、いまの変換を通る | [#913]・[#3780] |
+| `pointLight()` | `pointLight(_:_:_:_:_:_:)`・`pointLight(_:_:_:_:)` (`Color`)・`pointLight(color:position:)` | 同等 | 位置を持つ光。**距離で弱まらない** (面から光源へ向かう向きだけで明るさが決まる)。位置はいまの変換を通る | [#913]・[#3780]・[#907] |
 | `spotLight()` | `spotLight(_:_:_:_:_:_:_:_:_:angle:)`・`spotLight(color:position:direction:angle:)` | 同等 | 位置・向き・広がり (半頂角) を持つ光。`angle` は 0…π/2 に丸めて 1 度だけ注意し、既定は π/6。Processing の `angle` は位置引数で必須。**無い形: 中心から縁へ弱まる強さ `concentration`** (名前ではなく機能の話で、ADR-0020 の表が決めないと明記している) | [#3780] |
 | `lightFalloff()` | — | 作例待ち | 点光源・スポットの距離による減衰 (一定・1 次・2 次の 3 つの係数) を決める。**mokume の点光源・スポットに距離減衰が無い**ことは、実需待ちとして記録されている (光の走査は距離を使わず、多数の光を扱う経路もこの減衰が決まるのを待っている)。係数の 3 つ組にするか減衰の形を名前で選ぶかは、光の明るさを式によって意味が変わる数にしない原則 (明るさの倍率は色そのもの) と合わせて、作例が来てから決める | [#907] |
 | `lightSpecular()` | — | 作例待ち | 以降に置く光の艶の色を決める。mokume の艶は材質の `shininess` と `metalness` が決め、光の色が艶の色を兼ねる (式は 1 本で、指定がどれも黙って無視されない)。光ごとに艶の色を持たせると式が増え、`metalness` との役割が重なる。下の `specular()` とあわせて、艶の色を光・材質のどちらが持つかを作例で決める | [#320] |
@@ -101,7 +101,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 | API | mokume の API | 区分 | 理由 | 根拠の Issue・PR |
 | --- | --- | --- | --- | --- |
-| `ambient()`・`emissive()` (2 件) | `ambient(_:_:_:)`・`ambient(_:)` (灰色・`LinearRGBA`)・`emissive` も同じ形 | 同等 | `ambient` は周りの光をどれだけ返すか (既定は白で、遮蔽なし)、`emissive` は光が当たらなくても出る色。綴りは Processing に揃え、p5.js の `ambientMaterial`・`emissiveMaterial` は採らない | [#320]・ADR-0020 |
+| `ambient()`・`emissive()` (2 件) | `ambient(_:_:_:)`・`ambient(_:)` (灰色・`Color`)・`emissive` も同じ形 | 同等 | `ambient` は周りの光をどれだけ返すか (既定は白で、遮蔽なし)、`emissive` は光が当たらなくても出る色。綴りは Processing に揃え、p5.js の `ambientMaterial`・`emissiveMaterial` は採らない | [#320]・ADR-0020 |
 | `shininess()` | `shininess(_:)` | 同等 | 艶の鋭さで、**大きいほど鋭い** (粗さと逆向き)。0 なら艶を出さない。負の値・数でない値は断る。金属らしさは別の `metalness(_:)` | [#320] |
 | `specular()` | — | 作例待ち | 材質の艶の色を決める。mokume の艶は `shininess` の鋭さと `metalness` (金属は拡散を持たず周りを映す) で決まり、艶の色を別に持たない。`specular` を足すと `metalness` と役割が重なり、「式は 1 本で指定が黙って無視されない」を保つ形が分かれる。上の `lightSpecular()` と同じ根で、作例が来てから決める | [#320] |
 
@@ -122,7 +122,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 | `shader()` | `shader(_:)` | 同等 | 以降に置く図形へシェーダを当てる。シェーダは**フレームを越えて残り**、`resetShader()` か次の `shader(_:)` まで効く。無い形: 当てる図形の種類を選ぶ `shader(shader, kind)` (`POINTS`・`LINES`・`TRIANGLES`) | [#907] |
 | `resetShader()` | `resetShader()` | 同等 | 組み込みの塗りへ戻す | [#907] |
 | `PShader` | `Shader` | 同等 | `loadShader(_:values:surfaces:numbers:)` が返す、利用者が書いた塗り。保存の拾い直し (`url`・`failure`・`generation`) を持つ | [#907] |
-| `PShader.set()` | `Shader.set(_:_:)` | 同等 | シェーダの値を名前で後から変える。渡せるのは `Float`・`Int`・`Double`・`Vector2`・`Vector3`・`LinearRGBA`・`Bool`・`Transform` の値と、サーフェス・数の並び (`Numbers`)。**宣言していない名前は断り、宣言と違う型の値は警告して拒否する** (名前を増やすと再ビルドになるので、読み込むときに宣言する)。成分を並べる形 (`set(name, x, y, z, w)`) は、`Vector3` などの値で渡す | [#907] |
+| `PShader.set()` | `Shader.set(_:_:)` | 同等 | シェーダの値を名前で後から変える。渡せるのは `Float`・`Int`・`Double`・`Vector2`・`Vector3`・`Color`・`Bool`・`Transform` の値と、サーフェス・数の並び (`Numbers`)。**宣言していない名前は断り、宣言と違う型の値は警告して拒否する** (名前を増やすと再ビルドになるので、読み込むときに宣言する)。成分を並べる形 (`set(name, x, y, z, w)`) は、`Vector3` などの値で渡す | [#907] |
 
 ## 入れる
 

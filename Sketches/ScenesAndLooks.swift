@@ -54,7 +54,7 @@ final class ScenesAndLooks: Sketch {
         /// 針の向き (度)。
         var heading: Float
         /// 輪の色。
-        var tint: LinearRGBA
+        var tint: Color
         /// 塗りか輪郭か (真偽)。
         var filled: Bool
 

@@ -194,7 +194,7 @@ struct RemoteKnobsTests {
             #expect(RemoteColor.hex(of: color) == hex)
         }
         // 窓の綴り (`KnobText`) と同じ数字。コードの `color(242, 115, 51)` は #f27333
-        let orange = LinearRGBA.display(red: 242 / 255, green: 115 / 255, blue: 51 / 255)
+        let orange = Color.display(red: 242 / 255, green: 115 / 255, blue: 51 / 255)
         #expect(RemoteColor.hex(of: orange) == "#f27333")
         #expect(KnobText.value(of: .color(orange)).lowercased() == RemoteColor.hex(of: orange))
     }

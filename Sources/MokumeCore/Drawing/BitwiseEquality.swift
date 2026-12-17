@@ -49,9 +49,9 @@ extension Transform {
     }
 }
 
-extension LinearRGBA {
+extension Color {
     @inline(__always)
-    func isBitwiseEqual(to other: LinearRGBA) -> Bool {
+    func isBitwiseEqual(to other: Color) -> Bool {
         red.isBitwiseEqual(to: other.red) && green.isBitwiseEqual(to: other.green)
             && blue.isBitwiseEqual(to: other.blue) && alpha.isBitwiseEqual(to: other.alpha)
     }

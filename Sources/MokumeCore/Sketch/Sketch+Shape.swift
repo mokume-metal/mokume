@@ -46,12 +46,12 @@ extension SketchPart {
     ///
     /// ## 色は形の中に焼き付く
     ///
-    /// 中で呼んだ ``fill(_:)-(LinearRGBA)`` や ``stroke(_:)`` は、構築した時点で頂点の色になる。
-    /// **だから塗りや輪郭は形の中で決める** — 置くときに外から ``fill(_:)-(LinearRGBA)`` を変えても
+    /// 中で呼んだ ``fill(_:)-(Color)`` や ``stroke(_:)`` は、構築した時点で頂点の色になる。
+    /// **だから塗りや輪郭は形の中で決める** — 置くときに外から ``fill(_:)-(Color)`` を変えても
     /// 形の色は変わらない。構築するコードを読めば何色になるかが分かり、置く側の
     /// コードを読んでも分からない、という形にしてある。
     ///
-    /// 下は、置く側で ``fill(_:)-(LinearRGBA)`` を橙・水色・黄と替えながら、そのつど円と葉を並べたもの。
+    /// 下は、置く側で ``fill(_:)-(Color)`` を橙・水色・黄と替えながら、そのつど円と葉を並べたもの。
     /// 円は外の塗りの色に変わるが、葉は構築したときの緑のまま出る。
     ///
     /// @Row {
@@ -104,7 +104,7 @@ extension SketchPart {
     ///
     /// ## 中で触った設定は外へ残らない
     ///
-    /// 構築の中で呼んだ ``fill(_:)-(LinearRGBA)`` ・ ``stroke(_:)`` ・ ``blendMode(_:)`` ・
+    /// 構築の中で呼んだ ``fill(_:)-(Color)`` ・ ``stroke(_:)`` ・ ``blendMode(_:)`` ・
     /// ``shader(_:)`` ・ ``numbers(_:)`` ・ `texture()` などの描き方は、抜けると構築する前の
     /// 状態へ戻る。曲線の分割数とテンション (``curveDetail(_:)`` ・ ``curveTightness(_:)``) も同じである。
     /// 形に焼き付くだけで、そのあとに描くものには効かない — 中で ``curveDetail(_:)`` を下げて
@@ -172,7 +172,7 @@ extension SketchPart {
     /// 形に焼き付く先が無い API は、構築の中では 1 度注意して何もしない。**`draw()` の中で
     /// 構築しても `setup()` で構築しても同じ**で、構築の後にも残らない。
     ///
-    /// - ``background(_:)-(LinearRGBA)`` (``background(_:)-(Surroundings)`` も): 塗り直しは描画先全体を描き直すことで、
+    /// - ``background(_:)-(Color)`` (``background(_:)-(Surroundings)`` も): 塗り直しは描画先全体を描き直すことで、
     ///   形には持たせられない。構築の前か後で呼ぶ
     /// - 構築している描画先自身の画素の読み書き (``get(_:_:)``・``set(_:_:_:)``・``pixels``・``loadPixels()``):
     ///   構築したものはまだ描いていないので読めない。``get(_:_:)`` は透明を返し、``pixels`` は読み込み
@@ -335,7 +335,7 @@ extension SketchPart {
     ///
     ///     func draw() {
     ///         background(23, 26, 31)
-    ///         let colors: [LinearRGBA?] = [
+    ///         let colors: [Color?] = [
     ///             .display(red: 0.95, green: 0.45, blue: 0.25),
     ///             .display(red: 0.35, green: 0.75, blue: 0.95),
     ///             .display(red: 0.95, green: 0.85, blue: 0.35),
@@ -370,6 +370,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=b621476e image=48bbd111f44404a3
+    // shot: 後で撮る
     public func shape(_ shape: Shape, at placements: [Placement]) {
         guard let canvas = liveCanvas() else { return }
         canvas.shape(shape, at: placements)
@@ -560,7 +561,7 @@ extension SketchPart {
     /// 色は形が持っているものが使われ、置く場所といまの変換が効く。
     ///
     /// (`x`, `y`) は形の原点の位置で、省けば原点 (0, 0) になる。上の段は、(`x`, `y`) だけを
-    /// 80・190・310 と動かして置いたもの。置く側の ``fill(_:)-(LinearRGBA)`` は橙だが、葉の色は構築したときの
+    /// 80・190・310 と動かして置いたもの。置く側の ``fill(_:)-(Color)`` は橙だが、葉の色は構築したときの
     /// 緑のままである (橙で塗られるのは、間に置いた円だけ)。下の段は、先に ``translate(_:_:)`` ・
     /// ``rotate(_:)`` ・ ``scale(_:_:)`` で原点を動かし、傾けて大きくしてから、位置を省いて置いたもの —
     /// いまの変換がそのまま効く。

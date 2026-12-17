@@ -15,9 +15,9 @@ extension CanvasTests {
             "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
     )
     struct PushClosure {
-        private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-        private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
-        private let blue = LinearRGBA.display(red: 0, green: 0.4, blue: 1)
+        private let black = Color.linear(red: 0, green: 0, blue: 0)
+        private let white = Color.linear(red: 1, green: 1, blue: 1)
+        private let blue = Color.display(red: 0, green: 0.4, blue: 1)
 
         private struct Thrown: Error {}
 
@@ -60,7 +60,7 @@ extension CanvasTests {
             let canvas = try makeCanvas()
             var caught: (any Error)?
             var transformWhenCaught: Transform?
-            var fillWhenCaught: LinearRGBA?
+            var fillWhenCaught: Color?
             try canvas.draw {
                 canvas.background(black)
                 canvas.fill(white)
@@ -85,7 +85,7 @@ extension CanvasTests {
 
         @Test("入れ子の push { } から戻った状態は、同じ並びを push()・pop() で対にした状態と同じ")
         func nestedClosuresMatchPairedCalls() throws {
-            typealias State = (transform: Transform, fill: LinearRGBA)
+            typealias State = (transform: Transform, fill: Color)
             func states(closures: Bool) throws -> [State] {
                 let canvas = try makeCanvas()
                 var seen: [State] = []
@@ -151,8 +151,8 @@ extension CanvasTests {
         func extraPopOfEachKindLeavesOuterLevels(call: String) throws {
             let canvas = try makeCanvas()
             var poppedAt: UInt = 0
-            var afterClosure: (transform: Transform, fill: LinearRGBA)?
-            var afterOuterPop: (transform: Transform, fill: LinearRGBA)?
+            var afterClosure: (transform: Transform, fill: Color)?
+            var afterOuterPop: (transform: Transform, fill: Color)?
             try canvas.draw {
                 canvas.fill(white)
                 switch call {

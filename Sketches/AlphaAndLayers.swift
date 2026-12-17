@@ -29,7 +29,7 @@ final class AlphaAndLayers: Sketch {
         for y in 0..<32 {
             for x in 0..<32 {
                 let radius = sqrt(pow(Float(x) - 15.5, 2) + pow(Float(y) - 15.5, 2))
-                // LinearRGBA の非乗算色を渡す。Image が内部の形式へ変換する。
+                // Color の非乗算色を渡す。Image が内部の形式へ変換する。
                 image.set(x, y, .display(red: 1, green: 0.65, blue: 0.15,
                                         alpha: constrain((16 - radius) / 6, 0, 1)))
             }

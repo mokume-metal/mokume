@@ -57,17 +57,17 @@ struct ImageResamplingTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ImageRegionTests {
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
-    private let teal = LinearRGBA.linear(red: 0.1, green: 0.4, blue: 0.3)
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let blue = Color.linear(red: 0, green: 0, blue: 1)
+    private let teal = Color.linear(red: 0.1, green: 0.4, blue: 0.3)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 16, height: 16)
     }
 
-    private func same(_ a: LinearRGBA, _ b: LinearRGBA, within tolerance: Float = 0) -> Bool {
+    private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
         abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
             && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
@@ -81,7 +81,7 @@ struct ImageRegionTests {
         return image
     }
 
-    private func every(_ image: Image, _ check: (Int, Int, LinearRGBA) -> Bool) -> Bool {
+    private func every(_ image: Image, _ check: (Int, Int, Color) -> Bool) -> Bool {
         (0..<image.height).allSatisfy { y in (0..<image.width).allSatisfy { x in check(x, y, image.get(x, y)) } }
     }
 
@@ -127,8 +127,8 @@ struct ImageRegionTests {
     func croppingKeepsWorkingValues() throws {
         let canvas = try makeCanvas()
         let image = try canvas.createImage(3, 1)
-        let bright = LinearRGBA.linear(red: 2.5, green: 0.123, blue: 0.0)
-        let half = LinearRGBA(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5)
+        let bright = Color.linear(red: 2.5, green: 0.123, blue: 0.0)
+        let half = Color(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5)
         image.set(1, 0, bright)
         image.set(2, 0, half)
         let piece = try image.cropped(x: 1, y: 0, width: 2, height: 1)
@@ -145,7 +145,7 @@ struct ImageRegionTests {
             for x in 0..<7 {
                 image.set(
                     x, y,
-                    LinearRGBA(
+                    Color(
                         premultipliedRed: Float(x) * 0.37 + 0.01, green: Float(y) * 1.9, blue: -0.25,
                         alpha: Float(x + y) / 10))
             }

@@ -28,9 +28,9 @@ import simd
 )
 struct ShaderUVWithoutPictureTests {
     private static let size = 96
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
 
     /// 読み取り位置と読んだ値を色にする断片。**`in.uv` が 1 点に固定されていれば、形は一色になる。**
     /// `in.texel` も色に入れるので、白い 1×1 と焼き場の白い区画の読み違いも画素に出る。

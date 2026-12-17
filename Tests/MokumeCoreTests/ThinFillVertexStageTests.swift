@@ -36,7 +36,7 @@ struct ThinFillVertexStageTests {
     /// 利用者の断片は乗り物にしない。利用者の断片を当てた塗りは読み取り位置を持ち (#3797)、周の刻み方が
     /// 畳みの鍵に残るので、刻み方の違う置き場所を 1 つの雛形に畳むことを見る検査が成り立たない。
     private static func leaveTheDistanceFieldPath(_ canvas: Canvas) {
-        let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+        let white = Color.linear(red: 1, green: 1, blue: 1)
         canvas.fill(.linearGradient((white, 0), (white, 1), from: [0, 0], to: [1, 0]))
     }
 

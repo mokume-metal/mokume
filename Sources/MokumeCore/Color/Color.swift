@@ -23,7 +23,7 @@
 /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
 /// [#2389]: https://github.com/mokume-metal/mokume/issues/2389
 /// [#2600]: https://github.com/mokume-metal/mokume/issues/2600
-public nonisolated struct LinearRGBA: Sendable {
+public nonisolated struct Color: Sendable {
     /// 赤成分 (線形・アルファ乗算済み)。
     public var red: Float
     /// 緑成分 (線形・アルファ乗算済み)。
@@ -90,10 +90,10 @@ public nonisolated struct LinearRGBA: Sendable {
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     public static func display(
         red: Float, green: Float, blue: Float, alpha: Float = 1
-    ) -> LinearRGBA {
+    ) -> Color {
         let working = ColorPrimaries.working(
             fromSRGB: SIMD3(decodeComponent(red), decodeComponent(green), decodeComponent(blue)))
-        return LinearRGBA(
+        return Color(
             straightRed: working.x, green: working.y, blue: working.z, alpha: alpha)
     }
 
@@ -144,8 +144,8 @@ public nonisolated struct LinearRGBA: Sendable {
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    nonisolated public static func linear(red: Float, green: Float, blue: Float) -> LinearRGBA {
-        LinearRGBA(premultipliedRed: red, green: green, blue: blue, alpha: 1)
+    nonisolated public static func linear(red: Float, green: Float, blue: Float) -> Color {
+        Color(premultipliedRed: red, green: green, blue: blue, alpha: 1)
     }
 
     /// 4 成分 (赤・緑・青・不透明度) がどれも有限か。
@@ -169,7 +169,7 @@ public nonisolated struct LinearRGBA: Sendable {
     }
 
     /// 完全に透明な色。
-    public nonisolated static let transparent = LinearRGBA(
+    public nonisolated static let transparent = Color(
         premultipliedRed: 0, green: 0, blue: 0, alpha: 0)
 
     /// 4 成分を GPU へ渡す並びのまま (乗算済み・線形)。
@@ -178,4 +178,4 @@ public nonisolated struct LinearRGBA: Sendable {
 
 // 比べる・符号化する適合だけを隔離の外に置く (上の型の説明)。格納している 4 成分を
 // そのまま比べ・書くので、合成に任せる
-nonisolated extension LinearRGBA: Equatable, Hashable, Codable {}
+nonisolated extension Color: Equatable, Hashable, Codable {}

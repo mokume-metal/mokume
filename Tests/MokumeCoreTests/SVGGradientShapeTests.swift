@@ -43,14 +43,14 @@ struct SVGGradientShapeTests {
     }
 
     /// SVG の `red` (sRGB の 1, 0, 0) の、描く面の値。
-    private static let red = LinearRGBA.display(red: 1, green: 0, blue: 0)
+    private static let red = Color.display(red: 1, green: 0, blue: 0)
 
     /// 赤寄り (赤が `red` の 85% より上・青 < 0.15) か。
-    private func isReddish(_ pixel: LinearRGBA) -> Bool { pixel.red > Self.red.red * 0.85 && pixel.blue < 0.15 }
+    private func isReddish(_ pixel: Color) -> Bool { pixel.red > Self.red.red * 0.85 && pixel.blue < 0.15 }
     /// 青寄り (青 > 0.8・赤 < 0.15) か。
-    private func isBluish(_ pixel: LinearRGBA) -> Bool { pixel.blue > 0.8 && pixel.red < 0.15 }
+    private func isBluish(_ pixel: Color) -> Bool { pixel.blue > 0.8 && pixel.red < 0.15 }
     /// 赤と青を半分ずつ混ぜた所か (線形の空間で混ぜる)。
-    private func isHalfway(_ pixel: LinearRGBA) -> Bool { abs(pixel.red - Self.red.red / 2) < 0.04 }
+    private func isHalfway(_ pixel: Color) -> Bool { abs(pixel.red - Self.red.red / 2) < 0.04 }
 
     // MARK: - 条件 4・5
 

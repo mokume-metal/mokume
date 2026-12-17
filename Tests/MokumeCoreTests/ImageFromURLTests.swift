@@ -46,7 +46,7 @@ struct ImageFromURLTests {
     private static let redBlue = png([(1, 0, 0), (0, 0, 1)])
     private static let greenThree = png([(0, 1, 0), (0, 1, 0), (0, 1, 0)])
 
-    private func pixels(of image: Image) -> [LinearRGBA] {
+    private func pixels(of image: Image) -> [Color] {
         (0..<image.height).flatMap { y in (0..<image.width).map { x in image.get(x, y) } }
     }
 

@@ -82,12 +82,12 @@ extension Canvas {
     /// 1 画素の色。範囲の外では透明を返す。形の構築の中でも透明を返すが、**それは自分のキャンバスが構築の
     /// 途中のときだけ**である (``loadPixels()``・構築の途中の本体に置かれたグラフィックスは読める・[#2203])。
     ///
-    /// 返す値は線形・アルファ乗算済みの ``LinearRGBA`` である ([ADR-0011] 決定 4)。0–255 の
+    /// 返す値は線形・アルファ乗算済みの ``Color`` である ([ADR-0011] 決定 4)。0–255 の
     /// 乗算していない数で読むときは ``red(_:)`` ほかを通す。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [#2203]: https://github.com/mokume-metal/mokume/issues/2203
-    public func get(_ x: Int, _ y: Int) -> LinearRGBA {
+    public func get(_ x: Int, _ y: Int) -> Color {
         let loading = needsPixelLoad
         guard !refusesInsideShape() else { return .transparent }
         if loading { loadPixels() }
@@ -163,7 +163,7 @@ extension Canvas {
             drawn, from: (right - left, bottom - top), to: (w, h))
     }
 
-    public func set(_ x: Int, _ y: Int, _ color: LinearRGBA) {
+    public func set(_ x: Int, _ y: Int, _ color: Color) {
         // 画素の書き込みも置くことに含む ([#1672])。読む前に断る — 区間の外で描き切らせない
         //
         // [#1672]: https://github.com/mokume-metal/mokume/issues/1672
@@ -173,7 +173,7 @@ extension Canvas {
     }
 
     /// 画素を 1 つ書く。``set(_:_:_:)`` に同じ値を同じ順で渡すのと同じ (#3783)。
-    public func set(x: Int, y: Int, to color: LinearRGBA) {
+    public func set(x: Int, y: Int, to color: Color) {
         set(x, y, color)
     }
 

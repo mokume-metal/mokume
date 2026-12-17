@@ -31,7 +31,7 @@ Processing 本体のリファレンスのうち、基本の型 (`int`・`float`�
 | API | mokume の API | 区分 | 理由 | 根拠の Issue・PR |
 | --- | --- | --- | --- | --- |
 | `boolean`・`byte`・`char`・`double`・`float`・`int`・`long` (7 件) | `Bool`・`Int8`・`Character` (`UInt16`)・`Double`・`Float`・`Int`・`Int` (`Int64`) | 持たない | 言語の基本の型。`int` は 64 ビットの `Int` (Processing は 32 ビット)、`byte` は符号つきの `Int8` (Java と同じ。`UInt8` は 0〜255)、`char` は Unicode のスカラー値でなく書記素の `Character`。API の層の数は `Float` が基本で、`Int`・`Double` もそのまま渡せる ([ADR-0035](../decisions/0035-numeric-reception.md)) | — |
-| `color` | `LinearRGBA` | 同等 | 色を持つ型。Processing の `color` は `int` だが、mokume は作業空間 (線形・乗算済み) の値型。作り方・読み方は色の表の `color()`・`red()` ほか ([color-transform-rendering.md](color-transform-rendering.md)) | [#669] |
+| `color` | `Color` | 同等 | 色を持つ型。Processing の `color` は `int` だが、mokume は作業空間 (線形・乗算済み) の値型。作り方・読み方は色の表の `color()`・`red()` ほか ([color-transform-rendering.md](color-transform-rendering.md)) | [#669] |
 
 ## 複合の型
 

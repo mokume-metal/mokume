@@ -19,8 +19,8 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ScreenGetTests {
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 400 x 300 の画面。`outputScale` は書き出しの倍率 (`mokume render --scale`)、`density` は細かさ。
     private func makeCanvas(outputScale: Int = 1, density: Float = 1) throws -> Canvas {
@@ -31,7 +31,7 @@ struct ScreenGetTests {
             outputScale: outputScale)
     }
 
-    private func same(_ a: LinearRGBA, _ b: LinearRGBA, within tolerance: Float = 0) -> Bool {
+    private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
         abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
             && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
@@ -45,7 +45,7 @@ struct ScreenGetTests {
     }
 
     /// 絵の全画素が `color` か。
-    private func everyPixel(of image: Image, is color: LinearRGBA, within tolerance: Float = 0) -> Bool {
+    private func everyPixel(of image: Image, is color: Color, within tolerance: Float = 0) -> Bool {
         (0..<image.height).allSatisfy { y in
             (0..<image.width).allSatisfy { x in same(image.get(x, y), color, within: tolerance) }
         }
@@ -110,7 +110,7 @@ struct ScreenGetTests {
         var mismatches: [String] = []
         try canvas.draw {
             paintRedSquare(canvas)
-            canvas.fill(LinearRGBA(premultipliedRed: 0.1, green: 0.3, blue: 0.45, alpha: 0.5))
+            canvas.fill(Color(premultipliedRed: 0.1, green: 0.3, blue: 0.45, alpha: 0.5))
             canvas.ellipse(200, 150, 330, 170)
             for (x, y, w, h) in [(40, 30, 90, 70), (-20, 260, 60, 80), (400, 0, 10, 10), (Int.max - 5, 10, 10, 10)] {
                 guard let shot = try? canvas.get(x, y, w, h) else {
@@ -155,19 +155,19 @@ struct ScreenGetTests {
     func theShotKeepsThePictureItTook() throws {
         let canvas = try makeCanvas()
         var taken: Image?
-        var before = LinearRGBA.transparent
-        var after = LinearRGBA.transparent
+        var before = Color.transparent
+        var after = Color.transparent
         try canvas.draw {
             paintRedSquare(canvas)
             guard let shot = try? canvas.get() else { return }
             before = shot.get(10, 10)
-            canvas.fill(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.fill(Color.linear(red: 0, green: 0, blue: 1))
             canvas.rect(0, 0, 50, 50)
             _ = canvas.get(10, 10)  // 描き足しを描き切らせる
             after = shot.get(10, 10)
             taken = shot
         }
-        try canvas.draw { canvas.background(LinearRGBA.linear(red: 0, green: 1, blue: 0)) }
+        try canvas.draw { canvas.background(Color.linear(red: 0, green: 1, blue: 0)) }
         _ = canvas.get(0, 0)
         #expect(same(before, red))
         #expect(same(after, red))
@@ -273,7 +273,7 @@ struct ScreenGetTests {
             canvas.background(black)
             canvas.noStroke()
             for x in stride(from: 0, to: 400, by: 20) {
-                canvas.fill(LinearRGBA.linear(red: Float(x) / 400, green: 0.3, blue: 0.6))
+                canvas.fill(Color.linear(red: Float(x) / 400, green: 0.3, blue: 0.6))
                 canvas.rect(Float(x), 0, 20, 300)
             }
             canvas.rectMode(.center)
@@ -286,7 +286,7 @@ struct ScreenGetTests {
         #expect(a.width == b.width && a.height == b.height)
         #expect(a.workingPixels == b.workingPixels)
         // 左上で読んでいる: 左端は x = 130 の帯 (120〜140 の帯の色)
-        #expect(same(a.get(0, 0), LinearRGBA.linear(red: 120.0 / 400, green: 0.3, blue: 0.6), within: 1e-3))
+        #expect(same(a.get(0, 0), Color.linear(red: 120.0 / 400, green: 0.3, blue: 0.6), within: 1e-3))
     }
 }
 
@@ -306,16 +306,16 @@ struct SketchScreenGetTests {
         static var settings: SketchSettings { SketchSettings(width: 400, height: 300) }
         func draw() {
             if frameCount == 1 {
-                background(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+                background(Color.linear(red: 0, green: 0, blue: 0))
                 noStroke()
-                fill(LinearRGBA.linear(red: 1, green: 0, blue: 0))
+                fill(Color.linear(red: 1, green: 0, blue: 0))
                 rect(0, 0, 100, 100)
                 shot = try? get()
                 region = try? get(0, 0, 100, 100)
-                background(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+                background(Color.linear(red: 0, green: 0, blue: 0))
                 if let shot { image(shot, 0, 0) }
             } else {
-                background(LinearRGBA.linear(red: 0, green: 1, blue: 0))
+                background(Color.linear(red: 0, green: 1, blue: 0))
             }
         }
     }

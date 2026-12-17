@@ -9,12 +9,12 @@ import simd
 extension Canvas {
 
     // 全体を底上げする光を置く。
-    public func ambientLight(_ color: LinearRGBA) {
+    public func ambientLight(_ color: Color) {
         addLight(Light(kind: .ambient, color: color), color: color, entry: .ambientLight)
     }
 
     // 向きだけを持つ光を置く。
-    public func directionalLight(_ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
+    public func directionalLight(_ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         addLight(
             Light(kind: .directional, color: color, direction: transformedDirection(x, y, z)),
@@ -22,7 +22,7 @@ extension Canvas {
     }
 
     // 位置を持つ光を置く。
-    public func pointLight(_ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
+    public func pointLight(_ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         addLight(
             Light(kind: .point, color: color, position: transform.placed(x: x, y: y, z: z)),
@@ -31,7 +31,7 @@ extension Canvas {
 
     // 位置と向きと広がりを持つ光を置く。
     public func spotLight(
-        _ color: LinearRGBA, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible,
+        _ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible,
         _ directionX: some ScalarConvertible, _ directionY: some ScalarConvertible, _ directionZ: some ScalarConvertible,
         angle: some ScalarConvertible = Float.pi / 6
     ) {
@@ -59,19 +59,19 @@ extension Canvas {
     }
 
     /// 向きだけを持つ光を置く。``directionalLight(_:_:_:_:)`` に `direction` の成分を渡すのと同じ (#3780)。
-    public func directionalLight(color: LinearRGBA, direction: Vector3) {
+    public func directionalLight(color: Color, direction: Vector3) {
         directionalLight(color, direction.x, direction.y, direction.z)
     }
 
     /// 位置を持つ光を置く。``pointLight(_:_:_:_:)`` に `position` の成分を渡すのと同じ (#3780)。
-    public func pointLight(color: LinearRGBA, position: Vector3) {
+    public func pointLight(color: Color, position: Vector3) {
         pointLight(color, position.x, position.y, position.z)
     }
 
     /// 位置と向きと広がりを持つ光を置く。``spotLight(_:_:_:_:_:_:_:angle:)`` に `position`・`direction` の
     /// 成分を渡すのと同じで、`angle` の既定値 (π/6) も同じ (#3780)。
     public func spotLight(
-        color: LinearRGBA, position: Vector3, direction: Vector3, angle: some ScalarConvertible = Float.pi / 6
+        color: Color, position: Vector3, direction: Vector3, angle: some ScalarConvertible = Float.pi / 6
     ) {
         spotLight(
             color, position.x, position.y, position.z, direction.x, direction.y, direction.z, angle: angle)
@@ -117,7 +117,7 @@ extension Canvas {
     /// (``refuseLightColor(_:)``)。
     ///
     /// [#1706]: https://github.com/mokume-metal/mokume/issues/1706
-    private func addLight(_ light: Light, color: LinearRGBA, entry: ColorEntry) {
+    private func addLight(_ light: Light, color: Color, entry: ColorEntry) {
         guard admits(.light) else { return }
         guard color.hasFiniteRGB else { return warnNotANumberColor(entry) }
         closeBatch()

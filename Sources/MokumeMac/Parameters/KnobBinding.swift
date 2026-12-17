@@ -69,7 +69,7 @@ enum KnobBinding {
     /// (``KnobHistory/recordContinuous(name:before:after:)``)。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
-    static func color(_ box: any DeclaredParam, history: KnobHistory? = nil) -> Binding<Color> {
+    static func color(_ box: any DeclaredParam, history: KnobHistory? = nil) -> Binding<SwiftUI.Color> {
         Binding(
             get: {
                 guard case .color(let value) = box.declaration.value else { return .clear }

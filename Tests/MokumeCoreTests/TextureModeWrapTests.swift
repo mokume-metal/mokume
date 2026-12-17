@@ -31,7 +31,7 @@ struct TextureModeWrapTests {
     }
 
     /// 2 つの色が `tolerance` の内で同じか (半精度と線形の読みの丸めを許す)。
-    private func close(_ a: LinearRGBA, _ b: LinearRGBA, _ tolerance: Float = 0.02) -> Bool {
+    private func close(_ a: Color, _ b: Color, _ tolerance: Float = 0.02) -> Bool {
         abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance && abs(a.blue - b.blue) <= tolerance
     }
 
@@ -94,7 +94,7 @@ struct TextureModeWrapTests {
 
     @Test(".normal でも、画像を貼っていなければ書いた値のまま in.uv へ届く")
     func normalLeavesUnboundCoordinatesAlone() throws {
-        func drawn(_ mode: TextureMode) throws -> (LinearRGBA, LinearRGBA) {
+        func drawn(_ mode: TextureMode) throws -> (Color, Color) {
             let canvas = try makeCanvas(width: 64, height: 64)
             let shader = try canvas.makeShader(
                 """
@@ -167,7 +167,7 @@ struct TextureModeWrapTests {
 
     @Test(".repeat は断片の mokume_sample には効かず、端の外は .clamp のときと同じ端の色")
     func repeatDoesNotReachTheFragmentSampler() throws {
-        func drawn(_ wrap: TextureWrap) throws -> LinearRGBA {
+        func drawn(_ wrap: TextureWrap) throws -> Color {
             let canvas = try makeCanvas(width: 64, height: 32)
             let image = try makeGradient(canvas)
             let shader = try canvas.makeShader(

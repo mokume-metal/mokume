@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
-/// シェーダへ渡せる値。`Float`・`Int`・`Double` の変数も、`Vector2`・`Vector3`・`LinearRGBA`・`Bool`・
+/// シェーダへ渡せる値。`Float`・`Int`・`Double` の変数も、`Vector2`・`Vector3`・`Color`・`Bool`・
 /// `Transform` も、包まずに ``Shader/set(_:_:)-(_,ShaderValueConvertible)`` へ渡せる。
 ///
 /// **Swift の値の型から、シェーダでの型が決まる**:
@@ -10,7 +10,7 @@
 /// | --- | --- |
 /// | `Float`・`Int`・`Double` (変数もリテラルも) | `float` |
 /// | ``Vector2`` / ``Vector3`` | `float2` / `float3` |
-/// | ``LinearRGBA`` | `float4` (線形・アルファ乗算済み) |
+/// | ``Color`` | `float4` (線形・アルファ乗算済み) |
 /// | `Bool` | `bool` |
 /// | ``Transform`` | `float4x4` |
 /// | `.int(n)` と明示したものだけ | `int` |
@@ -54,7 +54,7 @@ extension Vector3: ShaderValueConvertible {
     public var shaderValue: ShaderValue { .vector3(self) }
 }
 
-extension LinearRGBA: ShaderValueConvertible {
+extension Color: ShaderValueConvertible {
     public var shaderValue: ShaderValue { .color(self) }
 }
 

@@ -21,10 +21,10 @@ import Testing
 struct DrawIntoTests {
     // 目印の色は作業空間の原色 (`.linear`) で書く。純色のまま 255 / 0 に出るので期待値をそのまま書ける
     // (`fill(255, 0, 0)` は表示色なので、画素の絶対値を比べる所では使わない — GraphicsTests と同じ)
-    private static let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private static let green = LinearRGBA.linear(red: 0, green: 1, blue: 0)
-    private static let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
-    private static let yellow = LinearRGBA.linear(red: 1, green: 1, blue: 0)
+    private static let red = Color.linear(red: 1, green: 0, blue: 0)
+    private static let green = Color.linear(red: 0, green: 1, blue: 0)
+    private static let blue = Color.linear(red: 0, green: 0, blue: 1)
+    private static let yellow = Color.linear(red: 1, green: 1, blue: 0)
 
     /// 台本を最初の `draw()` で 1 度だけ走らせるスケッチ。本体は 64×64。
     final class Probe: Sketch {

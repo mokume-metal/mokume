@@ -108,7 +108,7 @@ struct RequestFromTaskTests {
         try SketchRuntime(sketch: sketch, gpu: RenderDevice())
     }
 
-    private func isClose(_ color: LinearRGBA, _ red: Float, _ green: Float, _ blue: Float) -> Bool {
+    private func isClose(_ color: Color, _ red: Float, _ green: Float, _ blue: Float) -> Bool {
         abs(color.red - red) < 1e-3 && abs(color.green - green) < 1e-3
             && abs(color.blue - blue) < 1e-3
     }

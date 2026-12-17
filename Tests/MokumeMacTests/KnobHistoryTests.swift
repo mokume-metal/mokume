@@ -21,7 +21,7 @@ struct KnobHistoryTests {
     final class Waves: Sketch {
         @Param(1...50) var count: Int = 12
         @Param(0...1) var amplitude: Double = 0.4
-        @Param var tint: LinearRGBA = .linear(red: 0.9, green: 0.4, blue: 0.2)
+        @Param var tint: MokumeCore.Color = .linear(red: 0.9, green: 0.4, blue: 0.2)
         @Param var visible: Bool = true
         @Param(-1...1) var pair: Vector2 = Vector2(0.25, -0.5)
     }

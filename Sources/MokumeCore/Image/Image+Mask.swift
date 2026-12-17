@@ -87,21 +87,21 @@ extension Image {
         // 先にマスクの値を写す。自分自身をマスクに渡されても、書き換える前の明るさで読む
         let levels = mask.workingPixels.map { texel in
             Self.maskLevel(
-                LinearRGBA(
+                Color(
                     premultipliedRed: Float(texel.x), green: Float(texel.y), blue: Float(texel.z),
                     alpha: Float(texel.w)))
         }
         let columns = width
         transformPixels { x, y, color in
             let level = levels[y * columns + x]
-            return LinearRGBA(
+            return Color(
                 premultipliedRed: color.red * level, green: color.green * level, blue: color.blue * level,
                 alpha: color.alpha * level)
         }
     }
 
     /// マスクの 1 画素を、掛ける値 (0〜1) にする。``brightness(_:)`` の物差しで読み、範囲の外は端へ寄せる。
-    nonisolated static func maskLevel(_ color: LinearRGBA) -> Float {
+    nonisolated static func maskLevel(_ color: Color) -> Float {
         let level = brightness(color) / 100
         guard level.isFinite else { return 0 }
         return min(max(level, 0), 1)

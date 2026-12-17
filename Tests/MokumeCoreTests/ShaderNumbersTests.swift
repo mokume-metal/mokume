@@ -31,7 +31,7 @@ struct ShaderNumbersTests {
     }
 
     /// 全面を 1 枚の四角で塗り、真ん中の色を返す。
-    private func paintedColor(on canvas: Canvas, with shader: Shader) throws -> LinearRGBA {
+    private func paintedColor(on canvas: Canvas, with shader: Shader) throws -> Color {
         try canvas.draw {
             canvas.background(.linear(red: 0, green: 0, blue: 0))
             canvas.noStroke()
@@ -207,7 +207,7 @@ struct ShaderNumbersTests {
             canvas.rect(40, 0, 8, 8)
             canvas.resetShader()
         }
-        let expected: [(Int, LinearRGBA)] = [
+        let expected: [(Int, Color)] = [
             (4, .linear(red: 1, green: 0, blue: 0)), (12, .linear(red: 0, green: 0, blue: 1)),
             (20, .linear(red: 0, green: 1, blue: 0)), (28, .linear(red: 1, green: 1, blue: 1)),
             (36, .linear(red: 1, green: 0, blue: 0)), (44, .linear(red: 0, green: 1, blue: 0)),

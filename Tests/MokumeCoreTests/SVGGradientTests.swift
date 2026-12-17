@@ -12,8 +12,8 @@ import simd
 /// 期待値は書いた文字から手で導く。勾配の座標は `space` で要素の座標へ写すので、点を写した先で比べる。
 @Suite("SVG の勾配の読み解き")
 struct SVGGradientTests {
-    private static let red = SVGFile.Color(red: 1, green: 0, blue: 0, alpha: 1)
-    private static let blue = SVGFile.Color(red: 0, green: 0, blue: 1, alpha: 1)
+    private static let red = SVGFile.SVGColor(red: 1, green: 0, blue: 0, alpha: 1)
+    private static let blue = SVGFile.SVGColor(red: 0, green: 0, blue: 1, alpha: 1)
     private static let stops =
         "<stop offset='0' stop-color='red'/><stop offset='1' stop-color='blue'/>"
 
@@ -215,7 +215,7 @@ struct SVGGradientTests {
         #expect(
             fill.stops == [
                 .init(color: Self.red, offset: 0.4),
-                .init(color: SVGFile.Color(red: 0, green: 0, blue: 1, alpha: 0.5), offset: 0.4),
+                .init(color: SVGFile.SVGColor(red: 0, green: 0, blue: 1, alpha: 0.5), offset: 0.4),
                 .init(color: Self.blue, offset: 1),
             ])
     }
@@ -343,7 +343,7 @@ struct SVGGradientTests {
                 + "</linearGradient></defs></g>"
                 + "<rect width='80' height='50' fill='url(#g)'/><rect y='60' width='80' height='50' fill='url(#h)'/>")
         #expect(drawing.skipped.isEmpty, "\(drawing.skipped)")
-        let lime = SVGFile.Color(red: 0, green: 1, blue: 0, alpha: 1)
+        let lime = SVGFile.SVGColor(red: 0, green: 1, blue: 0, alpha: 1)
         #expect(drawing.items.first?.gradient?.stops.map(\.color) == [lime, Self.blue, Self.blue, lime])
         #expect(drawing.items.last?.gradient?.stops.first?.color == Self.red, "祖先の color を受け継ぐ")
     }

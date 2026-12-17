@@ -149,7 +149,7 @@ public final class Shader {
 
     /// 渡す値を、Swift の値のまま書き換える (``ShaderValueConvertible``)。
     ///
-    /// `Float`・`Int`・`Double` の変数も、`Vector2`・`Vector3`・`LinearRGBA`・`Bool`・`Transform` も
+    /// `Float`・`Int`・`Double` の変数も、`Vector2`・`Vector3`・`Color`・`Bool`・`Transform` も
     /// 包まずに渡せる。宣言と違う型の値は警告して拒否する。
     public func set(_ name: String, _ value: some ShaderValueConvertible) {
         set(name, value.shaderValue)

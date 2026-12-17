@@ -28,7 +28,7 @@ struct FrameSenderTests {
     static let width = 16
     static let height = 8
     /// 1.0 を超える値を含む色 (画面と同じ値なら、半精度のまま残る)。
-    static let color = LinearRGBA.linear(red: 2, green: 0.5, blue: 0.25)
+    static let color = Color.linear(red: 2, green: 0.5, blue: 0.25)
 
     /// 送り手と、受け手が送るための送信の権利つきの受信の port。
     private struct Harness {

@@ -941,7 +941,7 @@ struct SolidShaderTests {
             canvas.shader(probe)
             canvas.noStroke()
             // 半透明 (乗算済み) — 4 成分そろって同じかを見る
-            canvas.fill(LinearRGBA(premultipliedRed: 0.54, green: 0.18, blue: 0.12, alpha: 0.6))
+            canvas.fill(Color(premultipliedRed: 0.54, green: 0.18, blue: 0.12, alpha: 0.6))
             canvas.rect(8, 8, 40, 40)
             canvas.push()
             canvas.translate(92, 30, 0)

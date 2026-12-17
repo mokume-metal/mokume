@@ -188,7 +188,7 @@ struct EffectSurfaceExchangeTests {
             canvas.background(235)
             canvas.effects(Self.darkening)
         }
-        let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+        let red = Color.linear(red: 1, green: 0, blue: 0)
 
         // 書かずに次のフレームへ進むなら、待ちは積まない (戻すだけの取り替えは何も積まない)
         try canvas.draw {}
@@ -219,7 +219,7 @@ struct EffectSurfaceExchangeTests {
         let gpu = try RenderDevice()
         let canvas = try CanvasFixture.make(gpu: gpu, width: 16, height: 16)
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
         }
         let shown = canvas.target.texture
@@ -250,7 +250,7 @@ struct EffectSurfaceExchangeTests {
         let gpu = try RenderDevice()
         let canvas = try CanvasFixture.make(gpu: gpu, width: 16, height: 16)
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
             if dropped { gpu.dropsNextSubmissionForTesting = Self.victim }
         }
@@ -273,7 +273,7 @@ struct EffectSurfaceExchangeTests {
         // 結末の前に S' を組むなら照会を止めて描く。そうでなければ、S の結末を受けてから S' を組む
         if restoredBefore { gpu.holdRevocations() }
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
             gpu.dropsNextSubmissionForTesting = Self.victim
         }
@@ -302,7 +302,7 @@ struct EffectSurfaceExchangeTests {
         let layer = try host.createGraphics(16, 16)
         gpu.holdRevocations()
         layer.beginDraw()
-        layer.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+        layer.background(Color.linear(red: 0, green: 0, blue: 1))
         layer.effects(Self.darkening)
         gpu.dropsNextSubmissionForTesting = Self.victim
         layer.endDraw()

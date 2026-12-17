@@ -260,7 +260,7 @@ struct WatchFrameHandOverTests {
     }
 
     /// 子の面へ 1 枚焼いて名乗らせる。色で絵を見分ける。
-    private func draw(_ child: SharedFrameSurface, _ color: LinearRGBA, gpu: RenderDevice) throws {
+    private func draw(_ child: SharedFrameSurface, _ color: Color, gpu: RenderDevice) throws {
         let source = try RenderTarget(gpu: gpu, width: 16, height: 8)
         try source.fill(with: color)
         let presenter = try FramePresenter(gpu: gpu, pixelFormat: RenderTarget.pixelFormat)

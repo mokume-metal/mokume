@@ -22,7 +22,7 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct FlatStrokeStencilTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 平面の列ごとの区間の数を持ち出す箱。
     final class Box { var counts: [Int] = [] }
@@ -651,9 +651,9 @@ struct FlatStrokeStencilTests {
     // MARK: - 保持した形と道 (#3580)
 
     /// 置き場所で掛ける半透明の白。不透明度は `stroke(255, 0, 0, 128)` と同じ 128/255。
-    private static let veil: LinearRGBA = {
+    private static let veil: Color = {
         let alpha = Float(128) / 255
-        return LinearRGBA(premultipliedRed: alpha, green: alpha, blue: alpha, alpha: alpha)
+        return Color(premultipliedRed: alpha, green: alpha, blue: alpha, alpha: alpha)
     }()
 
     /// 形を前のフレームで組み (`build`)、黒地へ置き場所を渡して置く。

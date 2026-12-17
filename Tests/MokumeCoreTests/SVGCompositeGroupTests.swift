@@ -224,18 +224,18 @@ struct SVGCompositeGroupTests {
             let logo = canvas.shape(of: read, readFrom: "composite.svg")
             // 組み立ての前に置いた列 (引き戻す区間の起点が 0 でなくなる)
             canvas.noStroke()
-            canvas.fill(LinearRGBA.linear(red: 1, green: 0, blue: 0))
+            canvas.fill(Color.linear(red: 1, green: 0, blue: 0))
             canvas.rect(200, 120, 4, 4)
             canvas.image(layer, 220, 140)
             canvas.failPlacedPictureCopyForTesting = .encoderUnavailable
             built = canvas.createShape {
                 canvas.noStroke()
-                canvas.fill(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+                canvas.fill(Color.linear(red: 0, green: 0, blue: 1))
                 canvas.rect(180, 10, 4, 4)
                 canvas.shape(logo)
                 // 置いた描き場所を描き換えると、写しを持てないので組み立ての前の列を描き切る
                 layer.beginDraw()
-                layer.background(LinearRGBA.linear(red: 0, green: 1, blue: 0))
+                layer.background(Color.linear(red: 0, green: 1, blue: 0))
                 layer.endDraw()
                 canvas.rect(190, 10, 4, 4)
             }
@@ -246,7 +246,7 @@ struct SVGCompositeGroupTests {
         let shape = try #require(built)
         #expect(shape.compositeGroups.count == 1)
         try canvas.draw {
-            canvas.background(LinearRGBA.transparent)
+            canvas.background(Color.transparent)
             canvas.shape(shape)
         }
         let image = try canvas.output.encodeForDisplay()
@@ -291,7 +291,7 @@ struct SVGCompositeGroupTests {
         "置く側の混ぜ方 (add) は、単位の部分にも単位にしない部分にも効かない (記録した blend で描き、1 つの形の中で割れない)")
     func placingBlendModeDoesNotSplitTheShape() throws {
         let (image, canvas) = try rendered(Self.groupBesideAPlainRect) { canvas, shape in
-            canvas.background(LinearRGBA.linear(red: 0.2, green: 0.2, blue: 0.2))
+            canvas.background(Color.linear(red: 0.2, green: 0.2, blue: 0.2))
             canvas.blendMode(.add)
             canvas.shape(shape)
         }
@@ -310,7 +310,7 @@ struct SVGCompositeGroupTests {
                 canvas.blendMode(.add)
                 canvas.shape(logo)
             }
-            canvas.background(LinearRGBA.linear(red: 0.2, green: 0.2, blue: 0.2))
+            canvas.background(Color.linear(red: 0.2, green: 0.2, blue: 0.2))
             canvas.shape(nested)
         }
         let image = try canvas.output.encodeForDisplay()
@@ -387,7 +387,7 @@ struct SVGCompositeGroupTests {
         "置く側の混ぜ方が replace でも単位にする (記録した blend で置く): 重なりも単独の所も単位にしない区間と同じ色、箱の中の形の外は地のまま、知らせない")
     func replacePlacingModeStillMakesAUnit() throws {
         let (image, canvas) = try rendered(Self.groupBesideAPlainRect) { canvas, shape in
-            canvas.background(LinearRGBA.linear(red: 0.2, green: 0.2, blue: 0.2))
+            canvas.background(Color.linear(red: 0.2, green: 0.2, blue: 0.2))
             canvas.blendMode(.replace)
             canvas.shape(shape)
         }

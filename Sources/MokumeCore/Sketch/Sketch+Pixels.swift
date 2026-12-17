@@ -20,7 +20,7 @@ extension SketchPart {
     ///     for y in 0..<pixelHeight {
     ///         for x in 0..<(pixelWidth / 2) {
     ///             let color = pixels[x, y]
-    ///             pixels[x, y] = LinearRGBA(
+    ///             pixels[x, y] = Color(
     ///                 premultipliedRed: color.green, green: color.blue, blue: color.red,
     ///                 alpha: color.alpha)
     ///         }
@@ -95,7 +95,7 @@ extension SketchPart {
     ///
     /// ## 読む値と書く値は同じ表現
     ///
-    /// どちらも ``LinearRGBA`` — 線形・アルファ乗算済みの作業空間の値である。
+    /// どちらも ``Color`` — 線形・アルファ乗算済みの作業空間の値である。
     /// 変換が挟まらないので `pixels[x, y] = pixels[x, y]` は絵を変えない。
     /// 半透明の画素でも同じで、読んで書き戻すだけで色が沈むことはない。
     ///
@@ -183,6 +183,7 @@ extension SketchPart {
     /// (倍率 2 で 1920×1080 のスケッチは 3840×2160)。``width`` で画素を回すスケッチは、倍率の下で絵が変わる
     /// — 画素を回すなら ``pixelWidth`` / ``pixelHeight`` で数える。
     // shot: 1 snippet=0617ccbc
+    // shot: 後で撮る
     // shot: 2 snippet=ab94a2c3
     // shot: 3 snippet=f1c90989
     public var pixels: Pixels {
@@ -274,8 +275,8 @@ extension SketchPart {
     /// ``get(_:_:_:_:)`` は座標の単位で数えるので、ピクセル密度 (``SketchSettings/pixelDensity``) を下げたスケッチや
     /// 書き出しの倍率 (`mokume render --scale`) の下では、同じ数でも指す場所が違う。
     ///
-    /// **返す値は線形・アルファ乗算済みの ``LinearRGBA`` である** ([ADR-0011] 決定 4)。塗りの色
-    /// (``fill(_:)-(LinearRGBA)``) や ``set(_:_:_:)`` が受けるのも同じ表現なので、読んだ値を
+    /// **返す値は線形・アルファ乗算済みの ``Color`` である** ([ADR-0011] 決定 4)。塗りの色
+    /// (``fill(_:)-(Color)``) や ``set(_:_:_:)`` が受けるのも同じ表現なので、読んだ値を
     /// そのまま渡せば、半透明の画素でも同じ色が出る。0–255 の乗算していない数として読むときは
     /// ``red(_:)`` / ``green(_:)`` / ``blue(_:)`` / ``alpha(_:)`` を通す。
     ///
@@ -304,7 +305,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=6fc06851
-    public func get(_ x: Int, _ y: Int) -> LinearRGBA {
+    public func get(_ x: Int, _ y: Int) -> Color {
         liveCanvas(.read(returning: ".transparent"))?.get(x, y) ?? .transparent
     }
 
@@ -472,7 +473,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=e62332bb
-    public func set(_ x: Int, _ y: Int, _ color: LinearRGBA) { liveCanvas()?.set(x, y, color) }
+    public func set(_ x: Int, _ y: Int, _ color: Color) { liveCanvas()?.set(x, y, color) }
 
     /// 1 画素の色を書き換える。座標と色にラベルを付けて渡す。
     ///
@@ -485,5 +486,5 @@ extension SketchPart {
     /// set(x: 120, y: 80, to: color(242, 217, 89))
     /// ```
     // shot: 参照 set(_:_:_:)
-    public func set(x: Int, y: Int, to color: LinearRGBA) { liveCanvas()?.set(x: x, y: y, to: color) }
+    public func set(x: Int, y: Int, to color: Color) { liveCanvas()?.set(x: x, y: y, to: color) }
 }

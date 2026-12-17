@@ -94,7 +94,7 @@ extension Canvas {
     /// **字を焼く段と先送りは `text()` の ``drawLine(_:face:x:baseline:color:)`` と同じ** (#3251) — 変換が字を拡げる
     /// 量から焼く段を行ごとに 1 度決め、段 > 0 の字形は拡大に合わせた画素で引く。上限を越えて近い段で置いた字は、
     /// 先送りした四角として控え、フレームの終わりに払う (``settleDeferredGlyphs(baking:)``)。
-    private func drawShapedLine(_ line: ShapedLine, x: Float, baseline: Float, color: LinearRGBA) {
+    private func drawShapedLine(_ line: ShapedLine, x: Float, baseline: Float, color: Color) {
         guard canPlace else { return warnOutsideFrame(.placing) }
         guard !line.glyphs.isEmpty else { return }
         let pen = shapedPenStart(at: x, width: line.width)

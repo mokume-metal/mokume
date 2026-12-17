@@ -20,8 +20,8 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct EmptyDrawTests {
-    private let gray = LinearRGBA.linear(red: 0.2, green: 0.2, blue: 0.2)
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+    private let gray = Color.linear(red: 0.2, green: 0.2, blue: 0.2)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
 
     private func makeCanvas() throws -> (canvas: Canvas, gpu: RenderDevice) {
         let gpu = try RenderDevice()
@@ -204,7 +204,7 @@ struct EmptyDrawTests {
             canvas.noStroke()
             canvas.plane(60, 60)
         }
-        let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
+        let blue = Color.linear(red: 0, green: 0, blue: 1)
         try canvas.draw {
             canvas.background(gray)
             canvas.fill(red)
@@ -258,7 +258,7 @@ struct EmptyDrawTests {
             canvas.noStroke()
             canvas.plane(60, 60)
         }
-        let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
+        let blue = Color.linear(red: 0, green: 0, blue: 1)
         try canvas.draw { canvas.background(gray) }
         // 止まっている間のコールバックを模す (持ち越しの区間の印を立てる)。区間で置き、描き切らせて奥行きを残す
         canvas.carriesOver = true

@@ -103,8 +103,8 @@ struct FilterImmediateTests {
     func filteredReturnsANewPicture() throws {
         let canvas = try makeCanvas(width: 4, height: 4)
         let source = try canvas.createImage(2, 1)
-        let dark = LinearRGBA.display(red: 0.4, green: 0.4, blue: 0.4)
-        let light = LinearRGBA.display(red: 0.6, green: 0.6, blue: 0.6)
+        let dark = Color.display(red: 0.4, green: 0.4, blue: 0.4)
+        let light = Color.display(red: 0.6, green: 0.6, blue: 0.6)
         source.set(0, 0, dark)
         source.set(1, 0, light)
         // 面は半精度で持つので、置いた色を読み直した値を「元の絵」とする
@@ -113,20 +113,20 @@ struct FilterImmediateTests {
         let result = source.filtered([.threshold(level: 0.5)])
         #expect(result !== source)
         #expect((result.width, result.height) == (2, 1))
-        #expect(result.get(0, 0) == LinearRGBA.linear(red: 0, green: 0, blue: 0), "暗い側が黒でない")
-        #expect(result.get(1, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1), "明るい側が白でない")
+        #expect(result.get(0, 0) == Color.linear(red: 0, green: 0, blue: 0), "暗い側が黒でない")
+        #expect(result.get(1, 0) == Color.linear(red: 1, green: 1, blue: 1), "明るい側が白でない")
         #expect(source.get(0, 0) == darkBefore && source.get(1, 0) == lightBefore, "元の絵が変わった")
 
         // 元が書き換わっても (カメラの次の 1 枚のように)、返った絵は動かない
-        source.set(0, 0, LinearRGBA.display(red: 1, green: 0, blue: 0))
-        #expect(result.get(0, 0) == LinearRGBA.linear(red: 0, green: 0, blue: 0))
+        source.set(0, 0, Color.display(red: 1, green: 0, blue: 0))
+        #expect(result.get(0, 0) == Color.linear(red: 0, green: 0, blue: 0))
     }
 
     @Test("filtered([]) は掛けずに写しを返す")
     func emptyListIsACopy() throws {
         let canvas = try makeCanvas(width: 4, height: 4)
         let source = try canvas.createImage(2, 1)
-        source.set(0, 0, LinearRGBA.display(red: 0.2, green: 0.5, blue: 0.9))
+        source.set(0, 0, Color.display(red: 0.2, green: 0.5, blue: 0.9))
         let result = source.filtered([])
         #expect(result !== source)
         #expect(result.get(0, 0) == source.get(0, 0))
@@ -136,7 +136,7 @@ struct FilterImmediateTests {
 
     /// 1 画素ずつ別の色を置いて 2 値化し、画素を読む。
     private func thresholded(
-        _ colors: [LinearRGBA], level: Float, background: Bool = false
+        _ colors: [Color], level: Float, background: Bool = false
     ) throws -> DisplayImage {
         let canvas = try makeCanvas(width: colors.count, height: 1)
         try canvas.draw {
@@ -153,7 +153,7 @@ struct FilterImmediateTests {
 
     @Test("明るさが level 以上の画素は白、未満は黒。物差しは brightness() と同じで、境目は 127 と 128")
     func thresholdFollowsTheBrightnessRuler() throws {
-        let gray = { (value: Float) in LinearRGBA.display(red: value / 255, green: value / 255, blue: value / 255) }
+        let gray = { (value: Float) in Color.display(red: value / 255, green: value / 255, blue: value / 255) }
         let image = try thresholded([gray(127), gray(128), gray(0), gray(255)], level: 0.5, background: true)
         #expect(image[0, 0] == (0, 0, 0, 255), "127/255 は 0.5 に届かない")
         #expect(image[1, 0] == (255, 255, 255, 255), "128/255 は 0.5 を越える")
@@ -163,8 +163,8 @@ struct FilterImmediateTests {
 
     @Test("明るさは R・G・B の最大で比べる。青だけの暗い色も、成分が level に届けば白")
     func thresholdUsesTheBrightestChannel() throws {
-        let blueOnly = LinearRGBA.display(red: 0, green: 0, blue: 200 / 255)
-        let dimBlue = LinearRGBA.display(red: 0, green: 0, blue: 100 / 255)
+        let blueOnly = Color.display(red: 0, green: 0, blue: 200 / 255)
+        let dimBlue = Color.display(red: 0, green: 0, blue: 100 / 255)
         let image = try thresholded([blueOnly, dimBlue], level: 0.5, background: true)
         #expect(image[0, 0] == (255, 255, 255, 255), "最大の成分が 0.78 なので白")
         #expect(image[1, 0] == (0, 0, 0, 255), "最大の成分が 0.39 なので黒")
@@ -172,7 +172,7 @@ struct FilterImmediateTests {
 
     @Test("アルファは動かさない。透明は透明のまま、半透明は半透明の白になる")
     func thresholdKeepsTheAlpha() throws {
-        let half = LinearRGBA.display(red: 0.9, green: 0.9, blue: 0.9, alpha: 0.5)
+        let half = Color.display(red: 0.9, green: 0.9, blue: 0.9, alpha: 0.5)
         let image = try thresholded([half], level: 0.5)
         let kept = try #require(image[0, 0].alpha as UInt8?)
         #expect(abs(Int(kept) - 128) <= 1, "半透明のアルファが動いた: \(kept)")
@@ -185,7 +185,7 @@ struct FilterImmediateTests {
 
     @Test("level は 0…1 に締まり、数でない値は並びから外す")
     func thresholdClampsTheLevel() throws {
-        let gray = { (value: Float) in LinearRGBA.display(red: value / 255, green: value / 255, blue: value / 255) }
+        let gray = { (value: Float) in Color.display(red: value / 255, green: value / 255, blue: value / 255) }
         // 2 は 1 に締まる: 254/255 は届かず、255 だけが白
         let over = try thresholded([gray(254), gray(255)], level: 2, background: true)
         #expect(over[0, 0] == (0, 0, 0, 255) && over[1, 0] == (255, 255, 255, 255))
@@ -312,10 +312,10 @@ struct FilterImmediateTests {
             try canvas.draw {
                 canvas.background(0)
                 if viaSet {
-                    canvas.set(3, 3, LinearRGBA.linear(red: 1, green: 0, blue: 0))
+                    canvas.set(3, 3, Color.linear(red: 1, green: 0, blue: 0))
                 } else {
                     canvas.noStroke()
-                    canvas.fill(LinearRGBA.linear(red: 1, green: 0, blue: 0))
+                    canvas.fill(Color.linear(red: 1, green: 0, blue: 0))
                     canvas.rect(3, 3, 1, 1)
                 }
                 canvas.filter([.invert()])
@@ -392,11 +392,11 @@ struct FilterImmediateTests {
 
     @Test("不透明度 0 の画素 (加算した光) は、level によらずそのまま通る。何も無い画素も透明のまま (ADR-0011 決定 1)")
     func thresholdPassesZeroOpacityPixelsThrough() throws {
-        func after(level: Float) throws -> [LinearRGBA] {
+        func after(level: Float) throws -> [Color] {
             let canvas = try makeCanvas(width: 4, height: 1)
             try canvas.draw {
-                canvas.set(0, 0, LinearRGBA(premultipliedRed: 0.5, green: 0.2, blue: 0, alpha: 0))
-                canvas.set(1, 0, LinearRGBA(premultipliedRed: 0.02, green: 0.01, blue: 0, alpha: 0))
+                canvas.set(0, 0, Color(premultipliedRed: 0.5, green: 0.2, blue: 0, alpha: 0))
+                canvas.set(1, 0, Color(premultipliedRed: 0.02, green: 0.01, blue: 0, alpha: 0))
                 canvas.filter([.threshold(level: level)])
             }
             return (0..<4).map { canvas.get($0, 0) }
@@ -408,7 +408,7 @@ struct FilterImmediateTests {
             for index in 0..<2 {
                 #expect(result[index] == original[index], "level \(level) で不透明度 0 の光 \(index) が動いた: \(result[index])")
             }
-            #expect(result[2] == LinearRGBA.transparent, "何も無い画素が塗られた")
+            #expect(result[2] == Color.transparent, "何も無い画素が塗られた")
         }
         // 光は本当に持っている (検査が空振りしていない): 0.02 の弱い光が 1 の光にならない
         #expect(original[1].red < 0.1 && original[1].red > 0, "前提が崩れている: \(original[1])")
@@ -419,8 +419,8 @@ struct FilterImmediateTests {
     func thresholdTurnsNegativeBrightnessBlack() throws {
         let canvas = try makeCanvas(width: 2, height: 1)
         try canvas.draw {
-            canvas.set(0, 0, LinearRGBA(premultipliedRed: -0.2, green: -0.2, blue: -0.2, alpha: 1))
-            canvas.set(1, 0, LinearRGBA.linear(red: 0, green: 0, blue: 0))
+            canvas.set(0, 0, Color(premultipliedRed: -0.2, green: -0.2, blue: -0.2, alpha: 1))
+            canvas.set(1, 0, Color.linear(red: 0, green: 0, blue: 0))
             canvas.filter([.threshold(level: 0)])
         }
         let image = try read(canvas)
@@ -431,9 +431,9 @@ struct FilterImmediateTests {
     @Test("半透明の画素でも、ちょうどの値は白で 1 つ上の level は黒。不透明度を割り戻さずに比べる")
     func thresholdTreatsTheExactValueAsWhiteWhenSemiTransparent() throws {
         for alpha in (1...19).map({ Float($0) / 20 }) + [1.0 / 3, 2.0 / 3, 0.07, 0.93] {
-            let colors = (0...255).map { value -> LinearRGBA in
+            let colors = (0...255).map { value -> Color in
                 let level = Float(value) / 255
-                return LinearRGBA.display(red: level, green: level, blue: level, alpha: alpha)
+                return Color.display(red: level, green: level, blue: level, alpha: alpha)
             }
             for k in [1, 2, 64, 127, 128, 200, 254, 255] {
                 let image = try thresholded(colors, level: Float(k) / 255)
@@ -449,7 +449,7 @@ struct FilterImmediateTests {
 
     @Test("ちょうどの値 (v / 255 の灰に level: v / 255) は白で、1 つ上の level は黒。0…255 の全部で")
     func thresholdTreatsTheExactValueAsWhite() throws {
-        let gray = { (value: Float) in LinearRGBA.display(red: value / 255, green: value / 255, blue: value / 255) }
+        let gray = { (value: Float) in Color.display(red: value / 255, green: value / 255, blue: value / 255) }
         let colors = (0...255).map { gray(Float($0)) }
         for k in [0, 1, 2, 64, 127, 128, 129, 200, 254, 255] {
             let image = try thresholded(colors, level: Float(k) / 255, background: true)
@@ -496,7 +496,7 @@ struct FilterImmediateTests {
 
     @Test("彩度の高い色の 2 値化は、CPU の brightness() の答えと一致する (境目の少し下は白、少し上は黒)")
     func thresholdAgreesWithTheCPUBrightnessOnSaturatedColors() throws {
-        let colors: [LinearRGBA] = [
+        let colors: [Color] = [
             .display(red: 0.7, green: 0.1, blue: 0.0), .display(red: 0.0, green: 0.7, blue: 0.1),
             .display(red: 0.1, green: 0.0, blue: 0.7), .display(red: 0.6, green: 0.6, blue: 0.0),
         ]
@@ -537,8 +537,8 @@ struct FilterImmediateTests {
 
     private func grayImage(on canvas: Canvas, level: Float, alpha: Float = 1) throws -> Image {
         let image = try canvas.createImage(2, 1)
-        image.set(0, 0, LinearRGBA.display(red: level, green: level, blue: level, alpha: alpha))
-        image.set(1, 0, LinearRGBA.display(red: level, green: level, blue: level, alpha: alpha))
+        image.set(0, 0, Color.display(red: level, green: level, blue: level, alpha: alpha))
+        image.set(1, 0, Color.display(red: level, green: level, blue: level, alpha: alpha))
         return image
     }
 
@@ -549,15 +549,15 @@ struct FilterImmediateTests {
         #expect(source.filterWorkspace == nil, "掛ける前から作業の面がある")
         let first = source.filtered([.threshold(level: 0.5)])
         let workspace = try #require(source.filterWorkspace)
-        #expect(first.get(0, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1))
+        #expect(first.get(0, 0) == Color.linear(red: 1, green: 1, blue: 1))
         // 同じ絵を透明に書き換えて、もう一度。前の呼び出しの白い絵が作業の面に残っていれば、透明にならない
         source.set(0, 0, .transparent)
         source.set(1, 0, .transparent)
         let second = source.filtered([.invert()])
         #expect(source.filterWorkspace === workspace, "2 回目で作業の面を作り直した")
-        #expect(second.get(0, 0) == LinearRGBA.transparent, "前の呼び出しの絵が作業の面に残った: \(second.get(0, 0))")
+        #expect(second.get(0, 0) == Color.transparent, "前の呼び出しの絵が作業の面に残った: \(second.get(0, 0))")
         // 最初の呼び出しの返り値は、作業の面を使い回しても書き換わらない
-        #expect(first.get(0, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1), "返した絵が後の呼び出しで書き換わった")
+        #expect(first.get(0, 0) == Color.linear(red: 1, green: 1, blue: 1), "返した絵が後の呼び出しで書き換わった")
     }
 
     @Test("filtered() の注意 (数でない値・範囲の外) は、呼ぶたびにではなく 1 度だけ言う")
@@ -601,7 +601,7 @@ struct FilterImmediateTests {
         var seen: [Float] = []
         func setup() {
             source = creating({ try createImage(2, 2) })
-            source?.set(0, 0, LinearRGBA.display(red: 0.5, green: 0.5, blue: 0.5))
+            source?.set(0, 0, Color.display(red: 0.5, green: 0.5, blue: 0.5))
             effect = creating({ try makeEffect(
                 "float4 effect(Pixel in, Values values) { return float4(float3(in.time * 10.0), 1.0); }") })
         }
@@ -734,7 +734,7 @@ struct FilterImmediateTests {
         gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim
         try other.draw { other.background(255) }
         let applied = source.filtered([.threshold(level: 0.5)])
-        #expect(applied.get(0, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1), "別の面の打ち切りで、効果が掛からなかった")
+        #expect(applied.get(0, 0) == Color.linear(red: 1, green: 1, blue: 1), "別の面の打ち切りで、効果が掛からなかった")
         // この呼び出しが積む最初の投入が打ち切られたとき
         gpu.dropsNextSubmissionForTesting = DroppedWorkReadersTests.victim
         let refused = source.filtered([.threshold(level: 0.5)])

@@ -95,7 +95,7 @@ struct LabeledLightArgumentsTests {
         #expect(expectedCanvas.count == count, "\(name): 位置の形 (Canvas) の光が \(expectedCanvas.count) 個", sourceLocation: sourceLocation)
     }
 
-    private let warm = LinearRGBA.linear(red: 0.9, green: 0.6, blue: 0.3)
+    private let warm = Color.linear(red: 0.9, green: 0.6, blue: 0.3)
 
     // MARK: - directionalLight(color:direction:)
 
@@ -178,7 +178,7 @@ struct LabeledLightArgumentsTests {
 
     @Test("数でない色の光は、位置の形と同じく置かれない")
     func notANumberColorIsRefusedAlike() throws {
-        let broken = LinearRGBA.linear(red: .nan, green: 0.5, blue: 0.5)
+        let broken = Color.linear(red: .nan, green: 0.5, blue: 0.5)
         try agree(
             "pointLight (数でない色)",
             placesOne: false,

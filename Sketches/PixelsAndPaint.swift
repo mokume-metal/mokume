@@ -71,7 +71,7 @@ final class PixelsAndPaint: Sketch {
                 // 右端へ行くほど、赤と青を入れ替えていく
                 let mix = map(Float(x), 480, width, 0, 1)
                 let colour = pixels[x, y]
-                pixels[x, y] = LinearRGBA(
+                pixels[x, y] = Color(
                     premultipliedRed: colour.red * (1 - mix) + colour.blue * mix,
                     green: colour.green,
                     blue: colour.blue * (1 - mix) + colour.red * mix,

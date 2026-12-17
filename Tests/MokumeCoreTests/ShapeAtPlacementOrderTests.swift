@@ -81,7 +81,7 @@ struct ShapeAtPlacementOrderTests {
     /// 種を固定した散らし方 (重なりを含む)。
     private func scattered(
         _ count: Int, seed: UInt64 = 0x2533, spread: Float = 160, rotate: Bool = false, depth: Bool = false,
-        fill: ((Int) -> LinearRGBA?)? = nil
+        fill: ((Int) -> Color?)? = nil
     ) -> [Placement] {
         var state = seed
         func next() -> Float {
@@ -158,7 +158,7 @@ struct ShapeAtPlacementOrderTests {
                 { canvas in
                     canvas.createShape {
                         canvas.noStroke()
-                        canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
+                        canvas.fill(Color(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
                         canvas.box(20)
                         canvas.blendMode(.add)
                         canvas.fill(0, 0, 255)
@@ -171,8 +171,8 @@ struct ShapeAtPlacementOrderTests {
     @Test("半透明の置き場所の色")
     func translucent() throws {
         let tints = [
-            LinearRGBA(premultipliedRed: 0.5, green: 0.25, blue: 0, alpha: 0.5),
-            LinearRGBA(premultipliedRed: 0, green: 0.25, blue: 0.5, alpha: 0.5),
+            Color(premultipliedRed: 0.5, green: 0.25, blue: 0, alpha: 0.5),
+            Color(premultipliedRed: 0, green: 0.25, blue: 0.5, alpha: 0.5),
         ]
         expectIdentical(
             try compare(squareAndTriangle, at: scattered(120, fill: { tints[$0 % 2] })), "半透明")
@@ -227,9 +227,9 @@ struct ShapeAtPlacementOrderTests {
                 { canvas in
                     canvas.createShape {
                         canvas.noStroke()
-                        canvas.fill(LinearRGBA(premultipliedRed: 0.6, green: 0, blue: 0, alpha: 0.6))
+                        canvas.fill(Color(premultipliedRed: 0.6, green: 0, blue: 0, alpha: 0.6))
                         canvas.circle(0, 0, 20)
-                        canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.6, alpha: 0.6))
+                        canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.6, alpha: 0.6))
                         canvas.triangle(-10, -10, 10, -10, -10, 10)
                     }
                 }, at: placements),
@@ -246,9 +246,9 @@ struct ShapeAtPlacementOrderTests {
             try compare(
                 { canvas in
                     canvas.createShape {
-                        canvas.stroke(LinearRGBA(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
+                        canvas.stroke(Color(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
                         canvas.strokeWeight(1)
-                        canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                        canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                         canvas.rect(0, 0, 40, 40)
                         canvas.noStroke()
                         canvas.fill(0, 0, 255)
@@ -261,9 +261,9 @@ struct ShapeAtPlacementOrderTests {
                 { canvas in
                     canvas.createShape {
                         canvas.noStroke()
-                        canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                        canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                         canvas.rect(0, 0, 40, 40)
-                        canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
+                        canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
                         canvas.triangle(0, 0, 40, 0, 40, 40)
                     }
                 }, at: placements),
@@ -346,10 +346,10 @@ struct ShapeAtPlacementOrderTests {
         let shape = { (canvas: Canvas) -> Shape in
             canvas.createShape {
                 canvas.noStroke()
-                canvas.fill(LinearRGBA(premultipliedRed: 0.6, green: 0, blue: 0, alpha: 0.6))
+                canvas.fill(Color(premultipliedRed: 0.6, green: 0, blue: 0, alpha: 0.6))
                 canvas.circle(0, 0, 8)
                 canvas.blendMode(.add)
-                canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.6, alpha: 0.6))
+                canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.6, alpha: 0.6))
                 canvas.circle(0, 0, 8)
             }
         }
@@ -443,7 +443,7 @@ struct ShapeAtPlacementOrderTests {
                 { canvas in
                     canvas.createShape {
                         canvas.noStroke()
-                        canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
+                        canvas.fill(Color(premultipliedRed: 0, green: 0.5, blue: 0, alpha: 0.5))
                         canvas.box(20)
                         canvas.fill(255, 0, 0)
                         canvas.rect(0, 0, 40, 40)
