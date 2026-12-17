@@ -69,7 +69,7 @@ SPDX-License-Identifier: MIT
 
 #### 値だけを扱う数と色の関数も main actor の外に置く ([#2389](https://github.com/mokume-metal/mokume/issues/2389))
 
-**値を受けて値を返すだけのトップレベルの数と色の関数は `nonisolated` にする。** 対象は `map`・`lerp`・`constrain`・`norm`・`smoothstep`・`radians`・`degrees`・`damp`・`pingpong`・`lerpAngle`・`dist`・`mag`・`sq`・`fract`・`mod`・`bezierPoint`・`bezierTangent`、`color` の各口・`lerpColor`・`paletteLerp`、色の成分の読み出し (`red` ほか・`hue` ほか)、原色の移し替えを通る `LinearRGBA.display(...)`、作業空間の画素を表示形式へ移す `OutputStage.encode(_:)`、円周率の定数 (`PI` ほか) である。
+**値を受けて値を返すだけのトップレベルの数と色の関数は `nonisolated` にする。** 対象は `map`・`lerp`・`constrain`・`norm`・`smoothstep`・`radians`・`degrees`・`damp`・`pingpong`・`lerpAngle`・`dist`・`mag`・`sq`・`fract`・`mod`・`bezierPoint`・`bezierTangent`、`color` の各口・`lerpColor`・`paletteLerp`、色の成分の読み出し (`red` ほか・`hue` ほか)、原色の移し替えを通る `Color.display(...)`、作業空間の画素を表示形式へ移す `OutputStage.encode(_:)`、円周率の定数 (`PI` ほか) である。
 
 - **隔離が要る理由は、注意を 1 度だけ言う記録だけだった。** 記録 (`NumberValues`・`ColorValues`・`PaletteValues` の `warnings`) は `static var` で、main actor でしか触れなかった。`Mutex` で守る控え (`SharedWarningLog`) に替え、複数のスレッドから同時に言っても注意は 1 度だけ出る。スケッチを書く人の書き味は変わらない
 - **理由は実測にある。** 1080p の全画素を `noise`→`map`→`color` で埋めるループは、main の 1 本で 169 ms、写しを `concurrentPerform` で 64 分割すると 11.3 ms だった (#2389 の 2026-10-12 のコメント)。並列にできる口が無いと、画素を計算する仕事を P コアと E コアに分けられない。いちばん使われる `map` と `color` が main 隔離だったことが、その邪魔になっていた
