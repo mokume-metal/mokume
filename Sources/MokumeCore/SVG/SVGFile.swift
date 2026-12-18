@@ -110,10 +110,10 @@ nonisolated enum SVGFile {
         var outline: Outline
         /// 塗り。`nil` なら塗らない。不透明度 (`fill-opacity` と `opacity`) は掛けてある。ただし、この描くものを
         /// 含む合成の単位 (``Drawing/units``) の不透明度は掛けない (単位がまとめて 1 度だけ掛ける)。
-        var fill: Color?
+        var fill: SVGColor?
         var fillRule: FillRule
         /// 線。`nil` なら引かない。
-        var stroke: Color?
+        var stroke: SVGColor?
         /// 線の太さ (この要素の座標の単位)。
         var strokeWidth: Float
         var cap: StrokeCap
@@ -302,7 +302,7 @@ nonisolated enum SVGFile {
         /// SVG の既定の端は `butt` (長さちょうどで切る) で、本体の綴りでは ``StrokeCap/square``。
         var cap = StrokeCap.square
         var join = StrokeJoin.miter
-        var color = Color.black
+        var color = SVGColor.black
         var isVisible = true
         /// 破線が指定されているか。**描けないので、線を引いた要素ごとに名乗る**。
         var isDashed = false
@@ -1262,8 +1262,8 @@ nonisolated enum SVGFile {
         private mutating func add(_ outline: Outline, _ context: Context, line: Int) {
             // 色は `opacity` を掛けずに持つ (``finish()`` が、合成の単位を決めた後で掛ける)。見えるかは、祖先まで
             // 掛けた値で今決める
-            func color(_ paint: Paint, opacity: Float) -> Color? {
-                let base: Color
+            func color(_ paint: Paint, opacity: Float) -> SVGColor? {
+                let base: SVGColor
                 switch paint {
                 case .none: return nil
                 case .color(let read): base = read
@@ -1271,7 +1271,7 @@ nonisolated enum SVGFile {
                 }
                 return base.alpha * (opacity * context.opacity) > 0 ? base : nil
             }
-            var fill: Color?
+            var fill: SVGColor?
             var gradient: GradientFill?
             if case .line = outline {
                 fill = nil

@@ -65,7 +65,7 @@ struct ShaderValueReachTests {
             label: "float2 (既存)", value: .pair(3, 4), expected: [3, 4],
             lines: "out[0] = values.v.x; out[1] = values.v.y;"),
         Single(
-            label: "float4 (既存)", value: .color(LinearRGBA(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
+            label: "float4 (既存)", value: .color(Color(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
             expected: [0.1, 0.2, 0.3, 0.4],
             lines: "out[0] = values.v.r; out[1] = values.v.g; out[2] = values.v.b; out[3] = values.v.a;"),
         Single(
@@ -122,7 +122,7 @@ struct ShaderValueReachTests {
     private static let mixed: [String: ShaderValue] = [
         "placement": .transform(placement),
         "dir": .vector3(Vector3(0.25, 0.5, 0.75)),
-        "tint": .color(LinearRGBA(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
+        "tint": .color(Color(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
         "offset": .pair(7, 8),
         "count": .int(-3),
         "amount": .number(0.125),

@@ -48,7 +48,7 @@ struct ClipTransformTests {
         var ys: [Int] = []
         var count = 0
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 {
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 {
                 xs.append(x)
                 ys.append(y)
                 count += 1
@@ -90,7 +90,7 @@ struct ClipTransformTests {
         }
         let box = try #require(whiteBox(result.pixels))
         #expect(box.x == 30...49 && box.y == 10...29)
-        #expect(result.pixels[10, 10].red < 0.5, "変換を無視した位置 (0, 0)〜(20, 20) は切り抜かない")
+        #expect(result.pixels[10, 10].premultipliedRed < 0.5, "変換を無視した位置 (0, 0)〜(20, 20) は切り抜かない")
         #expect(!result.rotated)
     }
 
@@ -154,23 +154,23 @@ struct ClipTransformTests {
         }
         #expect(result.rotated)
         // 回した正方形 (菱形) の中心と、各辺の内側は通す
-        #expect(result.pixels[50, 24].red > 0.5, "中心")
+        #expect(result.pixels[50, 24].premultipliedRed > 0.5, "中心")
         for (x, y) in [(50, 13), (61, 24), (50, 35), (39, 24)] {
-            #expect(result.pixels[x, y].red > 0.5, "菱形の内 (\(x), \(y))")
+            #expect(result.pixels[x, y].premultipliedRed > 0.5, "菱形の内 (\(x), \(y))")
         }
         // 囲む矩形 (35.9…64.1, 10…38.3) の 4 隅は、菱形の外なので落とす (#2721 では通していた)
         for (x, y) in [(37, 11), (62, 11), (37, 36), (62, 36)] {
-            #expect(result.pixels[x, y].red < 0.5, "囲む矩形の隅 (\(x), \(y))")
+            #expect(result.pixels[x, y].premultipliedRed < 0.5, "囲む矩形の隅 (\(x), \(y))")
         }
         // 菱形の外の画素は、囲む矩形の外にも出ない
         var outside = 0
         for y in 0..<100 {
-            for x in 0..<100 where result.pixels[x, y].red > 0.5 && !(36...63 ~= x && 10...37 ~= y) { outside += 1 }
+            for x in 0..<100 where result.pixels[x, y].premultipliedRed > 0.5 && !(36...63 ~= x && 10...37 ~= y) { outside += 1 }
         }
         #expect(outside == 0)
         // 画素の数は回した正方形の面積 (400) に近い (縁は画素の中心の規則で ±1 列)
         var inside = 0
-        for y in 0..<100 { for x in 0..<100 where result.pixels[x, y].red > 0.5 { inside += 1 } }
+        for y in 0..<100 { for x in 0..<100 where result.pixels[x, y].premultipliedRed > 0.5 { inside += 1 } }
         #expect(abs(inside - 400) <= 40, "白い画素 \(inside)")
         #expect(!result.canvas.warnings.hasWarned(.badClip))
     }

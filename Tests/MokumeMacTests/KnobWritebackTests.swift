@@ -28,7 +28,7 @@ struct KnobWritebackTests {
         @Param(0...10) var count: Int = 3
         @Param(-1...1) var pair: Vector2 = Vector2(0.25, -0.5)
         @Param(-1...1) var triple: Vector3 = Vector3(0.125, 0.25, 0.375)
-        @Param var tint: LinearRGBA = .linear(red: 0, green: 0, blue: 0)
+        @Param var tint: MokumeCore.Color = .linear(red: 0, green: 0, blue: 0)
     }
 
     private func knob(_ sketch: Knobbed, _ name: String) throws -> any DeclaredParam {
@@ -115,12 +115,12 @@ struct KnobWritebackTests {
 
         let linear = Self.linearDisplayP3(red: red, green: green, blue: blue)
         let alpha = Float(opacity)
-        let expected = LinearRGBA(
+        let expected = MokumeCore.Color(
             straightRed: linear.red, green: linear.green, blue: linear.blue, alpha: alpha)
         let tint = sketch.tint
-        #expect(abs(tint.red - expected.red) < 2e-3, "\(tint)")
-        #expect(abs(tint.green - expected.green) < 2e-3, "\(tint)")
-        #expect(abs(tint.blue - expected.blue) < 2e-3, "\(tint)")
+        #expect(abs(tint.premultipliedRed - expected.premultipliedRed) < 2e-3, "\(tint)")
+        #expect(abs(tint.premultipliedGreen - expected.premultipliedGreen) < 2e-3, "\(tint)")
+        #expect(abs(tint.premultipliedBlue - expected.premultipliedBlue) < 2e-3, "\(tint)")
         #expect(abs(tint.alpha - expected.alpha) < 2e-3, "\(tint)")
     }
 

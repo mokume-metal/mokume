@@ -42,7 +42,7 @@ struct ClipNotThroughCameraTests {
     private func whiteBox(_ pixels: PixelBuffer) -> (x: ClosedRange<Int>, y: ClosedRange<Int>, count: Int)? {
         var (left, right, top, bottom, count) = (Int.max, Int.min, Int.max, Int.min, 0)
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 {
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 {
                 left = min(left, x)
                 right = max(right, x)
                 top = min(top, y)

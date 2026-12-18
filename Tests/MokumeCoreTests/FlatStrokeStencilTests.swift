@@ -22,7 +22,7 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct FlatStrokeStencilTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 平面の列ごとの区間の数を持ち出す箱。
     final class Box { var counts: [Int] = [] }
@@ -66,7 +66,7 @@ struct FlatStrokeStencilTests {
     private func overpainted(_ pixels: PixelBuffer) -> [SIMD2<Int>] {
         var found: [SIMD2<Int>] = []
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 { found.append(SIMD2(x, y)) }
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 { found.append(SIMD2(x, y)) }
         }
         return found
     }
@@ -74,7 +74,7 @@ struct FlatStrokeStencilTests {
     private func painted(_ pixels: PixelBuffer) -> Set<SIMD2<Int>> {
         var found: Set<SIMD2<Int>> = []
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.05 { found.insert(SIMD2(x, y)) }
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.05 { found.insert(SIMD2(x, y)) }
         }
         return found
     }
@@ -96,7 +96,7 @@ struct FlatStrokeStencilTests {
     @Test("自分と交わる開いた折れ線は、交点も 1 回だけ混ぜる", arguments: [false, true])
     func selfCrossingMixesOnce(shaded: Bool) throws {
         let pixels = try translucent(shaded: shaded, Self.crossingPolyline)
-        #expect(abs(pixels[80, 80].red - Self.once) <= 0.01, "交点: \(pixels[80, 80].red)")
+        #expect(abs(pixels[80, 80].premultipliedRed - Self.once) <= 0.01, "交点: \(pixels[80, 80].premultipliedRed)")
         #expect(overpainted(pixels).isEmpty, "重ね塗り \(overpainted(pixels).count) 画素")
     }
 
@@ -117,11 +117,11 @@ struct FlatStrokeStencilTests {
         }
         var wrong: [SIMD2<Int>] = []
         for y in 76..<84 {
-            for x in 76..<84 where abs(pixels[x, y].red - Self.twice) >= 0.01 { wrong.append(SIMD2(x, y)) }
+            for x in 76..<84 where abs(pixels[x, y].premultipliedRed - Self.twice) >= 0.01 { wrong.append(SIMD2(x, y)) }
         }
         #expect(wrong.isEmpty, "2 回でない交わりの画素: \(wrong)")
-        #expect(abs(pixels[50, 80].red - Self.once) <= 0.01)
-        #expect(abs(pixels[80, 50].red - Self.once) <= 0.01)
+        #expect(abs(pixels[50, 80].premultipliedRed - Self.once) <= 0.01)
+        #expect(abs(pixels[80, 50].premultipliedRed - Self.once) <= 0.01)
     }
 
     // MARK: - 条件 3: 原始形 1 つ
@@ -164,7 +164,7 @@ struct FlatStrokeStencilTests {
             canvas.endContour()
             canvas.endShape(.close)
         }
-        #expect(abs(pixels[33, 80].red - Self.once) <= 0.01, "外周と穴の間: \(pixels[33, 80].red)")
+        #expect(abs(pixels[33, 80].premultipliedRed - Self.once) <= 0.01, "外周と穴の間: \(pixels[33, 80].premultipliedRed)")
         #expect(overpainted(pixels).isEmpty, "重ね塗り \(overpainted(pixels).count) 画素")
     }
 
@@ -184,9 +184,9 @@ struct FlatStrokeStencilTests {
             }
             canvas.endShape()
         }
-        #expect(abs(pixels[100, 70].red - Self.twice) <= 0.01, "2 枚の重なり: \(pixels[100, 70].red)")
-        #expect(abs(pixels[60, 60].red - Self.once) <= 0.01, "1 枚目の交点: \(pixels[60, 60].red)")
-        #expect(abs(pixels[90, 60].red - Self.once) <= 0.01, "2 枚目の交点: \(pixels[90, 60].red)")
+        #expect(abs(pixels[100, 70].premultipliedRed - Self.twice) <= 0.01, "2 枚の重なり: \(pixels[100, 70].premultipliedRed)")
+        #expect(abs(pixels[60, 60].premultipliedRed - Self.once) <= 0.01, "1 枚目の交点: \(pixels[60, 60].premultipliedRed)")
+        #expect(abs(pixels[90, 60].premultipliedRed - Self.once) <= 0.01, "2 枚目の交点: \(pixels[90, 60].premultipliedRed)")
         #expect(sections.counts == [2], "区間: \(sections.counts)")
     }
 
@@ -218,7 +218,7 @@ struct FlatStrokeStencilTests {
         }
         #expect(sections.counts == [0], "区間: \(sections.counts)")
         #expect(painted(replaced) == painted(opaque))
-        #expect(abs(replaced[80, 80].red - replaced[30, 30].red) < 0.002)
+        #expect(abs(replaced[80, 80].premultipliedRed - replaced[30, 30].premultipliedRed) < 0.002)
     }
 
     // MARK: - 1 つの領域として引ける輪郭
@@ -235,7 +235,7 @@ struct FlatStrokeStencilTests {
             canvas.circle(110, 110, 50)
         }
         #expect(sections.counts.allSatisfy { $0 == 0 }, "区間: \(sections.counts)")
-        #expect(abs(pixels[20, 40].red - Self.once) <= 0.01)
+        #expect(abs(pixels[20, 40].premultipliedRed - Self.once) <= 0.01)
         #expect(overpainted(pixels).isEmpty, "重ね塗り \(overpainted(pixels).count) 画素")
     }
 
@@ -278,8 +278,8 @@ struct FlatStrokeStencilTests {
     private func redLevels(_ pixels: PixelBuffer) -> Set<Int> {
         var levels: Set<Int> = []
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.02 {
-                levels.insert(Int((pixels[x, y].red / 0.002).rounded()))
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.02 {
+                levels.insert(Int((pixels[x, y].premultipliedRed / 0.002).rounded()))
             }
         }
         return levels
@@ -306,8 +306,8 @@ struct FlatStrokeStencilTests {
         var brightest: Float = 0
         for y in 0..<pixels.height {
             for x in 0..<pixels.width {
-                brightest = max(brightest, pixels[x, y].red)
-                if x < 30 { band = max(band, pixels[x, y].red) }
+                brightest = max(brightest, pixels[x, y].premultipliedRed)
+                if x < 30 { band = max(band, pixels[x, y].premultipliedRed) }
             }
         }
         #expect(band > 0.02)
@@ -341,9 +341,9 @@ struct FlatStrokeStencilTests {
             canvas.endShape()
         }
         #expect(sections.counts == [1], "区間: \(sections.counts)")
-        let horizontal = pixels[20, 40].red
-        let diagonal = pixels[30, 30].red
-        let crossing = pixels[40, 40].red
+        let horizontal = pixels[20, 40].premultipliedRed
+        let diagonal = pixels[30, 30].premultipliedRed
+        let crossing = pixels[40, 40].premultipliedRed
         // 2 本の帯の値が違わなければ、順を見ていない
         #expect(diagonal - horizontal > 0.1, "横の帯 \(horizontal)・45° の帯 \(diagonal)")
         #expect(abs(crossing - (horizontalFirst ? horizontal : diagonal)) <= 0.004, "交わる所: \(crossing)")
@@ -369,9 +369,9 @@ struct FlatStrokeStencilTests {
             canvas.endShape()
         }
         #expect(sections.counts == [1], "区間: \(sections.counts)")
-        let vertical = pixels[30, 55].red
-        let horizontal = pixels[50, 40].red
-        let crossing = pixels[30, 40].red
+        let vertical = pixels[30, 55].premultipliedRed
+        let horizontal = pixels[50, 40].premultipliedRed
+        let crossing = pixels[30, 40].premultipliedRed
         #expect(vertical > 0.3 && horizontal > 0.3, "縦の帯 \(vertical)・横の帯 \(horizontal)")
         // 端の列の片の被覆は、帯の被覆 0.5 に列の割合を掛けたもの (この置き方で線形の赤 0.266)
         #expect(crossing < min(vertical, horizontal) - 0.05, "交わる所: \(crossing)")
@@ -411,8 +411,8 @@ struct FlatStrokeStencilTests {
         for (name, columns) in [("回さない 1 つ目", 0..<38), ("45° の 2 つ目 (雛形)", 38..<pixels.width)] {
             var levels: Set<Int> = []
             for y in 0..<pixels.height {
-                for x in columns where pixels[x, y].red > 0.02 {
-                    levels.insert(Int((pixels[x, y].red / 0.002).rounded()))
+                for x in columns where pixels[x, y].premultipliedRed > 0.02 {
+                    levels.insert(Int((pixels[x, y].premultipliedRed / 0.002).rounded()))
                 }
             }
             #expect(levels.count == 1, "\(name) の塗られた画素の値: \(levels.sorted().map { Float($0) * 0.002 })")
@@ -442,12 +442,12 @@ struct FlatStrokeStencilTests {
             }
             let pixels = try canvas.target.readPixels()
             pictures.insert(
-                (0..<(pixels.width * pixels.height)).filter { pixels[$0 % pixels.width, $0 / pixels.width].red > 0.02 })
+                (0..<(pixels.width * pixels.height)).filter { pixels[$0 % pixels.width, $0 / pixels.width].premultipliedRed > 0.02 })
             for (name, columns) in [("0.3 回した 1 つ目", 0..<38), ("45° の 2 つ目 (雛形)", 38..<pixels.width)] {
                 var levels: Set<Int> = []
                 for y in 0..<pixels.height {
-                    for x in columns where pixels[x, y].red > 0.02 {
-                        levels.insert(Int((pixels[x, y].red / 0.002).rounded()))
+                    for x in columns where pixels[x, y].premultipliedRed > 0.02 {
+                        levels.insert(Int((pixels[x, y].premultipliedRed / 0.002).rounded()))
                     }
                 }
                 #expect(
@@ -471,7 +471,7 @@ struct FlatStrokeStencilTests {
                 Self.rotatedRects(canvas, quads: quads, turns: (first, second))
             }
             var sum: Float = 0
-            for y in 0..<pixels.height { for x in 0..<pixels.width { sum += pixels[x, y].red } }
+            for y in 0..<pixels.height { for x in 0..<pixels.width { sum += pixels[x, y].premultipliedRed } }
             return sum
         }
         let (rects, quads) = (try light(false), try light(true))
@@ -498,7 +498,7 @@ struct FlatStrokeStencilTests {
         }
         let pixels = try canvas.target.readPixels()
         var sum: Float = 0
-        for y in 0..<pixels.height { for x in 0..<pixels.width { sum += pixels[x, y].red } }
+        for y in 0..<pixels.height { for x in 0..<pixels.width { sum += pixels[x, y].premultipliedRed } }
         return (sum, instances, pixels)
     }
 
@@ -651,9 +651,9 @@ struct FlatStrokeStencilTests {
     // MARK: - 保持した形と道 (#3580)
 
     /// 置き場所で掛ける半透明の白。不透明度は `stroke(255, 0, 0, 128)` と同じ 128/255。
-    private static let veil: LinearRGBA = {
+    private static let veil: Color = {
         let alpha = Float(128) / 255
-        return LinearRGBA(premultipliedRed: alpha, green: alpha, blue: alpha, alpha: alpha)
+        return Color(premultipliedRed: alpha, green: alpha, blue: alpha, alpha: alpha)
     }()
 
     /// 形を前のフレームで組み (`build`)、黒地へ置き場所を渡して置く。
@@ -688,7 +688,7 @@ struct FlatStrokeStencilTests {
         let pixels = try placed(
             sections: sections, { Self.crossingShape($0, translucent: !tinted) },
             at: [Placement(fill: tinted ? Self.veil : nil)])
-        #expect(abs(pixels[80, 80].red - Self.once) <= 0.01, "交点: \(pixels[80, 80].red)")
+        #expect(abs(pixels[80, 80].premultipliedRed - Self.once) <= 0.01, "交点: \(pixels[80, 80].premultipliedRed)")
         #expect(overpainted(pixels).isEmpty, "重ね塗り \(overpainted(pixels).count) 画素")
         #expect(sections.counts == [1], "区間: \(sections.counts)")
     }
@@ -699,14 +699,14 @@ struct FlatStrokeStencilTests {
     func retainedPlacementsStaySeparateFigures() throws {
         let twice = try placed(
             { Self.crossingShape($0, translucent: true) }, at: [Placement(), Placement(x: 30)])
-        #expect(abs(twice[95, 95].red - Self.twice) <= 0.01, "2 つの置き場所の重なり: \(twice[95, 95].red)")
-        #expect(abs(twice[80, 80].red - Self.once) <= 0.01, "1 つ目の交点: \(twice[80, 80].red)")
+        #expect(abs(twice[95, 95].premultipliedRed - Self.twice) <= 0.01, "2 つの置き場所の重なり: \(twice[95, 95].premultipliedRed)")
+        #expect(abs(twice[80, 80].premultipliedRed - Self.once) <= 0.01, "1 つ目の交点: \(twice[80, 80].premultipliedRed)")
         let nested = try placed(
             { canvas in
                 let inner = Self.crossingShape(canvas, translucent: true)
                 return canvas.createShape { canvas.shape(inner) }
             }, at: [Placement()])
-        #expect(abs(nested[80, 80].red - Self.once) <= 0.01, "入れ子の交点: \(nested[80, 80].red)")
+        #expect(abs(nested[80, 80].premultipliedRed - Self.once) <= 0.01, "入れ子の交点: \(nested[80, 80].premultipliedRed)")
         #expect(overpainted(nested).isEmpty, "入れ子の重ね塗り \(overpainted(nested).count) 画素")
     }
 
@@ -735,8 +735,8 @@ struct FlatStrokeStencilTests {
         var brightest: Float = 0
         for y in 0..<pixels.height {
             for x in 0..<pixels.width {
-                brightest = max(brightest, pixels[x, y].red)
-                if x < 30 { band = max(band, pixels[x, y].red) }
+                brightest = max(brightest, pixels[x, y].premultipliedRed)
+                if x < 30 { band = max(band, pixels[x, y].premultipliedRed) }
             }
         }
         #expect(band > 0.02)
@@ -764,7 +764,7 @@ struct FlatStrokeStencilTests {
             canvas.strokeCap(.square)
             canvas.shape(cross(canvas))
         }
-        #expect(abs(one[80, 80].red - Self.once) <= 0.01, "部分道の交わり: \(one[80, 80].red)")
+        #expect(abs(one[80, 80].premultipliedRed - Self.once) <= 0.01, "部分道の交わり: \(one[80, 80].premultipliedRed)")
         #expect(overpainted(one).isEmpty, "重ね塗り \(overpainted(one).count) 画素")
         let two = try translucent { canvas in
             canvas.strokeWeight(10)
@@ -773,7 +773,7 @@ struct FlatStrokeStencilTests {
             canvas.shape(cross(canvas), 30, 0)
         }
         // 2 つ目の縦の線 (x = 110) が 1 つ目の横の線 (y = 80) と交わる所
-        #expect(abs(two[110, 80].red - Self.twice) <= 0.01, "別々の道の交わり: \(two[110, 80].red)")
+        #expect(abs(two[110, 80].premultipliedRed - Self.twice) <= 0.01, "別々の道の交わり: \(two[110, 80].premultipliedRed)")
     }
 
     /// 一様でない拡大で一部の輪郭だけが細くなっても、図形を割らない (その場で描くときと同じく、輪郭が 1 つでも
@@ -817,10 +817,10 @@ struct FlatStrokeStencilTests {
         var lit = 0
         for y in 77...83 {
             for x in 30..<80 {
-                if single[x, y].red > 0.01 { lit += 1 }
+                if single[x, y].premultipliedRed > 0.01 { lit += 1 }
                 #expect(
-                    abs(doubled[x, y].red - single[x, y].red) <= 0.002,
-                    "(\(x), \(y)): 重ねた \(doubled[x, y].red)・1 本 \(single[x, y].red)")
+                    abs(doubled[x, y].premultipliedRed - single[x, y].premultipliedRed) <= 0.002,
+                    "(\(x), \(y)): 重ねた \(doubled[x, y].premultipliedRed)・1 本 \(single[x, y].premultipliedRed)")
             }
         }
         #expect(lit > 0, "細い横の部分道が描かれていない")
@@ -1062,8 +1062,8 @@ struct FlatStrokeStencilTests {
             canvas.rect(60, 60, 60, 60)
         }
         #expect(sections.counts.allSatisfy { $0 == 0 }, "区間: \(sections.counts)")
-        #expect(abs(pixels[30, 30].red - Self.once) <= 0.01, "角: \(pixels[30, 30].red)")
+        #expect(abs(pixels[30, 30].premultipliedRed - Self.once) <= 0.01, "角: \(pixels[30, 30].premultipliedRed)")
         // 1 つ目の右の辺 (x = 90) と 2 つ目の上の辺 (y = 60) の交わり
-        #expect(abs(pixels[90, 60].red - Self.twice) <= 0.01, "2 つの重なり: \(pixels[90, 60].red)")
+        #expect(abs(pixels[90, 60].premultipliedRed - Self.twice) <= 0.01, "2 つの重なり: \(pixels[90, 60].premultipliedRed)")
     }
 }

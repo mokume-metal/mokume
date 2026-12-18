@@ -859,7 +859,7 @@ extension Canvas {
     /// この数を使わない (0 を渡す)。
     func carveRecipe(
         _ outline: Outline, half: Float, thin: ThinOutline?, transform: Transform,
-        color: LinearRGBA, uv: SIMD2<Float>, discSegments: Int
+        color: Color, uv: SIMD2<Float>, discSegments: Int
     ) -> CarveRecipe {
         if let thin {
             let (carving, offset) = thinCarving(outline, thin: thin)
@@ -971,7 +971,7 @@ extension Canvas {
     /// 片 1 つを扇に割って積む。`hub` が無ければ最初の点を要にする。
     private static func pushPieceFan(
         into vertices: inout [ShapeVertex], _ polygon: [SIMD2<Float>], _ range: Range<Int>,
-        hub: SIMD2<Float>?, place: PiecePlacer, color: LinearRGBA, uv: SIMD2<Float>
+        hub: SIMD2<Float>?, place: PiecePlacer, color: Color, uv: SIMD2<Float>
     ) {
         guard let hub else {
             let first = place(polygon[range.lowerBound])
@@ -1183,7 +1183,7 @@ extension Canvas {
 
     private static func pushQuad(
         into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>,
-        _ c: SIMD2<Float>, _ d: SIMD2<Float>, color: LinearRGBA, uv: SIMD2<Float>
+        _ c: SIMD2<Float>, _ d: SIMD2<Float>, color: Color, uv: SIMD2<Float>
     ) {
         pushTriangle(into: &vertices, a, b, c, color: color, uv: uv)
         pushTriangle(into: &vertices, a, c, d, color: color, uv: uv)
@@ -1254,7 +1254,7 @@ extension Canvas {
     /// 円板を中心を要にした扇として積む。`offsets` は空でない。
     private static func pushDisc(
         into vertices: inout [ShapeVertex], at center: SIMD2<Float>, offsets: [SIMD2<Float>],
-        place: StrokePlacer, color: LinearRGBA, uv: SIMD2<Float>
+        place: StrokePlacer, color: Color, uv: SIMD2<Float>
     ) {
         let hub = place(x: center.x, y: center.y)
         let firstPoint = center + offsets[0]
@@ -1288,7 +1288,7 @@ extension Canvas {
     /// 折れ目の形を、周の最初の点を要にした扇として積む。`rim` は 3 点以上。
     private static func pushJoin(
         into vertices: inout [ShapeVertex], at corner: SIMD2<Float>, rim: JoinRim,
-        place: StrokePlacer, color: LinearRGBA, uv: SIMD2<Float>
+        place: StrokePlacer, color: Color, uv: SIMD2<Float>
     ) {
         let hub = place(x: corner.x + rim[0].x, y: corner.y + rim[0].y)
         var previousPoint = place(x: corner.x + rim[1].x, y: corner.y + rim[1].y)
@@ -1344,7 +1344,7 @@ extension Canvas {
     /// 要 `hub` から周 `rim` の隣り合う 2 点へ三角形を張る (閉じない扇)。
     private static func pushFan(
         into vertices: inout [ShapeVertex], hub: SIMD2<Float>, rim: InlineArray<4, SIMD2<Float>>,
-        color: LinearRGBA, uv: SIMD2<Float>
+        color: Color, uv: SIMD2<Float>
     ) {
         for index in 0..<(rim.count - 1) {
             pushTriangle(into: &vertices, hub, rim[index], rim[index + 1], color: color, uv: uv)

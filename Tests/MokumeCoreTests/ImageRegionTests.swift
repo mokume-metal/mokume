@@ -57,19 +57,19 @@ struct ImageResamplingTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ImageRegionTests {
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
-    private let teal = LinearRGBA.linear(red: 0.1, green: 0.4, blue: 0.3)
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let blue = Color.linear(red: 0, green: 0, blue: 1)
+    private let teal = Color.linear(red: 0.1, green: 0.4, blue: 0.3)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 16, height: 16)
     }
 
-    private func same(_ a: LinearRGBA, _ b: LinearRGBA, within tolerance: Float = 0) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
-            && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
+    private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance
+            && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
 
     /// 4x2 の絵。左の 2x2 が赤、右の 2x2 が青 (完了条件 1・2 の絵)。
@@ -81,7 +81,7 @@ struct ImageRegionTests {
         return image
     }
 
-    private func every(_ image: Image, _ check: (Int, Int, LinearRGBA) -> Bool) -> Bool {
+    private func every(_ image: Image, _ check: (Int, Int, Color) -> Bool) -> Bool {
         (0..<image.height).allSatisfy { y in (0..<image.width).allSatisfy { x in check(x, y, image.get(x, y)) } }
     }
 
@@ -127,14 +127,14 @@ struct ImageRegionTests {
     func croppingKeepsWorkingValues() throws {
         let canvas = try makeCanvas()
         let image = try canvas.createImage(3, 1)
-        let bright = LinearRGBA.linear(red: 2.5, green: 0.123, blue: 0.0)
-        let half = LinearRGBA(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5)
+        let bright = Color.linear(red: 2.5, green: 0.123, blue: 0.0)
+        let half = Color(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5)
         image.set(1, 0, bright)
         image.set(2, 0, half)
         let piece = try image.cropped(x: 1, y: 0, width: 2, height: 1)
         #expect(same(piece.get(0, 0), image.get(1, 0)))
         #expect(same(piece.get(1, 0), image.get(2, 0)))
-        #expect(piece.get(0, 0).red > 2)
+        #expect(piece.get(0, 0).premultipliedRed > 2)
     }
 
     @Test("面の内・一部が外・全部が外・足して Int があふれる位置で、元の画素を半精度のビットのまま写し、外は透明 (#4252)")
@@ -145,7 +145,7 @@ struct ImageRegionTests {
             for x in 0..<7 {
                 image.set(
                     x, y,
-                    LinearRGBA(
+                    Color(
                         premultipliedRed: Float(x) * 0.37 + 0.01, green: Float(y) * 1.9, blue: -0.25,
                         alpha: Float(x + y) / 10))
             }
@@ -178,10 +178,10 @@ struct ImageRegionTests {
         let small = try image.resized(width: 1, height: 1)
         #expect(small.width == 1 && small.height == 1)
         let color = small.get(0, 0)
-        #expect(abs(color.red - 0.5) < 0.001 && abs(color.green - 0.5) < 0.001 && abs(color.blue - 0.5) < 0.001)
+        #expect(abs(color.premultipliedRed - 0.5) < 0.001 && abs(color.premultipliedGreen - 0.5) < 0.001 && abs(color.premultipliedBlue - 0.5) < 0.001)
         #expect(abs(color.alpha - 1) < 0.001)
         // エンコードした値のまま平均すると 0.5 のエンコード (約 0.214 の光) になる。そうなっていない
-        #expect(abs(color.red - 0.214) > 0.1)
+        #expect(abs(color.premultipliedRed - 0.214) > 0.1)
     }
 
     @Test("黒と白の 2x1 を 4x1 へ広げると、中心どうしの間を直線で補う (0・0.25・0.75・1)")
@@ -191,7 +191,7 @@ struct ImageRegionTests {
         image.set(0, 0, black)
         image.set(1, 0, white)
         let wide = try image.resized(width: 4, height: 1)
-        let reds = (0..<4).map { wide.get($0, 0).red }
+        let reds = (0..<4).map { wide.get($0, 0).premultipliedRed }
         for (got, want) in zip(reds, [Float(0), 0.25, 0.75, 1]) {
             #expect(abs(got - want) < 0.001, "\(reds)")
         }
@@ -217,8 +217,8 @@ struct ImageRegionTests {
         image.set(0, 0, red)
         image.set(1, 0, .transparent)
         let color = try image.resized(width: 1, height: 1).get(0, 0)
-        #expect(abs(color.red - 0.5) < 0.001 && abs(color.alpha - 0.5) < 0.001)
-        #expect(color.green == 0 && color.blue == 0)
+        #expect(abs(color.premultipliedRed - 0.5) < 0.001 && abs(color.alpha - 0.5) < 0.001)
+        #expect(color.premultipliedGreen == 0 && color.premultipliedBlue == 0)
     }
 
     @Test("同じ大きさなら copy() と同じ画素で、元は変わらない")

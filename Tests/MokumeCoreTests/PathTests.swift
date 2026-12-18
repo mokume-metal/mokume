@@ -806,9 +806,9 @@ nonisolated struct PathValueTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct PathRecordingTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let blue = Color.linear(red: 0, green: 0, blue: 1)
 
     private func makeCanvas(width: Int = 120, height: Int = 120) throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: width, height: height)
@@ -1098,7 +1098,7 @@ struct PathRecordingTests {
         let canvas = try makeCanvas()
         let image = try picture(canvas) { canvas in
             canvas.noStroke()
-            canvas.fill(LinearRGBA.linear(red: 1, green: 1, blue: 1))
+            canvas.fill(Color.linear(red: 1, green: 1, blue: 1))
             canvas.shape(path)
         }
         let at = (60 * image.width + 60) * 4
@@ -1106,7 +1106,7 @@ struct PathRecordingTests {
         // 線は線として引く: 線だけの道でも、線を引く側は落ちない
         let stroked = try picture(canvas) { canvas in
             canvas.noFill()
-            canvas.stroke(LinearRGBA.linear(red: 1, green: 1, blue: 1))
+            canvas.stroke(Color.linear(red: 1, green: 1, blue: 1))
             canvas.strokeWeight(3)
             canvas.shape(Path(subpaths: [line, box]))
         }
@@ -1206,8 +1206,8 @@ struct PathRecordingTests {
     @Test("閉包の中で変えた塗りなどの設定は、出口で戻り、shape(path) は描くときの設定で描く")
     func settingsAreRestored() throws {
         let canvas = try makeCanvas()
-        var before: LinearRGBA?
-        var after: LinearRGBA?
+        var before: Color?
+        var after: Color?
         var path = Path()
         try canvas.draw {
             canvas.fill(red)
@@ -1321,7 +1321,7 @@ struct PathRecordingTests {
             }
             let image = try picture(canvas) { canvas in
                 canvas.noStroke()
-                canvas.fill(LinearRGBA.linear(red: 1, green: 1, blue: 1))
+                canvas.fill(Color.linear(red: 1, green: 1, blue: 1))
                 canvas.shape(path)
             }
             let at = (60 * image.width + 60) * 4
@@ -1502,8 +1502,8 @@ nonisolated struct PathFromContoursValueTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct PathFromTextOutlineTests {
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     private func makeCanvas(width: Int = 240, height: Int = 110, size: Float = 64) throws -> Canvas {
         let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: width, height: height)
@@ -1718,8 +1718,8 @@ struct PathFromTextOutlineTests {
         func paint(_ canvas: Canvas, _ body: () -> Void) throws -> DisplayImage {
             try canvas.draw {
                 canvas.background(black)
-                canvas.fill(LinearRGBA.linear(red: 1, green: 0.3, blue: 0))
-                canvas.stroke(LinearRGBA.linear(red: 0, green: 0.3, blue: 1))
+                canvas.fill(Color.linear(red: 1, green: 0.3, blue: 0))
+                canvas.stroke(Color.linear(red: 0, green: 0.3, blue: 1))
                 canvas.strokeWeight(3)
                 body()
             }

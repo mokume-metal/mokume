@@ -62,14 +62,14 @@ public nonisolated struct Placement: Equatable, Sendable {
     /// **ほかの輪郭は引かずにステンシルで 1 回にし、置いた図形 1 つにつき描く呼び出しが 2 本増える** (直に描く線と
     /// 同じ)。半透明の 4 点の折れ線を 2,000 個記録した形を半透明の色で置くと、1 フレームが約 2 ms 延びる
     /// (release・Apple M5。同じ 2,000 本を直に描くより軽い・ADR-0046 の段 6 の改訂)。
-    public var fill: LinearRGBA?
+    public var fill: Color?
 
     /// どの軸にも同じ倍率で作る。`scale` は 3 つの軸に同じ値で入る (``scale`` は `Vector3(scale, scale, scale)`)。
     ///
     /// 軸ごとに変えるなら `init(x:y:z:scale:rotation:fill:)` の `Vector3` を受ける側を使う。
     public init(
         x: Float = 0, y: Float = 0, z: Float = 0, scale: Float = 1,
-        rotation: Vector3 = Vector3(0, 0, 0), fill: LinearRGBA? = nil
+        rotation: Vector3 = Vector3(0, 0, 0), fill: Color? = nil
     ) {
         self.init(x: x, y: y, z: z, scale: Vector3(scale, scale, scale), rotation: rotation, fill: fill)
     }
@@ -80,7 +80,7 @@ public nonisolated struct Placement: Equatable, Sendable {
     /// `translate(100, 200, 0)`・`scale(1, 4, 1)` を同じ順で書いて置いたものと同じ絵になる。
     public init(
         x: Float = 0, y: Float = 0, z: Float = 0, scale: Vector3,
-        rotation: Vector3 = Vector3(0, 0, 0), fill: LinearRGBA? = nil
+        rotation: Vector3 = Vector3(0, 0, 0), fill: Color? = nil
     ) {
         self.x = x
         self.y = y

@@ -422,8 +422,8 @@ extension ParamValue {
         case (.bool(let a), .bool(let b)): a == b
         case (.string(let a), .string(let b)): a == b
         case (.color(let a), .color(let b)):
-            a.red.bitPattern == b.red.bitPattern && a.green.bitPattern == b.green.bitPattern
-                && a.blue.bitPattern == b.blue.bitPattern && a.alpha.bitPattern == b.alpha.bitPattern
+            a.premultipliedRed.bitPattern == b.premultipliedRed.bitPattern && a.premultipliedGreen.bitPattern == b.premultipliedGreen.bitPattern
+                && a.premultipliedBlue.bitPattern == b.premultipliedBlue.bitPattern && a.alpha.bitPattern == b.alpha.bitPattern
         case (.vector2(let a), .vector2(let b)): a.x.bitPattern == b.x.bitPattern && a.y.bitPattern == b.y.bitPattern
         case (.vector3(let a), .vector3(let b)):
             a.x.bitPattern == b.x.bitPattern && a.y.bitPattern == b.y.bitPattern && a.z.bitPattern == b.z.bitPattern

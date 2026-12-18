@@ -119,7 +119,7 @@ import SwiftUI
 ///
 /// ## SwiftUI と名前が衝突するとき
 ///
-/// SwiftUI と mokume は、`Image`・`Font`・`Path`・`Shape`・`Scene` などの同じ名前の型を公開している。
+/// SwiftUI と mokume は、`Color`・`Image`・`Font`・`Path`・`Shape`・`Scene` などの同じ名前の型を公開している。
 /// **`import MokumeUI` は mokume の型を丸ごとは持ち込まない** — 持ち込むのは ``Sketch`` だけで、SwiftUI と
 /// 同じ名前の型は 1 つも入れない (ADR-0048 決定 2)。だから埋め込むファイルでは `some Scene`・`Image("logo")` が
 /// そのまま SwiftUI の型に決まる。
@@ -127,7 +127,7 @@ import SwiftUI
 /// **`import mokume` と `import SwiftUI` を同じファイルに並べると、この名前はどちらを指すか決まらず、
 /// コンパイルが通らない** (`'Scene' is ambiguous for type lookup`)。スケッチと SwiftUI のビューは、
 /// 上の例のようにファイルを分けて書く。どうしても同じファイルに書くときは、使うところでモジュール名を付けて
-/// 書き分ける (`mokume.Image`・`SwiftUI.Image`、`some SwiftUI.Scene`)。
+/// 書き分ける (`mokume.Color`・`SwiftUI.Color`、`mokume.Image`・`SwiftUI.Image`、`some SwiftUI.Scene`)。
 public struct SketchView: View {
     @StateObject private var host: SketchHost
 

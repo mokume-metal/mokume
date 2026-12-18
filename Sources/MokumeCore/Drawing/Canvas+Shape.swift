@@ -785,10 +785,10 @@ extension Canvas {
     }
 
     /// 置き場所の色に、不透明度 `opacity` を掛けた色 (乗算済み)。色が無ければ、不透明度だけの白。
-    private static func fade(_ tint: LinearRGBA?, by opacity: Float) -> LinearRGBA {
-        LinearRGBA(
-            premultipliedRed: (tint?.red ?? 1) * opacity, green: (tint?.green ?? 1) * opacity,
-            blue: (tint?.blue ?? 1) * opacity, alpha: (tint?.alpha ?? 1) * opacity)
+    private static func fade(_ tint: Color?, by opacity: Float) -> Color {
+        Color(
+            premultipliedRed: (tint?.premultipliedRed ?? 1) * opacity, green: (tint?.premultipliedGreen ?? 1) * opacity,
+            blue: (tint?.premultipliedBlue ?? 1) * opacity, alpha: (tint?.alpha ?? 1) * opacity)
     }
 
     /// 記録した区間の設定へ移って `place` で頂点を積み、置く側の設定へ戻す。
@@ -853,7 +853,7 @@ extension Canvas {
     /// ([#1829]・[#1920])。不透明の線は記録のとき片を重ねたまま積む
     /// (``Canvas/strokeOverlapsShow``) ので、そのまま半透明にすると角と継ぎ目だけが濃くなる。
     /// 色なしと不透明の色は、これまでどおり重ねたまま置く — 差し替えるのは、置き場所の色の
-    /// 不透明度 (``LinearRGBA/alpha``) が 1 を下回るときだけである。
+    /// 不透明度 (``Color/alpha``) が 1 を下回るときだけである。
     ///
     /// **引くのは、その形を半透明の色で最初に置くとき 1 度だけ。** 引いた頂点は形の側
     /// (``CarvedStroke``) に控えるので、2 回目以降は控えた頂点を移して積むだけで済む。
@@ -1120,7 +1120,7 @@ extension Canvas {
 
     /// 頂点を置き場所へ移す。行列を掛け、置き場所の色を掛ける。
     @inline(__always)
-    private static func move(_ vertex: inout ShapeVertex, by matrix: simd_float4x4, tint: LinearRGBA?) {
+    private static func move(_ vertex: inout ShapeVertex, by matrix: simd_float4x4, tint: Color?) {
         let point = SIMD4<Float>(vertex.position.x, vertex.position.y, 0, 1)
         let moved = matrix * point
         vertex.position = SIMD2<Float>(moved.x, moved.y)
@@ -1128,13 +1128,13 @@ extension Canvas {
         if let tint {
             let color = vertex.color
             vertex.color = SIMD4<Float>(
-                color.x * tint.red, color.y * tint.green, color.z * tint.blue, color.w * tint.alpha)
+                color.x * tint.premultipliedRed, color.y * tint.premultipliedGreen, color.z * tint.premultipliedBlue, color.w * tint.alpha)
         }
     }
 
     /// 引いて積んだ頂点を、区間の頂点と同じように置き場所へ移した写し。
     static func moved(
-        _ vertices: [ShapeVertex], by matrix: simd_float4x4, tint: LinearRGBA?
+        _ vertices: [ShapeVertex], by matrix: simd_float4x4, tint: Color?
     ) -> [ShapeVertex] {
         var vertices = vertices
         for index in vertices.indices { move(&vertices[index], by: matrix, tint: tint) }
@@ -1180,7 +1180,7 @@ extension Canvas {
                     // 記録した頂点が色を持つので、置き場所は**白** (掛けても
                     // 変わらない)。渡された色があればそれを掛ける
                     color: placement.fill
-                        ?? LinearRGBA(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)))
+                        ?? Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)))
         }
         // 記録した形 1 つずつの部品 (``SolidPart``) を持ち歩く。どの部品を裏 → 表で描くかは、
         // 記録したときのスタイルと置き場所の色で決まる (``Shape/solidParts``)
@@ -1323,7 +1323,7 @@ extension Canvas {
             // 置き場所の色は線にも掛かる (焼いた頂点に掛かるのと同じ式)。透けたら GPU の
             // 条件 (不透明) から外れるので、焼いた帯のまま置く。骨の円板で刻みが足りない太さの
             // 丸い端 (#2011) も同じく、焼いた帯 (置くときに組み直す) のまま置く
-            let color = SIMD4(stroke.color.red, stroke.color.green, stroke.color.blue, stroke.color.alpha)
+            let color = SIMD4(stroke.color.premultipliedRed, stroke.color.premultipliedGreen, stroke.color.premultipliedBlue, stroke.color.alpha)
                 * instance.color
             guard color.w == 1, case .mesh(let solid) = stroke.source,
                 let (geometry, geometryScale) = gpuStrokeGeometry(
@@ -1333,7 +1333,7 @@ extension Canvas {
             openGPUStroke(
                 of: stroke.source, geometry: geometry, matrix: instance.matrix * stroke.matrix,
                 weight: stroke.weight, cap: stroke.cap,
-                color: LinearRGBA(
+                color: Color(
                     premultipliedRed: color.x, green: color.y, blue: color.z, alpha: color.w),
                 uv: stroke.uv, geometryScale: geometryScale)
             cursor = stroke.vertices.upperBound

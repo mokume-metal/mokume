@@ -54,7 +54,7 @@ final class ScenesAndLooks: Sketch {
         /// 針の向き (度)。
         var heading: Float
         /// 輪の色。
-        var tint: LinearRGBA
+        var tint: Color
         /// 塗りか輪郭か (真偽)。
         var filled: Bool
 
@@ -108,7 +108,7 @@ final class ScenesAndLooks: Sketch {
         shown = Look.mix(from, to, amount: progress)
         expose("radius", shown.radius)
         expose("heading", shown.heading)
-        expose("red", shown.tint.red)
+        expose("red", shown.tint.premultipliedRed)
         expose("filled", shown.filled)
         expose("progress", progress)
         expose("target", target)

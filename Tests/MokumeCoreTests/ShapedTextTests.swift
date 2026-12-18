@@ -14,8 +14,8 @@ import Testing
 /// かたまりの数)・墨の枠が描いた画素と合う・整列が幅だけずれる — に置く。
 @Suite("組版した文字列")
 struct ShapedTextTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
 
     /// 絵文字の列 (#2311 の例)。肌色の修飾子・国旗・ZWJ の家族・異体字セレクタ・囲み。
     private static let emoji = ["👍🏽", "🇯🇵", "👨‍👩‍👧", "❤️", "1️⃣"]
@@ -300,8 +300,8 @@ struct ShapedTextTests {
             "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
     )
     struct Drawing {
-        private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-        private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+        private let black = Color.linear(red: 0, green: 0, blue: 0)
+        private let white = Color.linear(red: 1, green: 1, blue: 1)
         private static let width = 400
         private static let height = 100
 

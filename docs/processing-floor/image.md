@@ -18,7 +18,7 @@ Processing 本体のリファレンスのうち、画像 (`PImage`・読み込�
 この領域に共通すること:
 
 - **画像の型は `Image` で、参照型である。** カメラの `Capture.image` のように、毎フレーム同じ 1 枚が上書きされる画像がある。取っておくなら `Image.copy()` でコピーする ([#2449]・PR [#2893])。Processing の `PImage` も参照型で、ここは同じ
-- **画素は作業色空間の値 (線形・乗算済み・半精度) で持ち、色は `LinearRGBA` で受け渡す** ([ADR-0011](../decisions/0011-color-model.md))。Processing の `int` (0xAARRGGBB) ではない。`pixels` の添字も通し番号 1 つではなく (x, y) の 2 つ
+- **画素は作業色空間の値 (線形・乗算済み・半精度) で持ち、色は `Color` で受け渡す** ([ADR-0011](../decisions/0011-color-model.md))。Processing の `int` (0xAARRGGBB) ではない。`pixels` の添字も通し番号 1 つではなく (x, y) の 2 つ
 - **読み取りはクラッシュせず、範囲の外は透明を返す** ([ADR-0020](../decisions/0020-api-naming-and-surface.md) 決定 5)。読めない・書けないときは `ImageFailure` を投げる。Processing は `null` や `false` を返す
 - **画素の書き換えは、描くときに自動で GPU へ送られる。** Processing の `updatePixels()` に当たる呼び出しは要らない
 - **Processing の「画面」(`get()`・`set()`・`pixels[]` ほかの関数) は、mokume ではスケッチ (`Sketch`) と描画先 (`Canvas`、`createGraphics`) の両方にある。** 表の「画面」は両方を指す
@@ -57,9 +57,9 @@ Processing 本体のリファレンスのうち、画像 (`PImage`・読み込�
 | --- | --- | --- | --- | --- |
 | `PImage` (クラス) | `Image` | 同等 | 参照型で、大きさは作った後で変わらない。`createImage(_:_:)` で透明な画像を作る。Processing の `format` (RGB・ARGB・ALPHA) は無く、画素はいつも RGBA | [#2449] |
 | `PImage.width`・`PImage.height` (2 件) | `Image.width`・`Image.height` | 同等 | `let` のプロパティ | — |
-| `PImage.pixels[]` | `Image.pixels` | 同等 | 画像の画素そのものを指す `Pixels` (ビュー)。`pixels[x, y]` で読み書きし、`fill(_:)`・`update(_:)` で全画素を書き換える。値は `LinearRGBA`。無い形: 通し番号の添字 (`pixels[i]`。`count` はある) | [#2450]・PR [#3066] |
+| `PImage.pixels[]` | `Image.pixels` | 同等 | 画像の画素そのものを指す `Pixels` (ビュー)。`pixels[x, y]` で読み書きし、`fill(_:)`・`update(_:)` で全画素を書き換える。値は `Color`。無い形: 通し番号の添字 (`pixels[i]`。`count` はある) | [#2450]・PR [#3066] |
 | `PImage.loadPixels()`・`PImage.updatePixels()` (2 件) | — (`Image.pixels` を直接読み書きする) | 持たない | `Image.pixels` はいつでも読め、書き換えは描画時に自動で GPU へ送られる。呼び忘れて画面が変わらない、という失敗が起きない。`updatePixels(x, y, w, h)` の領域指定の形も要らない | [#2450]・PR [#3066] |
-| `PImage.get()` | `Image.get(_:_:)` | 同等 | 1 画素を `LinearRGBA` で返し、範囲の外は透明。引数なしの `get()` は `Image.copy()`。領域の `get(x, y, w, h)` は `Image.cropped(x:y:width:height:)` (範囲の外は透明) | [#2449]・[#3711] |
+| `PImage.get()` | `Image.get(_:_:)` | 同等 | 1 画素を `Color` で返し、範囲の外は透明。引数なしの `get()` は `Image.copy()`。領域の `get(x, y, w, h)` は `Image.cropped(x:y:width:height:)` (範囲の外は透明) | [#2449]・[#3711] |
 | `PImage.set()` | `Image.set(_:_:_:)` | 同等 | 1 画素を書く。範囲の外は何もしない。無い形: 画像を書き込む `set(x, y, img)` (画面へは `image(img, x, y)` で描ける。画像へは `pixels.update { }` の中で `img.get` を読む) | — |
 | `PImage.copy()` | `Image.copy()` | 同等 | 元と画素もテクスチャも共有しない新しい画像を返す。作業色空間の値のままコピーし、8 ビットを経由しない。無い形: 領域の `copy(sx, …)` (持たない。上の「外した 4 つ」) | [#2449]・PR [#2893] |
 | `PImage.save()` | `Image.save(_:)` | 同等 | 呼んだ時点で書き終えてから返る。書けなければ `ImageFailure.unwritable(path:reason:)` を投げる (Processing は `boolean`)。形式は PNG だけで、拡張子では選ばない。**名前が `.png` (大文字小文字を区別しない) で終わらなければ書かずに投げる** (`.svg`・`.jpg`・拡張子を省いた名前も。エラーの理由に PNG だけ対応と載る・[#3723])。保存先の決め方はスケッチの `save(_:)` と同じ。無い形: TIFF・TARGA・JPEG (入力・出力・環境の領域の表 ([#3688]) と同じ。スケッチの `save()` は `.png` 以外の名前でも PNG で書き、1 度だけ警告する) | [#2449]・PR [#2893]・[#3723] |
@@ -81,7 +81,7 @@ Processing 本体のリファレンスのうち、画像 (`PImage`・読み込�
 | `loadImage()` | `loadImage(_:)`・`loadImage(_:extension:)` | 同等 | 読めなければ `ImageFailure` を投げる (Processing は `null`)。同じ名前の画像は一度しか読み込まない。名前が `http://` か `https://` で始まれば URL から取得し、実行中は URL ごとに 1 度だけ取得する (サーバ側での差し替えは反映しない)。取得できなければ `ImageFailure.unreachable(url:reason:)` を投げる。種類を渡す `extension` は ImageIO へのヒントで、中身から形式が判別できればそちらで読む | [#3715] |
 | `noTint()` | `noTint()` | 同等 | tint (色の乗算) をやめる | — |
 | `requestImage()` | `requestImage(_:)`・`requestImage(_:extension:)` | 同等 | `async` で、読み終えてから画像を返す (Processing は幅と高さが 0 の画像をすぐ返し、読み込めたら中身を入れる。読めなければ幅と高さを -1 にする)。読めなければ投げる。URL と種類を渡す `requestImage(_:extension:)` は `loadImage()` と同じ (Processing の `requestImage(filename, extension)`) | [#3715] |
-| `tint()` | `tint(_:_:)`・`tint(_:_:_:_:)`・`tint(_:)` | 同等 | グレー・RGB・`LinearRGBA` で渡す。一度書けばフレームをまたいで残る | — |
+| `tint()` | `tint(_:_:)`・`tint(_:_:_:_:)`・`tint(_:)` | 同等 | グレー・RGB・`Color` で渡す。一度書けばフレームをまたいで残る | — |
 
 ## 画素の関数
 
@@ -92,10 +92,10 @@ Processing 本体のリファレンスのうち、画像 (`PImage`・読み込�
 | `blend()` | — (`blendMode(_:)` と `image(src, dx, dy, dw, dh, sx, sy, sw, sh)`) | 持たない | 画像と画面の領域をブレンドする関数。ブレンド方法は描画 API の `blendMode` が持ち、同じことは `image()` で描いて実現できる。足りないモードは `PImage.blend()` の行と同じ | [#2449]・[#2580] |
 | `copy()` | — (`image(src, dx, dy, dw, dh, sx, sy, sw, sh)`) | 持たない | 画像の領域を画面へコピーするには、切り出し指定つきの `image()` で描く。画面の領域を画面へコピーするには、画面の `get()` ([#3714]) で画像にして、`image(shot, …)` で描く (`copy(sx, sy, sw, sh, dx, dy, dw, dh)` は `image(try get(sx, sy, sw, sh), dx, dy, dw, dh)`)。半透明の画像は既存の描画内容と合成される (置き換えるなら `blendMode(.replace)`) | [#2449]・[#3714] |
 | `filter()` | `filter(_:)` | 同等 | 呼んだ時点までに描いたものに掛かり、後から描くものには掛からない (Processing と同じ)。適用した結果は次のフレームへ引き継ぐ。`filter(shader)` の形は `makeEffect` で作った効果を `filter([.custom(…)])` に渡す。種類は `PImage.filter()` の行と同じ。フレームの終わりに画面全体へ掛ける `effects(_:)` は別 | [#2455]・PR [#3175]・[#3716] |
-| `get()` | `get(_:_:)`・`get()`・`get(_:_:_:_:)`・`get(in:)` | 同等 | 1 画素の `get(x, y)` は `LinearRGBA` を返し、範囲の外は透明。引数なしの `get()` と領域の `get(x, y, w, h)` は、画面を新しい `Image` にして返す (「外した 4 つ」の画面の写しの行)。どれも、そのフレームでそこまでに描いた内容を読める。1 画素を返す形は実際の画素で、画像を返す形は座標の単位で数える | [#2449]・[#3714] |
+| `get()` | `get(_:_:)`・`get()`・`get(_:_:_:_:)`・`get(in:)` | 同等 | 1 画素の `get(x, y)` は `Color` を返し、範囲の外は透明。引数なしの `get()` と領域の `get(x, y, w, h)` は、画面を新しい `Image` にして返す (「外した 4 つ」の画面の写しの行)。どれも、そのフレームでそこまでに描いた内容を読める。1 画素を返す形は実際の画素で、画像を返す形は座標の単位で数える | [#2449]・[#3714] |
 | `loadPixels()` | `loadPixels()` | 同等 | 溜めた図形を描画し終え (フラッシュし)、画素を読める状態にする。`pixels`・`get`・`set` は必要に応じて内部で同じ処理を行うので、省いても結果は変わらない | — |
 | `mask()` | — (`get()` で画面を画像にして `Image.mask(_:)` を掛け、`image()` で描く) | 持たない | 画面の描画結果に掛ける形は、画像の `mask(_:)` ([#3713]) と画面の写し ([#3714]) の組み合わせで書ける: `let part = try get(); part.mask(m); background(0); image(part, 0, 0)` | [#2449]・[#3713]・[#3714] |
-| `pixels[]` | `pixels` | 同等 | 画面の画素を指す `Pixels`。添字は実際の画素で数え、画素密度を下げているときは `width` × `height` より小さく、書き出し倍率が掛かっているときは大きい (`pixelWidth` × `pixelHeight`)。値は `LinearRGBA` | PR [#3066] |
+| `pixels[]` | `pixels` | 同等 | 画面の画素を指す `Pixels`。添字は実際の画素で数え、画素密度を下げているときは `width` × `height` より小さく、書き出し倍率が掛かっているときは大きい (`pixelWidth` × `pixelHeight`)。値は `Color` | PR [#3066] |
 | `set()` | `set(_:_:_:)` | 同等 | 1 画素を書く。無い形: 画像を書き込む `set(x, y, img)` (`image(img, x, y)` で描ける。`blendMode(.replace)` で既存の描画内容を置き換える) | — |
 | `updatePixels()` | — | 持たない | 書き換えは次に GPU が描画先を使う前に自動で反映される。呼び忘れて画面が変わらない、という失敗が起きない | [#2450]・PR [#3066] |
 

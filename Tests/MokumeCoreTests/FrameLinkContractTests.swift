@@ -267,7 +267,7 @@ struct FrameLinkContractGPUTests {
         let expected = try ordinary.readPixels()[8, 4]
         for frame in frames {
             let pixel = (frame["pixel"] as? [NSNumber])?.map(\.floatValue)
-            #expect(pixel == [expected.red, expected.green, expected.blue, expected.alpha], "画素: \(frame)")
+            #expect(pixel == [expected.premultipliedRed, expected.premultipliedGreen, expected.premultipliedBlue, expected.alpha], "画素: \(frame)")
             let attributes = frame["attributes"] as? [String: Any] ?? [:]
             #expect(
                 (attributes["frameCount"] as? NSNumber)?.int64Value

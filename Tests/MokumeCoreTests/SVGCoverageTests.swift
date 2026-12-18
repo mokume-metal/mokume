@@ -177,7 +177,7 @@ struct SVGCoverageTests {
         sketch.path = url.path
         try runtime.advance()
         let pixels = try runtime.target.readPixels()
-        let measured = (0..<(size * size)).map { Double(pixels[$0 % size, $0 / size].red) }
+        let measured = (0..<(size * size)).map { Double(pixels[$0 % size, $0 / size].premultipliedRed) }
         let reference = try CoreSVGReference.render(svg: text, width: size, height: size).coverage
 
         let referenceShape = CoreSVGReference.halfTone(reference)

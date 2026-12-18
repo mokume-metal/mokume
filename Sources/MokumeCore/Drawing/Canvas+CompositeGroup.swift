@@ -273,7 +273,7 @@ extension Canvas {
             group.drawnPicture, x: Float(box.left), y: Float(box.top),
             width: Float(box.width), height: Float(box.height),
             uvMin: .zero, uvMax: SIMD2(1, 1),
-            color: LinearRGBA(
+            color: Color(
                 premultipliedRed: opacity, green: opacity, blue: opacity, alpha: opacity))
         guard settings != nil else { return }
         // 戻す操作が列を閉じるので、いま置いた四角は記録した設定で描かれる

@@ -13,9 +13,17 @@
 /// ([ADR-0011] 決定 4)。利用者が指定する色は乗算していない (straight) 表現なので、
 /// 境界を越えるときは ``init(straightRed:green:blue:alpha:)`` を通す。
 ///
+/// **成分は読むだけで、書き換えられない** ([#2756])。成分はアルファを掛けた値なので、``alpha`` だけを
+/// 書き換えると乗算済みの約束が壊れる (半透明にしたつもりの色が下地を越えて光る)。値を変えるには
+/// 作り直す — 不透明度を**掛けて**薄めるなら ``color(_:_:)-(Color,_)``、**置き換える**なら乗算していない
+/// 値を ``red(_:)`` などで読んで ``color(_:_:_:_:)`` で作り直す、成分から作るなら
+/// ``init(premultipliedRed:green:blue:alpha:)``。
+///
 /// **比べる・符号化する適合と、成分から直接作る API は隔離の外に置く** ([#2600])。値型の見た目
 /// (``Rect/fill``・``Circle/fill``) として、隔離の外で作られ・比べられ・符号化される。
-/// `Codable` の形は格納している 4 成分 (線形・アルファ乗算済み) のままである。原色の移し替えを
+/// `Codable` の形は格納している 4 成分 (線形・アルファ乗算済み) のままで、キーは `red`・`green`・`blue`・
+/// `alpha` である。**JSON から入る値は、どんな 4 つの数でも乗算済みとして受ける** — キーが `red` でも
+/// 乗算していない値とは読まないので、書く側が乗算する。原色の移し替えを
 /// 通る API (``display(red:green:blue:alpha:)``・``color(_:_:_:_:)`` など) も隔離の外から呼べる
 /// ([#2389])。持ち主の無い、出した注意の記録は `Mutex` で守り、並べて呼んでも注意は 1 度だけ出る
 /// (`SharedWarningLog`)。
@@ -23,28 +31,56 @@
 /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
 /// [#2389]: https://github.com/mokume-metal/mokume/issues/2389
 /// [#2600]: https://github.com/mokume-metal/mokume/issues/2600
-public nonisolated struct LinearRGBA: Sendable {
-    /// 赤成分 (線形・アルファ乗算済み)。
-    public var red: Float
-    /// 緑成分 (線形・アルファ乗算済み)。
-    public var green: Float
-    /// 青成分 (線形・アルファ乗算済み)。
-    public var blue: Float
-    /// 不透明度。
+/// [#2756]: https://github.com/mokume-metal/mokume/issues/2756
+public nonisolated struct Color: Sendable {
+    /// 赤成分 (線形・アルファ乗算済み・作業空間の原色)。**読むだけで、書き換えられない。**
+    ///
+    /// 見た目の数として読む ``red(_:)`` は sRGB の 0–255 で、乗算していない値を返す。こちらは作業空間の
+    /// 「計算のための値」で、目盛りが違う。`color(255, 0, 0, 128)` の `premultipliedRed` は 0.41 あまり
+    /// (作業空間の赤 0.82 あまりに不透明度 128 / 255 を掛けた値) で、`red(_:)` は 255 を返す。
+    public private(set) var premultipliedRed: Float
+    /// 緑成分 (線形・アルファ乗算済み・作業空間の原色)。読むだけで、書き換えられない。目盛りは
+    /// ``premultipliedRed`` と同じ。
+    public private(set) var premultipliedGreen: Float
+    /// 青成分 (線形・アルファ乗算済み・作業空間の原色)。読むだけで、書き換えられない。目盛りは
+    /// ``premultipliedRed`` と同じ。
+    public private(set) var premultipliedBlue: Float
+    /// 不透明度。**0…1 の割合**で、1 が不透明。**読むだけで、書き換えられない。**
+    ///
+    /// 色の成分と違って乗算されない。`color(255, 0, 0, 128)` の `alpha` は 128 / 255 (0.502 あまり) である。
     ///
     /// 乗算していない成分から作った色 (``init(straightRed:green:blue:alpha:)`` と、それを通る
     /// ``display(red:green:blue:alpha:)``・``color(_:_:_:_:)`` など) では **0…1 に締まっている**。
-    /// このプロパティと ``init(premultipliedRed:green:blue:alpha:)`` は作業空間の
-    /// 「計算のための値」なので締めない — 書き換えた値はそのまま残る。
-    public var alpha: Float
+    /// ``init(premultipliedRed:green:blue:alpha:)`` は作業空間の「計算のための値」なので締めない —
+    /// 渡した値がそのまま残る。
+    public private(set) var alpha: Float
+
+    /// 不透明度を **255 が不透明の尺度**で読む。読むだけ。
+    ///
+    /// 0–255 で書いた不透明度は、ここで書いたとおりに読める。割合の ``alpha`` を 255 倍した値で、
+    /// **丸めない** — 255 は尺度で、バイトへの量子化ではない。割合が 0.5 の色なら 127.5 を返す。
+    ///
+    /// ```swift
+    /// let veil = color(255, 0, 0, 128)
+    /// let fraction = veil.alpha    // 128 / 255 (0.502 あまり)
+    /// let opacity = veil.alpha255  // 128
+    /// ```
+    ///
+    /// 範囲の外も丸めない。0–255 の口 (``color(_:_:_:_:)`` など) は書いた不透明度を 0–255 に締めるが、
+    /// ``init(premultipliedRed:green:blue:alpha:)`` で 0…1 の外の不透明度を持たせた色は、その 255 倍を返す。
+    /// **数でない値・無限なら 0 を返す** (``red(_:)`` などの読み出しと同じ契約)。
+    public var alpha255: Float {
+        guard alpha.isFinite else { return 0 }
+        return alpha * DisplayScale.maximum
+    }
 
     /// アルファを乗算済みの成分から作る (作業空間の内側で使う形)。
     ///
     /// **どの値も締めない。** 渡した不透明度が 0…1 の外でもそのまま持つ。
     nonisolated public init(premultipliedRed red: Float, green: Float, blue: Float, alpha: Float) {
-        self.red = red
-        self.green = green
-        self.blue = blue
+        self.premultipliedRed = red
+        self.premultipliedGreen = green
+        self.premultipliedBlue = blue
         self.alpha = alpha
     }
 
@@ -64,9 +100,9 @@ public nonisolated struct LinearRGBA: Sendable {
         // **この書き順を保つ。** Swift の `min` / `max` は第 1 引数の NaN を返すので、
         // `max(0, min(1, alpha))` と書くと NaN が 1 (不透明) に化ける
         let alpha = min(max(alpha, 0), 1)
-        self.red = red * alpha
-        self.green = green * alpha
-        self.blue = blue * alpha
+        self.premultipliedRed = red * alpha
+        self.premultipliedGreen = green * alpha
+        self.premultipliedBlue = blue * alpha
         self.alpha = alpha
     }
 
@@ -90,10 +126,10 @@ public nonisolated struct LinearRGBA: Sendable {
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     public static func display(
         red: Float, green: Float, blue: Float, alpha: Float = 1
-    ) -> LinearRGBA {
+    ) -> Color {
         let working = ColorPrimaries.working(
             fromSRGB: SIMD3(decodeComponent(red), decodeComponent(green), decodeComponent(blue)))
-        return LinearRGBA(
+        return Color(
             straightRed: working.x, green: working.y, blue: working.z, alpha: alpha)
     }
 
@@ -144,8 +180,8 @@ public nonisolated struct LinearRGBA: Sendable {
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    nonisolated public static func linear(red: Float, green: Float, blue: Float) -> LinearRGBA {
-        LinearRGBA(premultipliedRed: red, green: green, blue: blue, alpha: 1)
+    nonisolated public static func linear(red: Float, green: Float, blue: Float) -> Color {
+        Color(premultipliedRed: red, green: green, blue: blue, alpha: 1)
     }
 
     /// 4 成分 (赤・緑・青・不透明度) がどれも有限か。
@@ -165,17 +201,28 @@ public nonisolated struct LinearRGBA: Sendable {
     ///
     /// [#1706]: https://github.com/mokume-metal/mokume/issues/1706
     var hasFiniteRGB: Bool {
-        red.isFinite && green.isFinite && blue.isFinite
+        premultipliedRed.isFinite && premultipliedGreen.isFinite && premultipliedBlue.isFinite
     }
 
     /// 完全に透明な色。
-    public nonisolated static let transparent = LinearRGBA(
+    public nonisolated static let transparent = Color(
         premultipliedRed: 0, green: 0, blue: 0, alpha: 0)
 
     /// 4 成分を GPU へ渡す並びのまま (乗算済み・線形)。
-    var components: SIMD4<Float> { SIMD4(red, green, blue, alpha) }
+    var components: SIMD4<Float> { SIMD4(premultipliedRed, premultipliedGreen, premultipliedBlue, alpha) }
 }
 
 // 比べる・符号化する適合だけを隔離の外に置く (上の型の説明)。格納している 4 成分を
 // そのまま比べ・書くので、合成に任せる
-nonisolated extension LinearRGBA: Equatable, Hashable, Codable {}
+nonisolated extension Color: Equatable, Hashable {}
+
+// 符号化のキーは格納の名前ではなく `red`・`green`・`blue`・`alpha` に据え置く。保存した値
+// (`Rect`・`Circle` の `fill`・つまみの JSON) と `Schemas/` の `color` の形がこのキーで決まっている
+nonisolated extension Color: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case premultipliedRed = "red"
+        case premultipliedGreen = "green"
+        case premultipliedBlue = "blue"
+        case alpha
+    }
+}

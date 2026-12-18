@@ -16,17 +16,17 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ImageReadPixelsTests {
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let teal = LinearRGBA.linear(red: 0.1, green: 0.4, blue: 0.3)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let teal = Color.linear(red: 0.1, green: 0.4, blue: 0.3)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 16, height: 16)
     }
 
     /// `components` の `(x, y)` の 4 成分を色にする。
-    private func color(in buffer: PixelBuffer, _ x: Int, _ y: Int) -> LinearRGBA {
+    private func color(in buffer: PixelBuffer, _ x: Int, _ y: Int) -> Color {
         let base = (y * buffer.width + x) * 4
-        return LinearRGBA(
+        return Color(
             premultipliedRed: Float(buffer.components[base]), green: Float(buffer.components[base + 1]),
             blue: Float(buffer.components[base + 2]), alpha: Float(buffer.components[base + 3]))
     }
@@ -37,9 +37,9 @@ struct ImageReadPixelsTests {
         let picture = try canvas.createImage(2, 2)
         picture.set(0, 0, red)
         picture.set(1, 0, teal)
-        picture.set(0, 1, LinearRGBA(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5))
+        picture.set(0, 1, Color(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.5))
         // 表示の範囲を超えた明るさも、作業空間のままで残る
-        picture.set(1, 1, LinearRGBA(premultipliedRed: 2.5, green: 0, blue: 0, alpha: 1))
+        picture.set(1, 1, Color(premultipliedRed: 2.5, green: 0, blue: 0, alpha: 1))
 
         let buffer = picture.readPixels()
 
@@ -52,7 +52,7 @@ struct ImageReadPixelsTests {
                 #expect(buffer[x, y] == picture.get(x, y), "(\(x), \(y)) の添字")
             }
         }
-        #expect(buffer[1, 1].red == 2.5)
+        #expect(buffer[1, 1].premultipliedRed == 2.5)
     }
 
     @Test("幅と高さが違う絵でも、行優先・左上原点で並ぶ (行と列を取り違えない)")

@@ -22,8 +22,8 @@ import simd
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ArcClosureShapeTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
 
     nonisolated struct Arc: CustomTestStringConvertible, Sendable {
         let name: String
@@ -301,7 +301,7 @@ struct ArcClosureShapeTests {
         let high = SIMD2(Int(Double(placed.x) + reach) + 1, Int(Double(placed.y) + reach) + 1)
         for y in max(low.y, 0)..<min(high.y, size) {
             for x in max(low.x, 0)..<min(high.x, size) {
-                let drawn = Double(pixels[x, y].red)
+                let drawn = Double(pixels[x, y].premultipliedRed)
                 // 定義は標本の数えなので、まず絵が 0 / 1 の画素は軽く済ませる
                 let expected =
                     union ? reference.unionCoverage(x: x, y: y) : reference.coverage(x: x, y: y, stroke: stroke)
@@ -449,7 +449,7 @@ struct ArcClosureShapeTests {
         var out: [Float] = []
         out.reserveCapacity(size * size)
         for y in 0..<size {
-            for x in 0..<size { out.append(Float(pixels[x, y].red)) }
+            for x in 0..<size { out.append(Float(pixels[x, y].premultipliedRed)) }
         }
         return out
     }

@@ -18,10 +18,10 @@ struct MaskLevelTests {
     func levelsFollowBrightness() {
         #expect(abs(Image.maskLevel(.display(red: 1, green: 1, blue: 1)) - 1) < 1e-4)
         #expect(Image.maskLevel(.display(red: 0, green: 0, blue: 0)) == 0)
-        let gray = LinearRGBA.display(red: 0.5, green: 0.5, blue: 0.5)
+        let gray = Color.display(red: 0.5, green: 0.5, blue: 0.5)
         #expect(abs(Image.maskLevel(gray) - 0.5) < 0.001)
         // 表示で中間の灰色は、線形の成分では約 0.214 (線形の成分で読んではいない)
-        #expect(abs(gray.red - 0.214) < 0.01)
+        #expect(abs(gray.premultipliedRed - 0.214) < 0.01)
         // 線形の 0.5 の灰色は、表示では中間より明るい
         #expect(Image.maskLevel(.linear(red: 0.5, green: 0.5, blue: 0.5)) > 0.7)
     }
@@ -43,18 +43,18 @@ struct MaskLevelTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ImageMaskTests {
-    private let white = LinearRGBA.display(red: 1, green: 1, blue: 1)
-    private let black = LinearRGBA.display(red: 0, green: 0, blue: 0)
+    private let white = Color.display(red: 1, green: 1, blue: 1)
+    private let black = Color.display(red: 0, green: 0, blue: 0)
     /// `brightness` が 50 の灰色 (線形の成分では約 0.214)。
-    private let gray = LinearRGBA.display(red: 0.5, green: 0.5, blue: 0.5)
+    private let gray = Color.display(red: 0.5, green: 0.5, blue: 0.5)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 16, height: 16)
     }
 
-    private func same(_ a: LinearRGBA, _ b: LinearRGBA, within tolerance: Float = 0) -> Bool {
-        abs(a.red - b.red) <= tolerance && abs(a.green - b.green) <= tolerance
-            && abs(a.blue - b.blue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
+    private func same(_ a: Color, _ b: Color, within tolerance: Float = 0) -> Bool {
+        abs(a.premultipliedRed - b.premultipliedRed) <= tolerance && abs(a.premultipliedGreen - b.premultipliedGreen) <= tolerance
+            && abs(a.premultipliedBlue - b.premultipliedBlue) <= tolerance && abs(a.alpha - b.alpha) <= tolerance
     }
 
     private func saying<T>(_ body: () throws -> T) rethrows -> (value: T, lines: [String]) {
@@ -84,7 +84,7 @@ struct ImageMaskTests {
     @Test("半透明 (0.5) の画素に白を掛けても 0.5、brightness が 50 の灰色を掛けると 0.25 (色は保つ)")
     func opacityIsMultiplied() throws {
         let canvas = try makeCanvas()
-        let half = LinearRGBA(premultipliedRed: 0.3, green: 0.1, blue: 0.05, alpha: 0.5)
+        let half = Color(premultipliedRed: 0.3, green: 0.1, blue: 0.05, alpha: 0.5)
         let a = try canvas.createImage(2, 1)
         a.set(0, 0, half)
         a.set(1, 0, half)
@@ -96,7 +96,7 @@ struct ImageMaskTests {
         let quarter = a.get(1, 0)
         #expect(abs(quarter.alpha - 0.25) < 0.002, "\(quarter)")
         // 乗算を戻した色は元と同じ (0.3 / 0.5 = 0.6)
-        #expect(abs(quarter.red / quarter.alpha - 0.6) < 0.01 && abs(quarter.green / quarter.alpha - 0.2) < 0.01)
+        #expect(abs(quarter.premultipliedRed / quarter.alpha - 0.6) < 0.01 && abs(quarter.premultipliedGreen / quarter.alpha - 0.2) < 0.01)
     }
 
     @Test("大きさの違うマスクでは何も変えず、理由を 1 度だけ警告する")

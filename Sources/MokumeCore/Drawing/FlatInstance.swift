@@ -38,13 +38,13 @@ struct FlatInstance {
     var stroke: SIMD4<Float>
 
     init(
-        linear: SIMD4<Float>, anchor: SIMD2<Float>, translation: SIMD2<Float>, fill: LinearRGBA,
-        stroke: LinearRGBA
+        linear: SIMD4<Float>, anchor: SIMD2<Float>, translation: SIMD2<Float>, fill: Color,
+        stroke: Color
     ) {
         self.linear = linear
         self.offset = SIMD4(anchor.x, anchor.y, translation.x, translation.y)
-        self.fill = SIMD4(fill.red, fill.green, fill.blue, fill.alpha)
-        self.stroke = SIMD4(stroke.red, stroke.green, stroke.blue, stroke.alpha)
+        self.fill = SIMD4(fill.premultipliedRed, fill.premultipliedGreen, fill.premultipliedBlue, fill.alpha)
+        self.stroke = SIMD4(stroke.premultipliedRed, stroke.premultipliedGreen, stroke.premultipliedBlue, stroke.alpha)
     }
 
     /// 何も動かさない置き場所。
@@ -54,6 +54,6 @@ struct FlatInstance {
     /// 畳む経路と畳まない経路で頂点関数が 2 本に割れない (``SolidInstance/identity``)。
     static let identity = FlatInstance(
         linear: SIMD4(1, 0, 0, 1), anchor: SIMD2(0, 0), translation: SIMD2(0, 0),
-        fill: LinearRGBA(premultipliedRed: 1, green: 1, blue: 1, alpha: 1),
-        stroke: LinearRGBA(premultipliedRed: 1, green: 1, blue: 1, alpha: 1))
+        fill: Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1),
+        stroke: Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1))
 }

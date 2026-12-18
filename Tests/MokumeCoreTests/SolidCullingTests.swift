@@ -208,7 +208,7 @@ struct SolidCullingTests {
         let modes = try cullModes { canvas in
             canvas.fill(.linear(red: 1, green: 0.5, blue: 0))
             canvas.sphere(10)
-            canvas.fill(LinearRGBA(straightRed: 1, green: 0.5, blue: 0, alpha: 0.5))
+            canvas.fill(Color(straightRed: 1, green: 0.5, blue: 0, alpha: 0.5))
             canvas.push()
             canvas.translate(20, 0, 0)
             canvas.sphere(10)
@@ -419,7 +419,7 @@ struct SolidCullingTests {
             switch self {
             case .halfTransparent:
                 let image = try canvas.createImage(4, 4)
-                let half = LinearRGBA(straightRed: 1, green: 1, blue: 1, alpha: 0.5)
+                let half = Color(straightRed: 1, green: 1, blue: 1, alpha: 0.5)
                 for y in 0..<4 {
                     for x in 0..<4 { image.set(x, y, half) }
                 }
@@ -470,8 +470,8 @@ struct SolidCullingTests {
             for x in 0..<a.width where !ignoring(x, y) {
                 let (p, q) = (a[x, y], b[x, y])
                 let apart =
-                    abs(p.red - q.red) > 0.02 || abs(p.green - q.green) > 0.02
-                    || abs(p.blue - q.blue) > 0.02 || abs(p.alpha - q.alpha) > 0.02
+                    abs(p.premultipliedRed - q.premultipliedRed) > 0.02 || abs(p.premultipliedGreen - q.premultipliedGreen) > 0.02
+                    || abs(p.premultipliedBlue - q.premultipliedBlue) > 0.02 || abs(p.alpha - q.alpha) > 0.02
                 if apart { count += 1 }
             }
         }
@@ -485,7 +485,7 @@ struct SolidCullingTests {
     private func twoLayerPixels(_ image: PixelBuffer) -> Int {
         var count = 0
         for y in 0..<image.height {
-            for x in 0..<image.width where image[x, y].red > 0.7 { count += 1 }
+            for x in 0..<image.width where image[x, y].premultipliedRed > 0.7 { count += 1 }
         }
         return count
     }

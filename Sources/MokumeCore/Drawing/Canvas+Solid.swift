@@ -555,7 +555,7 @@ extension Canvas {
         position: SIMD3<Float>, shapePosition: SIMD3<Float>? = nil,
         normal: SIMD3<Float>, shapeNormal: SIMD3<Float>? = nil, isDerived: Bool = false,
         uv: SIMD2<Float>? = nil, isStroke: Bool = false, strokeCoverage: Float = 1,
-        color: LinearRGBA
+        color: Color
     ) {
         // **面の切り替えが先。** 切り替えは列を閉じるので、開いてから切り替えると
         // 開いたばかりの列が閉じられ、この頂点がどの列にも属さなくなる
@@ -608,7 +608,7 @@ extension Canvas {
     func appendSharedSolidVertex(
         slot: Int, position: SIMD3<Float>, shapePosition: SIMD3<Float>,
         normal: SIMD3<Float>, shapeNormal: SIMD3<Float>, isDerived: Bool,
-        uv: SIMD2<Float>?, color: LinearRGBA
+        uv: SIMD2<Float>?, color: Color
     ) {
         if uv != nil { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
         openIndexedFreeformSolid()
@@ -1828,7 +1828,7 @@ extension Canvas {
 
     /// 閉じようとしている立体の列の塗りが、どの画素でも α がちょうど 1 と CPU で分かるか ([#2366])。
     ///
-    /// **ちょうど 1 だけ**を不透明と数える。`1` を超える不透明度は締めずに渡る (``LinearRGBA``) 口で、
+    /// **ちょうど 1 だけ**を不透明と数える。`1` を超える不透明度は締めずに渡る (``Color``) 口で、
     /// source-over は `source + destination × (1 − α)` と下地を引くが、ブレンドなしは `source` をそのまま
     /// 書くので、画素が変わる。数でない値も偽に倒す。裏面を捨てる判定 (``Batch/cullMode``・`< 1`) は別の
     /// 話で、あちらは今のまま残す — 裏面を捨てた列でも、ここで偽になれば今までどおりブレンドで描く。

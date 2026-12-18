@@ -38,7 +38,7 @@ extension SketchPart {
     /// 無いからである。
     ///
     /// **透過した部分は透過したまま残る。** 出力段がアルファの乗算を戻してから書くので
-    /// ([ADR-0011] 決定 4)、``background(_:)-(LinearRGBA)`` に ``LinearRGBA/transparent`` を渡した
+    /// ([ADR-0011] 決定 4)、``background(_:)-(Color)`` に ``Color/transparent`` を渡した
     /// 画像は、透過を持つ PNG になる。
     ///
     /// ## 書かれるのはこのフレームを描き終えた後

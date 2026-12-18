@@ -107,9 +107,9 @@ struct FrameSyncTests {
         return Bench(gpu: gpu, canvas: canvas, scratch: scratch, spin: spin)
     }
 
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     @Test("描き切りは GPU の完了を待たずに返り、画素を読むときに待つ")
     func flushReturnsBeforeTheGPUFinishes() throws {
@@ -134,8 +134,8 @@ struct FrameSyncTests {
         // 1 画素も書かれていない面 (`a == 0`) を分けられない — #1063 の起票は
         // そこを取り違えて「背景は載っているので後続の描画だけが落ちた」と読んでいた
         #expect(pixels[16, 16].alpha == 1, "面に 1 画素も書かれていない\(bench.gpu.faultNote())")
-        #expect(pixels[16, 16].red == 1, "赤が載っていない\(bench.gpu.faultNote())")
-        #expect(pixels[16, 16].green == 0, "赤のはずの画素に緑が載っている\(bench.gpu.faultNote())")
+        #expect(pixels[16, 16].premultipliedRed == 1, "赤が載っていない\(bench.gpu.faultNote())")
+        #expect(pixels[16, 16].premultipliedGreen == 0, "赤のはずの画素に緑が載っている\(bench.gpu.faultNote())")
     }
 
     @Test("数の並びへ書く口は待たず、読むと書いた値が返る")
@@ -399,7 +399,7 @@ struct FrameSyncTests {
                 })
         case .image:
             let image = try canvas.createImage(2, 2)
-            func color(_ frame: Int) -> LinearRGBA { frame.isMultiple(of: 2) ? red : white }
+            func color(_ frame: Int) -> Color { frame.isMultiple(of: 2) ? red : white }
             return WriterScene(
                 use: { frame in
                     image.fill(color(frame))
@@ -409,9 +409,9 @@ struct FrameSyncTests {
                 check: {
                     let pixel = try canvas.target.readPixels()[16, 16]
                     let expected: Float = lastFrame.isMultiple(of: 2) ? 0 : 1
-                    #expect(pixel.red == 1, "置いた画像が面に載っていない\(bench.gpu.faultNote())")
+                    #expect(pixel.premultipliedRed == 1, "置いた画像が面に載っていない\(bench.gpu.faultNote())")
                     #expect(
-                        pixel.green == expected,
+                        pixel.premultipliedGreen == expected,
                         "面に載ったのが、そのフレームで書いた画素ではない\(bench.gpu.faultNote())")
                 })
         }
@@ -607,9 +607,9 @@ struct FrameSyncTests {
             let (x, y) = Self.bandProbe(at: band, of: bands)
             let actual = pixels[x, y]
             #expect(
-                abs(actual.red - expected.red) < 0.02
-                    && abs(actual.green - expected.green) < 0.02
-                    && abs(actual.blue - expected.blue) < 0.02,
+                abs(actual.premultipliedRed - expected.premultipliedRed) < 0.02
+                    && abs(actual.premultipliedGreen - expected.premultipliedGreen) < 0.02
+                    && abs(actual.premultipliedBlue - expected.premultipliedBlue) < 0.02,
                 """
                 \(band) 本目の帯が壊れている (期待 \(expected)、実際 \(actual))。
                 そのフレームの置き場を、次のフレームの CPU が読まれている間に書き換えている\
@@ -634,7 +634,7 @@ struct FrameSyncTests {
     }
 
     /// 帯ごとの色。**帯どうしを区別できる**ように、番号から作る。
-    private static func bandColor(at index: Int, of count: Int) -> LinearRGBA {
+    private static func bandColor(at index: Int, of count: Int) -> Color {
         let step = Float(index + 1) / Float(count + 1)
         return .linear(red: step, green: 1 - step, blue: 0.5)
     }
@@ -910,7 +910,7 @@ struct FrameSyncTests {
         for frame in 1...(SharedFrameSurface.slotCount + 6) {
             try canvas.draw {
                 bench.keepGPUBusy()
-                canvas.background(LinearRGBA.linear(red: sharedLevel(atFrame: frame), green: 0, blue: 0))
+                canvas.background(Color.linear(red: sharedLevel(atFrame: frame), green: 0, blue: 0))
             }
             bench.gpu.holdsNextOutcomeForTesting = holdBurnOutcomes
             try shared.write(canvas.output, using: presenter, numbers: sharedNumbers(frame: frame))

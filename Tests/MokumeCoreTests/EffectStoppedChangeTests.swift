@@ -58,7 +58,7 @@ struct EffectStoppedChangeTests {
     /// 再現手順の下地 (`background(235)`) と効果。
     private static func paper(_ canvas: Canvas) { canvas.background(235) }
     private static let darkening: [Effect] = [.vignette(amount: 0.6)]
-    private static let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+    private static let red = Color.linear(red: 1, green: 0, blue: 0)
 
     /// 1 枚目: 下地に効果を通す。
     private static func firstFrame(_ canvas: Canvas) throws {
@@ -94,8 +94,8 @@ struct EffectStoppedChangeTests {
         return try secondFrame(canvas)
     }
 
-    private static func isRed(_ color: LinearRGBA) -> Bool {
-        color.red > 0.99 && color.green < 0.01 && color.blue < 0.01
+    private static func isRed(_ color: Color) -> Bool {
+        color.premultipliedRed > 0.99 && color.premultipliedGreen < 0.01 && color.premultipliedBlue < 0.01
     }
 
     /// 画素を書く口。
@@ -112,7 +112,7 @@ struct EffectStoppedChangeTests {
             }
         }
 
-        func write(_ color: LinearRGBA, at point: (x: Int, y: Int), on canvas: Canvas) {
+        func write(_ color: Color, at point: (x: Int, y: Int), on canvas: Canvas) {
             switch self {
             case .set: canvas.set(point.x, point.y, color)
             case .subscripted: canvas.pixels[point.x, point.y] = color
@@ -143,7 +143,7 @@ struct EffectStoppedChangeTests {
             let untouched = try Self.untouchedSecondFrame(surface)
             #expect(
                 second[3, 3] == untouched[3, 3],
-                "隅に効果が焼き込まれた: \(second[3, 3].red) (書かなければ \(untouched[3, 3].red))")
+                "隅に効果が焼き込まれた: \(second[3, 3].premultipliedRed) (書かなければ \(untouched[3, 3].premultipliedRed))")
         }
     }
 
@@ -204,7 +204,7 @@ struct EffectStoppedChangeTests {
         }
         #expect(Self.isRed(second[centre.x, centre.y]), "出力段を通した後、書いた画素が消えた")
         let untouched = try Self.untouchedSecondFrame(surface)
-        #expect(second[3, 3] == untouched[3, 3], "隅に効果が焼き込まれた: \(second[3, 3].red)")
+        #expect(second[3, 3] == untouched[3, 3], "隅に効果が焼き込まれた: \(second[3, 3].premultipliedRed)")
     }
 
     /// 止まっている間に置いて、その場で描き切らせるもの。
@@ -235,7 +235,7 @@ struct EffectStoppedChangeTests {
     func placedAndSettledThingsStay(surface: Surface, placement: Placement) throws {
         let canvas = try surface.make()
         let centre = Self.centre(of: canvas)
-        let green = LinearRGBA.linear(red: 0, green: 1, blue: 0)
+        let green = Color.linear(red: 0, green: 1, blue: 0)
         let layer = try canvas.createGraphics(40, 40)
         layer.beginDraw()
         layer.background(green)
@@ -267,10 +267,10 @@ struct EffectStoppedChangeTests {
             #expect(Self.isRed(point), "描き切った図形が 2 枚目で消えた: \(point)")
         case .graphicsThenRedrawn:
             // 置いた時点の絵 (描き直す前の緑) が残る
-            #expect(point.green > 0.99 && point.red < 0.01, "描き切った絵が 2 枚目で消えた: \(point)")
+            #expect(point.premultipliedGreen > 0.99 && point.premultipliedRed < 0.01, "描き切った絵が 2 枚目で消えた: \(point)")
         case .backgroundThenRead:
             for (x, y) in [(3, 3), (centre.x, centre.y)] {
-                #expect(second[x, y].red < 0.01, "塗った背景が (\(x), \(y)) で消えた: \(second[x, y])")
+                #expect(second[x, y].premultipliedRed < 0.01, "塗った背景が (\(x), \(y)) で消えた: \(second[x, y])")
             }
         }
     }
@@ -305,11 +305,11 @@ struct EffectStoppedChangeTests {
                 // 縁が隅の近く (周辺減光がいちばん効く所) を通る大きさ
                 canvas.circle(80, 80, 224)
             case .translucent:
-                canvas.fill(LinearRGBA(straightRed: 1, green: 0, blue: 0, alpha: 0.5))
+                canvas.fill(Color(straightRed: 1, green: 0, blue: 0, alpha: 0.5))
                 canvas.rect(0, 0, 160, 160)
             case .additive:
                 canvas.blendMode(.add)
-                canvas.fill(LinearRGBA.linear(red: 0.2, green: 0.1, blue: 0))
+                canvas.fill(Color.linear(red: 0.2, green: 0.1, blue: 0))
                 canvas.rect(0, 0, 160, 160)
                 canvas.blendMode(.blend)
             case .translucentImage:
@@ -334,7 +334,7 @@ struct EffectStoppedChangeTests {
         func secondFrame(settling: Bool) throws -> PixelBuffer {
             let canvas = try surface.make()
             let picture = try canvas.createImage(4, 4)
-            picture.fill(LinearRGBA(straightRed: 0, green: 0.2, blue: 1, alpha: 0.4))
+            picture.fill(Color(straightRed: 0, green: 0.2, blue: 1, alpha: 0.4))
             try Self.firstFrame(canvas)
             Self.whileStopped(canvas) {
                 mixed.place(on: canvas, picture: picture)
@@ -396,7 +396,7 @@ struct EffectStoppedChangeTests {
 
         #expect(Self.isRed(untouched[centre.x, centre.y]), "検査の前提: 読んだ後に描いた円が 2 枚目に出ていない")
         let point = written[5, 5]
-        #expect(point.green > 0.99 && point.red < 0.01, "書いた画素が 2 枚目に残っていない: \(point)")
+        #expect(point.premultipliedGreen > 0.99 && point.premultipliedRed < 0.01, "書いた画素が 2 枚目に残っていない: \(point)")
         var differing = 0
         for y in 0..<written.height {
             for x in 0..<written.width where (x, y) != (5, 5) && written[x, y] != untouched[x, y] {
@@ -433,7 +433,7 @@ struct EffectStoppedChangeTests {
         }
         let written = try secondFrame(writing: true)
         let untouched = try secondFrame(writing: false)
-        #expect(untouched[3, 3].red.isFinite, "検査の前提: 書かなければ 2 枚目は下地に戻る")
+        #expect(untouched[3, 3].premultipliedRed.isFinite, "検査の前提: 書かなければ 2 枚目は下地に戻る")
         #expect(
             written[3, 3] == untouched[3, 3],
             "書いていない隅に、効果の数でない値が残った: \(written[3, 3])")

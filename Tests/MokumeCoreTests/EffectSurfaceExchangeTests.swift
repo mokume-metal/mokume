@@ -29,7 +29,7 @@ struct EffectSurfaceExchangeTests {
     private static func isVignetted(_ pixels: PixelBuffer) -> Bool {
         let corner = pixels[2, 2]
         let centre = pixels[pixels.width / 2, pixels.height / 2]
-        return corner.red < centre.red * 0.8
+        return corner.premultipliedRed < centre.premultipliedRed * 0.8
     }
 
     /// 積んである投入の結末がすべて届くまで待つ。
@@ -188,7 +188,7 @@ struct EffectSurfaceExchangeTests {
             canvas.background(235)
             canvas.effects(Self.darkening)
         }
-        let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+        let red = Color.linear(red: 1, green: 0, blue: 0)
 
         // 書かずに次のフレームへ進むなら、待ちは積まない (戻すだけの取り替えは何も積まない)
         try canvas.draw {}
@@ -205,7 +205,7 @@ struct EffectSurfaceExchangeTests {
         #expect(canvas.effectRestoreBarriersEncoded == 1, "重ね段の書き込みを待つ仕掛けを積んでいない")
         let pixels = try canvas.output.readPixels()
         let kept = pixels[80, 80]
-        #expect(kept.red > 0.99 && kept.green < 0.01 && kept.blue < 0.01, "書いた画素が次のフレームへ残っていない")
+        #expect(kept.premultipliedRed > 0.99 && kept.premultipliedGreen < 0.01 && kept.premultipliedBlue < 0.01, "書いた画素が次のフレームへ残っていない")
     }
 
     // MARK: - 打ち切られた投入の取り消し (反証 4・5)
@@ -219,7 +219,7 @@ struct EffectSurfaceExchangeTests {
         let gpu = try RenderDevice()
         let canvas = try CanvasFixture.make(gpu: gpu, width: 16, height: 16)
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
         }
         let shown = canvas.target.texture
@@ -250,7 +250,7 @@ struct EffectSurfaceExchangeTests {
         let gpu = try RenderDevice()
         let canvas = try CanvasFixture.make(gpu: gpu, width: 16, height: 16)
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
             if dropped { gpu.dropsNextSubmissionForTesting = Self.victim }
         }
@@ -273,7 +273,7 @@ struct EffectSurfaceExchangeTests {
         // 結末の前に S' を組むなら照会を止めて描く。そうでなければ、S の結末を受けてから S' を組む
         if restoredBefore { gpu.holdRevocations() }
         try canvas.draw {
-            canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+            canvas.background(Color.linear(red: 0, green: 0, blue: 1))
             canvas.effects(Self.darkening)
             gpu.dropsNextSubmissionForTesting = Self.victim
         }
@@ -302,7 +302,7 @@ struct EffectSurfaceExchangeTests {
         let layer = try host.createGraphics(16, 16)
         gpu.holdRevocations()
         layer.beginDraw()
-        layer.background(LinearRGBA.linear(red: 0, green: 0, blue: 1))
+        layer.background(Color.linear(red: 0, green: 0, blue: 1))
         layer.effects(Self.darkening)
         gpu.dropsNextSubmissionForTesting = Self.victim
         layer.endDraw()

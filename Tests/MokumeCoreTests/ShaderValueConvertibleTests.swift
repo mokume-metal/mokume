@@ -32,7 +32,7 @@ struct ShaderValueConvertibleTests {
             "time": time.shaderValue, "bands": bands.shaderValue, "ratio": ratio.shaderValue,
             "level": .int(3), "flag": true.shaderValue,
             "offset": Vector2(1, 2).shaderValue, "dir": Vector3(1, 2, 3).shaderValue,
-            "tint": LinearRGBA.transparent.shaderValue, "m": Transform.identity.shaderValue,
+            "tint": Color.transparent.shaderValue, "m": Transform.identity.shaderValue,
         ]
         // 大きいものが先 (64 → 16 → 8 → 4 → 1 バイト)、同じ大きさなら名前の降順
         #expect(
@@ -66,7 +66,7 @@ struct ShaderValueConvertibleTests {
     @Test("Vector2 は既存の .pair へ、色は .color へ、ShaderValue はそのまま")
     func existingCasesAreReused() {
         #expect(Vector2(1, 2).shaderValue == .pair(1, 2))
-        let tint = LinearRGBA(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)
+        let tint = Color(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)
         #expect(tint.shaderValue == .color(tint))
         #expect(ShaderValue.int(2).shaderValue == .int(2))
         #expect(Double(0.25).shaderValue == .number(0.25))
@@ -78,7 +78,7 @@ struct ShaderValueConvertibleTests {
     /// 4 バイトのもの (`count`・`amount`) が 104・108、`bool` が 112・113 に載る。
     private static let mixed: [String: ShaderValue] = [
         "m": .transform(Self.placement),
-        "tint": .color(LinearRGBA(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
+        "tint": .color(Color(premultipliedRed: 0.1, green: 0.2, blue: 0.3, alpha: 0.4)),
         "dir": .vector3(Vector3(0.25, 0.5, 0.75)),
         "offset": .pair(7, 8),
         "count": .int(-3),

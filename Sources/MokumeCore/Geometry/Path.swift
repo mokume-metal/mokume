@@ -7,8 +7,8 @@ import Foundation
 ///
 /// ``SketchPart/createPath(_:)`` の中で ``SketchPart/beginShape(_:)`` から ``SketchPart/endShape(_:)`` まで
 /// 並べた頂点を記録して作る。**記録するのはパスの形だけ**で、色や線の太さなどの見た目は持たない。描くのは
-/// ``SketchPart/shape(_:_:_:)-(Path,_,_)`` で、そのときの ``SketchPart/fill(_:)-(LinearRGBA)`` と
-/// ``SketchPart/stroke(_:)-(LinearRGBA)`` に従う。値から作るなら ``init(_:)-(Circle)`` が円を、``init(_:)-([TextContour])`` が字の輪郭をパスにする。
+/// ``SketchPart/shape(_:_:_:)-(Path,_,_)`` で、そのときの ``SketchPart/fill(_:)-(Color)`` と
+/// ``SketchPart/stroke(_:)-(Color)`` に従う。値から作るなら ``init(_:)-(Circle)`` が円を、``init(_:)-([TextContour])`` が字の輪郭をパスにする。
 ///
 /// パスは**サブパス**の並びである。`beginShape()` から `endShape()` までが 1 つ、`beginContour()` で置いた穴が
 /// 1 つ、`createPath { }` の中で `beginShape()` を何度か呼べば、その数だけサブパスが増える。曲線は刻んだ折れ線で

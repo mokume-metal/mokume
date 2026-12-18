@@ -270,7 +270,7 @@ struct ParticleLifetimeTests {
                 emit(
                     spark, from: .point(8, 8), toward: .plane(0...0), rate: Float(Self.fps),
                     speed: 0...0, life: 1...1, size: 8...8,
-                    color: LinearRGBA(straightRed: 1, green: 1, blue: 1, alpha: 1))
+                    color: Color(straightRed: 1, green: 1, blue: 1, alpha: 1))
             }
             particles(spark)
         }
@@ -285,7 +285,7 @@ struct ParticleLifetimeTests {
     func theRuntimeDrawsALifeOfOneForTwentyFourFrames() throws {
         let runtime = try SketchRuntime(sketch: OneSpark(), gpu: RenderDevice())
         defer { runtime.closePlugins() }
-        func lit() throws -> Bool { try runtime.target.readPixels()[8, 8].red > 0.3 }
+        func lit() throws -> Bool { try runtime.target.readPixels()[8, 8].premultipliedRed > 0.3 }
         for _ in 0..<OneSpark.fps { try runtime.advance() }
         #expect(try lit(), "\(OneSpark.fps) 枚目に描かれていない")
         try runtime.advance()

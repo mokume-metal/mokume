@@ -55,7 +55,7 @@ enum ShapeExit {
     ]
 
     static var table: [(name: String, exit: ShapeExit)] {
-        let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+        let red = Color.linear(red: 1, green: 0, blue: 0)
         let restored: [(String, (Canvas, Fixture) -> Void)] = [
             ("noiseStore", { c, _ in
                 c.noiseSeed(7)
@@ -126,7 +126,7 @@ enum ShapeExit {
             // 平面の頂点ごとの被覆の区間 (#1637)。溜め場の頂点と対で切り詰める
             "coverageSpans",
         ] + Self.poolStorageNames
-        let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+        let white = Color.linear(red: 1, green: 1, blue: 1)
         let refused: [(String, ((Canvas, Fixture) -> Void)?)] = [
             // シーンの記述 (#1529)。閉じる側が既定へ戻すものは汚す手順を持つ
             ("cameraStorage", { c, _ in c.perspective() }),
@@ -633,7 +633,7 @@ struct ShapeExitTests {
             for x in 0..<leaked.width {
                 let (p, q) = (leaked[x, y], plain[x, y])
                 let gap = max(
-                    abs(p.red - q.red), abs(p.green - q.green), abs(p.blue - q.blue),
+                    abs(p.premultipliedRed - q.premultipliedRed), abs(p.premultipliedGreen - q.premultipliedGreen), abs(p.premultipliedBlue - q.premultipliedBlue),
                     abs(p.alpha - q.alpha))
                 if gap > 0.004 { differing += 1 }
             }

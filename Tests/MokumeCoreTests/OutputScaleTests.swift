@@ -53,7 +53,7 @@ struct OutputScaleTests {
                 for dy in 0..<factor {
                     for dx in 0..<factor {
                         let value = buffer[x * factor + dx, y * factor + dy]
-                        sum += SIMD4(value.red, value.green, value.blue, value.alpha)
+                        sum += SIMD4(value.premultipliedRed, value.premultipliedGreen, value.premultipliedBlue, value.alpha)
                     }
                 }
                 sum /= Float(factor * factor)
@@ -115,7 +115,7 @@ struct OutputScaleTests {
 
         func lightness(_ buffer: PixelBuffer, rows: Range<Int>) -> Float {
             var sum: Float = 0
-            for y in rows { for x in 0..<buffer.width { sum += buffer[x, y].red } }
+            for y in rows { for x in 0..<buffer.width { sum += buffer[x, y].premultipliedRed } }
             return sum
         }
         // 円 (線より下の行): 面積は π·40² ≈ 5027 画素 (倍率 1)、倍率 2 では 4 倍
@@ -127,7 +127,7 @@ struct OutputScaleTests {
             "倍率 \(factor) の円の面積は \(factor * factor) 倍のはず: \(circle2 / circle1)")
         // 線: 中ほどの 1 列を横切る和が、太さ 2 → 倍率 1 で 2 画素・倍率 2 で 4 画素
         func crossing(_ buffer: PixelBuffer, column: Int, rows: Range<Int>) -> Float {
-            rows.reduce(0) { $0 + buffer[column, $1].red }
+            rows.reduce(0) { $0 + buffer[column, $1].premultipliedRed }
         }
         #expect(abs(crossing(one, column: 30, rows: 0..<20) - 2) < 0.2)
         #expect(abs(crossing(two, column: 30 * factor, rows: 0..<20 * factor) - Float(2 * factor)) < 0.2)
@@ -192,7 +192,7 @@ struct OutputScaleTests {
         var lit = 0
         var minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
         for y in 0..<pixels.height {
-            for x in 0..<pixels.width where pixels[x, y].red > 0.5 {
+            for x in 0..<pixels.width where pixels[x, y].premultipliedRed > 0.5 {
                 lit += 1
                 minX = min(minX, x)
                 maxX = max(maxX, x)
@@ -223,12 +223,12 @@ struct OutputScaleTests {
         var worst: Float = 0
         for y in 0..<one.height {
             for x in 0..<one.width {
-                worst = max(worst, abs(one[x, y].red - shrunk[x, y].red))
+                worst = max(worst, abs(one[x, y].premultipliedRed - shrunk[x, y].premultipliedRed))
             }
         }
         #expect(worst < 0.03, "ぼけの形が倍率 1 と揃わない: 最大の差 \(worst)")
         // 比べる相手が空でない (ぼけの裾が実際に広がっている)
-        #expect(one[64, 64].red > 0.5 && one[36, 64].red > 0.02 && one[36, 64].red < 0.5)
+        #expect(one[64, 64].premultipliedRed > 0.5 && one[36, 64].premultipliedRed > 0.02 && one[36, 64].premultipliedRed < 0.5)
     }
 
     /// #3573 の完了条件 5: 断片の `worldPosition` は世界の座標で測るので、倍率を掛けない。画素で数える
@@ -267,8 +267,8 @@ struct OutputScaleTests {
         for y in 0..<pixels.height {
             for x in 0..<pixels.width {
                 let pixel = pixels[x, y]
-                if pixel.green > 0.8 && pixel.red < 0.2 { green += 1 }
-                if pixel.red > 0.8 && pixel.green < 0.2 { red += 1 }
+                if pixel.premultipliedGreen > 0.8 && pixel.premultipliedRed < 0.2 { green += 1 }
+                if pixel.premultipliedRed > 0.8 && pixel.premultipliedGreen < 0.2 { red += 1 }
             }
         }
         // 面は 60×60 の座標 = 倍率 N で (60N)² 画素。縁を除いても大半は緑

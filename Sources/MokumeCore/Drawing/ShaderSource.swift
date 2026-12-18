@@ -468,7 +468,7 @@ public nonisolated enum ShaderValue: Equatable, Sendable {
     ///
     /// シェーダの中で不透明度を変えるときは、`values.tint * 0.3` のように 4 成分に同じ数を掛ける。
     /// `float4(values.tint.rgb, 0.3)` は乗算済みという規約を崩す。
-    case color(LinearRGBA)
+    case color(Color)
     /// 3 つ組。シェーダからは `float3` として見える。向き・位置・軸ごとの倍率のように、3 つの数で 1 つの
     /// 意味を持つものに使う。
     ///
@@ -544,9 +544,9 @@ public nonisolated enum ShaderValue: Equatable, Sendable {
             put(x, 0)
             put(y, 4)
         case .color(let color):
-            put(color.red, 0)
-            put(color.green, 4)
-            put(color.blue, 8)
+            put(color.premultipliedRed, 0)
+            put(color.premultipliedGreen, 4)
+            put(color.premultipliedBlue, 8)
             put(color.alpha, 12)
         case .vector3(let vector):
             put(vector.x, 0)

@@ -33,7 +33,7 @@ private final class EmbeddedProbe: Sketch {
         draws += 1
         if keyboard.isPressed(.a) { x += 5 }
         expose("x", x)
-        background(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+        background(Color.linear(red: 0, green: 0, blue: 0))
     }
 }
 
@@ -48,7 +48,7 @@ private final class FullScreenProbe: Sketch {
     init() {}
 
     func draw() {
-        background(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+        background(Color.linear(red: 0, green: 0, blue: 0))
     }
 }
 

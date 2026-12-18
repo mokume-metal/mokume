@@ -27,7 +27,7 @@ struct RetainedSolidFillTests {
     }
 
     /// 半透明の置き場所の色。
-    private let veil = LinearRGBA(premultipliedRed: 0.45, green: 0.35, blue: 0.2, alpha: 0.5)
+    private let veil = Color(premultipliedRed: 0.45, green: 0.35, blue: 0.2, alpha: 0.5)
 
     /// 4 色に塗り分けた絵。
     private func quadrants(_ canvas: Canvas) throws -> Image {
@@ -335,9 +335,9 @@ struct RetainedSolidFillTests {
                         shapes[0], at: [Placement(x: 30, y: 48, fill: veil), Placement(x: 66, y: 48)])
                 case .sameDepthTranslucent:
                     canvas.shape(
-                        shapes[0], at: [Placement(x: 48, y: 48, fill: LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))])
+                        shapes[0], at: [Placement(x: 48, y: 48, fill: Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))])
                     canvas.shape(
-                        shapes[1], at: [Placement(x: 52, y: 52, fill: LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))])
+                        shapes[1], at: [Placement(x: 52, y: 52, fill: Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))])
                 case .overlappingTinted:
                     var list: [Placement] = []
                     for index in 0..<12 {
@@ -345,7 +345,7 @@ struct RetainedSolidFillTests {
                         list.append(
                             Placement(
                                 x: 30 + t * 3, y: 40 + t * 2, z: -30 + t * 5,
-                                fill: LinearRGBA(
+                                fill: Color(
                                     premultipliedRed: 0.1 + t * 0.03, green: 0.3, blue: 0.5 - t * 0.03, alpha: 0.5)))
                     }
                     canvas.shape(shapes[0], at: list)

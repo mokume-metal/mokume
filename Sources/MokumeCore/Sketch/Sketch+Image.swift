@@ -790,7 +790,7 @@ extension SketchPart {
     /// - Note: 画像に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=02205f1c
     // shot: 2 snippet=4729e607
-    public func tint(_ color: LinearRGBA) { liveCanvas()?.tint(color) }
+    public func tint(_ color: Color) { liveCanvas()?.tint(color) }
 
     /// 色掛けをやめる。
     ///

@@ -27,7 +27,7 @@ extension SVGFile {
         /// 区切り 1 つ。
         nonisolated struct Stop: Sendable, Equatable {
             /// 色 (sRGB の成分・乗算前)。不透明度には `stop-opacity` を掛けてある。
-            var color: Color
+            var color: SVGColor
             /// 位置 (0…1)。前の区切りの位置より小さくない (SVG の約束で寄せてある)。
             var offset: Float
         }
@@ -65,7 +65,7 @@ extension SVGFile {
         /// 指す先が無いか循環する・半径が負・`gradientTransform` がつぶれている (名乗る)。
         case nothing
         /// 1 色で塗る — 区切りが 1 つ・線形の 2 点が同じ・放射の半径が 0 (SVG の約束。後のふたつは最後の区切りの色)。
-        case color(Color)
+        case color(SVGColor)
         case gradient(GradientFill)
     }
 
@@ -135,8 +135,8 @@ extension SVGFile {
     /// 区切りの色を決める値 (要素ごと)。`color` は受け継ぐ性質、`stop-color`・`stop-opacity` は受け継がない性質で、
     /// `inherit` のときだけ親の値を取る。
     nonisolated struct StopPaint {
-        var color = Color.black
-        var stopColor = Color.black
+        var color = SVGColor.black
+        var stopColor = SVGColor.black
         var stopOpacity: Float = 1
 
         init() {}

@@ -27,7 +27,7 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct StoppedUpscaleTests {
-    private static let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+    private static let red = Color.linear(red: 1, green: 0, blue: 0)
 
     /// 出す大きさ 160×160 の面。細かさ 1 なら描く先と出す先は同じ 1 枚である。
     private static func makeCanvas(density: Float, upscale: Upscale = .spatial) throws -> Canvas {
@@ -140,7 +140,7 @@ struct StoppedUpscaleTests {
         let canvas = try Self.makeCanvas(density: density)
         let layer = try canvas.createGraphics(40, 40)
         layer.beginDraw()
-        layer.background(LinearRGBA.linear(red: 0, green: 1, blue: 0))
+        layer.background(Color.linear(red: 0, green: 1, blue: 0))
         layer.endDraw()
         try Self.firstFrame(canvas, effects: effects)
         let before = try Self.shown(canvas)[80, 80]
@@ -192,14 +192,14 @@ struct StoppedUpscaleTests {
         try canvas.draw {}
         let drawn = try canvas.target.readPixels()
         let centre = (x: canvas.pixelWidth / 2, y: canvas.pixelHeight / 2)
-        #expect(drawn[centre.x, centre.y].red > 0.99 && drawn[centre.x, centre.y].green < 0.01)
+        #expect(drawn[centre.x, centre.y].premultipliedRed > 0.99 && drawn[centre.x, centre.y].premultipliedGreen < 0.01)
 
         // 隅は周辺減光が最も効くところで、書いていない。2 枚目は効果を頼まないので下地の値に戻る
         let untouched = try Self.makeCanvas(density: density)
         try Self.firstFrame(untouched, effects: true)
         try untouched.draw {}
         let plain = try untouched.target.readPixels()
-        #expect(drawn[3, 3] == plain[3, 3], "隅に効果が焼き込まれた: \(drawn[3, 3].red)")
+        #expect(drawn[3, 3] == plain[3, 3], "隅に効果が焼き込まれた: \(drawn[3, 3].premultipliedRed)")
     }
 
     // MARK: - 変えたときだけ払う
@@ -309,7 +309,7 @@ struct StoppedUpscaleTests {
         let canvas = try Self.changedWhileStopped(density: 0.5, effects: false, change: change)
         let read = try canvas.output.readPixels()[80, 80]
 
-        #expect(read.red > 0.9 && read.green < 0.1 && read.blue < 0.1, "CPU の読み出しに出ていない: \(read)")
+        #expect(read.premultipliedRed > 0.9 && read.premultipliedGreen < 0.1 && read.premultipliedBlue < 0.1, "CPU の読み出しに出ていない: \(read)")
     }
 
     // MARK: - 時間方向の位置
@@ -339,7 +339,7 @@ struct StoppedUpscaleTests {
             try canvas.draw {
                 canvas.background(255)
                 canvas.noStroke()
-                canvas.fill(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+                canvas.fill(Color.linear(red: 0, green: 0, blue: 0))
                 canvas.rect(40, 50, 60, 40)
             }
         }
@@ -379,7 +379,7 @@ struct StoppedUpscaleTests {
     private static func darkPlane(on canvas: Canvas) -> Shape {
         canvas.createShape {
             canvas.noStroke()
-            canvas.fill(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+            canvas.fill(Color.linear(red: 0, green: 0, blue: 0))
             canvas.plane(60, 30)
         }
     }
@@ -390,7 +390,7 @@ struct StoppedUpscaleTests {
         _ path: JitteredPath, on canvas: Canvas, plane: Shape, x: Float, y: Float
     ) {
         canvas.noStroke()
-        canvas.fill(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+        canvas.fill(Color.linear(red: 0, green: 0, blue: 0))
         switch path {
         case .form: canvas.rect(x, y, 60, 30)
         case .flat: canvas.triangle(x, y, x + 60, y, x, y + 30)
@@ -426,7 +426,7 @@ struct StoppedUpscaleTests {
     func temporalRectDrawnWhileStoppedLinesUp(frames: Int) throws {
         func edges(placedWhileStopped: Bool) throws -> (left: Double, top: Double) {
             let canvas = try Self.makeCanvas(density: 0.5, upscale: .temporal)
-            let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+            let black = Color.linear(red: 0, green: 0, blue: 0)
             for _ in 0..<frames {
                 try canvas.draw {
                     canvas.background(255)
@@ -568,7 +568,7 @@ struct StoppedUpscaleTests {
             return try canvas.target.readPixels()
         }
         let lastFrame = try drawn(placedWhileStopped: false)
-        #expect(lastFrame[35, 30].red < 0.01, "前提: 図形が描く先にある")
+        #expect(lastFrame[35, 30].premultipliedRed < 0.01, "前提: 図形が描く先にある")
         #expect(try drawn(placedWhileStopped: true) == lastFrame, "最後のフレームに描いた絵と違う")
     }
 

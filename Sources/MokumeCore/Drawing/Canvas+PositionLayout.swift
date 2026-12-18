@@ -247,7 +247,7 @@ extension Canvas {
 
         // 鏡映の符号は画面の変換から CPU で決まる。位置の移動と向きの回転は、置き場所に鏡映を作らない
         let mirrored = SolidInstance(
-            matrix: world, normalMatrix: transform.normalMatrix, color: LinearRGBA(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)
+            matrix: world, normalMatrix: transform.normalMatrix, color: Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)
         ).isMirrored
         replaying(CollectionOfOne(run)) { run in
             openRetainedSolid(

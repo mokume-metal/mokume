@@ -74,7 +74,7 @@ nonisolated extension ParamValue: Codable {
                 var container = encoder.singleValueContainer()
                 try container.encode(
                     WireColor(
-                        red: color.red, green: color.green, blue: color.blue, alpha: color.alpha))
+                        red: color.premultipliedRed, green: color.premultipliedGreen, blue: color.premultipliedBlue, alpha: color.alpha))
             case .vector2(let vector):
                 var container = encoder.singleValueContainer()
                 try container.encode([vector.x, vector.y])
@@ -103,7 +103,7 @@ nonisolated extension ParamValue: Codable {
         case .color:
             let color = try container.decode(WideWireColor.self, forKey: .value)
             self = .color(
-                LinearRGBA(
+                Color(
                     premultipliedRed: Float(color.red), green: Float(color.green),
                     blue: Float(color.blue), alpha: Float(color.alpha)))
         case .vec2:

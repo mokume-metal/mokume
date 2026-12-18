@@ -515,7 +515,7 @@ extension Canvas {
     }
 
     /// いまの設定の輪郭。
-    func vectorStroke(color: LinearRGBA? = nil, cap: StrokeCap? = nil, dash: [Float] = []) -> VectorStroke {
+    func vectorStroke(color: Color? = nil, cap: StrokeCap? = nil, dash: [Float] = []) -> VectorStroke {
         // Float で掛け、桁あふれしたときだけ Double で作り直して丸める (#3350)
         let width = vectorScaled(style.strokeWeight)
         return VectorStroke(
@@ -531,7 +531,7 @@ extension Canvas {
     var vectorPointCap: StrokeCap { style.strokeCap == .round ? .round : .project }
 
     /// いまの設定の塗り。
-    func vectorFill(color: LinearRGBA? = nil, evenOdd: Bool = false) -> VectorFill {
+    func vectorFill(color: Color? = nil, evenOdd: Bool = false) -> VectorFill {
         VectorFill(color: VectorColor(color ?? style.fill), evenOdd: evenOdd)
     }
 

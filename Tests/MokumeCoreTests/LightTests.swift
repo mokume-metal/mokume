@@ -17,9 +17,9 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct LightTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
-    private let grey = LinearRGBA.linear(red: 0.5, green: 0.5, blue: 0.5)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
+    private let grey = Color.linear(red: 0.5, green: 0.5, blue: 0.5)
 
     private func makeCanvas(width: Int = 64, height: Int = 64) throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: width, height: height)
@@ -99,7 +99,7 @@ struct LightTests {
         // エンコードの手前 (`rgba16Float`) で読めば、間の丸めは Float16 の 1 段だけで、
         // 0.5 はそこで丸まらない (塗りの色を変えた照合は `LightFormulaTests` が持つ・#1381)
         let value = try canvas.target.readPixels()[32, 32]
-        #expect([value.red, value.green, value.blue, value.alpha] == [0.5, 0.5, 0.5, 1])
+        #expect([value.premultipliedRed, value.premultipliedGreen, value.premultipliedBlue, value.alpha] == [0.5, 0.5, 0.5, 1])
     }
 
     @Test("1 を超える色の光は、白い面を白へ飽和させる")
@@ -132,7 +132,7 @@ struct LightTests {
     @Test("たくさん置いても、全部の光が効く")
     func everyLightCounts() throws {
         // 上限を持たないので、置いた数だけ明るくなる。黙って捨てられる光は無い
-        let dim = LinearRGBA.linear(red: 0.05, green: 0.05, blue: 0.05)
+        let dim = Color.linear(red: 0.05, green: 0.05, blue: 0.05)
 
         let few = try makeCanvas()
         try sphereScene(few) { canvas in
@@ -318,7 +318,7 @@ struct LightTests {
         for y in 0..<one.height {
             for x in 0..<one.width {
                 let (a, b) = (one[x, y], other[x, y])
-                let gap = max(abs(a.red - b.red), abs(a.green - b.green), abs(a.blue - b.blue))
+                let gap = max(abs(a.premultipliedRed - b.premultipliedRed), abs(a.premultipliedGreen - b.premultipliedGreen), abs(a.premultipliedBlue - b.premultipliedBlue))
                 if gap > tolerance { differing += 1 }
             }
         }
@@ -342,7 +342,7 @@ struct LightTests {
 
         // 面の 1% まで。倍率を 10 倍にした同じ形でも、分け方の丸めで 132 画素は違う
         #expect(differingPixels(scaled, ellipsoid) <= 256)
-        #expect(abs(scaled[52, 80].red - ellipsoid[52, 80].red) <= 0.02)
+        #expect(abs(scaled[52, 80].premultipliedRed - ellipsoid[52, 80].premultipliedRed) <= 0.02)
     }
 
     @Test("一様に縮めた球は、縮めずに置いた同じ大きさの球と同じ絵になる")

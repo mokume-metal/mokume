@@ -104,8 +104,8 @@ struct VectorCaptureTests {
         }
     }
 
-    private let red = LinearRGBA.display(red: 1, green: 0, blue: 0)
-    private let blue = LinearRGBA.display(red: 0, green: 0, blue: 1)
+    private let red = Color.display(red: 1, green: 0, blue: 0)
+    private let blue = Color.display(red: 0, green: 0, blue: 1)
 
     // MARK: - 2・15 作例
 
@@ -736,7 +736,7 @@ struct VectorCaptureTests {
             canvas.vertex(50, 50)
             canvas.endShape()
             // 中心から (+9, -9) の画素。円の半径 10 の外 (距離 12.7)、正方形の半幅 10 の内
-            corner = canvas.get(59, 40).red
+            corner = canvas.get(59, 40).premultipliedRed
         }
         if cap == .round {
             #expect(corner > 0.9, "円の外は白のまま: \(corner)")
@@ -775,7 +775,7 @@ struct VectorCaptureTests {
         let harness = try Harness()
         let picture = try harness.canvas.createGraphics(8, 8)
         let gradient = Gradient.linearGradient(
-            [(LinearRGBA.linear(red: 1, green: 0, blue: 0), 0), (LinearRGBA.linear(red: 0, green: 0, blue: 1), 1)],
+            [(Color.linear(red: 1, green: 0, blue: 0), 0), (Color.linear(red: 0, green: 0, blue: 1), 1)],
             from: [0, 0], to: [10, 0])
         for (name, place) in shapes {
             for (paint, kind) in [("texture", VectorDrop.texture), ("gradient", .gradient)] {
@@ -885,7 +885,7 @@ struct VectorCaptureTests {
         let picture = try harness.canvas.createGraphics(8, 8)
         let shader = try harness.canvas.makeShader("float4 paint(Fragment in, Values values) { return in.color; }")
         let gradient = Gradient.linearGradient(
-            [(LinearRGBA.linear(red: 1, green: 0, blue: 0), 0), (LinearRGBA.linear(red: 0, green: 0, blue: 1), 1)],
+            [(Color.linear(red: 1, green: 0, blue: 0), 0), (Color.linear(red: 0, green: 0, blue: 1), 1)],
             from: [0, 0], to: [10, 0])
         return try harness.capture { canvas in
             canvas.noTexture()

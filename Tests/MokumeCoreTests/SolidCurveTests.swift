@@ -30,7 +30,7 @@ struct SolidCurveTests {
         canvas.camera(230, -80, 300, 175, 100, -40, 0, 1, 0)
     }
 
-    private static let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private static let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 見下ろす視点で、背景を塗ってから `scene` を描いた絵。
     private func picture(_ scene: (Canvas) -> Void) throws -> DisplayImage {

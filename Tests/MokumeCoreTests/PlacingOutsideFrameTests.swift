@@ -178,7 +178,7 @@ enum PixelWriteCall: CaseIterable, CustomTestStringConvertible {
 
     var testDescription: String { "\(self)" }
 
-    static let color = LinearRGBA.linear(red: 1, green: 0, blue: 0)
+    static let color = Color.linear(red: 1, green: 0, blue: 0)
 
     func call(on canvas: Canvas) {
         switch self {
@@ -520,7 +520,7 @@ struct PlacingOutsideFrameTests {
     /// 描き切りが写し全体を書き戻し、効果が 2 回掛かる (#1655 と同じ形)。
     @Test("前のフレームで取ったウィンドウに書いても、効果は 1 回だけ掛かる")
     func aWindowKeptFromAnEarlierFrameWritesOnTheCurrentPicture() throws {
-        func secondFrame(writes: Bool) throws -> LinearRGBA {
+        func secondFrame(writes: Bool) throws -> Color {
             let canvas = try PlacingSurface.graphics.make(gpu: try RenderDevice())
             canvas.beginDraw()
             canvas.background(.linear(red: 0, green: 0, blue: 0))
@@ -847,8 +847,8 @@ struct CarryOverRegionTests {
         defer { runtime.closePlugins() }
         try runtime.advance()
 
-        let shown = try runtime.target.readPixels()[4, 8].red
-        let read = scene.layer.get(4, 8).red
+        let shown = try runtime.target.readPixels()[4, 8].premultipliedRed
+        let read = scene.layer.get(4, 8).premultipliedRed
         // 読む口と置く口が同じ絵を見る。直す前は get が 0.82・image が 0 だった
         #expect(abs(shown - read) < 0.004)
         if wrapped {

@@ -45,7 +45,7 @@ struct NonisolatedValueFunctionsTests {
         out.append(mod(-1, 3))
         out.append(PI + HALF_PI + QUARTER_PI + TWO_PI + TAU)
 
-        func read(_ c: LinearRGBA) {
+        func read(_ c: Color) {
             out += [red(c), green(c), blue(c), alpha(c), hue(c), saturation(c), brightness(c)]
         }
         read(color(255, 0, 0))
@@ -56,7 +56,7 @@ struct NonisolatedValueFunctionsTests {
         read(color(color(10, 20, 30), 100))
         read(lerpColor(color(255, 0, 0), color(0, 0, 255), 0.25))
         read(paletteLerp([(color(255, 0, 0), 0), (color(0, 255, 0), 0.5), (color(0, 0, 255), 1)], 0.75))
-        read(LinearRGBA.display(red: 0.5, green: 0.25, blue: 0.75, alpha: 1))
+        read(Color.display(red: 0.5, green: 0.25, blue: 0.75, alpha: 1))
         out.append(bezierPoint(0, 10, 10, 0, 0.5))
         // 作業空間から表示形式へ移す出口 (#2389 の反証)。戻す道も同じ型にある
         let pixels = PixelBuffer(

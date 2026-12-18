@@ -94,8 +94,8 @@ struct LabeledNumberArgumentsTests {
         let labeled = lerpColor(start, stop, amount: amount)
         let positional = lerpColor(start, stop, amount)
         for (name, a, b) in [
-            ("red", labeled.red, positional.red), ("green", labeled.green, positional.green),
-            ("blue", labeled.blue, positional.blue), ("alpha", labeled.alpha, positional.alpha),
+            ("red", labeled.premultipliedRed, positional.premultipliedRed), ("green", labeled.premultipliedGreen, positional.premultipliedGreen),
+            ("blue", labeled.premultipliedBlue, positional.premultipliedBlue), ("alpha", labeled.alpha, positional.alpha),
         ] {
             same(a, b, "lerpColor(amount: \(amount)).\(name)")
         }

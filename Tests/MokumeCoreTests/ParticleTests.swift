@@ -747,7 +747,7 @@ struct ParticleTests {
     /// 小さい粒の板の透明な角が奥行きを書くと、あとに描く大きい粒がその角で切られる。
     private func corner(
         mode: BlendMode, smallZ: Float, bigZ: Float, smallFirst: Bool,
-        color: LinearRGBA = .linear(red: 0.5, green: 0.5, blue: 0.5),
+        color: Color = .linear(red: 0.5, green: 0.5, blue: 0.5),
         backdrop: Float = 0, route: Canvas.ParticleRoute = .instanced
     ) throws -> [UInt8] {
         let canvas = try makeCanvas()
@@ -789,7 +789,7 @@ struct ParticleTests {
     private func cornerWithoutParticles(mode: BlendMode, backdrop: Float) throws -> [UInt8] {
         try corner(
             mode: mode, smallZ: 8, bigZ: -8, smallFirst: true,
-            color: LinearRGBA(straightRed: 0.5, green: 0.5, blue: 0.5, alpha: 0), backdrop: backdrop)
+            color: Color(straightRed: 0.5, green: 0.5, blue: 0.5, alpha: 0), backdrop: backdrop)
     }
 
     /// 減算・乗算・スクリーンの粒も、奥行きを書かない (不透明な下地の上で)。
@@ -907,7 +907,7 @@ struct ParticleTests {
             for y in 0..<pixels.height {
                 for x in 0..<pixels.width {
                     let pixel = pixels[x, y]
-                    values.append(contentsOf: [pixel.red, pixel.green, pixel.blue])
+                    values.append(contentsOf: [pixel.premultipliedRed, pixel.premultipliedGreen, pixel.premultipliedBlue])
                 }
             }
             return values
@@ -1249,7 +1249,7 @@ struct ParticleTests {
             emit(
                 dots, from: .point(5, 10), toward: .plane(0...0), rate: Float(Self.fps),
                 speed: 1200...1200, life: 100...100, size: 2...2,
-                color: LinearRGBA(straightRed: 1, green: 1, blue: 1, alpha: 1))
+                color: Color(straightRed: 1, green: 1, blue: 1, alpha: 1))
             particles(dots)
         }
     }
@@ -1262,7 +1262,7 @@ struct ParticleTests {
         let pixels = try runtime.target.readPixels()
         var (count, inside) = (0, false)
         for x in 0..<pixels.width {
-            let on = pixels[x, pixels.height / 2].red > 0.3
+            let on = pixels[x, pixels.height / 2].premultipliedRed > 0.3
             if on && !inside { count += 1 }
             inside = on
         }

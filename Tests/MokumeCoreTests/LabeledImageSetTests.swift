@@ -255,7 +255,7 @@ struct LabeledImageSetTests {
 
     @Test("set(x:y:to:) は set(x, y, 色) と同じ画素を書く")
     func setMatches() throws {
-        let yellow = LinearRGBA.linear(red: 0.9, green: 0.8, blue: 0.1)
+        let yellow = Color.linear(red: 0.9, green: 0.8, blue: 0.1)
         // x と y は違う値にして、取り違えが別の画素に出るようにする
         try agree(
             "Sketch",
@@ -277,7 +277,7 @@ struct LabeledImageSetTests {
 
     @Test("範囲の外への set(x:y:to:) は、位置の形と同じく何もしない")
     func setOutsideDoesNothingAlike() throws {
-        let yellow = LinearRGBA.linear(red: 0.9, green: 0.8, blue: 0.1)
+        let yellow = Color.linear(red: 0.9, green: 0.8, blue: 0.1)
         // 範囲の外の 2 画素と、比べ先が空にならないための内側の 1 画素
         try agree(
             "Sketch",

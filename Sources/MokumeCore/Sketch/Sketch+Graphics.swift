@@ -101,7 +101,7 @@ extension SketchPart {
     ///
     /// ## 既定で透明で、自動では消えない
     ///
-    /// 作った時点の中身は透明で、以後は**こちらが ``Canvas/background(_:)-(LinearRGBA)`` を呼ぶまで
+    /// 作った時点の中身は透明で、以後は**こちらが ``Canvas/background(_:)-(Color)`` を呼ぶまで
     /// 消えない**。消えないからこそ、前のフレームの上に描き足して跡が積み上がる画像が
     /// 書ける。毎フレーム消したいときは `trail.background(.transparent)` を書く。
     ///
@@ -150,7 +150,7 @@ extension SketchPart {
         try resourceCanvas(RenderFailure.self).createGraphics(width, height)
     }
 
-    /// グラフィックスへ描く間だけ、スケッチの API (``circle(_:_:_:)``・``fill(_:)-(LinearRGBA)`` など) をそのグラフィックスへ
+    /// グラフィックスへ描く間だけ、スケッチの API (``circle(_:_:_:)``・``fill(_:)-(Color)`` など) をそのグラフィックスへ
     /// 向ける。**本体向けに書いた描く関数を、書き換えずにグラフィックスで使える。**
     ///
     /// @Row {
@@ -186,8 +186,8 @@ extension SketchPart {
     ///
     /// ## クロージャの中でグラフィックスへ向く API
     ///
-    /// - 形・描画の状態・光・視点・材質・変換・切り抜き (``circle(_:_:_:)``・``fill(_:)-(LinearRGBA)``・
-    ///   ``translate(_:_:)``・``background(_:)-(LinearRGBA)`` など)
+    /// - 形・描画の状態・光・視点・材質・変換・切り抜き (``circle(_:_:_:)``・``fill(_:)-(Color)``・
+    ///   ``translate(_:_:)``・``background(_:)-(Color)`` など)
     /// - パーティクル (``emit(_:from:toward:rate:speed:life:size:color:)``・``force(_:_:)``・``particles(_:)``) と
     ///   ``orbitControl(_:_:_:)``
     /// - ``canvas``・``effects(_:)``・``filter(_:)``・``shader(_:)``・画素の読み書き・ノイズのシードと詳細度
@@ -603,7 +603,7 @@ extension SketchPart {
     /// }
     ///
     /// **貼った画像は、光と材質を通ったあとの色に掛かる。** 立体では陰影がそのまま残り、
-    /// 平面では ``fill(_:)-(LinearRGBA)`` が色掛けになる (白なら画像がそのまま出る)。下の 3 枚はどれも
+    /// 平面では ``fill(_:)-(Color)`` が色掛けになる (白なら画像がそのまま出る)。下の 3 枚はどれも
     /// 同じ四角で、変えたのは `fill` だけである。
     ///
     /// @Row {
@@ -747,7 +747,7 @@ extension SketchPart {
 
     /// 画像を貼るのをやめる。
     ///
-    /// 以後の塗りは貼る画像なしの、``fill(_:)-(LinearRGBA)`` の色になる。下の左は画像を貼ったままの
+    /// 以後の塗りは貼る画像なしの、``fill(_:)-(Color)`` の色になる。下の左は画像を貼ったままの
     /// 四角、右は `noTexture()` の後に `fill` を変えて置いた同じ四角で、右は 1 色で塗られる。
     ///
     /// @Row {

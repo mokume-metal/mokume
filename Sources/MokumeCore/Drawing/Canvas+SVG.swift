@@ -143,7 +143,7 @@ extension Canvas {
     /// 先に最後の区切りの色を塗りに置く。勾配を受けられないとき (読み解く側が弾くので、値があふれたときだけ) に、
     /// 前の要素の塗りが残らないように。
     private func recordGradientFill(_ gradient: SVGFile.GradientFill, opacity: Float, _ item: SVGFile.Item) {
-        func ink(_ stop: SVGFile.GradientFill.Stop) -> LinearRGBA {
+        func ink(_ stop: SVGFile.GradientFill.Stop) -> Color {
             var color = stop.color
             color.alpha *= opacity
             return Self.linear(color)
@@ -246,7 +246,7 @@ extension Canvas {
     }
 
     /// sRGB の成分を作業空間の色へ。**`fill(r, g, b, a)` と同じ入口を通す。**
-    private static func linear(_ color: SVGFile.Color) -> LinearRGBA {
+    private static func linear(_ color: SVGFile.SVGColor) -> Color {
         .display(red: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
     }
 

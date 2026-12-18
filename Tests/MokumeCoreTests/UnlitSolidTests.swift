@@ -25,7 +25,7 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct UnlitSolidTests {
-    private let grey = LinearRGBA.linear(red: 0.5, green: 0.5, blue: 0.5)
+    private let grey = Color.linear(red: 0.5, green: 0.5, blue: 0.5)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 96, height: 96)
@@ -530,12 +530,12 @@ struct UnlitSolidTests {
         // 半透明の塗り・重ねない混ぜ方は、ブレンドを残す
         #expect(try !opaque { $0.fill(.display(red: 1, green: 0, blue: 0, alpha: 0.5)); $0.box(20) })
         #expect(try !opaque { $0.blendMode(.add); $0.box(20) })
-        // **1 を超える不透明度は、締めずに渡る口** (``LinearRGBA/init(premultipliedRed:green:blue:alpha:)``)。
+        // **1 を超える不透明度は、締めずに渡る口** (``Color/init(premultipliedRed:green:blue:alpha:)``)。
         // source-over は下地を引くので、ブレンドなしにすると画素が変わる
-        let over = LinearRGBA(premultipliedRed: 0.6, green: 0.3, blue: 0.1, alpha: 1.5)
+        let over = Color(premultipliedRed: 0.6, green: 0.3, blue: 0.1, alpha: 1.5)
         #expect(try !opaque { $0.fill(over); $0.box(20) })
         // ちょうど 1 の隣の値も同じ (1 に満たない側)
-        let under = LinearRGBA(
+        let under = Color(
             premultipliedRed: 0.6, green: 0.3, blue: 0.1, alpha: Float(1).nextDown)
         #expect(try !opaque { $0.fill(under); $0.box(20) })
         // 平面は立体の列ではない
@@ -546,7 +546,7 @@ struct UnlitSolidTests {
 
     @Test("1 を超える不透明度の塗りは、ブレンドなしにせず、画素が全部同じ")
     func alphaAboveOneKeepsItsPixels() throws {
-        let over = LinearRGBA(premultipliedRed: 0.6, green: 0.3, blue: 0.1, alpha: 1.5)
+        let over = Color(premultipliedRed: 0.6, green: 0.3, blue: 0.1, alpha: 1.5)
         try expectSamePicture("α 1.5", unlit: true, opaque: true) { canvas in
             canvas.noStroke()
             canvas.fill(.display(red: 0.2, green: 0.5, blue: 0.9))
@@ -655,7 +655,7 @@ struct UnlitSolidTests {
     func retainedFillsAreUnblendedOnlyWhenEveryColorIsOpaque() throws {
         /// 3 フレーム続けて置き (2 フレーム目で置き場に昇格する)、最後のフレームの置き場から読む列の鍵を返す。
         func variants(
-            secondAlpha: Float, placement fill: LinearRGBA? = nil
+            secondAlpha: Float, placement fill: Color? = nil
         ) throws -> (keys: [ShapePipeline.SolidVariantKey?], made: Int) {
             let canvas = try makeCanvas()
             canvas.retainedSolidThreshold = 0
@@ -715,7 +715,7 @@ struct UnlitSolidTests {
             // `display(...)` は不透明度を 1 に締めるので、1 を超える値は乗算済みの形で渡す
             canvas.fill(
                 alpha > 1
-                    ? LinearRGBA(premultipliedRed: 0.9, green: 0.4, blue: 0.2, alpha: alpha)
+                    ? Color(premultipliedRed: 0.9, green: 0.4, blue: 0.2, alpha: alpha)
                     : .display(red: 0.9, green: 0.6 - 0.2 * Float(index), blue: 0.3, alpha: alpha))
             canvas.push()
             canvas.translate(30 + Float(index) * 14, 50 - Float(index) * 6, Float(index - 3) * 8)
@@ -817,7 +817,7 @@ struct UnlitSolidTests {
     /// (足し込みは半精度の上限で止まり、利用者の `shader()` が返した数でない値は断片の出口で 0 に落ちる)
     /// ので、`set()` で書く。
     private func nonFiniteBackdrop(_ canvas: Canvas, value: Float) {
-        let bad = LinearRGBA(premultipliedRed: value, green: value, blue: value, alpha: 1)
+        let bad = Color(premultipliedRed: value, green: value, blue: value, alpha: 1)
         for y in 0..<96 {
             for x in 0..<96 { canvas.set(x, y, bad) }
         }
@@ -831,7 +831,7 @@ struct UnlitSolidTests {
     /// 計算が作るもので、箱の上まで数でない値に染めることを守る理由が無いので、ブレンドなしの側へ寄せた。
     @Test("下地が数でない値・無限の画素の上では、ブレンドなしは箱の色を書き、ブレンドありは数でない値のまま")
     func nonFiniteBackdropsAreOutsideThePromise() throws {
-        let background = LinearRGBA.display(red: 0.1, green: 0.1, blue: 0.2)
+        let background = Color.display(red: 0.1, green: 0.1, blue: 0.2)
         func picture(opaque: Bool, value: Float) throws -> PixelBuffer {
             let canvas = try makeCanvas()
             canvas.specializesUnlitSolids = false
@@ -844,7 +844,7 @@ struct UnlitSolidTests {
         }
         // 箱に覆われる画素 (下地が有限のときの絵が、下地の色と違う所)
         let finite = try picture(opaque: false, value: 1)
-        let ground = LinearRGBA(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)
+        let ground = Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)
         let covered = [(40, 40), (64, 60), (24, 28)].filter { finite[$0.0, $0.1] != ground }
         #expect(covered.count == 3, "箱に覆われる画素を取り損ねた")
         // 下地が有限なら、ブレンドの有無で画素は 1 ビットも違わない
@@ -854,12 +854,12 @@ struct UnlitSolidTests {
             let blended = try picture(opaque: false, value: value)
             let unblended = try picture(opaque: true, value: value)
             for (x, y) in covered {
-                #expect(!blended[x, y].red.isFinite, "\(name): ブレンドありの箱 (\(x), \(y)) は数でない値のまま")
+                #expect(!blended[x, y].premultipliedRed.isFinite, "\(name): ブレンドありの箱 (\(x), \(y)) は数でない値のまま")
                 #expect(unblended[x, y] == finite[x, y], "\(name): ブレンドなしの箱 (\(x), \(y)) が有限の色で出ていない")
             }
             // 箱の外の下地は、どちらも書いた値のまま
             #expect(bits(blended)[0] == bits(unblended)[0])
-            #expect(!unblended[2, 2].red.isFinite && !blended[2, 2].red.isFinite)
+            #expect(!unblended[2, 2].premultipliedRed.isFinite && !blended[2, 2].premultipliedRed.isFinite)
         }
     }
 
@@ -917,7 +917,7 @@ struct UnlitSolidTests {
 
     /// 塗りの成分が −0 のとき、ブレンドありは `−0 + (下地 × 0) = +0` になるが、ブレンドなしが `−0` を
     /// そのまま書けば画素の符号ビットが変わる (rgba16Float は符号ビットを残す)。−0 は公開の口
-    /// `LinearRGBA(premultipliedRed:…)` から入る。
+    /// `Color(premultipliedRed:…)` から入る。
     ///
     /// **実機 (Apple Silicon) では、−0 は画素に届かない。** 頂点の色は頂点段の出力で、三角形の中では補間して
     /// 断片へ渡る。−0 の色で塗った箱・球・並べた三角形のどれも、ブレンドなしの絵はブレンドありと 1 ビットも
@@ -926,8 +926,8 @@ struct UnlitSolidTests {
     /// (断片の出口で −0 を書かせると赤くなることを変異で確かめてある)。
     @Test("塗りの成分が −0 の不透明な列は、ブレンドなしでも画素が 1 ビットも違わない")
     func negativeZeroFillsKeepTheirBits() throws {
-        let negative = LinearRGBA(premultipliedRed: -0.0, green: -0.0, blue: -0.0, alpha: 1)
-        let mixed = LinearRGBA(premultipliedRed: -0.0, green: 0.4, blue: -0.0, alpha: 1)
+        let negative = Color(premultipliedRed: -0.0, green: -0.0, blue: -0.0, alpha: 1)
+        let mixed = Color(premultipliedRed: -0.0, green: 0.4, blue: -0.0, alpha: 1)
         var lit = false
         func scene(_ canvas: Canvas) {
             if lit {
@@ -961,7 +961,7 @@ struct UnlitSolidTests {
             let specialized = try render(unlit: true, opaque: true, sharesUnitShapes: shares, scene: scene)
             #expect(bits(plain) == bits(specialized), "−0 の塗りで画素の符号ビットが変わった (共有 \(shares)・光 \(withLights))")
             // 対照: 光なしでは、ブレンドありは箱の中心で +0 になっていて、−0 を書いていない
-            if !withLights { #expect(plain[30, 36].red.bitPattern == 0, "ブレンドありの箱の赤が +0 でない") }
+            if !withLights { #expect(plain[30, 36].premultipliedRed.bitPattern == 0, "ブレンドありの箱の赤が +0 でない") }
         }
     }
 

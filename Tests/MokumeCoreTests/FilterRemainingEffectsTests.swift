@@ -22,7 +22,7 @@ struct FilterRemainingEffectsTests {
     }
 
     /// `rows` の色を 1 画素ずつ画面に置いて `effects` を `filter()` で掛け、表示の 8 ビットで読む。
-    private func filtered(_ rows: [[LinearRGBA]], _ effects: [Effect]) throws -> DisplayImage {
+    private func filtered(_ rows: [[Color]], _ effects: [Effect]) throws -> DisplayImage {
         let canvas = try makeCanvas(width: rows[0].count, height: rows.count)
         try canvas.draw {
             for (y, row) in rows.enumerated() {
@@ -35,18 +35,18 @@ struct FilterRemainingEffectsTests {
 
     /// 効果を掛けずに置いた 1 画素の読み。**表示の 8 ビットは Display P3 で書かれる**ので、sRGB の原色で書いた
     /// 色 (赤 `(1, 0, 0)` など) は (255, 0, 0) にならない。期待はこの読みと比べる。
-    private func plain(_ color: LinearRGBA) throws -> (red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) {
+    private func plain(_ color: Color) throws -> (red: UInt8, green: UInt8, blue: UInt8, alpha: UInt8) {
         try filtered([[color]], [])[0, 0]
     }
 
-    private func gray(_ value: Float, alpha: Float = 1) -> LinearRGBA {
+    private func gray(_ value: Float, alpha: Float = 1) -> Color {
         .display(red: value, green: value, blue: value, alpha: alpha)
     }
 
-    private let black = LinearRGBA.display(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.display(red: 1, green: 1, blue: 1)
-    private let red = LinearRGBA.display(red: 1, green: 0, blue: 0)
-    private let green = LinearRGBA.display(red: 0, green: 1, blue: 0)
+    private let black = Color.display(red: 0, green: 0, blue: 0)
+    private let white = Color.display(red: 1, green: 1, blue: 1)
+    private let red = Color.display(red: 1, green: 0, blue: 0)
+    private let green = Color.display(red: 0, green: 1, blue: 0)
 
     // MARK: - posterize (完了条件 1)
 
@@ -60,9 +60,9 @@ struct FilterRemainingEffectsTests {
         let before = (0..<3).map { source.get($0, 0) }
 
         let result = source.filtered([.posterize(levels: 2)])
-        #expect(result.get(0, 0) == LinearRGBA.linear(red: 0, green: 0, blue: 0), "30 が黒でない")
-        #expect(result.get(1, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1), "60 が白でない")
-        #expect(result.get(2, 0) == LinearRGBA.linear(red: 1, green: 1, blue: 1), "90 が白でない")
+        #expect(result.get(0, 0) == Color.linear(red: 0, green: 0, blue: 0), "30 が黒でない")
+        #expect(result.get(1, 0) == Color.linear(red: 1, green: 1, blue: 1), "60 が白でない")
+        #expect(result.get(2, 0) == Color.linear(red: 1, green: 1, blue: 1), "90 が白でない")
         #expect((0..<3).map { source.get($0, 0) } == before, "元の画像が変わった")
     }
 
@@ -86,9 +86,9 @@ struct FilterRemainingEffectsTests {
 
     @Test("チャンネルごとに段に切り、半透明は戻した色で切ってアルファを動かさない。不透明度 0 はそのまま")
     func posterizeWorksPerChannelAndKeepsTheAlpha() throws {
-        let mixed = LinearRGBA.display(red: 0.8, green: 0.3, blue: 0.55)
+        let mixed = Color.display(red: 0.8, green: 0.3, blue: 0.55)
         let half = gray(0.6, alpha: 0.5)
-        let image = try filtered([[mixed, half, LinearRGBA.display(red: 0, green: 0, blue: 0, alpha: 0)]], [.posterize(levels: 2)])
+        let image = try filtered([[mixed, half, Color.display(red: 0, green: 0, blue: 0, alpha: 0)]], [.posterize(levels: 2)])
         #expect(image[0, 0] == (try plain(.display(red: 1, green: 0, blue: 1))), "\(image[0, 0])")
         #expect(image[1, 0].red == 255 && abs(Int(image[1, 0].alpha) - 128) <= 1, "\(image[1, 0])")
         #expect(image[2, 0] == (0, 0, 0, 0), "透明が塗られた")
@@ -104,7 +104,7 @@ struct FilterRemainingEffectsTests {
 
     // MARK: - erode・dilate (完了条件 2)
 
-    private var centreLit: [[LinearRGBA]] {
+    private var centreLit: [[Color]] {
         [[black, black, black], [black, white, black], [black, black, black]]
     }
 
@@ -134,11 +134,11 @@ struct FilterRemainingEffectsTests {
         #expect(eroded[1, 0] == redRead, "erode の緑: \(eroded[1, 0])")
         #expect(eroded[0, 0] == redRead)
         // 成分ごとに最大を取ると黄 (255, 255, 0) になる — 丸ごと選んでいれば出ない
-        let mixed = try filtered([[red, LinearRGBA.display(red: 0, green: 0.9, blue: 0)]], [.dilate])
+        let mixed = try filtered([[red, Color.display(red: 0, green: 0.9, blue: 0)]], [.dilate])
         #expect(mixed[0, 0] == mixed[1, 0], "成分ごとに最大を取った: \(mixed[0, 0])")
         // 物差しが 3 成分の最大 (brightness) なら赤 (1) が暗い緑 (0.6) より明るいが、輝度の加重では緑
         // (0.6 × 151 > 77) が明るい
-        let dimGreen = LinearRGBA.display(red: 0, green: 0.6, blue: 0)
+        let dimGreen = Color.display(red: 0, green: 0.6, blue: 0)
         let dimRead = try plain(dimGreen)
         let grown = try filtered([[red, dimGreen]], [.dilate])
         #expect(grown[0, 0] == dimRead && grown[1, 0] == dimRead, "dilate: \(grown[0, 0])・\(grown[1, 0])")
@@ -148,7 +148,7 @@ struct FilterRemainingEffectsTests {
 
     @Test("半透明の画素も乗算を戻さずに比べる: 不透明度 0.3 の白は、不透明な 0.7 の灰より暗い")
     func semiTransparentPixelsCompareAsPremultiplied() throws {
-        let faintWhite = LinearRGBA.display(red: 1, green: 1, blue: 1, alpha: 0.3)
+        let faintWhite = Color.display(red: 1, green: 1, blue: 1, alpha: 0.3)
         let grayRead = try plain(gray(0.7))
         let image = try filtered([[faintWhite, gray(0.7)]], [.dilate])
         #expect(image[0, 0] == grayRead && image[1, 0] == grayRead, "\(image[0, 0])・\(image[1, 0])")
@@ -156,7 +156,7 @@ struct FilterRemainingEffectsTests {
 
     @Test("乗算済みのまま比べるので、透明な画素は暗い側。白の隣の透明は dilate で白に、erode では白が透明になる")
     func transparentPixelsAreDark() throws {
-        let clear = LinearRGBA.display(red: 0, green: 0, blue: 0, alpha: 0)
+        let clear = Color.display(red: 0, green: 0, blue: 0, alpha: 0)
         let dilated = try filtered([[white, clear]], [.dilate])
         #expect(dilated[1, 0] == (255, 255, 255, 255), "\(dilated[1, 0])")
         let eroded = try filtered([[white, clear]], [.erode])
@@ -167,8 +167,8 @@ struct FilterRemainingEffectsTests {
 
     @Test("半透明の赤は不透明の同じ赤になり、不透明度 0 は黒の不透明になる")
     func opaqueKeepsTheColour() throws {
-        let halfRed = LinearRGBA.display(red: 1, green: 0, blue: 0, alpha: 0.5)
-        let clear = LinearRGBA.display(red: 0, green: 0, blue: 0, alpha: 0)
+        let halfRed = Color.display(red: 1, green: 0, blue: 0, alpha: 0.5)
+        let clear = Color.display(red: 0, green: 0, blue: 0, alpha: 0)
         let image = try filtered([[halfRed, clear, red]], [.opaque])
         let redRead = try plain(red)
         #expect(image[0, 0] == redRead, "\(image[0, 0])")
@@ -181,10 +181,10 @@ struct FilterRemainingEffectsTests {
     @Test("filter() (画面) と Image.filtered() は同じ値を出す", arguments: 0..<4)
     func screenAndImageAgree(index: Int) throws {
         let effect: Effect = [.posterize(levels: 3), .erode, .dilate, .opaque][index]
-        let colors: [[LinearRGBA]] = [
+        let colors: [[Color]] = [
             [gray(0.2), red, gray(0.7, alpha: 0.4), white],
-            [green, gray(0.45), LinearRGBA.display(red: 0.1, green: 0.6, blue: 0.9), black],
-            [LinearRGBA.display(red: 0, green: 0, blue: 0, alpha: 0), white, gray(0.8), red],
+            [green, gray(0.45), Color.display(red: 0.1, green: 0.6, blue: 0.9), black],
+            [Color.display(red: 0, green: 0, blue: 0, alpha: 0), white, gray(0.8), red],
         ]
         let canvas = try makeCanvas(width: 4, height: 3)
         let source = try canvas.createImage(4, 3)

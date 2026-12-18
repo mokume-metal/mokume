@@ -19,7 +19,7 @@ extension Canvas {
     }
 
     /// 文字を塗る色。塗りを止めていれば `nil`。
-    var textFillColor: LinearRGBA? { style.hasFill ? fillVertexColor : nil }
+    var textFillColor: Color? { style.hasFill ? fillVertexColor : nil }
 
     /// いま指定されている書体。同じ指定なら作り直さない。
     var typeface: Typeface {
@@ -340,7 +340,7 @@ extension Canvas {
         var uvMin: SIMD2<Float>
         var penX: Float
         var baseline: Float
-        var color: LinearRGBA
+        var color: Color
         var transform: Transform
         /// 置いた口。払えなかったときの知らせが、その口の名前で名乗る。
         var caller: GlyphCaller = .text
@@ -368,7 +368,7 @@ extension Canvas {
     /// ``appendGlyphQuad(_:penX:baseline:color:inDeferredRun:)`` が頂点の位置を返したとき) だけ呼ぶ。
     func noteDeferredGlyph(
         start: Int?, placedWith entry: GlyphAtlas.Entry, key: GlyphAtlas.Key, font: CTFont,
-        penX: Float, baseline: Float, color: LinearRGBA, from caller: GlyphCaller = .text
+        penX: Float, baseline: Float, color: Color, from caller: GlyphCaller = .text
     ) {
         guard let start, start + 6 <= vertices.count else { return }
         let glyph = DeferredGlyph(
@@ -553,7 +553,7 @@ extension Canvas {
     @discardableResult
     private func appendPixelAlignedQuad(
         x: Float, y: Float, width: Float, height: Float,
-        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: LinearRGBA
+        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: Color
     ) -> Int {
         let (topLeft, topRight, bottomRight, bottomLeft) = Self.placedCorners(
             flatTransform, x: x, y: y, width: width, height: height)
@@ -589,7 +589,7 @@ extension Canvas {
         into vertices: inout [ShapeVertex],
         _ topLeft: SIMD2<Float>, _ topRight: SIMD2<Float>,
         _ bottomRight: SIMD2<Float>, _ bottomLeft: SIMD2<Float>,
-        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: LinearRGBA
+        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: Color
     ) {
         vertices.append(ShapeVertex(position: topLeft, uv: SIMD2(uvMin.x, uvMin.y), color: color))
         vertices.append(ShapeVertex(position: topRight, uv: SIMD2(uvMax.x, uvMin.y), color: color))
@@ -610,7 +610,7 @@ extension Canvas {
     /// 続ける (``beginFlat()``)。
     @discardableResult
     func appendGlyphQuad(
-        _ entry: GlyphAtlas.Entry, penX: Float, baseline: Float, color: LinearRGBA,
+        _ entry: GlyphAtlas.Entry, penX: Float, baseline: Float, color: Color,
         inDeferredRun: Bool = false
     ) -> Int? {
         // 区間の外では置かない (``Canvas/canPlace``・#1672)。断るのは置く所だけで、`text()` は
@@ -654,9 +654,9 @@ extension Canvas {
     }
 
     /// 塗りの透明度だけを持つ白 (乗算済み)。掛けても字形の色を変えない。
-    private static func whiteScaled(byAlphaOf color: LinearRGBA) -> LinearRGBA {
+    private static func whiteScaled(byAlphaOf color: Color) -> Color {
         let alpha = color.alpha
-        return LinearRGBA(
+        return Color(
             premultipliedRed: alpha, green: alpha, blue: alpha, alpha: alpha)
     }
 
@@ -664,7 +664,7 @@ extension Canvas {
     /// (``appendPixelAlignedQuad(x:y:width:height:uvMin:uvMax:color:)``)。
     func appendImageQuad(
         _ picture: Picture, x: Float, y: Float, width: Float, height: Float,
-        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: LinearRGBA
+        uvMin: SIMD2<Float>, uvMax: SIMD2<Float>, color: Color
     ) {
         // 区間の外では、絵を整えることも読む面を替えることもしない (``Canvas/canPlace``・#1672)
         guard canPlace else { return warnOutsideFrame(.placing) }
@@ -703,7 +703,7 @@ extension Canvas {
     }
 
     func appendTriangle(
-        _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, color: LinearRGBA
+        _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, color: Color
     ) {
         appendTriangle(a, b, c, colors: (color, color, color))
     }
@@ -720,7 +720,7 @@ extension Canvas {
     /// (利用者の断片だけを当てているときは、塗りと同じ白い 1×1 を読む — ``useUnwrittenUVTexture()``)。
     func appendTriangle(
         _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
-        colors: (LinearRGBA, LinearRGBA, LinearRGBA),
+        colors: (Color, Color, Color),
         uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)? = nil
     ) {
         guard beginFlatTriangles(readsUV: uvs != nil) else { return }
@@ -751,7 +751,7 @@ extension Canvas {
     /// 並びを `inout` で 1 度だけ受ける (#1783 の ``appendQuad(into:_:_:_:_:uvMin:uvMax:color:)`` と同じ)。
     static func pushTriangle(
         into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
-        colors: (LinearRGBA, LinearRGBA, LinearRGBA), uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)
+        colors: (Color, Color, Color), uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)
     ) {
         vertices.append(ShapeVertex(position: a, uv: uvs.0, color: colors.0))
         vertices.append(ShapeVertex(position: b, uv: uvs.1, color: colors.1))
@@ -761,7 +761,7 @@ extension Canvas {
     /// 1 色で、焼き場の白い区画を読む三角形 1 つを積む (輪郭・端点・角)。
     static func pushTriangle(
         into vertices: inout [ShapeVertex], _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
-        color: LinearRGBA, uv: SIMD2<Float>
+        color: Color, uv: SIMD2<Float>
     ) {
         vertices.append(ShapeVertex(position: a, uv: uv, color: color))
         vertices.append(ShapeVertex(position: b, uv: uv, color: color))

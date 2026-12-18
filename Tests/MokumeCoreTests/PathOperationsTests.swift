@@ -508,8 +508,8 @@ nonisolated struct PathOperationsValueTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct PathOperationsPictureTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
-    private let white = LinearRGBA.linear(red: 1, green: 1, blue: 1)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
+    private let white = Color.linear(red: 1, green: 1, blue: 1)
 
     private var a: Path { Path(Circle(center: [100, 100], radius: 50)) }
     private var b: Path { Path(Circle(center: [160, 100], radius: 50)) }
@@ -608,9 +608,9 @@ struct PathOperationsOrientationPictureTests {
         for (label, path) in shapes {
             let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 200, height: 200)
             try canvas.draw {
-                canvas.background(LinearRGBA.linear(red: 0, green: 0, blue: 0))
+                canvas.background(Color.linear(red: 0, green: 0, blue: 0))
                 canvas.noStroke()
-                canvas.fill(LinearRGBA.linear(red: 1, green: 1, blue: 1))
+                canvas.fill(Color.linear(red: 1, green: 1, blue: 1))
                 canvas.shape(path)
             }
             let image = try canvas.target.encodeForDisplay()

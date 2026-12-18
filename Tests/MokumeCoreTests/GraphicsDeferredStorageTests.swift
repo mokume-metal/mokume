@@ -19,9 +19,9 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct GraphicsDeferredStorageTests {
-    private let blue = LinearRGBA.linear(red: 0, green: 0, blue: 1)
-    private let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private let white = LinearRGBA.display(red: 1, green: 1, blue: 1)
+    private let blue = Color.linear(red: 0, green: 0, blue: 1)
+    private let red = Color.linear(red: 1, green: 0, blue: 0)
+    private let white = Color.display(red: 1, green: 1, blue: 1)
 
     private func makeCanvas() throws -> Canvas {
         try CanvasFixture.make(gpu: RenderDevice(), width: 64, height: 64)

@@ -74,7 +74,7 @@ struct EffectFormulaTests {
     ) throws -> PixelBuffer {
         try canvas.draw {
             canvas.background(
-                LinearRGBA(
+                Color(
                     premultipliedRed: Float(color.red), green: Float(color.green),
                     blue: Float(color.blue), alpha: Float(color.alpha)))
             canvas.effects(effects)
@@ -82,8 +82,8 @@ struct EffectFormulaTests {
         return try canvas.target.readPixels()
     }
 
-    private static func channels(_ pixel: LinearRGBA) -> [Double] {
-        [Double(pixel.red), Double(pixel.green), Double(pixel.blue), Double(pixel.alpha)]
+    private static func channels(_ pixel: Color) -> [Double] {
+        [Double(pixel.premultipliedRed), Double(pixel.premultipliedGreen), Double(pixel.premultipliedBlue), Double(pixel.alpha)]
     }
 
     /// **前提: 式の厳密な値が Float16 で表せる。** 表せない組では描画先へ書くときに丸めが
@@ -109,7 +109,7 @@ struct EffectFormulaTests {
 
     /// 完全一致で比べる。
     private static func expectExact(
-        _ pixel: LinearRGBA, _ expected: Premultiplied, _ note: String
+        _ pixel: Color, _ expected: Premultiplied, _ note: String
     ) {
         for (index, (drawn, value)) in zip(channels(pixel), expected.channels).enumerated() {
             #expect(drawn == value, "\(note): \(names[index])が \(drawn) — 式からは \(value)")
@@ -118,7 +118,7 @@ struct EffectFormulaTests {
 
     /// 期待値を挟む 2 つの Float16 の値のどちらかであることを見る。
     private static func expectBracketed(
-        _ pixel: LinearRGBA, _ expected: Premultiplied, slack: Double, _ note: String
+        _ pixel: Color, _ expected: Premultiplied, slack: Double, _ note: String
     ) {
         for (index, (drawn, value)) in zip(channels(pixel), expected.channels).enumerated() {
             let range = halfBracket(value, slack: slack)
@@ -484,7 +484,7 @@ struct EffectFormulaTests {
         try canvas.draw {
             canvas.background(.display(red: 0, green: 0, blue: 0))
             canvas.noStroke()
-            canvas.fill(LinearRGBA(straightRed: 4, green: 4, blue: 4, alpha: 1))
+            canvas.fill(Color(straightRed: 4, green: 4, blue: 4, alpha: 1))
             canvas.rect(32, 24, 64, 48)
             canvas.effects([.fringe(amount: 1)])
         }
@@ -508,7 +508,7 @@ struct EffectFormulaTests {
     func fringeKeepsTheColourWithinTheOpacityAtATransparentEdge() throws {
         let canvas = try makeCanvas(width: 33, height: 33)
         try canvas.draw {
-            canvas.background(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
+            canvas.background(Color(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
             canvas.noStroke()
             canvas.fill(.linear(red: 1, green: 1, blue: 1))
             canvas.rect(4, 4, 25, 25)
@@ -520,7 +520,7 @@ struct EffectFormulaTests {
             for x in 0..<pixels.width {
                 let pixel = pixels[x, y]
                 if pixel.alpha > 0.01, pixel.alpha < 0.99 { edges += 1 }
-                for (name, value) in [("赤", pixel.red), ("緑", pixel.green), ("青", pixel.blue)] {
+                for (name, value) in [("赤", pixel.premultipliedRed), ("緑", pixel.premultipliedGreen), ("青", pixel.premultipliedBlue)] {
                     #expect(
                         value <= pixel.alpha,
                         "(\(x), \(y)) の\(name)が \(value) で、不透明度 \(pixel.alpha) を越えた")
@@ -535,10 +535,10 @@ struct EffectFormulaTests {
     /// 縦のずれが 0 で、x = 450 の画素は赤を x ≈ 458.5、青を x ≈ 442.5 で読む (ずれ幅 ≈ 8.02 画素)。
     /// どちらも読む 2 画素が同じ帯の中に収まるよう、帯は幅を取ってある。
     private func fringeProbe(
-        red: LinearRGBA?, blue: LinearRGBA?, on canvas: Canvas
-    ) throws -> LinearRGBA {
+        red: Color?, blue: Color?, on canvas: Canvas
+    ) throws -> Color {
         try canvas.draw {
-            canvas.background(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
+            canvas.background(Color(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
             canvas.noStroke()
             if let red {
                 canvas.fill(red)
@@ -562,11 +562,11 @@ struct EffectFormulaTests {
     func fringeKeepsTheStraightColourWithinWhatItRead() throws {
         let canvas = try makeCanvas(width: 500, height: 33)
         let pixel = try fringeProbe(
-            red: LinearRGBA(straightRed: 4, green: 4, blue: 4, alpha: 1), blue: nil, on: canvas)
+            red: Color(straightRed: 4, green: 4, blue: 4, alpha: 1), blue: nil, on: canvas)
         // 読む先が本当に帯に落ちている (不透明度は 1/3)
         #expect(abs(pixel.alpha - 1.0 / 3) < 0.01, "不透明度が \(pixel.alpha) — 絵の選び方の前提が崩れている")
-        #expect(pixel.red / pixel.alpha <= 4 * (1 + 1e-3), "乗算を戻した赤が \(pixel.red / pixel.alpha) で、読んだ 4 を越えた")
-        #expect(pixel.red / pixel.alpha > 3.9, "越えていた光を運んでいない: \(pixel.red / pixel.alpha)")
+        #expect(pixel.premultipliedRed / pixel.alpha <= 4 * (1 + 1e-3), "乗算を戻した赤が \(pixel.premultipliedRed / pixel.alpha) で、読んだ 4 を越えた")
+        #expect(pixel.premultipliedRed / pixel.alpha > 3.9, "越えていた光を運んでいない: \(pixel.premultipliedRed / pixel.alpha)")
     }
 
     /// #1817 の反証 2。**成分ごとの上限は、その成分を取った 1 枚だけで決める。** 赤を読む先が
@@ -577,11 +577,11 @@ struct EffectFormulaTests {
         let canvas = try makeCanvas(width: 500, height: 33)
         let pixel = try fringeProbe(
             red: .linear(red: 1, green: 1, blue: 1),
-            blue: LinearRGBA(straightRed: 4, green: 4, blue: 4, alpha: 1), on: canvas)
+            blue: Color(straightRed: 4, green: 4, blue: 4, alpha: 1), on: canvas)
         #expect(abs(pixel.alpha - 2.0 / 3) < 0.01, "不透明度が \(pixel.alpha) — 絵の選び方の前提が崩れている")
-        #expect(pixel.red <= pixel.alpha, "赤が \(pixel.red) で、不透明度 \(pixel.alpha) を越えた")
+        #expect(pixel.premultipliedRed <= pixel.alpha, "赤が \(pixel.premultipliedRed) で、不透明度 \(pixel.alpha) を越えた")
         // 青は越えていた光を運ぶ (読んだ先の 4 まで)
-        #expect(pixel.blue / pixel.alpha > 3.9 && pixel.blue / pixel.alpha <= 4 * (1 + 1e-3))
+        #expect(pixel.premultipliedBlue / pixel.alpha > 3.9 && pixel.premultipliedBlue / pixel.alpha <= 4 * (1 + 1e-3))
     }
 
     /// #1817 の反証 3・2-4。**色調整は、入りに元からある負の値を 0 へ切らない** — 作業空間は
@@ -781,7 +781,7 @@ struct EffectFormulaTests {
             let (x, y) = span.alongX ? (index, span.height / 2) : (span.width / 2, index)
             let note = "\(span) の \(index) 番目"
             // 傾きが式どおりに描けている
-            #expect(Double(plain[x, y].blue) == Double(index) / 128, "\(note): 傾きが描けていない")
+            #expect(Double(plain[x, y].premultipliedBlue) == Double(index) / 128, "\(note): 傾きが描けていない")
 
             let expected = Self.fringeBlue(at: index, length: length, reference: length)
             Self.expectBracketed(

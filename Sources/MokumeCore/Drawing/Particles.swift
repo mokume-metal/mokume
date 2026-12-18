@@ -547,7 +547,7 @@ public final class Particles {
     func emit(
         rate: Float, over step: FrameStep, frame: Int, from source: Emitter,
         toward heading: Heading, speed: ClosedRange<Float>, life: ClosedRange<Float>,
-        size: ClosedRange<Float>, color: LinearRGBA?, fill: LinearRGBA,
+        size: ClosedRange<Float>, color: Color?, fill: Color,
         using randomness: inout Randomness
     ) {
         if let refused = Self.unacceptable(
@@ -574,7 +574,7 @@ public final class Particles {
     private static func unacceptable(
         rate: Float, from source: Emitter, toward heading: Heading,
         speed: ClosedRange<Float>, life: ClosedRange<Float>, size: ClosedRange<Float>,
-        color: LinearRGBA?, fill: LinearRGBA
+        color: Color?, fill: Color
     ) -> (name: String, value: String)? {
         func finite(_ range: ClosedRange<Float>) -> Bool {
             range.lowerBound.isFinite && range.upperBound.isFinite
@@ -589,7 +589,7 @@ public final class Particles {
         // 色の値の受け口と同じ述語で見る (#1706 の反証 8)。塗りは `fill(_:)` が断るので公開の道
         // からは数でなくならないが、`color:` は利用者が直に渡すのでここが受け口である
         if !paint.isFinite {
-            let channels = [paint.red, paint.green, paint.blue, paint.alpha]
+            let channels = [paint.premultipliedRed, paint.premultipliedGreen, paint.premultipliedBlue, paint.alpha]
             let name = color == nil ? "the fill (color was omitted)" : "color"
             return (name, "(\(channels.map { "\($0)" }.joined(separator: ", ")))")
         }
@@ -623,7 +623,7 @@ public final class Particles {
     private func place(
         _ count: Int, from source: Emitter, toward heading: Heading,
         speed: ClosedRange<Float>, life: ClosedRange<Float>, size: ClosedRange<Float>,
-        color: LinearRGBA, over step: FrameStep, using randomness: inout Randomness
+        color: Color, over step: FrameStep, using randomness: inout Randomness
     ) {
         guard count > 0 else { return }
         // 上書きの注意の境目。**置いた粒は、このフレームの進めより先に状態へ届く** (控えは計算より
@@ -677,7 +677,7 @@ public final class Particles {
                     x: place.x, y: place.y, z: place.z,
                     vx: direction.x * rate, vy: direction.y * rate, vz: direction.z * rate,
                     life: remaining, span: span, size: extent,
-                    red: color.red, green: color.green, blue: color.blue, alpha: color.alpha,
+                    red: color.premultipliedRed, green: color.premultipliedGreen, blue: color.premultipliedBlue, alpha: color.alpha,
                     seed: randomness.unitValue(), born: remaining))
         }
     }
@@ -831,7 +831,7 @@ public final class Particles {
                         x: particle.x, y: particle.y, z: particle.z, size: particle.size,
                         transform: transform, basis: basis),
                     normalMatrix: basis,
-                    color: LinearRGBA(
+                    color: Color(
                         premultipliedRed: particle.red, green: particle.green,
                         blue: particle.blue, alpha: particle.alpha))
                 place.normal0.w = Self.age(life: particle.life + lifeStep, born: particle.born)

@@ -33,7 +33,7 @@ struct MovieFrame: Equatable {
     var time: Float
     var isNewFrame: Bool
     /// 絵の画素 (作業空間の値)。
-    var pixels: [LinearRGBA]
+    var pixels: [Color]
 }
 
 /// 動画を流す入り口 (#1960)。走っているスケッチの中で回すので GPU を要する。動画は検査の中で作る。
@@ -87,14 +87,14 @@ struct MovieTests {
         return received
     }
 
-    static func pixels(of image: Image) -> [LinearRGBA] {
+    static func pixels(of image: Image) -> [Color] {
         (0..<image.height).flatMap { y in (0..<image.width).map { x in image.get(x, y) } }
     }
 
     /// 比べる相手 — 動画を別に頭から読んだ各コマを、同じ道 (`Image.write`) で絵にした画素。
-    private func expectedPixels(_ url: URL) async throws -> [[LinearRGBA]] {
+    private func expectedPixels(_ url: URL) async throws -> [[Color]] {
         let frames = try await TestMovie.reference(url)
-        var pixels: [[LinearRGBA]] = []
+        var pixels: [[Color]] = []
         let runtime = try run(frames: 1, setup: { sketch in
             for frame in frames {
                 let image = try sketch.createImage(frame.picture.width, frame.picture.height)
@@ -748,7 +748,7 @@ struct MovieTests {
         var notices: [String] = []
         var states: [SourceState] = []
         var times: [Float] = []
-        var pixels: [[LinearRGBA]] = []
+        var pixels: [[Color]] = []
         let runtime = try run(
             frames: 60,
             setup: { sketch in
@@ -948,7 +948,7 @@ struct MovieTests {
         defer { try? FileManager.default.removeItem(at: url) }
         var movie: Movie?
         var size: (Int, Int, Int, Int)?
-        var pixels: [LinearRGBA] = []
+        var pixels: [Color] = []
         let runtime = try run(
             frames: 2,
             setup: { sketch in movie = try sketch.createVideo(url.path) },
@@ -963,9 +963,9 @@ struct MovieTests {
         // 象限の中心の色 (作業空間の値): 左上は青、右上は赤
         func dominant(_ x: Int, _ y: Int) -> String {
             let c = pixels[y * 32 + x]
-            if min(c.red, c.green, c.blue) > 0.5 { return "white" }
-            if c.red > c.green, c.red > c.blue { return "red" }
-            if c.green > c.red, c.green > c.blue { return "green" }
+            if min(c.premultipliedRed, c.premultipliedGreen, c.premultipliedBlue) > 0.5 { return "white" }
+            if c.premultipliedRed > c.premultipliedGreen, c.premultipliedRed > c.premultipliedBlue { return "red" }
+            if c.premultipliedGreen > c.premultipliedRed, c.premultipliedGreen > c.premultipliedBlue { return "green" }
             return "blue"
         }
         #expect([dominant(8, 16), dominant(24, 16), dominant(8, 48), dominant(24, 48)] == ["blue", "red", "white", "green"])

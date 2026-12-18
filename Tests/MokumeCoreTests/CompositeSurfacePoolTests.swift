@@ -133,7 +133,7 @@ struct CompositeSurfacePoolTests {
             {
                 $0.shape(
                     $1,
-                    at: [Placement(x: 40, y: 25, fill: LinearRGBA(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.2))])
+                    at: [Placement(x: 40, y: 25, fill: Color(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.2))])
             },
             // 置き場所の無い所: 前の面の内容が出ないこと
             { canvas, _ in canvas.rect(0, 0, 10, 10) },
@@ -159,7 +159,7 @@ struct CompositeSurfacePoolTests {
                     }
                     if index % 3 == 2 { placement.rotation = Vector3(0, 0, 0.3 * Float(index)) }
                     if index == 1 {
-                        placement.fill = LinearRGBA(premultipliedRed: 0.5, green: 0.2, blue: 0.1, alpha: 0.6)
+                        placement.fill = Color(premultipliedRed: 0.5, green: 0.2, blue: 0.1, alpha: 0.6)
                     }
                     placements.append(placement)
                 }
@@ -230,7 +230,7 @@ struct CompositeSurfacePoolTests {
 
     @Test("描き切れなかった中間面は貼らない: 使い回した面が前の絵を持っていても出ず、作りたての面で失敗したときと同じ絵")
     func failedSurfacesAreNotPlaced() throws {
-        let tinted = LinearRGBA(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.2)
+        let tinted = Color(premultipliedRed: 0.1, green: 0.05, blue: 0, alpha: 0.2)
         let frames: [(Canvas, Shape) -> Void] = [
             { $0.shape($1, at: [Placement(x: 5, y: 5)]) },
             // 同じ箱の大きさ。使い回した面は 1 フレーム目の絵 (不透明に置いた群) を持っている

@@ -42,13 +42,13 @@ nonisolated struct VectorColor: Sendable, Equatable {
     /// 同じで、**自前の表を持たない**。sRGB の外へ出る色は成分ごとに範囲へ収める。
     ///
     /// [ADR-0025]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0025-determinism-levels.md
-    init(_ color: LinearRGBA) {
+    init(_ color: Color) {
         let alpha = color.alpha
         guard alpha.isFinite, alpha > 0 else {
             self.init(red: 0, green: 0, blue: 0, opacity: 0)
             return
         }
-        let straight = SIMD3(color.red, color.green, color.blue) / alpha
+        let straight = SIMD3(color.premultipliedRed, color.premultipliedGreen, color.premultipliedBlue) / alpha
         let linear = ColorPrimaries.sRGB(fromWorking: straight)
         func byte(_ value: Float) -> UInt8 {
             guard value.isFinite else { return 0 }

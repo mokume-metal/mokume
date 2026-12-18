@@ -2360,7 +2360,7 @@ struct MCPServerTests {
     private static let detailsAsset = """
         {"schemaVersion":1,"version":"v0.2.0","symbols":{
         "ambientLight":[
-        {"owner":"SketchPart","declaration":"@MainActor func ambientLight(_ color: LinearRGBA)","doc":"全体を底上げする光を置く。\\n\\n**この口の目盛りは 0…1 で、塗りと同じ 0–255 ではない。**\\n\\n```swift\\nambientLight(.linear(red: 1, green: 1, blue: 1))\\n```"},
+        {"owner":"SketchPart","declaration":"@MainActor func ambientLight(_ color: Color)","doc":"全体を底上げする光を置く。\\n\\n**この口の目盛りは 0…1 で、塗りと同じ 0–255 ではない。**\\n\\n```swift\\nambientLight(.linear(red: 1, green: 1, blue: 1))\\n```"},
         {"owner":"SketchPart","declaration":"@MainActor func ambientLight(_ gray: some ScalarConvertible)","doc":""}],
         "play":[
         {"owner":"MoviePlayer","declaration":"func play()","doc":"動画を流す。"},
@@ -2402,7 +2402,7 @@ struct MCPServerTests {
         #expect(!outcome.text.contains("tied to no version or revision"), "版の取り置きには添えない")
         // 持ち主と宣言は多重定義のぶんすべて
         #expect(outcome.text.contains("## SketchPart"))
-        #expect(outcome.text.contains("func ambientLight(_ color: LinearRGBA)"))
+        #expect(outcome.text.contains("func ambientLight(_ color: Color)"))
         #expect(outcome.text.contains("func ambientLight(_ gray: some ScalarConvertible)"))
         // 説明は全文のまま (目盛りの注意も例も落ちない)
         #expect(outcome.text.contains("**この口の目盛りは 0…1 で、塗りと同じ 0–255 ではない。**"), "\(outcome.text)")

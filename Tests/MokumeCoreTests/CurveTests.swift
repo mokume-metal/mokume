@@ -152,7 +152,7 @@ struct CurvePointTests {
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct CurveDrawTests {
-    private let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 条件 1 の 4 点 (60, 230)・(140, 80)・(260, 220)・(350, 60) を 64×64 へ縮めたもの。
     private let p1 = Vector2(4, 58)

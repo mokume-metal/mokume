@@ -34,13 +34,13 @@ struct PreviousFrameTests {
         }
         """
 
-    private static let red = LinearRGBA.linear(red: 1, green: 0, blue: 0)
-    private static let green = LinearRGBA.linear(red: 0, green: 1, blue: 0)
-    private static let black = LinearRGBA.linear(red: 0, green: 0, blue: 0)
+    private static let red = Color.linear(red: 1, green: 0, blue: 0)
+    private static let green = Color.linear(red: 0, green: 1, blue: 0)
+    private static let black = Color.linear(red: 0, green: 0, blue: 0)
 
     /// 毎フレーム: 黒で消す → 断片で全面を塗る (前の絵を 0.96 倍で読む) → 円を 1 つ置く。
     private func frame(
-        _ canvas: Canvas, echo: Shader, circle at: (x: Float, y: Float), color: LinearRGBA,
+        _ canvas: Canvas, echo: Shader, circle at: (x: Float, y: Float), color: Color,
         effects: [Effect] = []
     ) throws {
         try canvas.draw {
@@ -55,11 +55,11 @@ struct PreviousFrameTests {
         }
     }
 
-    private static func near(_ pixel: LinearRGBA, _ expected: LinearRGBA, tolerance: Float = 0.02)
+    private static func near(_ pixel: Color, _ expected: Color, tolerance: Float = 0.02)
         -> Bool
     {
-        abs(pixel.red - expected.red) <= tolerance && abs(pixel.green - expected.green) <= tolerance
-            && abs(pixel.blue - expected.blue) <= tolerance
+        abs(pixel.premultipliedRed - expected.premultipliedRed) <= tolerance && abs(pixel.premultipliedGreen - expected.premultipliedGreen) <= tolerance
+            && abs(pixel.premultipliedBlue - expected.premultipliedBlue) <= tolerance
     }
 
     // MARK: - 1. 前の絵を 0.96 倍で読む
@@ -74,7 +74,7 @@ struct PreviousFrameTests {
         #expect(Self.near(canvas.get(24, 16), Self.black), "1 枚目: 前の絵は透明なので、円の外は黒")
 
         try frame(canvas, echo: echo, circle: (24, 16), color: Self.green)
-        let faded = LinearRGBA.linear(red: 0.96, green: 0, blue: 0)
+        let faded = Color.linear(red: 0.96, green: 0, blue: 0)
         #expect(Self.near(canvas.get(8, 16), faded), "2 枚目: 1 枚目の円は 0.96 倍で残る")
         #expect(Self.near(canvas.get(24, 16), Self.green), "2 枚目の円はそのままの色")
     }
@@ -88,15 +88,15 @@ struct PreviousFrameTests {
 
         try frame(canvas, echo: echo, circle: (8, 16), color: Self.red, effects: [.invert()])
         // 出てくる絵は反転している (黒い所が白、赤の円は水色)
-        #expect(Self.near(canvas.get(24, 16), LinearRGBA.linear(red: 1, green: 1, blue: 1)))
+        #expect(Self.near(canvas.get(24, 16), Color.linear(red: 1, green: 1, blue: 1)))
 
         try frame(canvas, echo: echo, circle: (24, 16), color: Self.green, effects: [.invert()])
         // 2 枚目が読むのは、1 枚目の反転する前の絵 (円は赤) の 0.96 倍。反転した後の絵を読むと、
         // 円の位置が水色の 0.96 倍になり、円の外は黒でなく白の 0.96 倍になる。
         // 出てくる絵はそれをもう一度反転するので、円の位置は (1 - 0.96, 1, 1)
-        let invertedFaded = LinearRGBA.linear(red: 0.04, green: 1, blue: 1)
+        let invertedFaded = Color.linear(red: 0.04, green: 1, blue: 1)
         #expect(Self.near(canvas.get(8, 16), invertedFaded), "1 枚目の円 (反転前は赤) の 0.96 倍を読んだ")
-        #expect(Self.near(canvas.get(16, 4), LinearRGBA.linear(red: 1, green: 1, blue: 1)), "円の外は黒を読む")
+        #expect(Self.near(canvas.get(16, 4), Color.linear(red: 1, green: 1, blue: 1)), "円の外は黒を読む")
     }
 
     // MARK: - 3. 止まっている間・描き直し
@@ -116,8 +116,8 @@ struct PreviousFrameTests {
 
         // 描き直し (redraw): 描かずに前の絵だけを読む
         try frame(canvas, echo: echo, circle: (16, 28), color: Self.red)
-        let faded = LinearRGBA.linear(red: 0.96, green: 0, blue: 0)
-        let fadedGreen = LinearRGBA.linear(red: 0, green: 0.96, blue: 0)
+        let faded = Color.linear(red: 0.96, green: 0, blue: 0)
+        let fadedGreen = Color.linear(red: 0, green: 0.96, blue: 0)
         #expect(Self.near(canvas.get(8, 16), faded), "最後に描いた枚の円 (効果を通す前の赤)")
         #expect(Self.near(canvas.get(24, 16), fadedGreen), "止まっている間に足した画素も前の絵に入る")
     }
@@ -129,7 +129,7 @@ struct PreviousFrameTests {
         let canvas = try Canvas(output: output, gpu: gpu, pixelDensity: 0.5, upscale: .spatial)
         let echo = try canvas.makeShader(Self.echoBody, surfaces: ["last": .previousFrame])
 
-        func frame(_ x: Float, _ color: LinearRGBA) throws {
+        func frame(_ x: Float, _ color: Color) throws {
             try canvas.draw {
                 canvas.background(Self.black)
                 canvas.noStroke()
@@ -145,7 +145,7 @@ struct PreviousFrameTests {
         let drawn = try canvas.target.readPixels()
         // 描く画素の面は 32×32。1 枚目の円の中心は (8, 16)
         let centre = drawn[8, 16]
-        #expect(abs(centre.red - 0.96) < 0.02 && centre.green < 0.02, "描く画素の面で、0.96 倍の赤が残る")
+        #expect(abs(centre.premultipliedRed - 0.96) < 0.02 && centre.premultipliedGreen < 0.02, "描く画素の面で、0.96 倍の赤が残る")
     }
 
     // MARK: - 4. 描き場所
@@ -156,7 +156,7 @@ struct PreviousFrameTests {
         let layer = try main.createGraphics(Self.size, Self.size)
         let echo = try main.makeShader(Self.echoBody, surfaces: ["last": .previousFrame])
 
-        func drawLayer(at x: Float, _ color: LinearRGBA) {
+        func drawLayer(at x: Float, _ color: Color) {
             layer.beginDraw()
             layer.background(Self.black)
             layer.noStroke()
@@ -178,7 +178,7 @@ struct PreviousFrameTests {
             drawLayer(at: 24, Self.green)
             main.image(layer, 0, 0)
         }
-        let faded = LinearRGBA.linear(red: 0.96, green: 0, blue: 0)
+        let faded = Color.linear(red: 0.96, green: 0, blue: 0)
         #expect(Self.near(main.get(8, 16), faded), "描き場所の 1 枚目の円が 0.96 倍で残る")
         #expect(Self.near(main.get(16, 4), Self.black), "本体の青は描き場所の前の絵に入らない")
     }

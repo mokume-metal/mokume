@@ -334,7 +334,7 @@ struct InstancingTests {
         }
         #expect(differingPixels(result.together, result.oneByOne) == 0, "まとめて置いた絵が 1 つずつと違う")
         let pixel = result.together[130, 125]
-        #expect(pixel.red > 0.5 && pixel.blue < 0.1, "後に置いた矩形の赤が上に出ていない (\(pixel))")
+        #expect(pixel.premultipliedRed > 0.5 && pixel.premultipliedBlue < 0.1, "後に置いた矩形の赤が上に出ていない (\(pixel))")
     }
 
     @Test("置き場所ごとの半透明の色でも、区間の途中で混ぜ方を変えた形でも、1 つずつ置いた絵と同じ")
@@ -343,8 +343,8 @@ struct InstancingTests {
         let tinted = try togetherAndOneByOne(
             squareAndTriangle,
             at: [
-                Placement(x: 120, y: 100, fill: LinearRGBA(premultipliedRed: 0.5, green: 0.25, blue: 0, alpha: 0.5)),
-                Placement(x: 100, y: 100, fill: LinearRGBA(premultipliedRed: 0, green: 0.25, blue: 0.5, alpha: 0.5)),
+                Placement(x: 120, y: 100, fill: Color(premultipliedRed: 0.5, green: 0.25, blue: 0, alpha: 0.5)),
+                Placement(x: 100, y: 100, fill: Color(premultipliedRed: 0, green: 0.25, blue: 0.5, alpha: 0.5)),
             ])
         #expect(differingPixels(tinted.together, tinted.oneByOne) == 0, "半透明の色で置いた絵が 1 つずつと違う")
 
@@ -406,11 +406,11 @@ struct InstancingTests {
             { canvas in
                 canvas.createShape {
                     canvas.noStroke()
-                    canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
                     canvas.sphere(14)
                     canvas.blendMode(.add)
                     canvas.translate(0, 0, 20)
-                    canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                     canvas.sphere(10)
                 }
             },
@@ -455,7 +455,7 @@ struct InstancingTests {
         let gap = differingPixels(result.together, result.oneByOne)
         #expect(gap == 0, "まとめて置いた絵が 1 つずつと \(gap) 画素違う")
         let pixel = result.together[130, 125]
-        #expect(pixel.red > 0.5 && pixel.blue < 0.1, "後に置いた側の赤が上に出ていない (\(pixel))")
+        #expect(pixel.premultipliedRed > 0.5 && pixel.premultipliedBlue < 0.1, "後に置いた側の赤が上に出ていない (\(pixel))")
     }
 
     @Test("同じ奥行きで重なる不透明の立体の区間も、まとめて置いた絵が 1 つずつ置いた絵と同じ")
@@ -493,11 +493,11 @@ struct InstancingTests {
                 canvas.createShape {
                     canvas.stroke(0, 255, 0)
                     canvas.strokeWeight(2)
-                    canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                     canvas.box(30)
                     canvas.blendMode(.add)
                     canvas.stroke(255, 255, 0)
-                    canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
                     canvas.sphere(18)
                 }
             },
@@ -523,10 +523,10 @@ struct InstancingTests {
             { canvas in
                 canvas.createShape {
                     canvas.noStroke()
-                    canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                     canvas.box(30)
                     canvas.blendMode(.add)
-                    canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
                     canvas.sphere(18)
                 }
             },
@@ -549,10 +549,10 @@ struct InstancingTests {
             return try flatPicture(canvas) { canvas in
                 let inner = canvas.createShape {
                     canvas.noStroke()
-                    canvas.fill(LinearRGBA(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0.5, green: 0, blue: 0, alpha: 0.5))
                     canvas.box(30)
                     canvas.blendMode(.add)
-                    canvas.fill(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
+                    canvas.fill(Color(premultipliedRed: 0, green: 0, blue: 0.5, alpha: 0.5))
                     canvas.sphere(18)
                 }
                 let outer = canvas.createShape {

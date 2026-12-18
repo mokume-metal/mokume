@@ -127,7 +127,7 @@ struct EffectTests {
         }
         let grey = try canvas.target.readPixels()[8, 8]
         let tolerance = Float(Float16(luminance).nextUp) - Float(Float16(luminance)) + 1e-4
-        for (name, value) in [("red", grey.red), ("green", grey.green), ("blue", grey.blue)] {
+        for (name, value) in [("red", grey.premultipliedRed), ("green", grey.premultipliedGreen), ("blue", grey.premultipliedBlue)] {
             #expect(
                 abs(value - luminance) <= tolerance,
                 "\(name) = \(value)、期待は \(luminance)\(canvas.gpu.faultNote())")
@@ -291,7 +291,7 @@ struct EffectTests {
                 canvas.effects([.blur(radius: radius)])
             }
             // 縁 (x = 80) から 3 画素外。半径 4 (σ = 2) でも僅かに漏れる距離
-            let outside = canvas.target.pixels[83, 48].red
+            let outside = canvas.target.pixels[83, 48].premultipliedRed
             #expect(outside > previous, "radius \(radius): \(outside) <= \(previous)")
             previous = outside
         }
@@ -308,9 +308,9 @@ struct EffectTests {
     /// 半透明の四角だけを置いた絵。**下地は透明。**
     private func translucent(on canvas: Canvas, _ effects: [Effect]) throws {
         try canvas.draw {
-            canvas.background(LinearRGBA(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
+            canvas.background(Color(premultipliedRed: 0, green: 0, blue: 0, alpha: 0))
             canvas.noStroke()
-            canvas.fill(LinearRGBA(straightRed: 1, green: 0.8, blue: 0.2, alpha: 0.5))
+            canvas.fill(Color(straightRed: 1, green: 0.8, blue: 0.2, alpha: 0.5))
             canvas.rect(8, 8, 16, 16)
             canvas.effects(effects)
         }
@@ -318,9 +318,9 @@ struct EffectTests {
 
     /// 乗算を戻した色。**「暗くなっていないか」はこちらで見る** — 乗算済みのままだと、
     /// 透け具合の違いと色の違いが区別できない。
-    private func straight(_ color: LinearRGBA) -> (r: Float, g: Float, b: Float) {
+    private func straight(_ color: Color) -> (r: Float, g: Float, b: Float) {
         guard color.alpha > 0 else { return (0, 0, 0) }
-        return (color.red / color.alpha, color.green / color.alpha, color.blue / color.alpha)
+        return (color.premultipliedRed / color.alpha, color.premultipliedGreen / color.alpha, color.premultipliedBlue / color.alpha)
     }
 
     /// 入りと出りでアルファの表現が変わらないことを画素で見る。
@@ -335,9 +335,9 @@ struct EffectTests {
             let pixels = canvas.target.pixels
             let corner = pixels[1, 1]
             #expect(corner.alpha < 0.02, "\(name)")
-            #expect(corner.red < 0.02, "\(name)")
-            #expect(corner.green < 0.02, "\(name)")
-            #expect(corner.blue < 0.02, "\(name)")
+            #expect(corner.premultipliedRed < 0.02, "\(name)")
+            #expect(corner.premultipliedGreen < 0.02, "\(name)")
+            #expect(corner.premultipliedBlue < 0.02, "\(name)")
         }
     }
 
@@ -543,7 +543,7 @@ struct EffectTests {
         }
 
         /// 出口 (出す先) の隅 (3, 3)。**出口は効果を通した絵を受け取る。**
-        func corner() throws -> LinearRGBA { try canvas.output.readPixels()[3, 3] }
+        func corner() throws -> Color { try canvas.output.readPixels()[3, 3] }
     }
 
     /// 再現手順の下地 (`background(235)`)。
@@ -564,8 +564,8 @@ struct EffectTests {
     func effectsDoNotBakeIntoTheNextFrame(surface: CarrySurface) throws {
         let trailing = try surface.make()
         let repainting = try surface.make()
-        var trail: [LinearRGBA] = []
-        var repainted: [LinearRGBA] = []
+        var trail: [Color] = []
+        var repainted: [Color] = []
         for index in 0..<12 {
             try trailing.frame { canvas in
                 if index == 0 { Self.paper(canvas) }
@@ -584,10 +584,10 @@ struct EffectTests {
         let unaffected = try plain.corner()
 
         // 出口には効果が効いている (隅は下地より十分暗い)
-        #expect(trail[0].red < unaffected.red * 0.6, "1 枚目の出口に効果が効いていない")
+        #expect(trail[0].premultipliedRed < unaffected.premultipliedRed * 0.6, "1 枚目の出口に効果が効いていない")
         #expect(trail[0] == repainted[0])
         for (index, value) in trail.enumerated() {
-            #expect(value == trail[0], "\(index + 1) 枚目の隅が 1 枚目と違う: \(value.red)")
+            #expect(value == trail[0], "\(index + 1) 枚目の隅が 1 枚目と違う: \(value.premultipliedRed)")
         }
         #expect(trail[11] == repainted[11])
     }
@@ -611,7 +611,7 @@ struct EffectTests {
         let unaffected = try plain.corner()
 
         #expect(affected != unaffected, "1 枚目に効果が効いていない")
-        #expect(next == unaffected, "効果を書かないフレームに効果が残った: \(next.red)")
+        #expect(next == unaffected, "効果を書かないフレームに効果が残った: \(next.premultipliedRed)")
     }
 
     /// 画素を読む口。
@@ -626,7 +626,7 @@ struct EffectTests {
             }
         }
 
-        func read(from canvas: Canvas) -> LinearRGBA {
+        func read(from canvas: Canvas) -> Color {
             switch self {
             case .get: canvas.get(3, 3)
             case .pixels: canvas.pixels[3, 3]
@@ -647,7 +647,7 @@ struct EffectTests {
         surface: CarrySurface, reader: NextFrameReader
     ) throws {
         let fixture = try surface.make()
-        var before = LinearRGBA.transparent
+        var before = Color.transparent
         try fixture.frame { canvas in
             Self.paper(canvas)
             before = reader.read(from: canvas)
@@ -655,11 +655,11 @@ struct EffectTests {
         }
         #expect(try fixture.corner() != before, "1 枚目の出口に効果が効いていない")
 
-        var next = LinearRGBA.transparent
+        var next = Color.transparent
         try fixture.frame { canvas in
             next = reader.read(from: canvas)
         }
-        #expect(next == before, "次のフレームで読んだ画素に効果が残った: \(next.red)")
+        #expect(next == before, "次のフレームで読んだ画素に効果が残った: \(next.premultipliedRed)")
     }
 
     /// 完了条件 6 — **効果を頼まないフレームは何も払わない。** 面を取り替えるのは効果を通す
