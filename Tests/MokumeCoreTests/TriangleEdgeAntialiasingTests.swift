@@ -159,4 +159,113 @@ struct TriangleEdgeAntialiasingTests {
         #expect(moved == 0, "三角形から離れた前の絵が \(moved) 画素動いた")
         #expect(after[50, 55].blue > 200, "描き足した三角形が無い")
     }
+
+    // MARK: - 分けて描き切る
+
+    /// 斜めの辺を共有する 2 つの三角形の間に挟む、描き切りの区切り方。
+    enum Cut: String, CaseIterable, Sendable {
+        /// 画素を読む。
+        case get
+        /// 離れた画素へ書く。書いた画素は、次の描き切りの頭で書き戻す。
+        case set
+        /// 離れた画素へ書いて書き出す。書き戻すのは描き切りではなく出力段である。
+        case setAndExport
+        /// 数式の図形だけを描き切る。
+        case formOnly
+        /// 写した絵を挟まず、2 回続けて読む。
+        case getTwice
+    }
+
+    /// 三角形を置く時点。
+    enum Moment: CaseIterable, Sendable {
+        /// 1 つのフレームの中。
+        case frame
+        /// 止まっている間。2 枚目のフレームが塗り直さずに続ける。
+        case stopped
+        /// 効果を通したフレームの後の、止まっている間。効果を通す前の絵の控えへも同じ列で描く。
+        case stoppedAfterEffects
+    }
+
+    /// 分けて描き切っても、縁の標本ごとの色は次の描き切りへ渡る (ADR-0039 決定 3)。2 つの三角形は斜めの辺を
+    /// 共有するので、分けずに描けば共有する辺は塗りの色になる。標本ごとの色を平均した 1 値で引き継ぐと、そこに
+    /// 下地の透けた継ぎ目が出る。
+    @Test("斜めの辺を共有する三角形の間で描き切っても、分けずに描いた絵と一致する", arguments: Cut.allCases, Moment.allCases)
+    func splitFlushKeepsTheSamples(_ cut: Cut, _ moment: Moment) throws {
+        let written = Color.linear(red: 0, green: 1, blue: 0)
+        func draw(cutting: Bool) throws -> PixelBuffer {
+            let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 96, height: 96)
+            var failure: (any Error)?
+            func place() {
+                canvas.noStroke()
+                canvas.fill(255)
+                canvas.triangle(10, 80, 13, 11, 71, 80)
+                if cut == .formOnly { canvas.circle(85, 85, 9) }
+                if cutting {
+                    switch cut {
+                    case .get, .formOnly: _ = canvas.get(0, 0)
+                    case .getTwice:
+                        _ = canvas.get(0, 0)
+                        _ = canvas.get(1, 1)
+                    case .set: canvas.set(90, 4, written)
+                    case .setAndExport:
+                        canvas.set(90, 4, written)
+                        do { _ = try canvas.target.encodeForDisplay() } catch { failure = error }
+                    }
+                }
+                canvas.triangle(13, 11, 71, 80, 74, 13)
+            }
+            switch moment {
+            case .frame:
+                try canvas.draw {
+                    canvas.background(0)
+                    place()
+                }
+            case .stopped, .stoppedAfterEffects:
+                try canvas.draw {
+                    canvas.background(0)
+                    if moment == .stoppedAfterEffects { canvas.effects([.vignette(amount: 0.6)]) }
+                }
+                canvas.carriesOver = true
+                place()
+                if cutting { _ = canvas.get(0, 0) }
+                canvas.carriesOver = false
+                try canvas.draw { canvas.triangle(10, 80, 71, 80, 40, 94) }
+            }
+            if let failure { throw failure }
+            return try canvas.target.readPixels()
+        }
+        let whole = try draw(cutting: false)
+        let split = try draw(cutting: true)
+        // 検査の前提: 共有する辺は、分けずに描けば塗りの色で埋まる
+        try #require(whole[42, 45].premultipliedRed == 1, "共有する辺が塗りの色でない: \(whole[42, 45])")
+        var differing: [(x: Int, y: Int)] = []
+        for y in 0..<96 {
+            for x in 0..<96 where whole[x, y] != split[x, y] { differing.append((x, y)) }
+        }
+        if cut == .set || cut == .setAndExport {
+            #expect(split[90, 4] == written, "書いた画素が \(split[90, 4])")
+            differing.removeAll { $0 == (90, 4) }
+        }
+        #expect(differing.isEmpty, "\(differing.count) 画素が違う (最初は \(differing.prefix(3)))")
+    }
+
+    /// 標本ごとの色を引き継ぐ面は、フレームの終わりで引き継ぎを切り、分けて描き切らないフレームが 1 つ来たら手放す。
+    @Test("分けて描き切らないフレームは、標本ごとの色を保存する面を持たない")
+    func heldSurfacesAreReleased() throws {
+        let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 64, height: 64)
+        func frame(cutting: Bool) throws {
+            try canvas.draw {
+                canvas.background(0)
+                canvas.triangle(10, 60, 30, 10, 50, 60)
+                if cutting { _ = canvas.get(0, 0) }
+                canvas.triangle(20, 60, 40, 10, 60, 60)
+            }
+        }
+        try frame(cutting: false)
+        #expect(canvas.target.multisample?.heldColor == nil, "分けていないフレームが保存の面を作った")
+        try frame(cutting: true)
+        #expect(canvas.target.multisample?.heldColor != nil)
+        try frame(cutting: false)
+        #expect(canvas.target.multisample?.heldColor == nil, "分けて描き切らないフレームの後も、保存の面を持っている")
+    }
 }

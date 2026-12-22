@@ -319,6 +319,15 @@ extension CanvasTests {
                     c.rect(10, 10, 4, 4)
                     c.loadPixels()
                 }),
+                // 三角形の経路を含む描き切りは 4x で描き、奥行きと標本ごとの色を次の描き切りへ残す (ADR-0039 決定 3)
+                ("multisampleDepthIsHeld", end, all, { c, _ in
+                    c.triangle(10, 10, 14, 10, 10, 14)
+                    c.loadPixels()
+                }),
+                ("target.multisample.heldColorIsCurrent", end, all, { c, _ in
+                    c.triangle(10, 10, 14, 10, 10, 14)
+                    c.loadPixels()
+                }),
                 // 描く先 (`target`) の中の、フレームに属する状態 (#1678)。書く口は溜めた図形があれば
                 // 描き切るので、塗り直しと図形より先に書く。読み方は ``nestedFrameState``
                 ("target.pixelMirror.hasPendingWrites", end, all, { c, _ in
@@ -508,7 +517,11 @@ extension CanvasTests {
                 // 写しがまだ無いのは、書き込み待ちが無いのと同じ
                 "target.pixelMirror.hasPendingWrites": {
                     String(describing: $0.target.pixelMirror?.hasPendingWrites ?? false)
-                }
+                },
+                // 4x の面がまだ無いのは、引き継ぐ色が無いのと同じ
+                "target.multisample.heldColorIsCurrent": {
+                    String(describing: $0.target.multisample?.heldColorIsCurrent ?? false)
+                },
             ]
         }
 
@@ -526,6 +539,8 @@ extension CanvasTests {
                 "texturesReplaced": "打ち切られた投入の取り消しで面の中身が変わったと名乗った回数 (作ってから通算)。止まっている間にウィンドウと出口へ出し直すかを決める内容の変更番号の一部で、増える一方 (#2388)",
                 "depthTexture": construction, "gpu": construction,
                 "stencilTexture": "型板の面 (memoryless)。作ったときに決まり、中身はパスごとに 0 から始めて捨てる (ADR-0046・#3574)",
+                "multisample": "三角形の経路を描く 4x の面。初めて 4x で描くときに作って使い回す。標本ごとの色を引き継ぐ印 (heldColorIsCurrent) だけがフレームに属し、上の表が見る",
+                "multisampleSurfacesMade": count, "heldMultisampleDepthsMade": count, "multisampledPassesMade": count,
                 "drawer": "この面を出す先に持つ描き場所 (弱く持つ)。組み立ての最後に 1 度だけ書く",
                 "brightness": "明るさを画面へ写す段の設定。画面の性質なのでフレームを越える",
                 "encodedStorage": resource, "spareEncodedStorage": resource, "displayStorage": resource,
@@ -615,7 +630,7 @@ extension CanvasTests {
                 "spheresFromUnit": count,
                 "effectOutputsExchanged": count, "effectRestoresExchanged": count, "effectRestoreBarriersEncoded": count,
                 "effectChangesKeptEncoded": count, "effectCarryDrawsEncoded": count,
-                "depthLoadsEncoded": count, "depthStoresEncoded": count,
+                "depthLoadsEncoded": count, "depthStoresEncoded": count, "drawBacksEncoded": count,
                 "effectBarriersEncoded": count, "effectPassesEncoded": count,
                 "computeEncodersOpened": count, "computeEncodersClosed": count,
                 "earlySubmissionsAttempted": count,

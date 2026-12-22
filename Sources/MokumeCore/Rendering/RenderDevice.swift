@@ -253,17 +253,26 @@ import MokumeDiagnostics
 
     /// 4x の描き切りの頭で、正本の写しを全標本へ描き戻すパイプライン (``RenderTarget/drawBackSource``)。
     /// 出力形式ごとに、初めて描き戻すときに組む。
-    private var drawBackStates: [MTLPixelFormat: any MTLRenderPipelineState] = [:]
+    private var drawBackStates: [DrawBackKey: any MTLRenderPipelineState] = [:]
+
+    private struct DrawBackKey: Hashable {
+        var pixelFormat: MTLPixelFormat
+        var onlyChanged: Bool
+    }
 
     /// 描き戻すパイプライン。**まだ組んでいなければここで組む。** 色はそのまま置き、ブレンドは切る。
-    func drawBackState(pixelFormat: MTLPixelFormat) throws(RenderFailure) -> any MTLRenderPipelineState {
-        if let made = drawBackStates[pixelFormat] { return made }
+    /// `onlyChanged` なら、書き戻しの前後で値の違う画素だけを置く (``Canvas/encodeWrittenPixels(into:in:)``)。
+    func drawBackState(
+        pixelFormat: MTLPixelFormat, onlyChanged: Bool = false
+    ) throws(RenderFailure) -> any MTLRenderPipelineState {
+        let key = DrawBackKey(pixelFormat: pixelFormat, onlyChanged: onlyChanged)
+        if let made = drawBackStates[key] { return made }
         let library = try shaders.drawBackLibrary()
         let vertexFunction = MTL4LibraryFunctionDescriptor()
         vertexFunction.name = "drawBackVertex"
         vertexFunction.library = library
         let fragmentFunction = MTL4LibraryFunctionDescriptor()
-        fragmentFunction.name = "drawBackFragment"
+        fragmentFunction.name = onlyChanged ? "drawBackChangedFragment" : "drawBackFragment"
         fragmentFunction.library = library
         let descriptor = MTL4RenderPipelineDescriptor()
         descriptor.label = "mokume.draw-back.x\(ShapePipeline.multisampleCount)"
@@ -278,7 +287,7 @@ import MokumeDiagnostics
         } catch {
             throw .pipelineUnavailable(reason: error.localizedDescription)
         }
-        drawBackStates[pixelFormat] = state
+        drawBackStates[key] = state
         return state
     }
 

@@ -24,3 +24,15 @@ fragment float4 drawBackFragment(
     texture2d<float, access::read> picture [[texture(0)]]) {
     return picture.read(uint2(position.xy));
 }
+
+// 標本ごとの色を引き継ぐ面へ、CPU が書いた画素だけを移す。書き戻す前と後で値の違う画素が書いた画素で、
+// 全標本へ書いた値を置く。違わない画素は捨て、前の描き切りの標本ごとの色を残す。
+fragment float4 drawBackChangedFragment(
+    float4 position [[position]],
+    texture2d<float, access::read> before [[texture(0)]],
+    texture2d<float, access::read> after [[texture(1)]]) {
+    const uint2 pixel = uint2(position.xy);
+    const float4 written = after.read(pixel);
+    if (all(written == before.read(pixel))) { discard_fragment(); }
+    return written;
+}

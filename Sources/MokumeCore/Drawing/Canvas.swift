@@ -1697,9 +1697,6 @@ public final class Canvas {
     /// 描き切りへ渡る。奥行きを消して始めた 1 標本の描き切りの後は、4x の面の中身は古いので引き継がない。
     private var multisampleDepthIsHeld = false
 
-    /// 直前の描き切りが標本ごとの色を 4x の保存の面に残し、その後に描く先が別の口で書き換わっていないか (案 a)。
-    private var multisampleColorIsHeld = false
-
     /// 描き切りの印。**溜めた計算と列を投入するか捨てると、必ず変わる** ([#1651])。
     ///
     /// 溜めた列を投入して空にするのは ``discardFrame()`` で、呼ばれるのは描き切れたとき (描き切った
@@ -4545,6 +4542,8 @@ public final class Canvas {
         // 奥行きの引き継ぎはフレームの終わりで切る。終わりの描き切りは奥行きを捨てるので、
         // 描き切れなかったフレームも含めて、次に引き継ぐ奥行きは無い (#1888)
         depthIsHeld = false
+        multisampleDepthIsHeld = false
+        target.noteMultisampleColor(held: false, carry: false)
         beginDrawFrame = nil
         resetSceneDescription()
         // **組み立て中の形もフレームを越えない** ([#1591])。終わりで捨てるのは、`draw()` で
@@ -5281,9 +5280,14 @@ public final class Canvas {
         // [#1888]: https://github.com/mokume-metal/mokume/issues/1888
         let continuesDepth = depthIsHeld && pendingBackground == nil
         // 標本ごとの色を引き継いだら、数式の図形だけの描き切りも 4x で描く (1 標本の正本だけに描くと、
-        // 引き継ぐ標本の色に載らない)
+        // 引き継ぐ標本の色に載らない)。効果を通す前の絵を戻す描き切りが引き継ぐのは、控えの標本の色である。
+        // CPU が書いた画素は、書き戻すときに標本の色へも書く (``encodePixelWriteBackKeepingSamples(into:)``)
+        let samplesWereCurrent = (
+            held: target.multisample?.heldColorIsCurrent == true,
+            carry: target.multisample?.carryColorIsCurrent == true)
         let continuesColor =
-            multisampleColorIsHeld && pendingBackground == nil && !target.hasPendingPixelWrites
+            (restoresCarry ? samplesWereCurrent.carry : samplesWereCurrent.held) && pendingBackground == nil
+        let continuesCarryColor = !restoresCarry && samplesWereCurrent.carry && pendingBackground == nil
         let multisampled = multisamplesFlush || (continuesColor && hasPendingGeometry)
         let continuesMultisampleDepth = continuesDepth && multisampleDepthIsHeld
         let drawsBack = multisampled && pendingBackground == nil && !continuesColor
@@ -5339,8 +5343,14 @@ public final class Canvas {
         var submitted = false
         var copiedPreviousFrame = false
         let hadCarry = carriesPictureBeforeEffects
+        var exchangedSamples = false
         defer {
-            if !submitted, exchanges % 2 == 1 { exchangeTargetWithCarry() }
+            if !submitted {
+                if exchanges % 2 == 1 { exchangeTargetWithCarry() }
+                if exchangedSamples { target.exchangeMultisampleColor() }
+                // 投入しなかった描き切りは、標本ごとの色も書き換えていない
+                target.noteMultisampleColor(held: samplesWereCurrent.held, carry: samplesWereCurrent.carry)
+            }
         }
         let assembled = try gpu.withCommands { commands throws(RenderFailure) in
             // **効果を通す前の絵を、描くより先に戻す** ([#1469])。前のフレームの出口 (効果を
@@ -5372,6 +5382,8 @@ public final class Canvas {
             if restoresCarry {
                 exchangeTargetWithCarry()
                 exchanges += 1
+                target.exchangeMultisampleColor()
+                exchangedSamples = true
             }
             // **前のフレームの絵を、描く先を書き換える前に写す** ([#2456]・``encodePreviousFrameCopy(startsFrame:restoresCarry:drawsInFrame:into:)``)
             copiedPreviousFrame = try encodePreviousFrameCopy(
@@ -5383,7 +5395,8 @@ public final class Canvas {
             if multisampled {
                 try target.prepareMultisample(
                     holdingDepth: continuesColor || continuesMultisampleDepth || !applyingEffects,
-                    drawingBack: drawsBack || (drawsIntoCarry && pendingBackground == nil))
+                    drawingBack: drawsBack || (drawsIntoCarry && pendingBackground == nil && !continuesCarryColor),
+                    drawingIntoCarry: drawsIntoCarry)
             }
             // 描く先へのパスは、取り替えた後の面で組む
             let pass = target.makeRenderPass(
@@ -5395,7 +5408,7 @@ public final class Canvas {
             // **CPU が画素へ書いたものがあれば、描く前に描画先へ戻す。** 描画先は GPU 専用の
             // 面なので、`pixels` への書き込みは写しに載っている。書いていないフレームは
             // 何も積まない (#753)。控えへも写したなら、書き戻しは済んでいる
-            if !changesCarry { wroteBack = try target.encodePixelWriteBack(into: commands) }
+            if !changesCarry { wroteBack = try encodePixelWriteBackKeepingSamples(into: commands) }
 
             // **数の並びと画像へ CPU が書いた控えを、読む段より前に届ける** (#749)。書く口は
             // 待たずに控えへ積むだけなので、届けるのはここである。控えが無ければ何も積まない
@@ -5464,7 +5477,7 @@ public final class Canvas {
                 try encodeCarryDraw(
                     into: commands, prepared: prepared,
                     continuingDepth: multisampled ? continuesMultisampleDepth : continuesDepth,
-                    multisampled: multisampled)
+                    multisampled: multisampled, continuingColor: continuesCarryColor)
             }
 
             // **描き終えた絵に効果を通す。** 段はすべて出力段の手前に立つので、画面も
@@ -5529,8 +5542,11 @@ public final class Canvas {
         // ([#1183] と同じ作法) — 投げたコマンドは捨てられ、奥行きは書き換わらない
         depthIsHeld = !applyingEffects && (continuesDepth || hasDrawing)
         multisampleDepthIsHeld = depthIsHeld && (multisampled || (continuesDepth && multisampleDepthIsHeld))
-        multisampleColorIsHeld = !applyingEffects
-            && (multisampled || (continuesColor && !changesTarget))
+        // 1 標本の描き切りでも、書いた画素を標本の色へ移しただけなら引き継げる (図形があれば 4x で描いている)
+        target.noteMultisampleColor(
+            held: !applyingEffects && (multisampled || continuesColor),
+            carry: !applyingEffects
+                && (drawsIntoCarry ? multisampled : continuesCarryColor))
         if applyingEffects { target.releaseIdleHeldDepth() }
         if assembled.wroteBack { target.markPixelsWrittenBack(by: assembled.submission) }
         // **拡大より後に描く先が変わったかを憶える** ([#1882])。フレームの終わりの描き切りは、
@@ -5682,7 +5698,8 @@ public final class Canvas {
         gpu.pendingUploads.dropFinishedOwners()
         if applyingEffects {
             depthIsHeld = false
-            multisampleColorIsHeld = false
+            multisampleDepthIsHeld = false
+            target.noteMultisampleColor(held: false, carry: false)
             target.releaseIdleHeldDepth()
         }
     }
@@ -6238,6 +6255,35 @@ public final class Canvas {
         drawBacksEncoded += 1
     }
 
+    /// CPU が書いた画素を、標本ごとの色 `samples` へ書くパスを積む。描く先への書き戻しを積んだ直後に積む。
+    /// 書いた画素は、書き戻す前の写し (``RenderTarget/MultisampleSurfaces/drawBackSource``) と値の違う画素である。
+    func encodeWrittenPixels(into samples: any MTLTexture, in commands: any MTL4CommandBuffer) throws(RenderFailure) {
+        guard let before = target.multisample?.drawBackSource else {
+            preconditionFailure("the picture before the write-back is kept before written pixels are merged")
+        }
+        let state = try gpu.drawBackState(pixelFormat: RenderTarget.pixelFormat, onlyChanged: true)
+        let pass = MTL4RenderPassDescriptor()
+        let attachment = pass.colorAttachments[0]!
+        attachment.texture = samples
+        attachment.loadAction = .load
+        attachment.storeAction = .store
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+            throw .encoderUnavailable
+        }
+        // 書き戻しの blit と、標本ごとの色を残した前のパスが終わるのを待つ
+        encoder.barrier(
+            afterQueueStages: [.fragment, .blit], beforeStages: .fragment, visibilityOptions: .device)
+        encoder.setRenderPipelineState(state)
+        argumentTable.setTexture(before.gpuResourceID, index: ShapePipeline.textureIndex)
+        argumentTable.setTexture(target.texture.gpuResourceID, index: ShapePipeline.textureIndex + 1)
+        encoder.setArgumentTable(argumentTable, stages: [.fragment])
+        encoder.drawPrimitives(primitiveType: .triangle, vertexStart: 0, vertexCount: 3)
+        // 標本ごとの色を引き継ぐパスが、書き終わるのを待つ
+        encoder.barrier(
+            afterStages: .fragment, beforeQueueStages: .fragment, visibilityOptions: .device)
+        encoder.endEncoding()
+    }
+
     /// 4x のパスの頭で正本を描き戻した回数 (検査用)。
     private(set) var drawBacksEncoded = 0
 
@@ -6273,7 +6319,7 @@ public final class Canvas {
     /// [#1888]: https://github.com/mokume-metal/mokume/issues/1888
     private func encodeCarryDraw(
         into commands: any MTL4CommandBuffer, prepared: PreparedBatches?, continuingDepth: Bool,
-        multisampled: Bool
+        multisampled: Bool, continuingColor: Bool
     ) throws(RenderFailure) {
         let pipeline = try effectPipeline()
         guard let carry = pipeline.existingCarry else { return }
@@ -6282,10 +6328,18 @@ public final class Canvas {
             clearColor: pendingBackground, continuingDepth: continuingDepth, keepingDepth: false,
             multisampled: multisampled)
         // 4x なら resolve する先を控えにし、奥行きは描く先へのパスの前に写した 4x の奥行きから始める
-        // (引き継がなければ memoryless のまま)。描き足すなら、控えを写して頭で描き戻す
-        let drawBack = multisampled && pendingBackground == nil
+        // (引き継がなければ memoryless のまま)。標本ごとの色は描く先と同じく保存して引き継ぎ、引き継ぐ色が
+        // 無いまま描き足すなら、控えを写して頭で描き戻す
+        let drawBack = multisampled && pendingBackground == nil && !continuingColor
         if multisampled {
-            pass.colorAttachments[0]!.resolveTexture = carry.texture
+            guard let samples = target.multisample?.carryColor else {
+                preconditionFailure("the carried 4x color is prepared before a carry is drawn at 4x")
+            }
+            let color = pass.colorAttachments[0]!
+            color.texture = samples
+            color.resolveTexture = carry.texture
+            if continuingColor { color.loadAction = .load }
+            color.storeAction = .storeAndMultisampleResolve
             if continuingDepth { pass.depthAttachment!.texture = try target.multisampleCarryDepth() }
             if drawBack { try target.encodeDrawBackCopy(of: carry.texture, into: commands) }
         } else {

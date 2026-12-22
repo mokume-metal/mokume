@@ -459,11 +459,28 @@ extension Canvas {
         throws(RenderFailure) -> Bool
     {
         guard changesGoIntoCarry, target.hasPendingPixelWrites else {
-            return try target.encodePixelWriteBack(into: commands)
+            return try encodePixelWriteBackKeepingSamples(into: commands)
         }
         try encodeKeepPicture(into: commands)
-        let wroteBack = try target.encodePixelWriteBack(into: commands)
+        let wroteBack = try encodePixelWriteBackKeepingSamples(into: commands)
         try encodeKeepChanged(into: commands)
+        return wroteBack
+    }
+
+    /// 書き込み待ちの画素を描く先へ書き戻し、**標本ごとの色を引き継ぐ面にも同じ画素を書く** (ADR-0039 決定 3)。
+    /// 書いていない画素は、前の描き切りの標本ごとの色のまま残る。引き継ぐ色が無ければ、書き戻すだけである。
+    func encodePixelWriteBackKeepingSamples(into commands: any MTL4CommandBuffer) throws(RenderFailure) -> Bool {
+        let current = [
+            target.multisample?.heldColorIsCurrent == true ? target.multisample?.heldColor : nil,
+            target.multisample?.carryColorIsCurrent == true ? target.multisample?.carryColor : nil,
+        ].compactMap { $0 }
+        guard !current.isEmpty, target.hasPendingPixelWrites else {
+            return try target.encodePixelWriteBack(into: commands)
+        }
+        try target.prepareMultisample(holdingDepth: false, drawingBack: true)
+        try target.encodeDrawBackCopy(of: target.texture, into: commands)
+        let wroteBack = try target.encodePixelWriteBack(into: commands)
+        for samples in current { try encodeWrittenPixels(into: samples, in: commands) }
         return wroteBack
     }
 

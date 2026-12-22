@@ -131,6 +131,14 @@ import MokumeDiagnostics
         var heldDepthStored = false
         /// 分けて描き切るときの色。private。``heldDepth`` と同じときに作り、同じときに手放す。
         var heldColor: (any MTLTexture)?
+        /// ``heldColor`` が、いまの描く先の絵を標本ごとに持っているか。立てるのは描き切り、下ろすのは描く先を
+        /// 別の口で書き換えるとき。立っている間は、描き足す描き切りが描き戻さずにこれを引き継ぐ。
+        var heldColorIsCurrent = false
+        /// 止まっている間に、効果を通す前の絵の控えへ 4x で描いた標本ごとの色 (private)。控えが次のフレームの
+        /// 頭で描く先へ戻るとき、``heldColor`` と入れ替わる。控えへ 4x で描くときに初めて作る。
+        var carryColor: (any MTLTexture)?
+        /// ``carryColor`` が、いまの控えの絵を標本ごとに持っているか。
+        var carryColorIsCurrent = false
         /// 描き戻す正本の写し (1 標本・private)。描き足す 4x の描き切りが初めて要るときに作り、使い回す。
         var drawBackSource: (any MTLTexture)?
         /// 止まっている間に効果を通す前の絵の控えへ 4x で描くときの奥行き (``heldDepth`` の写し・private)。
@@ -139,7 +147,7 @@ import MokumeDiagnostics
 
         /// private の面が確保しているバイト数。memoryless の面は数えない。
         var allocatedBytes: Int {
-            [heldDepth, heldColor, drawBackSource, carryDepth].reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
+            [heldDepth, heldColor, carryColor, drawBackSource, carryDepth].reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
         }
     }
 
@@ -197,7 +205,10 @@ import MokumeDiagnostics
     static func copy(
         _ source: any MTLTexture, into destination: any EffectSurface, in commands: any MTL4CommandBuffer
     ) throws(RenderFailure) {
-        (destination as? RenderTarget)?.assertPlacersSettledBeforeWriting()
+        if let target = destination as? RenderTarget {
+            target.assertPlacersSettledBeforeWriting()
+            target.multisample?.heldColorIsCurrent = false
+        }
         guard let encoder = commands.makeComputeCommandEncoder() else {
             throw .encoderUnavailable
         }
@@ -427,7 +438,10 @@ import MokumeDiagnostics
         gpu.retire(texture)
         gpu.retire(depthTexture)
         // 型板の面は常駐していない (memoryless) ので、外す番も無い。4x の面も private のものだけを外す
-        for surface in [multisample?.heldDepth, multisample?.heldColor, multisample?.drawBackSource, multisample?.carryDepth] {
+        for surface in [
+            multisample?.heldDepth, multisample?.heldColor, multisample?.carryColor,
+            multisample?.drawBackSource, multisample?.carryDepth,
+        ] {
             if let surface { gpu.retire(surface) }
         }
     }
@@ -440,7 +454,10 @@ import MokumeDiagnostics
     /// - Parameters:
     ///   - holdingDepth: 奥行きを残すか引き継ぐ (``heldDepth`` を読み書きする) か。
     ///   - drawingBack: 塗り直さずに描き足すか (正本の写し ``drawBackSource`` を描き戻す)。
-    func prepareMultisample(holdingDepth: Bool, drawingBack: Bool) throws(RenderFailure) {
+    ///   - drawingIntoCarry: 効果を通す前の絵の控えへも描くか (控えの標本ごとの色を ``carryColor`` に残す)。
+    func prepareMultisample(
+        holdingDepth: Bool, drawingBack: Bool, drawingIntoCarry: Bool = false
+    ) throws(RenderFailure) {
         let count = ShapePipeline.multisampleCount
         if multisample == nil {
             func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> any MTLTexture {
@@ -461,19 +478,14 @@ import MokumeDiagnostics
             multisampleSurfacesMade += 1
         }
         if holdingDepth, multisample?.heldDepth == nil {
-            multisample?.heldDepth = try makeMultisampleDepth(label: "mokume.target.depth.x\(count).held")
+            multisample?.heldDepth = try makeMultisampleSurface(Self.depthFormat, label: "mokume.target.depth.x\(count).held")
             heldMultisampleDepthsMade += 1
         }
         if holdingDepth, multisample?.heldColor == nil {
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: Self.pixelFormat, width: width, height: height, mipmapped: false)
-            descriptor.textureType = .type2DMultisample
-            descriptor.sampleCount = count
-            descriptor.usage = [.renderTarget]
-            descriptor.storageMode = .private
-            let texture = try gpu.makeTexture(descriptor: descriptor)
-            texture.label = "mokume.target.x\(count).held"
-            multisample?.heldColor = texture
+            multisample?.heldColor = try makeMultisampleSurface(Self.pixelFormat, label: "mokume.target.x\(count).held")
+        }
+        if drawingIntoCarry, multisample?.carryColor == nil {
+            multisample?.carryColor = try makeMultisampleSurface(Self.pixelFormat, label: "mokume.target.x\(count).carry")
         }
         if drawingBack, multisample?.drawBackSource == nil {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -486,10 +498,10 @@ import MokumeDiagnostics
         }
     }
 
-    /// 4x の奥行きを保存できる private の面を作る。
-    private func makeMultisampleDepth(label: String) throws(RenderFailure) -> any MTLTexture {
+    /// 標本ごとの値を描き切りをまたいで保存できる private の面を作る。
+    private func makeMultisampleSurface(_ format: MTLPixelFormat, label: String) throws(RenderFailure) -> any MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: Self.depthFormat, width: width, height: height, mipmapped: false)
+            pixelFormat: format, width: width, height: height, mipmapped: false)
         descriptor.textureType = .type2DMultisample
         descriptor.sampleCount = ShapePipeline.multisampleCount
         descriptor.usage = [.renderTarget]
@@ -503,10 +515,25 @@ import MokumeDiagnostics
     func multisampleCarryDepth() throws(RenderFailure) -> any MTLTexture {
         if let made = multisample?.carryDepth { return made }
         precondition(multisample != nil, "4x surfaces are prepared before a carry is drawn at 4x")
-        let made = try makeMultisampleDepth(
-            label: "mokume.target.depth.x\(ShapePipeline.multisampleCount).carry")
+        let made = try makeMultisampleSurface(
+            Self.depthFormat, label: "mokume.target.depth.x\(ShapePipeline.multisampleCount).carry")
         multisample?.carryDepth = made
         return made
+    }
+
+    /// 標本ごとの色が、いまの描く先 (`held`) と控え (`carry`) の絵を持っているかを書く
+    /// (``MultisampleSurfaces/heldColorIsCurrent``)。4x の面が無ければ何もしない。
+    func noteMultisampleColor(held: Bool, carry: Bool) {
+        multisample?.heldColorIsCurrent = held
+        multisample?.carryColorIsCurrent = carry
+    }
+
+    /// 描く先と控えの標本ごとの色を入れ替える。控えを描く先へ戻す面の取り替えと対にする。
+    func exchangeMultisampleColor() {
+        guard var surfaces = multisample else { return }
+        swap(&surfaces.heldColor, &surfaces.carryColor)
+        swap(&surfaces.heldColorIsCurrent, &surfaces.carryColorIsCurrent)
+        multisample = surfaces
     }
 
     /// `source` (描く先か控え) を描き戻しの写し (``MultisampleSurfaces/drawBackSource``) へ写す blit を積む。
@@ -521,8 +548,9 @@ import MokumeDiagnostics
         encoder.barrier(
             afterQueueStages: [.fragment, .blit], beforeStages: .blit, visibilityOptions: .device)
         encoder.copy(sourceTexture: source, destinationTexture: copy)
+        // 後の blit にも待たせる。書き戻しが写す元を書き換えるのは、写し終わってからでなければならない
         encoder.barrier(
-            afterStages: .blit, beforeQueueStages: [.vertex, .fragment], visibilityOptions: .device)
+            afterStages: .blit, beforeQueueStages: [.vertex, .fragment, .blit], visibilityOptions: .device)
         encoder.endEncoding()
     }
 
@@ -557,6 +585,10 @@ import MokumeDiagnostics
         if let color = multisample?.heldColor {
             gpu.retire(color)
             multisample?.heldColor = nil
+        }
+        if let color = multisample?.carryColor {
+            gpu.retire(color)
+            multisample?.carryColor = nil
         }
         if let carry = multisample?.carryDepth {
             gpu.retire(carry)
@@ -991,6 +1023,7 @@ import MokumeDiagnostics
         //
         // [#1678]: https://github.com/mokume-metal/mokume/issues/1678
         discardPixelWrites()
+        multisample?.heldColorIsCurrent = false
         try gpu.withCommands { commands throws(RenderFailure) in
             guard
                 let encoder = commands.makeRenderCommandEncoder(
@@ -1125,6 +1158,7 @@ import MokumeDiagnostics
             "A target only exchanges its surface with a surface of the same shape")
         if exchangePartner !== partner { exchangePartner = partner }
         swap(&texture, &partner.texture)
+        multisample?.heldColorIsCurrent = false
     }
 
     /// 面の中身を、投入を介さずに別の絵へ持ち替えた ([#2388])。**写しの「映した」を下ろし、
