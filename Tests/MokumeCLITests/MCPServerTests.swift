@@ -23,20 +23,6 @@ extension Tools {
     }
 }
 
-extension Tools {
-    /// 検査から、道具を名前の綴りで呼ぶ。在らない綴りは検査の書き誤りとして赤にする
-    /// (`tools/call` が在らない道具に返す答えは、MCP サーバ越しに見る)。
-    func call(
-        _ name: String, arguments: [String: Any], cancellation: Cancellation? = nil
-    ) -> (text: String, isError: Bool) {
-        guard let tool = ToolName(rawValue: name) else {
-            Issue.record("在らない道具を呼んでいる: \(name)")
-            return ("", true)
-        }
-        return call(tool, arguments: arguments, cancellation: cancellation)
-    }
-}
-
 @Suite("エージェントの MCP サーバ")
 struct MCPServerTests {
     /// やりとりを記録する MCP サーバを組む。
