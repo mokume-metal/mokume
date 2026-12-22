@@ -391,9 +391,9 @@ struct TransformFormulaTests {
             let expectedHeight = planeHeight * (Double(height) / 2) / (viewDistance * halfTangent)
 
             // **許す幅は 0 画素。** 引数は、式の値が偶数の画素になり、縁が面の中心から整数だけ
-            // 離れる (= 画素の境目に乗る) ように選んである。`plane` は三角形の経路で縁の AA を
-            // 持たず、画素の中心 (i + 0.5) を覆うかで塗る。float の丸めは縁を 1e-4 画素ほどしか
-            // 動かさず、中心までの 0.5 画素に届かないので、塗られる数は式の値にちょうど一致する
+            // 離れる (= 画素の境目に乗る) ように選んである。`plane` は三角形の経路で縁を
+            // 4x の標本で数え、標本は画素の境目から 1/8 画素以上離れる。float の丸めは縁を 1e-4 画素ほど
+            // しか動かさず、標本に届かないので、塗られる数は式の値にちょうど一致する
             let rowCount = (0..<width).count { image[$0, height / 2].red > 127 }
             let columnCount = (0..<height).count { image[width / 2, $0].red > 127 }
             #expect(Double(rowCount) == expectedWidth, "横: \(rowCount) 画素 / 式 \(expectedWidth)")

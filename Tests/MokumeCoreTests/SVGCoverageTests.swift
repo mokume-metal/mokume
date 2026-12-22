@@ -17,14 +17,11 @@ import simd
 /// 円で画素ごとに最大 0.064 外れ (#3217 の実測)、mokume の許容より粗いので、**中間値は比べず**、
 ///
 /// - **50% の被覆で白黒にした形** (一致しない画素の数を、縁の画素の数で割った割合。被覆の差が参照の AA の誤差
-///   (``CoreSVGReference/antialiasingError`` × 見本の不透明度) の内の画素は、白黒が食い違っても数えない — #3725)。
+///   (``CoreSVGReference/antialiasingError`` × 見本の不透明度) の内の画素は、白黒が食い違っても数えない — #3725。三角形の経路は被覆を 4 つの標本で数えるので、
+///   その差 (``triangleMargin``) の内を数えない)。
 ///   閾値は不透明度に依らず 0.5 で、群の `opacity` を掛け忘れた絵をここで捕まえる (子が同じ倍率で薄まるので、
 ///   重心は動かない)。そのため見本の不透明度は 0.5 を越える (``templatesDeclareTheirOpacity()``)
 /// - **線形の被覆で重みを付けた重心** (ずれの画素数)
-///
-/// 三角形の経路 (AA なし) の見本では、**参照の被覆が 0.5 から 1/255 以内の画素**(``CoreSVGReference/ties(_:margin:)``。
-/// 辺が画素の中心を通り、参照の 8 ビットの量子化で白黒が丸めの向きだけで決まる) を、白黒の食い違いの数・その割合の
-/// 分母 (縁の画素)・両側の重心から外す (#3868)。0.5 から離れた画素の食い違いは外さない。
 ///
 /// だけを比べる (``CoverageTable`` の「50% の白黒と重心」の行)。許容と根拠は表が持つ。
 ///
@@ -86,8 +83,8 @@ struct SVGCoverageTests {
     struct Template: Sendable {
         let name: String
         let svg: String
-        /// 参照の側の重みの付け方。三角形の経路は AA なしで、参照の AA の重みを写せない (表の根拠)。
-        let weightsReferenceByHalfTone: Bool
+        /// 白黒が食い違っても数えない、被覆の差 (不透明度 1 のとき)。
+        let margin: Double
         /// 塗りの不透明度 (群の `opacity`)。縁の値はこの倍に薄まり、参照の AA の誤差も同じ倍になる。`svg` の
         /// `opacity='…'` と同じ値を書く (``templatesDeclareTheirOpacity()`` が突き合わせる)。
         var opacity: Double = 1
@@ -103,22 +100,27 @@ struct SVGCoverageTests {
             + "fill='white' fill-rule='\(rule)'/>"
     }
 
+    /// 4x の標本で数えた被覆が面積と違い、しかも 50% の白黒が食い違うときの、差の上限 (``triangleMarginCoversTheSamples()``)。
+    /// 傾きが 1/2 に近い縁では標本が 2 つずつ縁に沿って並ぶので、刻みの半分 (1/8) では足りない。参照の AA の誤差が
+    /// 重なってこれを越える画素は少なく、割合の許容の内に収まる。
+    static let triangleMargin = 0.31
+
     /// 三角形の経路 (パス)。
     static let pathTemplates: [Template] = [
-        Template(name: "star-evenodd", svg: star("evenodd"), weightsReferenceByHalfTone: true),
-        Template(name: "star-nonzero", svg: star("nonzero"), weightsReferenceByHalfTone: true),
+        Template(name: "star-evenodd", svg: star("evenodd"), margin: triangleMargin),
+        Template(name: "star-nonzero", svg: star("nonzero"), margin: triangleMargin),
         Template(
             name: "square-hole-evenodd",
             svg: "<path d='M-25 -25 H25 V25 H-25 Z M-10 -10 H10 V10 H-10 Z' fill='white' fill-rule='evenodd'/>",
-            weightsReferenceByHalfTone: true),
+            margin: triangleMargin),
         Template(
             name: "square-hole-nonzero",
             svg: "<path d='M-25 -25 H25 V25 H-25 Z M-10 -10 V10 H10 V-10 Z' fill='white' fill-rule='nonzero'/>",
-            weightsReferenceByHalfTone: true),
+            margin: triangleMargin),
         Template(
             name: "blob",
             svg: "<path d='M-30 0 C-30 -40 30 -40 30 0 C30 40 -30 40 -30 0 Z' fill='white'/>",
-            weightsReferenceByHalfTone: true),
+            margin: triangleMargin),
     ]
 
     /// 距離関数の経路 (矩形・円) と、群の `opacity` が子ごとに掛かっても同じ絵になる見本 (子が離れている)。
@@ -127,12 +129,12 @@ struct SVGCoverageTests {
             name: "rect-and-circle",
             svg: "<rect x='-30' y='-20' width='40' height='30' fill='white'/>"
                 + "<circle cx='15' cy='10' r='18' fill='white'/>",
-            weightsReferenceByHalfTone: false),
+            margin: CoreSVGReference.antialiasingError),
         Template(
             name: "group-opacity-apart",
             svg: "<g opacity='0.6'><circle cx='-24' cy='0' r='14' fill='white'/>"
                 + "<circle cx='24' cy='4' r='10' fill='white'/></g>",
-            weightsReferenceByHalfTone: false, opacity: 0.6),
+            margin: CoreSVGReference.antialiasingError, opacity: 0.6),
     ]
 
     /// 群の `opacity` が重なる子の間で変わる見本 (#2878)。大きさの違う円が深く重なり、重なった所が偏るので、
@@ -141,7 +143,7 @@ struct SVGCoverageTests {
         name: "group-opacity-overlap",
         svg: "<g opacity='0.6'><circle cx='-8' cy='0' r='26' fill='white'/>"
             + "<circle cx='14' cy='8' r='20' fill='white'/></g>",
-        weightsReferenceByHalfTone: false, opacity: 0.6)
+        margin: CoreSVGReference.antialiasingError, opacity: 0.6)
 
     static func axes(_ count: Int) -> [ProbeAxis] {
         [
@@ -163,8 +165,7 @@ struct SVGCoverageTests {
 
     /// 1 件を描いて、参照と比べる。
     static func outcome(
-        _ template: Template, _ input: ProbeInput, row: CoverageTable.Row, sketch: Loaded, runtime: SketchRuntime,
-        excludingTies: Bool = true
+        _ template: Template, _ input: ProbeInput, row: CoverageTable.Row, sketch: Loaded, runtime: SketchRuntime
     ) throws -> Probe.Outcome {
         let text = document(
             template, tx: input["tx"], ty: input["ty"], scale: input["scale"], degrees: input["degrees"])
@@ -181,16 +182,14 @@ struct SVGCoverageTests {
         let reference = try CoreSVGReference.render(svg: text, width: size, height: size).coverage
 
         let referenceShape = CoreSVGReference.halfTone(reference)
-        // 三角形の経路 (AA なし) は、参照の被覆が 0.5 の量子化の幅にある画素の白黒を決められない (#3868)
-        let ties = template.weightsReferenceByHalfTone && excludingTies ? CoreSVGReference.ties(reference) : nil
         let mismatches = CoreSVGReference.mismatches(
-            measured, reference, margin: CoreSVGReference.antialiasingError * template.opacity, ties: ties)
-        let edge = max(1, CoreSVGReference.edgePixels(referenceShape, width: size, excluding: ties))
+            measured, reference,
+            margin: template.margin * template.opacity)
+        let edge = max(1, CoreSVGReference.edgePixels(referenceShape, width: size))
         let rate = Double(mismatches) / Double(edge)
 
-        let measuredCentroid = CoreSVGReference.centroid(measured, width: size, excluding: ties)
-        let referenceWeights = template.weightsReferenceByHalfTone ? referenceShape.map { $0 ? 1.0 : 0.0 } : reference
-        let referenceCentroid = CoreSVGReference.centroid(referenceWeights, width: size, excluding: ties)
+        let measuredCentroid = CoreSVGReference.centroid(measured, width: size)
+        let referenceCentroid = CoreSVGReference.centroid(reference, width: size)
         let shift: Double
         switch (measuredCentroid, referenceCentroid) {
         case (let a?, let b?): shift = simd_distance(a, b)
@@ -247,29 +246,24 @@ struct SVGCoverageTests {
         #expect(report.ran == 1, "seed の 1 件だけが走るはず: \(report.ran) 件")
     }
 
-    /// 定期の検査で赤になった置き方 (#3868)。辺が画素の中心を通り、参照の被覆が 127/255 (0.498) に量子化された 11 画素が
-    /// 同じ辺に沿って mokume の 1.0 と食い違い、重心が動いた。
-    ///
-    /// seed `0x71e2ab6c575a8b4e` が作るのは縮める前の star-nonzero (0.153) で、Probe が縮めた先の star-evenodd (0.253)
-    /// は seed では作れない。そこで、**両方の入力を値で直に与え**、除外なしで赤・除外ありで緑を固定する。
-    @Test("辺が画素の中心を通る置き方 (#3868: star-nonzero と、縮めた先の star-evenodd) は、除外なしでは赤・除外ありでは緑")
-    func edgeThroughPixelCentresIsNotAMismatch() throws {
+    /// 縁の AA が無かったときに定期の検査で赤になった置き方 (#3868)。辺が画素の中心を通り、参照の被覆が 127/255 に
+    /// 量子化された 11 画素が同じ辺に沿って食い違い、重心が動いた。seed `0x71e2ab6c575a8b4e` が作るのは縮める前の
+    /// star-nonzero で、Probe が縮めた先の star-evenodd は seed では作れないので、両方の入力を値で直に与える。
+    @Test("辺が画素の中心を通る置き方 (#3868: star-nonzero と、縮めた先の star-evenodd) も、画素を外さずに参照と一致する")
+    func edgeThroughPixelCentresMatches() throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
         let sketch = Loaded()
         let runtime = try SketchRuntime(sketch: sketch, gpu: RenderDevice())
         let axes = Self.axes(Self.pathTemplates.count)
         let inputs: [(name: String, values: [Double])] = [
-            ("star-nonzero (縮める前・0.153)", [1.0, 66.94672625041626, 69.07797931938602, 1.0094402039827333, 242.5744403773169]),
-            ("star-evenodd (縮めた先・0.253)", [0.0, 66.95, 69.08, 1.0091451976082728, 242.57]),
+            ("star-nonzero", [1.0, 66.94672625041626, 69.07797931938602, 1.0094402039827333, 242.5744403773169]),
+            ("star-evenodd", [0.0, 66.95, 69.08, 1.0091451976082728, 242.57]),
         ]
         for (name, values) in inputs {
             let input = ProbeInput(axes: axes, values: values)
             let template = Self.pathTemplates[Int(input["template"])]
-            let without = try Self.outcome(
-                template, input, row: row, sketch: sketch, runtime: runtime, excludingTies: false)
-            let with = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
-            if case .fail = without {} else { Issue.record("\(name): 除外なしで赤になるはず: \(without)") }
-            #expect(with == .pass, "\(name): 除外ありで緑のはず: \(with)")
+            let outcome = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
+            #expect(outcome == .pass, "\(name): \(outcome)")
         }
     }
 
@@ -302,6 +296,29 @@ struct SVGCoverageTests {
             // 0.5 以下では参照の白黒が空になり、何を描いても白黒は一致する
             #expect(template.opacity > 0.5, "\(template.name): 不透明度 \(template.opacity) では白黒の検査が空になる")
         }
+    }
+
+    /// 4x の標本の位置は、Metal が決めた既定の位置 (画素の中心から)。
+    @Test("三角形の経路の余白は、まっすぐな縁を 4x の標本で数えたときの、白黒が食い違う差の最大を覆い、緩すぎない")
+    func triangleMarginCoversTheSamples() {
+        let samples: [SIMD2<Double>] = [
+            SIMD2(-0.125, -0.375), SIMD2(0.375, -0.125), SIMD2(-0.375, 0.125), SIMD2(0.125, 0.375),
+        ]
+        var worst = 0.0
+        for step in 0..<720 {
+            let angle = Double(step) * .pi / 360
+            let normal = SIMD2(cos(angle), sin(angle))
+            let along = SIMD2(-normal.y, normal.x)
+            for offset in stride(from: -0.75, through: 0.75, by: 0.005) {
+                let edge = SIMD2(0.5, 0.5) + normal * offset
+                let area = CoverageReference.polygonCoverage(
+                    [edge + along * 9, edge - along * 9, edge - along * 9 - normal * 9, edge + along * 9 - normal * 9],
+                    width: 1, height: 1)[0]
+                let counted = Double(samples.count { simd_dot($0, normal) < offset }) / 4
+                if (area >= 0.5) != (counted >= 0.5) { worst = max(worst, abs(area - counted)) }
+            }
+        }
+        #expect(worst <= Self.triangleMargin && worst > Self.triangleMargin - 0.02, "差の最大 \(worst)")
     }
 
     @Test("生成する SVG は、対象外の入力 (CSS の優先順位) を含まない")

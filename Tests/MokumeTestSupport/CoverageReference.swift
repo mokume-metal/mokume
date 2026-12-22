@@ -239,12 +239,12 @@ public nonisolated enum CoverageReference {
 ///
 /// - ``Route/distanceField`` (基本図形の距離関数の経路): 塗りの縁は解析的な被覆率で、斜めの縁・曲線は
 ///   画素の面積と一致する。線・輪郭・点は +0.5 画素寄せる。既定の丸い端と `point()` は線形の渡し
-/// - ``Route/triangles`` (立体・任意形状・絵や断片を持つ基本図形の三角形の経路): 縁は AA なし。
+/// - ``Route/triangles`` (立体・任意形状・絵や断片を持つ基本図形の三角形の経路): 縁は 4x の標本で数えた被覆率。
 ///   **約束できるのは 50% の被覆で白黒にした形と、線形の被覆で重みを付けた重心まで**
 ///
 /// 表の行は (図形・経路・比べる量・許容) で、参照を使う検査は行を引いてから比べる。行に無い組、
 /// 経路が約束しない量の組は ``row(_:on:comparing:)`` が ``Refusal`` で拒む。**拒むのは約束の外を
-/// 比べないためで、本体の不具合ではない** (AA なしは約束の内なので赤にしない)。
+/// 比べないためで、本体の不具合ではない** (標本の刻みは約束の内なので赤にしない)。
 public nonisolated enum CoverageTable {
     /// 描く経路。
     public enum Route: String, Sendable, CaseIterable {
@@ -395,13 +395,11 @@ public nonisolated enum CoverageTable {
                 + "群をまとめて描いてから 1 度だけ掛ける (#3564)。子ごとに掛けると (#2878) 重なった所の重みが動いて重心で赤になる"),
         Row(
             shape: .svgPath, route: .triangles, quantity: .halfToneAndCentroid, tolerance: 0.1,
-            centroidTolerance: 0.15,
-            basis: "三角形の経路の縁は AA なしで、約束は 50% の白黒と重心まで (ADR-0039 決定 1・3)。白黒の不一致は縁の画素の"
-                + " 0.1 以内。重心は、参照の側も 50% の白黒で重みを付けて比べる — AA なしの側は参照の AA の重みを"
-                + "写せず、重みを揃えないと 45° の縁が揃って偏り、0.45 画素まで動く (実測)。参照の被覆が 0.5 から 1/255"
-                + " (参照の 8 ビットの量子化) 以内の画素は、辺が画素の中心を通って白黒が丸めの向きだけで決まるので、"
-                + "白黒の数と重心から外す — 外さないと、同じ辺に並んだ 11 画素が同じ向きに食い違って重心が 0.25 画素動く"
-                + " (#3868)。0.5 から離れた画素の食い違いは外さない。evenodd を nonzero にすると、"
+            centroidTolerance: 0.35,
+            basis: "三角形の経路の縁は 4x の標本で数え、約束は 50% の白黒と重心まで (ADR-0039 決定 1・3)。白黒の不一致は縁の画素の"
+                + " 0.1 以内で、被覆の差が、まっすぐな縁を 4x の標本で数えたときの最大 (0.31) の内の画素は数えない。重心は両側とも"
+                + "被覆で重みを付ける。縁 1 本は標本の刻みで最大 0.17 画素ずれ、縁が長く面積の小さい形 (穴のある星・枠) では"
+                + "重心がその倍近く動く (標本の数え方を写して探した最大は 0.32) ので 0.35 画素以内。evenodd を nonzero にすると、"
                 + "穴の面積ぶんの画素が一致せず白黒で赤になる"),
     ]
 
@@ -422,7 +420,7 @@ public nonisolated enum CoverageTable {
             throw Refusal(
                 description: "[coverage] \(route.rawValue)の「\(shape.rawValue)」を「\(quantity.rawValue)」で比べる行は"
                     + "置けない: \(route.rawValue)が約束するのは \(promises(route).map(\.rawValue).joined(separator: "・")) まで"
-                    + " (縁は AA なしで、約束の内・ADR-0039 決定 1・3)")
+                    + " (縁の中間値は標本の刻みで外れ、約束の内・ADR-0039 決定 1・3)")
         }
         guard let row = rows.first(where: { $0.shape == shape && $0.route == route && $0.quantity == quantity })
         else {
