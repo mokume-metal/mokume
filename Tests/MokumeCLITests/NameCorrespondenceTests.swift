@@ -213,25 +213,50 @@ struct NameCorrespondenceTests {
         }
     }
 
-    /// **一覧に載っているものには、全部応える。** 載せたのに `call` が知らない、という
-    /// ずれが起きないことを見る (列挙が網羅 `switch` を強いるので、ここは面の側の確認)。
+    /// **一覧に載っているものには、全部応える。** `tools/list` が名乗った名前を、そのまま
+    /// `tools/call` へ渡す — 名前を引く受け手 (`MCPServer`) まで通して、一覧の綴りと引ける綴りの
+    /// ずれを見る。
     @Test("一覧に載る道具は、すべて呼べる")
     func everyListedToolAnswers() throws {
         let place = try TestScratch.directory("tools")
         defer { try? FileManager.default.removeItem(at: place) }
 
-        let tools = Tools(facets: Facets(directory: place, waitLimit: 0.2), makeID: { "fixed" })
-        // 知らない道具への応えの文面を、先に読む。**その文面が実際に出ること**を見てから、
-        // 一覧の道具がその文面を返さないことを見る (文面を写したまま古びると、否定が何も見ない)
-        let unknown = tools.call("なにか", arguments: [:])
-        #expect(unknown.isError)
-        let notKnown = "There is no such tool"
-        try #require(unknown.text.contains(notKnown), "知らない道具への応えの文面が変わった: \(unknown.text)")
-        for name in Tools.ToolName.allCases.map(\.rawValue) {
-            let outcome = tools.call(name, arguments: [:])
-            // 走っていないので失敗して構わない。**知らない道具だとは言わないこと**を見る
-            #expect(!outcome.text.contains(notKnown), "\(name) に応えていない")
-            #expect(!outcome.text.isEmpty, "\(name) が何も言わない")
+        let server = MCPServer(
+            tools: Tools(facets: Facets(directory: place, waitLimit: 0.2), makeID: { "fixed" }),
+            readLine: { nil }, write: { _ in })
+        func answer(_ method: String, _ params: [String: Any]) throws -> [String: Any] {
+            let request: [String: Any] = [
+                "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
+            ]
+            let line = String(
+                decoding: try JSONSerialization.data(withJSONObject: request), as: UTF8.self)
+            guard case .call(let call) = JSONRPC.parse(line) else {
+                Issue.record("呼び出しとして読めない: \(line)")
+                return [:]
+            }
+            let reply = try #require(server.respond(to: call))
+            return try #require(
+                try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])
+        }
+        // 在らない道具への答えの形を、先に見る。**その形が実際に出ること**を見てから、一覧の道具が
+        // その形で答えないことを見る (答え方が変わったまま古びると、否定が何も見ない)
+        let unknown = try answer("tools/call", ["name": "なにか"])
+        try #require(
+            (unknown["error"] as? [String: Any])?["code"] as? Int == -32602,
+            "在らない道具への答え方が変わった: \(unknown)")
+        try #require(unknown["result"] == nil)
+
+        let listing = try #require(try answer("tools/list", [:])["result"] as? [String: Any])
+        let listed = try #require(listing["tools"] as? [[String: Any]])
+            .compactMap { $0["name"] as? String }
+        try #require(listed.count == Tools.ToolName.allCases.count)
+        for name in listed {
+            let reply = try answer("tools/call", ["name": name])
+            // 走っていないので道具は失敗して構わない。**在らない道具だとは答えず、道具の結果を返すこと**を見る
+            #expect(reply["error"] == nil, "\(name) に応えていない: \(reply)")
+            let result = try #require(reply["result"] as? [String: Any], "\(name)")
+            let content = try #require(result["content"] as? [[String: Any]], "\(name)")
+            #expect((content.first?["text"] as? String)?.isEmpty == false, "\(name) が何も言わない")
         }
     }
 }

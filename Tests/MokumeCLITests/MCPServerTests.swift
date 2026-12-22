@@ -8,6 +8,20 @@ import mokume
 
 @testable import MokumeCLI
 
+extension Tools {
+    /// 検査から、道具を名前の綴りで呼ぶ。在らない綴りは検査の書き誤りとして赤にする
+    /// (`tools/call` が在らない道具に返す答えは、MCP サーバ越しに見る)。
+    func call(
+        _ name: String, arguments: [String: Any], cancellation: Cancellation? = nil
+    ) -> (text: String, isError: Bool) {
+        guard let tool = ToolName(rawValue: name) else {
+            Issue.record("在らない道具を呼んでいる: \(name)")
+            return ("", true)
+        }
+        return call(tool, arguments: arguments, cancellation: cancellation)
+    }
+}
+
 @Suite("エージェントの MCP サーバ")
 struct MCPServerTests {
     /// やりとりを記録する MCP サーバを組む。
@@ -533,7 +547,81 @@ struct MCPServerTests {
         #expect(!FileManager.default.fileExists(atPath: observeRequest(in: directory).path))
     }
 
-    /// 上の断りの反対側。`null` は「渡していない」以上の意図を運ばないので、省略と同じに読む。
+    /// 在らない道具は、走らせて失敗を返す道具が無いので、道具の結果 (`isError: true`) ではなく
+    /// JSON-RPC の誤りで答える (MCP 2024-11-05 の Tools・Error Handling)。引数には左右されない。
+    @Test(
+        "在らない道具の tools/call は、引数によらず、道具の結果ではなく -32602 で断り、渡された名前を言う",
+        arguments: [
+            #"{"name":"nope"}"#,
+            #"{"name":"nope","arguments":null}"#,
+            #"{"name":"nope","arguments":{"x":1}}"#,
+            #"{"name":"nope","arguments":"x"}"#,
+        ])
+    func refusesAToolThatDoesNotExist(params: String) throws {
+        let (server, recorder) = makeServer(
+            directory: try makeDirectory(),
+            input: [
+                #"{"jsonrpc":"2.0","id":14,"method":"tools/call","params":"# + params + "}",
+                #"{"jsonrpc":"2.0","id":"a","method":"tools/call","params":"# + params + "}",
+            ])
+        server.serve()
+
+        try #require(recorder.written.count == 2)
+        let answers = try recorder.written.map(decode)
+        #expect(answers.map(idOf) == ["14", "\"a\""])
+        for answer in answers {
+            #expect(errorCode(answer) == -32602)
+            #expect(answer["result"] == nil)
+            let error = answer["error"] as? [String: Any]
+            #expect(error?["message"] as? String == "There is no such tool: nope")
+        }
+    }
+
+    @Test(
+        "tools/call の name が無いか文字列でなければ、-32602 の name is required で断る",
+        arguments: ["{}", #"{"name":5}"#, #"{"name":null}"#])
+    func refusesAToolCallWithoutAName(params: String) throws {
+        let (server, recorder) = makeServer(
+            directory: try makeDirectory(),
+            input: [#"{"jsonrpc":"2.0","id":16,"method":"tools/call","params":"# + params + "}"])
+        server.serve()
+
+        try #require(recorder.written.count == 1)
+        let answer = try decode(recorder.written[0])
+        #expect(idOf(answer) == "16")
+        #expect(errorCode(answer) == -32602)
+        #expect((answer["error"] as? [String: Any])?["message"] as? String == "name is required")
+    }
+
+    /// 上の断りの反対側。在る道具への引数の誤りは、道具の結果 (`isError: true`) のまま返す
+    /// (#2486・#2408)。呼び出しの誤りにすると、断りの文面がモデルに届かないクライアントがある。
+    @Test(
+        "在る道具への余りの引数と型違いは、JSON-RPC の誤りではなく isError: true の結果で返す",
+        arguments: [
+            (#"{"name":"observe","arguments":{"scal":0.5}}"#,
+                "Unknown argument: scal. observe accepts count, every, scale, time."),
+            (#"{"name":"observe","arguments":{"count":"3"}}"#, "count must be a whole number"),
+            (#"{"name":"input","arguments":{"events":5}}"#, "events needs an array of events"),
+        ])
+    func keepsArgumentErrorsAsToolResults(params: String, reason: String) throws {
+        let directory = try makeDirectory()
+        let (server, recorder) = makeServer(
+            directory: directory,
+            input: [#"{"jsonrpc":"2.0","id":15,"method":"tools/call","params":"# + params + "}"])
+        server.serve()
+
+        try #require(recorder.written.count == 1)
+        let answer = try decode(recorder.written[0])
+        #expect(idOf(answer) == "15")
+        #expect(answer["error"] == nil)
+        let result = try #require(answer["result"] as? [String: Any])
+        #expect(result["isError"] as? Bool == true)
+        let content = try #require(result["content"] as? [[String: Any]])
+        #expect(content.first?["text"] as? String == reason)
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(".mokume").path))
+    }
+
+    /// 上の `arguments` の断りの反対側。`null` は「渡していない」以上の意図を運ばないので、省略と同じに読む。
     @Test(
         "tools/call の arguments を省くか null にすると、従来どおり空の引数で道具を走らせる",
         arguments: [

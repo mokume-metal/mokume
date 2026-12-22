@@ -169,14 +169,15 @@ struct Tools {
 
     /// 道具を呼ぶ。
     ///
+    /// **在る道具だけを受ける。** 名前から道具を引くのは `tools/call` の受け手
+    /// (``MCPServer/respond(to:cancellation:)``) で、引けない名前は道具の結果ではなく呼び出しの誤りとして
+    /// 答える。ここが返す `isError` は、在る道具を呼んだ結果の失敗だけを表す。
+    ///
     /// - Parameter cancellation: 立てられたら、区画を待つ道具は待ちを切って戻る
     ///   ([#2355](https://github.com/mokume-metal/mokume/issues/2355))。戻った答えは MCP サーバが書かない。
     func call(
-        _ name: String, arguments: [String: Any], cancellation: Cancellation? = nil
+        _ tool: ToolName, arguments: [String: Any], cancellation: Cancellation? = nil
     ) -> (text: String, isError: Bool) {
-        guard let tool = ToolName(rawValue: name) else {
-            return ("There is no such tool: \(name)", true)
-        }
         // **余りの名前は、値によらず (`null` でも) 道具を走らせずに断る** (#2486)。黙って捨てると、
         // `scal` の綴り違いが既定で撮る頼みに化け、撮る側の警告にも載らない。範囲は `arguments` の
         // 直下だけで、`input` の各出来事の中の欄は区画の読み手が扱う
