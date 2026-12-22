@@ -235,6 +235,8 @@ Issue にする)。render-pr が見送られた PR の分も区間の差に入�
 
 - 撮る大きさは、包みに足す `settings` で決める。**例か `文脈` が自分で `settings` を宣言して
   いれば足さず、例の宣言が大きさを決める** (撮影設定の `size=` は効かない)
+- 包みそのもの (例を走らせる入口と例の一覧) が公開 API とずれて組めなくなったことは、
+  `make examples` が、`generate` の書くファイルを型検査して言う (#4323)
 - `組めない` の印と絵の囲みを両方持つ例は撮らない。`make example-shots-check` が場所を名指しして赤にし、
   撮る側も組む前に名乗って止まる
 - 同じ指紋の例 (例・大きさ・枚数・文脈が同じ) は 1 本にまとめて組む。絵は指紋で引くので、
@@ -1067,7 +1069,7 @@ do {
         // **つまみの保存を持たない** (#1832)。撮り直せば同じ絵になるよう、撮った人の手元にだけ在る
         // `.mokume/state/params.json` を読まず、先に撮った例の値を後の例が戻さない。保存の在処は
         // 作業場所の下なので、走らせる側 (example-shots.py の `render`) が空の作業場所 (`MOKUME_WORK_DIR`) を渡して断つ
-        let runtime = try HeadlessRun(entry.make(), gpu: gpu)
+        let runtime = try entry.start(gpu)
         guard entry.frames > 0 else {
             // **最初のフレームを撮る。** 秒で待つと待つ間に進む枚数が実行ごとに変わり、
             // 撮り直すたびに別の絵になる
@@ -1150,11 +1152,24 @@ def generate(root: pathlib.Path, shots: list[Shot], package: pathlib.Path) -> No
             ],
         )
         body.append("")
-    body.append("let catalogue: [(name: String, frames: Int, make: () -> any Sketch)] = [")
-    for shot in written.values():
-        body.append(f'    ("{shot.name}", {shot.frames}, {{ {_type_name(shot)}() }}),')
-    body.append("]")
+    # **実体を先に作らず、具体型のまま実行へ渡す。** `HeadlessRun` は引数を、実行を組み立てた後に
+    # その文脈の中で評価するので、例の `init` でも `width` や読み込みが働く。`any Sketch` を返す
+    # 閉包に畳むと、型の引数を満たさず組めない。例のファイルと分けるのは、例から見える `import` を
+    # 組めることを見る側と揃えておくため (`MokumeHost` は例が自分で書いたときだけ見える)
+    catalogue = [
+        "// 生成物 — 直接編集しない (scripts/example-shots.py が書く)。",
+        "import mokume",
+        "import MokumeHost",
+        "",
+        "let catalogue: [(name: String, frames: Int, start: (RenderDevice) throws -> HeadlessRun)] = [",
+        *(
+            f'    ("{shot.name}", {shot.frames}, {{ gpu in try HeadlessRun({_type_name(shot)}(), gpu: gpu) }}),'
+            for shot in written.values()
+        ),
+        "]",
+    ]
     (sources / "Shots.swift").write_text("\n".join(body) + "\n", encoding="utf-8")
+    (sources / "Catalogue.swift").write_text("\n".join(catalogue) + "\n", encoding="utf-8")
     (sources / "main.swift").write_text(MAIN, encoding="utf-8")
 
 
