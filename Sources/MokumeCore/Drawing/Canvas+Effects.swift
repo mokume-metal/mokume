@@ -441,7 +441,7 @@ extension Canvas {
     }
 
     /// 書き込み待ちの画素を描く先へ書き戻し、**同じ画素を控えにも書く** ([#1524])。控えへ加える
-    /// 要が無ければ (``changesGoIntoCarry``)、ふつうに書き戻すだけである。
+    /// 要が無ければ (``changesGoIntoCarry``)、``encodePixelWriteBackKeepingSamples(into:alsoInto:)`` だけである。
     ///
     /// 画素の書き込みは値そのものを置く (下地と混ぜない) ので、書き戻す前の描く先と比べて
     /// **値が変わった画素**だけを控えへ写す。値で見分けるので、描く先と同じ値を書いた画素
@@ -458,80 +458,31 @@ extension Canvas {
     func encodePixelWriteBackKeepingCarry(into commands: any MTL4CommandBuffer)
         throws(RenderFailure) -> Bool
     {
-        guard changesGoIntoCarry, target.hasPendingPixelWrites else {
-            return try encodePixelWriteBackKeepingSamples(into: commands)
-        }
-        try encodeKeepPicture(into: commands)
-        let wroteBack = try encodePixelWriteBackKeepingSamples(into: commands)
-        try encodeKeepChanged(into: commands)
-        return wroteBack
+        try encodePixelWriteBackKeepingSamples(
+            into: commands, alsoInto: changesGoIntoCarry ? effectPipelineStorage?.existingCarry?.texture : nil)
     }
 
-    /// 書き込み待ちの画素を描く先へ書き戻し、**標本ごとの色を引き継ぐ面にも同じ画素を書く** (ADR-0039 決定 3)。
-    /// 書いていない画素は、前の描き切りの標本ごとの色のまま残る。引き継ぐ色が無ければ、書き戻すだけである。
-    func encodePixelWriteBackKeepingSamples(into commands: any MTL4CommandBuffer) throws(RenderFailure) -> Bool {
-        let current = [
-            target.multisample?.heldColorIsCurrent == true ? target.multisample?.heldColor : nil,
-            target.multisample?.carryColorIsCurrent == true ? target.multisample?.carryColor : nil,
+    /// 書き込み待ちの画素を描く先へ書き戻し、**引き継ぐ標本ごとの色にも同じ画素を書く** (ADR-0039 決定 3)。書いて
+    /// いない画素は、前の描き切りの標本ごとの色のまま残る。引き継ぐ色も `carry` (効果を通す前の絵の控え) も
+    /// 無ければ、書き戻すだけである。
+    func encodePixelWriteBackKeepingSamples(
+        into commands: any MTL4CommandBuffer, alsoInto carry: (any MTLTexture)? = nil
+    ) throws(RenderFailure) -> Bool {
+        guard target.hasPendingPixelWrites else { return false }
+        let contents = target.heldContents
+        let samples = [
+            contents.color ? target.multisample?.heldColor : nil,
+            contents.carryColor ? target.multisample?.carryColor : nil,
         ].compactMap { $0 }
-        guard !current.isEmpty, target.hasPendingPixelWrites else {
-            return try target.encodePixelWriteBack(into: commands)
-        }
-        try target.prepareMultisample(holdingDepth: false, drawingBack: true)
-        try target.encodeDrawBackCopy(of: target.texture, into: commands)
+        guard carry != nil || !samples.isEmpty else { return try target.encodePixelWriteBack(into: commands) }
+        let before = try target.copyPicture(of: target.texture, into: commands)
         let wroteBack = try target.encodePixelWriteBack(into: commands)
-        for samples in current { try encodeWrittenPixels(into: samples, in: commands) }
-        return wroteBack
-    }
-
-    /// 描く先を、書き戻す前の写し (``EffectPipeline/pictureBeforeChange()``) へ写す blit を積む。
-    func encodeKeepPicture(into commands: any MTL4CommandBuffer) throws(RenderFailure) {
-        let kept = try effectPipeline().pictureBeforeChange()
-        // **写し終わるのを、続く書き戻し・描画・読み戻しが待つ** (関所つきの 1 本・``RenderTarget/copy(_:into:in:)``)
-        try RenderTarget.copy(target.texture, into: kept, in: commands)
-    }
-
-    /// 描く先のうち、書き戻す前の絵 (``EffectPipeline/pictureBeforeChange()``) と**違う画素だけ**を、
-    /// 効果を通す前の絵の控え (``EffectPipeline/carry()``) へ写す段を積む ([#1524])。画素を書き戻す
-    /// たびに、その直後に積む (``encodePixelWriteBackKeepingCarry(into:)``)。
-    ///
-    /// **段の並びの外に置く。** 効果ではないので、効果の数 (``effectPassesEncoded``) にも入れない。
-    ///
-    /// 書き込む先は前の内容を読む (`.load`)。捨てた画素 (変わっていない画素) に、効果を通す前の
-    /// 絵がそのまま残るためである。
-    ///
-    /// [#1524]: https://github.com/mokume-metal/mokume/issues/1524
-    func encodeKeepChanged(into commands: any MTL4CommandBuffer) throws(RenderFailure) {
-        let pipeline = try effectPipeline()
-        guard let carry = pipeline.existingCarry else { return }
-        let kept = try pipeline.pictureBeforeChange()
-        let state = try pipeline.keepChangedState()
-        // 段の採番からは取らない — 出力段からも積まれるため (``EffectPipeline/keepChangedTable()``)
-        let table = try pipeline.keepChangedTable()
-        table.setTexture(target.texture.gpuResourceID, index: EffectPipeline.sourceTextureIndex)
-        table.setTexture(kept.texture.gpuResourceID, index: EffectPipeline.pairedTextureIndex)
-
-        let pass = MTL4RenderPassDescriptor()
-        let attachment = pass.colorAttachments[0]!
-        attachment.texture = carry.texture
-        attachment.loadAction = .load
-        attachment.storeAction = .store
-        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
-            throw .encoderUnavailable
+        if let carry {
+            try encodeChangedPixels(from: before, into: carry, in: commands)
+            effectChangesKeptEncoded += 1
         }
-        // **書き戻しと控えへの写し (blit) が終わるのを待つ** (#341)
-        encoder.barrier(
-            afterQueueStages: [.fragment, .blit], beforeStages: .fragment,
-            visibilityOptions: .device)
-        encoder.setRenderPipelineState(state)
-        encoder.setViewport(
-            MTLViewport(
-                originX: 0, originY: 0, width: Double(carry.width), height: Double(carry.height),
-                znear: 0, zfar: 1))
-        encoder.setArgumentTable(table, stages: [.vertex, .fragment])
-        encoder.drawPrimitives(primitiveType: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        effectChangesKeptEncoded += 1
+        for surface in samples { try encodeChangedPixels(from: before, into: surface, in: commands) }
+        return wroteBack
     }
 
     /// 効果の並びを段に展開し、**積んだ時点の揺らぎの設定を載せる** ([#3569])。

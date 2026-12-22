@@ -216,8 +216,8 @@ struct FrameGrowthTests {
         let target = try RenderTarget(gpu: gpu, width: 32, height: 32)
         let canvas = try Canvas(target: target, gpu: gpu)
 
-        // 1 枚目は作って当たり前。2 枚目からの伸びを見る
-        do {
+        // 2 枚目までは作って当たり前 (描き足すときの絵の写しは、2 度使った面だけが持ち続ける)。その後の伸びを見る
+        for _ in 0..<2 {
             let first = try canvas.createImage(16, 16)
             try canvas.draw { canvas.image(first, 0, 0) }
         }
@@ -269,6 +269,7 @@ struct FrameGrowthTests {
         }
 
         try frame()
+        try frame()
         try gpu.settle()
         let settled = gpu.residencySet.allocationCount
 
@@ -304,6 +305,7 @@ struct FrameGrowthTests {
             try canvas.draw { canvas.shape(shape, 0, 0) }
         }
 
+        try churn()
         try churn()
         try gpu.settle()
         let settled = gpu.residencySet.allocationCount
@@ -347,6 +349,7 @@ struct FrameGrowthTests {
             try canvas.draw { canvas.image(graphics, 0, 0) }
         }
 
+        try churn()
         try churn()
         try gpu.settle()
         let settled = gpu.residencySet.allocationCount

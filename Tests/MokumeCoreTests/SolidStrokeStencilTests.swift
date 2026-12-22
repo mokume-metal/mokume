@@ -182,15 +182,21 @@ struct SolidStrokeStencilTests {
     @Test("描き切りのパスは、色の面と同じ標本の数の memoryless な stencil8 の型板を持つ")
     func passCarriesAMemorylessStencil() throws {
         let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 160, height: 160)
+        // 型板を読み書きするのは三角形の経路だけで、それを含む描き切りは 4x で描く
+        try canvas.target.prepareMultisample(holding: true)
         for pass in [
-            canvas.target.makeRenderPass(clearColor: black),
-            canvas.target.makeRenderPass(clearColor: nil, continuingDepth: true, keepingDepth: true),
+            canvas.target.makeRenderPass(clearColor: black, multisampling: .init()),
+            canvas.target.makeRenderPass(
+                clearColor: nil,
+                multisampling: .init(continuingDepth: true, continuingColor: true, keeping: true)),
         ] {
+            let color = try #require(pass.colorAttachments[0].texture)
             let stencil = try #require(pass.stencilAttachment)
             let texture = try #require(stencil.texture)
             #expect(texture.pixelFormat == .stencil8)
             #expect(texture.storageMode == .memoryless)
-            #expect(texture.sampleCount == canvas.target.texture.sampleCount)
+            #expect(texture.sampleCount == color.sampleCount)
+            #expect(texture.sampleCount == ShapePipeline.multisampleCount)
             #expect(texture.width == canvas.target.texture.width)
             #expect(texture.height == canvas.target.texture.height)
             #expect(stencil.loadAction == .clear)

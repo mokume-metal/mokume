@@ -266,26 +266,6 @@ struct TriangleEdgeAntialiasingTests {
         #expect(differing.isEmpty, "\(differing.count) 画素が違う (最初は \(differing.prefix(3)))")
     }
 
-    /// 標本ごとの色を引き継ぐ面は、フレームの終わりで引き継ぎを切り、分けて描き切らないフレームが 1 つ来たら手放す。
-    @Test("分けて描き切らないフレームは、標本ごとの色を保存する面を持たない")
-    func heldSurfacesAreReleased() throws {
-        let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 64, height: 64)
-        func frame(cutting: Bool) throws {
-            try canvas.draw {
-                canvas.background(0)
-                canvas.triangle(10, 60, 30, 10, 50, 60)
-                if cutting { _ = canvas.get(0, 0) }
-                canvas.triangle(20, 60, 40, 10, 60, 60)
-            }
-        }
-        try frame(cutting: false)
-        #expect(canvas.target.multisample?.heldColor == nil, "分けていないフレームが保存の面を作った")
-        try frame(cutting: true)
-        #expect(canvas.target.multisample?.heldColor != nil)
-        try frame(cutting: false)
-        #expect(canvas.target.multisample?.heldColor == nil, "分けて描き切らないフレームの後も、保存の面を持っている")
-    }
-
     // MARK: - 利用者の断片
 
     /// 断片へ渡す位置は画素の中心で補間する。覆われた標本の重心で補間すると、1 枚の面を分けた三角形の境目で隣の画素との

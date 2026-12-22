@@ -246,26 +246,21 @@ import MokumeDiagnostics
         return pipeline
     }
 
-    /// 三角形の経路を含む描き切りを、標本を増やして描けるか (ADR-0039 決定 3)。描けない GPU では
-    /// どの描き切りも 1 標本で描く。
-    package private(set) lazy var multisamplesTriangles =
-        device.supportsTextureSampleCount(ShapePipeline.multisampleCount)
-
-    /// 4x の描き切りの頭で、正本の写しを全標本へ描き戻すパイプライン (``RenderTarget/drawBackSource``)。
-    /// 出力形式ごとに、初めて描き戻すときに組む。
+    /// 同じ大きさの絵を画素ごとに写すパイプライン (`DrawBack.metal`)。使う組を、初めて使うときに組む。
     private var drawBackStates: [DrawBackKey: any MTLRenderPipelineState] = [:]
 
     private struct DrawBackKey: Hashable {
-        var pixelFormat: MTLPixelFormat
+        var sampleCount: Int
         var onlyChanged: Bool
     }
 
-    /// 描き戻すパイプライン。**まだ組んでいなければここで組む。** 色はそのまま置き、ブレンドは切る。
-    /// `onlyChanged` なら、書き戻しの前後で値の違う画素だけを置く (``Canvas/encodeWrittenPixels(into:in:)``)。
+    /// 1 標本の絵を、`sampleCount` の描く先の同じ画素の全標本へ写すパイプライン。**まだ組んでいなければここで組む。**
+    /// 色はそのまま置き、ブレンドは切る。4x の描き切りの頭で正本を描き戻すのに使う。
+    /// `onlyChanged` なら、書き戻しの前後で値の違う画素だけを置く (``Canvas/encodeChangedPixels(from:into:in:)``)。
     func drawBackState(
-        pixelFormat: MTLPixelFormat, onlyChanged: Bool = false
+        sampleCount: Int, onlyChanged: Bool = false
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
-        let key = DrawBackKey(pixelFormat: pixelFormat, onlyChanged: onlyChanged)
+        let key = DrawBackKey(sampleCount: sampleCount, onlyChanged: onlyChanged)
         if let made = drawBackStates[key] { return made }
         let library = try shaders.drawBackLibrary()
         let vertexFunction = MTL4LibraryFunctionDescriptor()
@@ -275,11 +270,11 @@ import MokumeDiagnostics
         fragmentFunction.name = onlyChanged ? "drawBackChangedFragment" : "drawBackFragment"
         fragmentFunction.library = library
         let descriptor = MTL4RenderPipelineDescriptor()
-        descriptor.label = "mokume.draw-back.x\(ShapePipeline.multisampleCount)"
+        descriptor.label = onlyChanged ? "mokume.draw-back.changed" : "mokume.draw-back"
         descriptor.vertexFunctionDescriptor = vertexFunction
         descriptor.fragmentFunctionDescriptor = fragmentFunction
-        descriptor.rasterSampleCount = ShapePipeline.multisampleCount
-        descriptor.colorAttachments[0]!.pixelFormat = pixelFormat
+        descriptor.rasterSampleCount = sampleCount
+        descriptor.colorAttachments[0]!.pixelFormat = RenderTarget.pixelFormat
         let compiler = try shaders.compiler()
         let state: any MTLRenderPipelineState
         do {
@@ -289,6 +284,33 @@ import MokumeDiagnostics
         }
         drawBackStates[key] = state
         return state
+    }
+
+    /// 描き切りをまたいで使う面を持ったまま、フレームを終えた描画先 (``RenderTarget/settleReusedSurfaces()``)。
+    /// 弱く持つ — 面は描画先の寿命に従う。
+    private var targetsKeepingSurfaces: [WeakTarget] = []
+
+    private struct WeakTarget { weak var target: RenderTarget? }
+
+    /// `target` が、描き切りをまたいで使う面を持ったままフレームを終えた。
+    func noteKeepsReusedSurfaces(_ target: RenderTarget) {
+        guard !targetsKeepingSurfaces.contains(where: { $0.target === target }) else { return }
+        targetsKeepingSurfaces.append(WeakTarget(target: target))
+    }
+
+    /// スケッチの次のフレームの頭で呼ぶ。自分のフレームが来なくなった描画先に、持っている面を手放させる。
+    func sweepReusedSurfaces() { forEachTargetKeepingSurfaces { $0.noteSketchFrame() } }
+
+    /// スケッチが描かない回に呼ぶ。次のフレームがいつ来るか分からないので、持っている面をすぐ手放させる。
+    func releaseReusedSurfaces() { forEachTargetKeepingSurfaces { $0.releaseReusedSurfaces() } }
+
+    private func forEachTargetKeepingSurfaces(_ body: (RenderTarget) -> Void) {
+        guard !targetsKeepingSurfaces.isEmpty else { return }
+        targetsKeepingSurfaces.removeAll { entry in
+            guard let target = entry.target else { return true }
+            body(target)
+            return !target.keepsReusedSurfaces
+        }
     }
 
     /// 利用者の断片 (``Shader``・``EffectShader``・``Computation``) の保存を、裏で組むか ([#2365])。
@@ -1002,7 +1024,7 @@ import MokumeDiagnostics
     ///
     /// 常駐の集合は memoryless の面を受け付けず、Metal の検証層が表明で止める (`residency sets do not
     /// support memoryless resources`・[#3574])。置き場を持たないので、常駐させる中身も、外す番 (``retire(_:)``)
-    /// も無い。パスの添え付けとしてだけ使う (描く先の型板 ``RenderTarget/stencilTexture``)。
+    /// も無い。パスの添え付けとしてだけ使う (4x の描き切りの面 ``RenderTarget/MultisampleSurfaces``)。
     ///
     /// [#3574]: https://github.com/mokume-metal/mokume/issues/3574
     func makeMemorylessTexture(descriptor: MTLTextureDescriptor) throws(RenderFailure) -> any MTLTexture {

@@ -313,18 +313,10 @@ extension CanvasTests {
                 // 途中の描き切りと塗り直しは、溜めたものを捨てるので先に通す
                 ("passesThisFrame", head, all, { c, _ in c.loadPixels() }),
                 ("hasLoadedPixels", head, all, { c, _ in c.loadPixels() }),
-                // 奥行きを残した描き切りが何かを描くと立つ。**フレームの頭では戻さない** — 止まっている間や
-                // `setup()` で描き切った奥行きを、次のフレームの最初の描き切りが受け取る (#1888)
-                ("depthIsHeld", end, all, { c, _ in
-                    c.rect(10, 10, 4, 4)
-                    c.loadPixels()
-                }),
-                // 三角形の経路を含む描き切りは 4x で描き、奥行きと標本ごとの色を次の描き切りへ残す (ADR-0039 決定 3)
-                ("multisampleDepthIsHeld", end, all, { c, _ in
-                    c.triangle(10, 10, 14, 10, 10, 14)
-                    c.loadPixels()
-                }),
-                ("target.multisample.heldColorIsCurrent", end, all, { c, _ in
+                // 三角形の経路を含む描き切りは 4x で描き、奥行きと標本ごとの色を次の描き切りへ残す (ADR-0039 決定 3)。
+                // **フレームの頭では戻さない** — 止まっている間や `setup()` で描き切った奥行きを、次のフレームの最初の
+                // 描き切りが受け取る (#1888)
+                ("target.heldContents", end, all, { c, _ in
                     c.triangle(10, 10, 14, 10, 10, 14)
                     c.loadPixels()
                 }),
@@ -518,10 +510,7 @@ extension CanvasTests {
                 "target.pixelMirror.hasPendingWrites": {
                     String(describing: $0.target.pixelMirror?.hasPendingWrites ?? false)
                 },
-                // 4x の面がまだ無いのは、引き継ぐ色が無いのと同じ
-                "target.multisample.heldColorIsCurrent": {
-                    String(describing: $0.target.multisample?.heldColorIsCurrent ?? false)
-                },
+                "target.heldContents": { String(describing: $0.target.heldContents) },
             ]
         }
 
@@ -537,10 +526,14 @@ extension CanvasTests {
                 "texture": "色の面。作ったときに決まり、効果を通すフレームの終わりと次のフレームの頭で効果の控えと取り替わる (フレームの外へ持ち越す・#2388)",
                 "exchangePartner": "面を取り替える相手 (効果の控え) の持ち主。初めて取り替えたときに結び、面と同じだけ生きる。面を溜める側が描き場所だけを抱えても、相手の面が先に常駐から外れないため (#2388)",
                 "texturesReplaced": "打ち切られた投入の取り消しで面の中身が変わったと名乗った回数 (作ってから通算)。止まっている間にウィンドウと出口へ出し直すかを決める内容の変更番号の一部で、増える一方 (#2388)",
-                "depthTexture": construction, "gpu": construction,
-                "stencilTexture": "型板の面 (memoryless)。作ったときに決まり、中身はパスごとに 0 から始めて捨てる (ADR-0046・#3574)",
-                "multisample": "三角形の経路を描く 4x の面。初めて 4x で描くときに作って使い回す。標本ごとの色を引き継ぐ印 (heldColorIsCurrent) だけがフレームに属し、上の表が見る",
+                "gpu": construction,
+                "multisample": "三角形の経路を描く 4x の面。初めて 4x で描くときに作って使い回す。引き継ぐ中身を持っているかの印は heldContents が持つ",
                 "multisampleSurfacesMade": count, "heldMultisampleDepthsMade": count, "multisampledPassesMade": count,
+                "multisampleCarryDepthsMade": count, "pictureCopiesMade": count,
+                "pictureCopy": "描く先か控えの絵の写し。中身は積んだコマンドの中だけで使い、面を次のフレームへ持つかは settleReusedSurfaces() が決める",
+                "heldReuse": "引き継ぐ面を次のフレームへ持つかの見込み。使ったフレームからの数で、フレームを越える",
+                "copyReuse": "heldReuse と同じ (絵の写し)",
+                "sketchFramesSinceSettled": "この面が最後にフレームを終えてから始まったスケッチのフレームの数。フレームの終わりで 0 へ戻る",
                 "drawer": "この面を出す先に持つ描き場所 (弱く持つ)。組み立ての最後に 1 度だけ書く",
                 "brightness": "明るさを画面へ写す段の設定。画面の性質なのでフレームを越える",
                 "encodedStorage": resource, "spareEncodedStorage": resource, "displayStorage": resource,

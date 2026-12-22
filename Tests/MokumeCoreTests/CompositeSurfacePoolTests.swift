@@ -410,12 +410,13 @@ struct CompositeSurfacePoolTests {
         graphics.endDraw()
         #expect(main.compositeSurfaces.free.count == 2, "描き場所が閉じたら空きへ戻る")
         // 描き場所の絵は持ち主の次のフレームに属するので、そのフレームでは持つ
-        try main.draw { main.image(graphics, 0, 0) }
+        // (塗り直すのは、描き足す絵の写しを本体に作らせず、減る量を中間面だけにするため)
+        try main.draw { main.background(0); main.image(graphics, 0, 0) }
         #expect(main.compositeSurfaces.entries.count == 2)
         let watched = Self.watch(main.compositeSurfaces)
         let held = main.compositeSurfaces.heldBytes
         let before = try resident()
-        try main.draw { main.image(graphics, 0, 0) }
+        try main.draw { main.background(0); main.image(graphics, 0, 0) }
         #expect(main.compositeSurfaces.entries.isEmpty, "使われないまま持ち主のフレームを過ぎた面を持ち続けた")
         try expectFreed(watched, held: held, residentBefore: before)
     }

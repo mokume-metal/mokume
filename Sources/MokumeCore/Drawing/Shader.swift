@@ -88,14 +88,11 @@ public final class Shader {
     /// この断片の版)。
     /// 断片は ``solidStates`` と同じで、3 組は**揃って**差し替わる (``reload()``)。
     private(set) var unitShapeStates: ShapePipeline.BlendStates
-    /// いまの断片のライブラリ。立体の線の消し描き (``strokeEraseState(sampleCount:)``) を、同じ断片で組むために持つ。
+    /// いまの断片のライブラリ。立体の線の消し描き (``strokeEraseState()``) を、同じ断片で組むために持つ。
     /// 3 組と揃って差し替わる (``reload()``)。
     private var library: any MTLLibrary
-    /// 組んだ消し描きのパイプラインと、組んだときのライブラリ (``strokeEraseState(sampleCount:)``)。標本の数ごとに持つ。
-    private var strokeErase: [Int: (library: ObjectIdentifier, state: any MTLRenderPipelineState)] = [:]
-    /// 標本の数が 1 でない 3 組 (ADR-0039 決定 3)。**使う描き切りの頭で種類ごとに初めて組み**
-    /// (``prepareStates(_:sampleCount:)``)、ライブラリが差し替わったら捨てて組み直す (``reload()``)。
-    private var multisampledStates: [ShapePipeline.Family: ShapePipeline.BlendStates] = [:]
+    /// 組んだ消し描きのパイプラインと、組んだときのライブラリ (``strokeEraseState()``)。
+    private var strokeErase: (library: ObjectIdentifier, state: any MTLRenderPipelineState)?
 
     private let pipeline: ShapePipeline
     private let gpu: RenderDevice
@@ -255,69 +252,32 @@ public final class Shader {
                 // 反証 2・``RenderDevice/holdUntilSubmittedWorkFinishes(_:)``)。列が抱えるのは塗り
                 // そのもので、前のフレームが組んだ状態は誰も抱えていない
                 gpu.holdUntilSubmittedWorkFinishes(
-                    states.all + solidStates.all + unitShapeStates.all
-                        + multisampledStates.values.flatMap(\.all))
-                // 標本の数が 1 でない組は、次に使う描き切りが新しいライブラリで組む
-                multisampledStates = [:]
+                    states.all + solidStates.all + unitShapeStates.all)
                 states = ShapePipeline.BlendStates(rebuilt.flat)
                 solidStates = ShapePipeline.BlendStates(rebuilt.solid)
                 unitShapeStates = ShapePipeline.BlendStates(rebuilt.unitShape)
-                // 消し描きは、次に要るフレームが新しいライブラリで組み直す (``strokeEraseState(sampleCount:)``)
+                // 消し描きは、次に要るフレームが新しいライブラリで組み直す (``strokeEraseState()``)
                 library = rebuilt.library
             })
     }
 
     /// 立体の線の印を消し描きするパイプライン ([ADR-0046])。**この断片で組む** — 印は列の組 (この
     /// `paint()`) で描くので、`discard_fragment()` で捨てる画素も印と揃う
-    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:sampleCount:)``)。
+    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:)``)。
     ///
     /// 1 回だけ混ぜる線の区間を描くフレームで初めて組み、ライブラリが差し替わるまで使い回す
     /// (起動の時間を戻さない・#3114)。
     ///
     /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
-    func strokeEraseState(sampleCount: Int = 1) throws(RenderFailure) -> any MTLRenderPipelineState {
+    func strokeEraseState() throws(RenderFailure) -> any MTLRenderPipelineState {
         let current = ObjectIdentifier(library)
-        if let built = strokeErase[sampleCount], built.library == current { return built.state }
+        if let strokeErase, strokeErase.library == current { return strokeErase.state }
         let state = try pipeline.makeStrokeEraseState(
-            fragmentLibrary: library, label: "mokume.shader.\(name).stroke-erase", sampleCount: sampleCount)
+            fragmentLibrary: library, label: "mokume.shader.\(name).stroke-erase")
         // 前のライブラリの消し描きは、投入済みのフレームが終わるまで抱える (``reload()`` の 3 組と同じ)
-        if let built = strokeErase[sampleCount] { gpu.holdUntilSubmittedWorkFinishes([built.state]) }
-        strokeErase[sampleCount] = (current, state)
+        if let strokeErase { gpu.holdUntilSubmittedWorkFinishes([strokeErase.state]) }
+        strokeErase = (current, state)
         return state
-    }
-
-    /// その種類・その標本の数で描く 3 本。1 標本でない組は ``prepareStates(_:sampleCount:)`` で組み済みのもの。
-    /// 立体の線の骨 (``ShapePipeline/Family/solidStroke``) は利用者の断片で塗らないので持たない。
-    func states(_ family: ShapePipeline.Family, sampleCount: Int) -> ShapePipeline.BlendStates {
-        guard sampleCount > 1 else {
-            switch family {
-            case .flat: return states
-            case .solid: return solidStates
-            case .unitShape: return unitShapeStates
-            case .solidStroke: preconditionFailure("a user shader does not paint solid stroke bones")
-            }
-        }
-        guard let built = multisampledStates[family] else {
-            preconditionFailure("the \(family) pipelines of shader \(name) were not prepared before encoding")
-        }
-        return built
-    }
-
-    /// 積む列が使う種類の組を、積む前に組み済みにする。1 標本の組は読み込みで組んであるので何もしない。
-    func prepareStates(_ families: some Sequence<ShapePipeline.Family>, sampleCount: Int) throws(RenderFailure) {
-        guard sampleCount > 1 else { return }
-        for family in families where multisampledStates[family] == nil {
-            var label = "mokume.shader.\(name)"
-            switch family {
-            case .flat: break
-            case .solid: label += ".solid"
-            case .unitShape: label += ".unit-shape"
-            case .solidStroke: preconditionFailure("a user shader does not paint solid stroke bones")
-            }
-            multisampledStates[family] = try pipeline.makeStates(
-                fragmentLibrary: library, label: label, vertexFunctionName: family.vertexFunctionName,
-                sampleCount: sampleCount)
-        }
     }
 
     /// 組み直した平面・立体・単位の形の 3 本ずつ。

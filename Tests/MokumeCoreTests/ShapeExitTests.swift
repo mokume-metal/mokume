@@ -268,7 +268,7 @@ enum ShapeExit {
             "effectShaders": "この面が作った効果 (弱く持つ)。観測へ失敗を載せる",
             "computations": "この面が作った計算 (弱く持つ)。観測へ失敗を載せる",
             "warnings": "言った注意の控え。組み立ての中で言った注意も残す",
-            "passesThisFrame": flush, "depthIsHeld": flush, "multisampleDepthIsHeld": flush, "pixelLoadFailed": flush,
+            "passesThisFrame": flush, "pixelLoadFailed": flush,
             "pixelWriteGateMade": "ウィンドウへ渡す問い合わせ。面を弱く持つだけで状態を抱えない (#2369)",
             "carriesPictureBeforeEffects": flush, "targetChangedSinceUpscale": flush,
             "placingCatchUpDeferred": flush,

@@ -219,76 +219,12 @@ final class ShapePipeline {
     let solidStrokeStates: BlendStates
     let solidStrokeShadowState: any MTLRenderPipelineState
 
-    /// 三角形の経路を含む描き切りの標本の数 (ADR-0039 決定 3)。この世代の GPU は 8 を持たない。
+    /// 三角形の経路を含む描き切りの標本の数 (ADR-0039 決定 3)。**4 は Metal のどの機種でも使える**
+    /// (`supportsTextureSampleCount(_:)` の説明の表)。8 は一部の機種だけが持つ。
+    ///
+    /// 三角形の経路 (平面・立体・単位の形・立体の線・断片・型板) のパイプラインは、どれもこの数だけで組む。1 標本で
+    /// 描くのは数式の図形だけの描き切りで、その組だけが数を選ぶ (``FormKey/sampleCount``)。
     static let multisampleCount = 4
-
-    /// 混ぜ方ごとの 3 本の組 (``BlendStates``) の種類。頂点の落とし方で分かれる。
-    enum Family: Hashable, Sendable, CaseIterable {
-        /// 平面 (``states``)。
-        case flat
-        /// 立体 (``solidStates``)。
-        case solid
-        /// 単位の形 (``unitShapeStates``)。
-        case unitShape
-        /// 立体の線の骨 (``solidStrokeStates``)。
-        case solidStroke
-
-        /// 頂点を落とす関数の名前。
-        var vertexFunctionName: String {
-            switch self {
-            case .flat: ShapePipeline.flatVertexFunctionName
-            case .solid: ShapePipeline.solidVertexFunctionName
-            case .unitShape: ShapePipeline.unitShapeVertexFunctionName
-            case .solidStroke: ShapePipeline.solidStrokeVertexFunctionName
-            }
-        }
-
-        /// 組の名札。
-        var label: String {
-            switch self {
-            case .flat: "mokume.shapes"
-            case .solid: "mokume.solids"
-            case .unitShape: "mokume.unit-shapes"
-            case .solidStroke: "mokume.solid-strokes"
-            }
-        }
-    }
-
-    /// 標本の数が 1 でない組。**使う描き切りの頭で、種類ごとに初めて組む** (``prepareStates(_:sampleCount:)``)。
-    /// 1 標本の組は起動で組み、ここには置かない。
-    private let multisampledStates = Mutex<[Family: BlendStates]>([:])
-
-    /// その種類・その標本の数で描く 3 本。1 標本でない組は ``prepareStates(_:sampleCount:)`` で組み済みのもの。
-    func states(_ family: Family, sampleCount: Int) -> BlendStates {
-        guard sampleCount > 1 else {
-            switch family {
-            case .flat: return states
-            case .solid: return solidStates
-            case .unitShape: return unitShapeStates
-            case .solidStroke: return solidStrokeStates
-            }
-        }
-        guard let built = multisampledStates.withLock({ $0[family] }) else {
-            preconditionFailure("the \(family) pipelines for \(sampleCount) samples were not prepared before encoding")
-        }
-        return built
-    }
-
-    /// 積む列が使う種類の組を、積む前に組み済みにする。1 標本の組は起動で組んであるので何もしない。
-    func prepareStates(_ families: some Sequence<Family>, sampleCount: Int) throws(RenderFailure) {
-        guard sampleCount > 1 else { return }
-        precondition(sampleCount == Self.multisampleCount, "only \(Self.multisampleCount) samples are kept")
-        for family in families where multisampledStates.withLock({ $0[family] }) == nil {
-            let built = try Self.makeBlendStates(
-                compiler: compiler, vertexLibrary: vertexLibrary(for: family.vertexFunctionName),
-                fragmentLibrary: vertexLibrary, pixelFormat: pixelFormat, label: family.label,
-                vertexFunctionName: family.vertexFunctionName, sampleCount: sampleCount)
-            multisampledStates.withLock { $0[family] = $0[family] ?? built }
-        }
-    }
-
-    /// 組み済みの、1 標本でない組の種類の数 (検査用)。
-    var builtMultisampledFamilyCount: Int { multisampledStates.withLock { $0.count } }
 
     /// 光から見た奥行きを焼き付けるパイプライン。**頂点だけで、断片を持たない。**
     ///
@@ -349,18 +285,12 @@ final class ShapePipeline {
 
     /// ``solidVariantPipelines`` の中身。
     struct SolidVariantPipelines {
-        var built: [SampledKey: any MTLRenderPipelineState] = [:]
+        var built: [SolidVariantKey: any MTLRenderPipelineState] = [:]
         /// 組めなかった鍵と、その失敗。毎フレーム組み直さない。失敗まで持つのは、控えがデバイスで共有なので、
         /// 組もうとしなかった 2 つ目以降のキャンバスにも「組めていない」と言わせるため。
-        var failed: [SampledKey: RenderFailure] = [:]
+        var failed: [SolidVariantKey: RenderFailure] = [:]
         /// 検査が組む失敗を差し込む口 (``failBuildingSolidVariantsForTesting(_:)``)。製品では常に `nil`。
         var failureForTesting: RenderFailure?
-
-        /// 控えの鍵。同じ鍵を標本の数ごとに組む (ADR-0039 決定 3)。
-        struct SampledKey: Hashable {
-            let key: SolidVariantKey
-            let sampleCount: Int
-        }
     }
 
     /// 特化した立体の塗りのパイプライン 1 本の鍵。
@@ -381,13 +311,12 @@ final class ShapePipeline {
     /// **投げない。** 組めなかった鍵は返す辞書に載せず (``SolidVariantPreparation/failure`` に最初の失敗を持たせる)、
     /// 描く側が既定の組へ戻る — 特化は速さだけを変えるので、組めないことでフレームを落とさない。
     /// **組むときは錠を持たない** (コンパイルの間、ほかの読み手を止めない)。
-    func prepareSolidVariants(_ keys: [SolidVariantKey], sampleCount: Int = 1) -> SolidVariantPreparation {
+    func prepareSolidVariants(_ keys: [SolidVariantKey]) -> SolidVariantPreparation {
         var preparation = SolidVariantPreparation()
         for key in keys where preparation.states[key] == nil {
-            let sampled = SolidVariantPipelines.SampledKey(key: key, sampleCount: sampleCount)
             let lookup = solidVariantPipelines.withLock { pipelines -> SolidVariantLookup in
-                if let state = pipelines.built[sampled] { return .built(state) }
-                if let failure = pipelines.failed[sampled] { return .failed(failure) }
+                if let state = pipelines.built[key] { return .built(state) }
+                if let failure = pipelines.failed[key] { return .failed(failure) }
                 return .missing(pipelines.failureForTesting)
             }
             switch lookup {
@@ -402,16 +331,15 @@ final class ShapePipeline {
                     if let injected { throw injected }
                     let state = try Self.makeSolidVariantState(
                         compiler: compiler, vertexLibrary: vertexLibrary,
-                        unitShapeLibrary: unitShapeLibrary, pixelFormat: pixelFormat, key: key,
-                        sampleCount: sampleCount)
+                        unitShapeLibrary: unitShapeLibrary, pixelFormat: pixelFormat, key: key)
                     // 同時に組んだ側があれば、先に控えた 1 本を使う
                     preparation.states[key] = solidVariantPipelines.withLock { pipelines in
-                        if let existing = pipelines.built[sampled] { return existing }
-                        pipelines.built[sampled] = state
+                        if let existing = pipelines.built[key] { return existing }
+                        pipelines.built[key] = state
                         return state
                     }
                 } catch {
-                    solidVariantPipelines.withLock { $0.failed[sampled] = error }
+                    solidVariantPipelines.withLock { $0.failed[key] = error }
                     preparation.failure = preparation.failure ?? error
                 }
             }
@@ -419,14 +347,14 @@ final class ShapePipeline {
         return preparation
     }
 
-    /// ``prepareSolidVariants(_:sampleCount:)`` が控えを引いた結果。
+    /// ``prepareSolidVariants(_:)`` が控えを引いた結果。
     private enum SolidVariantLookup {
         case built(any MTLRenderPipelineState)
         case failed(RenderFailure)
         case missing(RenderFailure?)
     }
 
-    /// ``prepareSolidVariants(_:sampleCount:)`` の答え。
+    /// ``prepareSolidVariants(_:)`` の答え。
     struct SolidVariantPreparation {
         /// 組み済みの鍵と、その 1 本。
         var states: [SolidVariantKey: any MTLRenderPipelineState] = [:]
@@ -448,7 +376,7 @@ final class ShapePipeline {
     struct FormKey: Hashable, Sendable {
         let flags: UInt32
         let column: BlendStates.Column
-        /// 標本の数。三角形の経路を含む描き切りでは ``multisampleCount`` (ADR-0039 決定 3)。
+        /// 描くパスの標本の数。数式の図形だけの描き切りは 1、三角形の経路と混ざる描き切りは ``multisampleCount``。
         var sampleCount = 1
     }
 
@@ -512,8 +440,8 @@ final class ShapePipeline {
         for use in uses { _ = try formState(for: use.flags, mode: use.mode, sampleCount: sampleCount) }
     }
 
-    /// いまの組み済みの本数 (検査用)。1 標本の組だけを数える。
-    var builtFormStateCount: Int { formPipelines.withLock { $0.keys.count { $0.sampleCount == 1 } } }
+    /// いまの組み済みの本数 (検査用)。
+    var builtFormStateCount: Int { formPipelines.withLock { $0.count } }
 
     /// 平面の奥行きの扱い — **常に通し、書かない**。
     ///
@@ -562,7 +490,7 @@ final class ShapePipeline {
 
     /// 印を付けた区間の**消し描き**の扱い — 同じ区間をもう 1 度描き、線のビットを 0 へ戻す ([ADR-0046])。
     ///
-    /// 色は書かない (``strokeEraseState(vertexFunctionName:sampleCount:)``)。**奥行きは書く** — 印では、奥の稜を先に積んだ交点で手前の稜が
+    /// 色は書かない (``strokeEraseState(vertexFunctionName:)``)。**奥行きは書く** — 印では、奥の稜を先に積んだ交点で手前の稜が
     /// 型板で落ちて奥行きを書かないので、交点に奥の稜の奥行きが残る。消し描きが手前の稜の奥行きを書き直さ
     /// ないと、後に置いた形がそこだけ手前の稜を突き抜ける ([#2183])。奥行きで落ちた画素も型板は戻す
     /// (`depthFailureOperation`)。
@@ -597,7 +525,7 @@ final class ShapePipeline {
     /// 形の切り抜きの段を**足す**扱い ([#2431])。下位 7 ビットが参照値 (1 つ外の段数) と等しい画素だけを 1 増やす。
     /// 1 つの段の中で三角形が重なっても、2 枚目は増えた画素で落ちるので**段の中は和**になり、外の段の外の画素は
     /// 通らないので**外の段とは交わり**になる。奥行きは比べずに通し、書かない。色は書かない
-    /// (``clipLayerState(sampleCount:)``)。上の 1 ビット (線の印) は読みも書きもしない。
+    /// (``clipLayerState()``)。上の 1 ビット (線の印) は読みも書きもしない。
     ///
     /// [#2431]: https://github.com/mokume-metal/mokume/issues/2431
     let clipLayerAddDepthState: (any MTLDepthStencilState)?
@@ -622,17 +550,11 @@ final class ShapePipeline {
     static let clipStencilBits: UInt32 = 0x7F
 
     /// 形の切り抜きの層を型板へ描く組 ([#2431])。**層を描くフレームの頭で初めて組み、控えて使い回す。**
-    private let clipLayerPipelines = Mutex<[Int: any MTLRenderPipelineState]>([:])
+    private let clipLayerPipeline = Mutex<(any MTLRenderPipelineState)?>(nil)
 
     /// 消し描きのパイプライン (頂点関数の名前ごと)。**区間を描くフレームの頭で初めて組み、控えて使い回す**
-    /// (``strokeEraseState(vertexFunctionName:sampleCount:)``・起動の時間を戻さない・#3114)。
-    private let strokeErasePipelines = Mutex<[StrokeEraseKey: any MTLRenderPipelineState]>([:])
-
-    /// ``strokeErasePipelines`` の鍵。
-    private struct StrokeEraseKey: Hashable {
-        let vertexFunctionName: String
-        let sampleCount: Int
-    }
+    /// (``strokeEraseState(vertexFunctionName:)``・起動の時間を戻さない・#3114)。
+    private let strokeErasePipelines = Mutex<[String: any MTLRenderPipelineState]>([:])
 
     private let vertexLibrary: any MTLLibrary
     /// 単位の形の頂点関数だけを持つライブラリ。**Shapes とは別に組む** — 同じライブラリへ足すと、
@@ -816,16 +738,15 @@ final class ShapePipeline {
     /// (書くマスクを空に)。Shapes に断片を足さないので、既存の頂点関数の組み上がり方は動かない (#1796)。
     ///
     /// [#2431]: https://github.com/mokume-metal/mokume/issues/2431
-    func clipLayerState(sampleCount: Int = 1) throws(RenderFailure) -> any MTLRenderPipelineState {
-        try clipLayerPipelines.withLock { (built) throws(RenderFailure) in
-            if let state = built[sampleCount] { return state }
-            var plan = StatePlan(
+    func clipLayerState() throws(RenderFailure) -> any MTLRenderPipelineState {
+        try clipLayerPipeline.withLock { (built) throws(RenderFailure) in
+            if let built { return built }
+            let state = try StatePlan(
                 label: "mokume.stencil.clip-layer", vertexFunctionName: Self.flatVertexFunctionName,
-                fragmentFunctionName: nil, specialization: [], sourceOver: false, pixelFormat: pixelFormat)
-            plan.sampleCount = sampleCount
-            let state = try plan.makeNow(
-                compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
-            built[sampleCount] = state
+                fragmentFunctionName: nil, specialization: [], sourceOver: false, pixelFormat: pixelFormat,
+                sampleCount: Self.multisampleCount
+            ).makeNow(compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
+            built = state
             return state
         }
     }
@@ -839,19 +760,18 @@ final class ShapePipeline {
     /// 断片は捨てない直の断片で、色は書かない (書くマスクを空に)。
     ///
     /// 利用者の断片 (``Shader``) の列の消し描きは、ここではなく断片ごとに組む
-    /// (``makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:sampleCount:)``・``Shader/strokeEraseState(sampleCount:)``)。
+    /// (``makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:)``・``Shader/strokeEraseState()``)。
     ///
     /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
     func strokeEraseState(
-        vertexFunctionName: String = ShapePipeline.solidVertexFunctionName, sampleCount: Int = 1
+        vertexFunctionName: String = ShapePipeline.solidVertexFunctionName
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
-        let key = StrokeEraseKey(vertexFunctionName: vertexFunctionName, sampleCount: sampleCount)
-        return try strokeErasePipelines.withLock { (built) throws(RenderFailure) in
-            if let state = built[key] { return state }
+        try strokeErasePipelines.withLock { (built) throws(RenderFailure) in
+            if let state = built[vertexFunctionName] { return state }
             let state = try makeStrokeEraseState(
                 fragmentLibrary: vertexLibrary, label: "mokume.stencil.stroke-erase",
-                vertexFunctionName: vertexFunctionName, sampleCount: sampleCount)
-            built[key] = state
+                vertexFunctionName: vertexFunctionName)
+            built[vertexFunctionName] = state
             return state
         }
     }
@@ -869,14 +789,13 @@ final class ShapePipeline {
     /// [#3577]: https://github.com/mokume-metal/mokume/issues/3577
     func makeStrokeEraseState(
         fragmentLibrary: any MTLLibrary, label: String,
-        vertexFunctionName: String = ShapePipeline.solidVertexFunctionName, sampleCount: Int = 1
+        vertexFunctionName: String = ShapePipeline.solidVertexFunctionName
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
         var plan = Self.plan(
             label: label, vertexFunctionName: vertexFunctionName,
             fragmentFunctionName: Self.flatDirectFragmentFunctionName, sourceOver: false,
             formFlags: nil, unlit: true, pixelFormat: pixelFormat)
         plan.writesColor = false
-        plan.sampleCount = sampleCount
         return try plan.makeNow(
             compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: fragmentLibrary)
     }
@@ -929,16 +848,15 @@ final class ShapePipeline {
     /// 側でも保つ。
     func makeStates(
         fragmentLibrary: any MTLLibrary, label: String,
-        vertexFunctionName: String = ShapePipeline.flatVertexFunctionName, sampleCount: Int = 1
+        vertexFunctionName: String = ShapePipeline.flatVertexFunctionName
     ) throws(RenderFailure) -> BlendStates {
         try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: vertexLibrary(for: vertexFunctionName),
             fragmentLibrary: fragmentLibrary,
-            pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
-            sampleCount: sampleCount)
+            pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName)
     }
 
-    /// ``makeStates(fragmentLibrary:label:vertexFunctionName:sampleCount:)`` を、断片のライブラリが出来る前に
+    /// ``makeStates(fragmentLibrary:label:vertexFunctionName:)`` を、断片のライブラリが出来る前に
     /// 用意する。裏で組む経路 (``ShaderBox``・[#2365]) が使い、組み方は同じ 3 本である。
     ///
     /// [#2365]: https://github.com/mokume-metal/mokume/issues/2365
@@ -967,7 +885,7 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil, sampleCount: Int = 1
+        formFlags: UInt32? = nil
     ) throws(RenderFailure) -> BlendStates {
         let built = try StatesJob(
             compiler: compiler, vertexLibrary: vertexLibrary,
@@ -975,8 +893,7 @@ final class ShapePipeline {
                 pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName,
                 blendFragmentFunctionName: blendFragmentFunctionName,
-                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags,
-                sampleCount: sampleCount)
+                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags)
         ).makeNow(fragmentLibrary: fragmentLibrary)
         return BlendStates(built)
     }
@@ -1006,13 +923,13 @@ final class ShapePipeline {
     /// [#2366]: https://github.com/mokume-metal/mokume/issues/2366
     private static func makeSolidVariantState(
         compiler: any MTL4Compiler, vertexLibrary: any MTLLibrary, unitShapeLibrary: any MTLLibrary,
-        pixelFormat: MTLPixelFormat, key: SolidVariantKey, sampleCount: Int
+        pixelFormat: MTLPixelFormat, key: SolidVariantKey
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
         let vertexFunctionName =
             key.isUnitShape ? unitShapeVertexFunctionName : solidVertexFunctionName
         var label = key.isUnitShape ? "mokume.unit-shapes" : "mokume.solids"
         if key.unlit { label += ".unlit" }
-        var plan: StatePlan
+        let plan: StatePlan
         if key.opaque {
             plan = Self.plan(
                 label: label + ".opaque", vertexFunctionName: vertexFunctionName,
@@ -1023,7 +940,6 @@ final class ShapePipeline {
                 pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
                 unlit: key.unlit)[key.column.planIndex]
         }
-        plan.sampleCount = sampleCount
         // 頂点関数は単位の形だけ別のライブラリにあり、断片はどちらも Shapes にある
         return try plan.makeNow(
             compiler: compiler, vertexLibrary: key.isUnitShape ? unitShapeLibrary : vertexLibrary,
@@ -1036,26 +952,22 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int = 1
+        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int = ShapePipeline.multisampleCount
     ) -> [StatePlan] {
         [
             plan(
                 label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
             plan(
                 label: "\(label).blend", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: blendFragmentFunctionName, sourceOver: true,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
             plan(
                 label: "\(label).replace", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: replaceFragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
-        ].map { plan in
-            var plan = plan
-            plan.sampleCount = sampleCount
-            return plan
-        }
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
+        ]
     }
 
     /// 塗りの有無を渡す function constant の番号 (シェーダ側の `kFormHasFill`)。
@@ -1205,10 +1117,10 @@ final class ShapePipeline {
         let specialization: [BoolConstant]
         let sourceOver: Bool
         let pixelFormat: MTLPixelFormat
-        /// 色を書くか。書かない組 (線の印の消し描き・``ShapePipeline/strokeEraseState(vertexFunctionName:sampleCount:)``) は書くマスクを空にする。
+        /// 描くパスの標本の数。
+        let sampleCount: Int
+        /// 色を書くか。書かない組 (線の印の消し描き・``ShapePipeline/strokeEraseState(vertexFunctionName:)``) は書くマスクを空にする。
         var writesColor = true
-        /// 標本の数。三角形の経路を含む描き切りのパスは ``ShapePipeline/multisampleCount``、ほかは 1。
-        var sampleCount = 1
 
         func descriptor(
             vertexLibrary: any MTLLibrary, fragmentLibrary: any MTLLibrary
@@ -1218,9 +1130,9 @@ final class ShapePipeline {
             vertexFunction.library = vertexLibrary
 
             let descriptor = MTL4RenderPipelineDescriptor()
-            descriptor.label = sampleCount > 1 ? "\(label).x\(sampleCount)" : label
+            descriptor.label = label
             descriptor.vertexFunctionDescriptor = vertexFunction
-            if sampleCount > 1 { descriptor.rasterSampleCount = sampleCount }
+            descriptor.rasterSampleCount = sampleCount
             guard let fragmentFunctionName else {
                 descriptor.fragmentFunctionDescriptor = nil
                 // 色の面を持つパスで型板だけを書く組 (形の切り抜きの層・#2431) は、面の形式を宣言して書かない。
@@ -1330,7 +1242,8 @@ final class ShapePipeline {
 
     private static func plan(
         label: String, vertexFunctionName: String, fragmentFunctionName: String,
-        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat
+        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat,
+        sampleCount: Int = ShapePipeline.multisampleCount
     ) -> StatePlan {
         StatePlan(
             label: label, vertexFunctionName: vertexFunctionName,
@@ -1338,7 +1251,7 @@ final class ShapePipeline {
             specialization: specializationValues(
                 fragmentConstants(
                     vertexFunctionName: vertexFunctionName, formFlags: formFlags, unlit: unlit)),
-            sourceOver: sourceOver, pixelFormat: pixelFormat)
+            sourceOver: sourceOver, pixelFormat: pixelFormat, sampleCount: sampleCount)
     }
 
 
@@ -1352,7 +1265,7 @@ final class ShapePipeline {
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
         try StatePlan(
             label: label, vertexFunctionName: vertexFunctionName, fragmentFunctionName: nil,
-            specialization: [], sourceOver: false, pixelFormat: .invalid
+            specialization: [], sourceOver: false, pixelFormat: .invalid, sampleCount: 1
         ).makeNow(compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
     }
 }

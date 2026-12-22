@@ -25,14 +25,20 @@ fragment float4 drawBackFragment(
     return picture.read(uint2(position.xy));
 }
 
-// 標本ごとの色を引き継ぐ面へ、CPU が書いた画素だけを移す。書き戻す前と後で値の違う画素が書いた画素で、
-// 全標本へ書いた値を置く。違わない画素は捨て、前の描き切りの標本ごとの色を残す。
+// CPU が書いた画素だけを、描く先とは別の面へ移す。移す先は、効果を通す前の絵の控え (#1524) と、次の描き切りへ
+// 引き継ぐ標本ごとの色 (ADR-0039 決定 3) である。書き戻す前と後で値の違う画素が書いた画素で、覆う標本すべてへ
+// 書いた値を置く。違わない画素は捨て、移す先の前の内容を残す — 画素の書き込みは値そのものを置く (下地と
+// 混ぜない) ので、値の差がそのまま書いた画素になる。同じ値を書いた画素は、読んで書き戻しただけの画素と見分け
+// られないので、書かなかった扱いになる。
+//
+// **ビットで比べる。** 値で比べると、数でない値は自分とも等しくないので、数でない値の画素がすべて「書いた画素」に
+// なり、効果を通した値が控えへ写る。
 fragment float4 drawBackChangedFragment(
     float4 position [[position]],
     texture2d<float, access::read> before [[texture(0)]],
     texture2d<float, access::read> after [[texture(1)]]) {
     const uint2 pixel = uint2(position.xy);
     const float4 written = after.read(pixel);
-    if (all(written == before.read(pixel))) { discard_fragment(); }
+    if (all(as_type<uint4>(written) == as_type<uint4>(before.read(pixel)))) { discard_fragment(); }
     return written;
 }

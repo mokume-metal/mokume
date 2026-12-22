@@ -236,11 +236,15 @@ struct StoppedSolidDepthTests {
     /// 前のフレームの最後のパスは奥行きを捨てる (`.dontCare`)。捨てた後の中身は決まっていないので、
     /// 読めば何が入っているかは機械による。その読みを決定的にするため、どんな立体も奥行きの比較に
     /// 落ちる値 (0) を入れておく — 読んでいれば、区間で置いた立体は 1 つも描かれない。
-    /// 効果を通す前の絵の控えへ描くパスが始める奥行き (``EffectPipeline/carryDepth()``) にも入れる。
+    ///
+    /// 描き切りをまたいで奥行きを運ぶのは 4x の保存の面だけなので、毒はそこへ入れる。効果を通す前の絵の控えへ描く
+    /// パスが始める奥行き (``RenderTarget/multisampleCarryDepth()``) にも入れる。**面は先に作っておく** — 無いまま
+    /// 走らせると、区間の描き切りが毒の無い新しい面を作る。
     private static func poisonDepth(of canvas: Canvas) throws {
-        var textures = [canvas.target.depthTexture]
+        try canvas.target.prepareMultisample(holding: true)
+        var textures = [try #require(canvas.target.multisample?.heldDepth)]
         if canvas.effectPipelineStorage?.existingCarry != nil {
-            textures.append(try canvas.effectPipeline().carryDepth().texture)
+            textures.append(try canvas.target.multisampleCarryDepth())
         }
         for texture in textures {
             let pass = MTL4RenderPassDescriptor()
@@ -609,8 +613,7 @@ struct StoppedSolidDepthTests {
     /// 奥行きは、フレームの最初のパスで消し、最後のパスで捨てる。書き出すのも読み込むのも、
     /// フレームを何回かに分けて描き切るとき (途中の描き切り) だけである。分けないフレームは
     /// 1 バイトも払わない。止まっている間に読むだけ (`get()`) のコールバックは、溜めたものが無い
-    /// 空の描き切りで画素を映す。それは奥行きを書き出す (直す前から) が、読み込まない — 直す前は、
-    /// 前のフレームが捨てた奥行きを読み込んでいた。次のフレームは分けなければ、消して始める。
+    /// 空の描き切りで画素を映し、奥行きの面を持たない。次のフレームは分けなければ、消して始める。
     @Test("走るフレームと、描き切らせない止まっている間は、奥行きの読み書きを増やさない", arguments: Surface.allCases)
     func runningFramesAndReadOnlyCallbacksPayNoMore(surface: Surface) throws {
         let canvas = try surface.make()
@@ -650,9 +653,9 @@ struct StoppedSolidDepthTests {
         }
         #expect(split == (3, 3), "分けたフレームの読み書きが変わった: \(split)")
 
-        // 止まっている間は読むだけ。書き出すのは空の描き切りが 1 回で、読み込まない
+        // 止まっている間は読むだけ。立体を描かない描き切りは、奥行きに触れない
         let reading = traffic { Self.inTheInterval(canvas) { _ = canvas.get(80, 80) } }
-        #expect(reading == (0, 1), "読むだけの区間の読み書きが変わった: \(reading)")
+        #expect(reading == (0, 0), "読むだけの区間の読み書きが変わった: \(reading)")
         // 次のフレームも分けなければ、消して始めて捨てて終わる
         let next = try traffic { try canvas.draw { canvas.shape(plane, at: [scene.middle]) } }
         #expect(next == (0, 0), "読むだけの区間の後のフレームが奥行きを読み書きした: \(next)")

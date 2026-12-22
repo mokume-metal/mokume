@@ -458,7 +458,7 @@ struct EffectStoppedChangeTests {
         try plain.draw { Self.paper(plain) }
         Self.whileStopped(plain) { plain.set(centre.x, centre.y, Self.red) }
         _ = try Self.secondFrame(plain)
-        #expect((plain.effectPipelineStorage?.picturesBeforeChangeBuilt ?? 0) == 0)
+        #expect(plain.target.pictureCopiesMade == 0)
         #expect(plain.effectChangesKeptEncoded == 0)
         #expect(plain.effectCarryDrawsEncoded == 0)
 
@@ -469,10 +469,10 @@ struct EffectStoppedChangeTests {
             Self.whileStopped(reading) { _ = reading.get(centre.x, centre.y) }
             _ = try Self.secondFrame(reading)
         }
-        #expect(reading.effectPipelineStorage?.picturesBeforeChangeBuilt == 0, "読んだだけで控えを作った")
+        #expect(reading.target.pictureCopiesMade == 0, "読んだだけで控えを作った")
         #expect(reading.effectChangesKeptEncoded == 0, "変えていないのに重ねる段を積んだ")
         #expect(reading.effectCarryDrawsEncoded == 0, "描き切っていないのに効果を通す前の絵へ描いた")
-        #expect(reading.effectPipelineStorage?.carryDepthsBuilt == 0, "描き切っていないのに奥行きを作った")
+        #expect(reading.target.multisampleCarryDepthsMade == 0, "描き切っていないのに奥行きを作った")
     }
 
     /// 完了条件 6 — 変えるたびに控えを作り直さない。長く回しても、置き場の確保が積み上がらない。
@@ -493,22 +493,25 @@ struct EffectStoppedChangeTests {
             }
             _ = try Self.secondFrame(canvas)
         }
+        // 2 度続けて使うまでは、面を次のフレームへ持たない (``RenderTarget/settleReusedSurfaces()``)
         try cycle(0)
+        try cycle(1)
+        let copies = canvas.target.pictureCopiesMade
         let pipeline = try #require(canvas.effectPipelineStorage)
         let tables = pipeline.tablesBuilt
         let buffers = pipeline.buffersBuilt
         let kept = canvas.effectChangesKeptEncoded
         let drawn = canvas.effectCarryDrawsEncoded
-        for index in 1..<60 { try cycle(index) }
+        for index in 2..<61 { try cycle(index) }
 
-        #expect(pipeline.picturesBeforeChangeBuilt == 1, "変える前の絵の控えを作り直した")
-        #expect(pipeline.carryDepthsBuilt == 1, "効果を通す前の絵へ描く奥行きを作り直した")
+        #expect(canvas.target.pictureCopiesMade == copies, "変える前の絵の写しを作り直した")
+        #expect(canvas.target.multisampleCarryDepthsMade == 0, "立体の無い絵が、控えへ描く奥行きを作った")
         #expect(pipeline.carriesBuilt == 1)
         #expect(pipeline.tablesBuilt == tables)
         #expect(pipeline.buffersBuilt == buffers)
-        // 書いたのは毎回なので、写す段も毎回 1 つ。描き切ったのは偶数回だけ (2, 4, … 58 の 29 回)
+        // 書いたのは毎回なので、写す段も毎回 1 つ。描き切ったのは偶数回だけ (2, 4, … 60 の 30 回)
         #expect(canvas.effectChangesKeptEncoded - kept == 59)
-        #expect(canvas.effectCarryDrawsEncoded - drawn == 29)
+        #expect(canvas.effectCarryDrawsEncoded - drawn == 30)
     }
 
     // MARK: - ランタイムを通す

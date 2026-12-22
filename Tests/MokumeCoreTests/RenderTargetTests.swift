@@ -79,7 +79,6 @@ struct RenderTargetTests {
         let target = try RenderTarget(gpu: gpu, width: 8, height: 4)
         #expect(target.texture.storageMode == .private)
         #expect(target.texture.buffer == nil, "描画先が置き場の上に載っている")
-        #expect(target.depthTexture.storageMode == .private)
     }
 
     @Test("描画先は、置き場だけでなくテクスチャも常駐の集合に入る")
@@ -93,9 +92,6 @@ struct RenderTargetTests {
         //
         // [#351]: https://github.com/mokume-metal/mokume/issues/351
         #expect(gpu.residencySet.containsAllocation(target.texture), "描画先のテクスチャが常駐していない")
-        #expect(
-            gpu.residencySet.containsAllocation(target.depthTexture),
-            "奥行きの面が常駐していない")
         _ = try target.readPixels()
         let mirror = try #require(target.pixelMirror)
         #expect(gpu.residencySet.containsAllocation(mirror.storage), "画素の写しが常駐していない")
