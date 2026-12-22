@@ -401,6 +401,29 @@ struct WatchSessionModelTests {
         #expect(outcome == .pass, "\(outcome)")
     }
 
+    /// 世代を読めないソースの版 (世代が `nil`・最初の保存の前) が保留に回る列 (#4324)。**生成する検査の seed に頼らず、決定的に
+    /// 回す。** 世代が無いことは保留が無いことではない — 保留していた試聴の子は、世代のある版と同じく、乗り換えが決着した後の
+    /// 最初の拍で起きる。その拍に重なる操作ごとに見る。
+    @Test(
+        "世代を読めない版の試聴の子が保留から起きる拍でも、事後条件を破らない (#4324)",
+        arguments: [
+            [Op.rebuildOverlap([.leave]), .audition, .rebuild, .promoteWaiting, .audition],
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .send],
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .restart],
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .saveBuildFail],
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .saveThenAudition],
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .leave, .audition],
+            // 免除するのは保留の子が 1 度起きることだけ。次の入る要求の拍では何も起きない
+            [.rebuild, .audition, .rebuild, .promoteWaiting, .audition, .audition],
+            // 本番の版の作り直しの最中に入って頼んだ版が保留に回る。乗り換えが決着するまでの拍では起きない
+            [.rebuild, .promoteWaiting, .rebuildOverlap([.audition, .rebuild]), .promoteWaiting, .audition],
+        ])
+    @MainActor
+    func unstampedDeferredColumnsKeepTheirPostconditions(_ ops: [Op]) async {
+        let outcome = await Driver.runCase(ops: ops, ends: false)
+        #expect(outcome == .pass, "\(outcome)")
+    }
+
     /// 出た時点のソースのままの入り直し (#3794)。**生成する検査の seed に頼らず、決定的に回す。** 入り直しは何も起こさない。
     /// 見張りがまだ見ていない保存と入る要求が同じ拍に入っても、入った後の保存は試聴の版になり、本番は動かない。
     @Test(
@@ -636,7 +659,7 @@ struct WatchSessionModelTests {
         private var refusedStamps: Set<String> = []
         /// 起こそうとして断った版 (``refusedStamps`` の版の起動)。拍ごとに、保留の版の起動が断られたかを見る。
         private var refusedLaunches: [String] = []
-        /// 直前の拍の頭で、保留にあり得た版 (``deferredStamp``) の起動が断られたなら、その版。**断られた回も保留の版の
+        /// 直前の拍の頭で、保留にあり得た版 (``deferredVersion``) の起動が断られたなら、その版。**断られた回も保留の版の
         /// 結末** で、起きた回と同じく、その版の記録が書かれ保留は済む (#4119)。
         private var refusedPendingStamp: String?
         private var stopped = false
@@ -962,7 +985,7 @@ struct WatchSessionModelTests {
         /// 起きる** (``WatchSession/resumePendingAudition()``・その拍の保存の作り直しは次の拍に回るので、保存の操作は
         /// その次の拍まで回す)。保存でも入る要求でもない拍で生きている世代が増えるので、「この操作で世代が変わらない」
         /// 約束は、この戻り値を引いて比べる
-        /// (引いてよいのは ``deferredStamp`` の版が保留にあり得る回の、その版の子だけ・``pendingLaunches(_:of:)``)。
+        /// (引いてよいのは ``deferredVersion`` の版が保留にあり得る回の、その版の子だけ・``pendingLaunches(_:of:)``)。
         /// 保留の版が起こせない版なら、子は起きずに起動が断られ、``refusedPendingStamp`` に控える (#4119)。
         @discardableResult
         private func beat() async -> Set<Int> {
@@ -974,10 +997,10 @@ struct WatchSessionModelTests {
             unseen = []
             unseenAudition = []
             let started = auditionGens.subtracting(auditionsBefore)
-            refusedPendingStamp = deferredStamp.flatMap { refusedLaunches[refusedBefore...].contains($0) ? $0 : nil }
+            refusedPendingStamp = deferredVersion?.stamp.flatMap { refusedLaunches[refusedBefore...].contains($0) ? $0 : nil }
             // 試聴の子が起きれば (起こせない版なら断られれば)、保留は済んだ。保存の操作は、この後で作り直しに取りかかった
-            // 拍の結果から ``deferredStamp`` を決め直す (その保存の版が保留に回ったか)
-            if !started.isEmpty || refusedPendingStamp != nil { deferredStamp = nil }
+            // 拍の結果から ``deferredVersion`` を決め直す (その保存の版が保留に回ったか)
+            if !started.isEmpty || refusedPendingStamp != nil { deferredVersion = nil }
             return started
         }
 
@@ -986,15 +1009,21 @@ struct WatchSessionModelTests {
         /// 出る・入る要求を受ける・終えるまで立ったまま。
         /// 立っていない回の拍で試聴の子が起きたら、免除せずに破れとして見る。**控えるのは保留にあり得る版 (保存の世代)** で、
         /// 免除するのはその版の子だけ — 別の版の子が起きたら破れとして見る (#3794)。
-        private var deferredStamp: String?
+        private var deferredVersion: DeferredVersion?
 
-        /// 起こした子の版 (起こしたときに見張りが渡した世代)。番号は世代の通し番号。
+        /// 保留にあり得る版。**保留の有無は ``deferredVersion`` が `nil` かだけが表し、版の世代では表さない** — 世代を読めない
+        /// ソース (最初の保存の前) の版は世代が `nil` のまま保留に回る (#4324)。
+        struct DeferredVersion: Equatable {
+            let stamp: String?
+        }
+
+        /// 起こした子の版 (起こしたときに見張りが渡した世代)。番号は世代の通し番号。世代が `nil` の版の子は載らない。
         private var launchStamps: [Int: String] = [:]
 
         /// `started` のうち、保留にあり得た版 `deferred` の子。
-        private func pendingLaunches(_ started: Set<Int>, of deferred: String?) -> Set<Int> {
+        private func pendingLaunches(_ started: Set<Int>, of deferred: DeferredVersion?) -> Set<Int> {
             guard let deferred else { return [] }
-            return started.filter { launchStamps[$0] == deferred }
+            return started.filter { launchStamps[$0] == deferred.stamp }
         }
 
         /// 見張りが見る前に置いた保存 (`placed`) を、試聴に入っていない見張りが普通の保存として扱ったか (事後条件 5 の表)。
@@ -1174,7 +1203,7 @@ struct WatchSessionModelTests {
                 let unseenBefore = unseen
                 let productionBefore = productionAlive()
                 let auditioningBefore = auditioning
-                let deferredBefore = deferredStamp
+                let deferredBefore = deferredVersion
                 let rebuildsBefore = rebuilds
                 var started = await beat()
                 var startedByRebuild = started
@@ -1191,7 +1220,7 @@ struct WatchSessionModelTests {
                     started.formUnion(startedByRebuild)
                 }
                 // 作り直しが通った試聴中の保存は、取りかかった拍で試聴の子が起きなければ保留に回りうる
-                if auditioningBefore, buildStatus == 0, !stopped { deferredStamp = startedByRebuild.isEmpty ? stamp : nil }
+                if auditioningBefore, buildStatus == 0, !stopped { deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: stamp) : nil }
                 // 作り直す要求は、いつも受け、中身が変わっていなくても 1 回だけ作り直す (#3428 の完了条件 1)
                 if op == .rebuild {
                     if try lastReport()["accepted"] as? Bool != true {
@@ -1364,7 +1393,7 @@ struct WatchSessionModelTests {
                 let before = alive()
                 let productionBefore = productionAlive()
                 let expected = !auditioning && !productionAlive().isEmpty
-                let deferredBefore = deferredStamp
+                let deferredBefore = deferredVersion
                 let withSave = op == .saveThenAudition
                 let rebuildsBefore = rebuilds
                 let launchesBefore = gens.count
@@ -1390,7 +1419,7 @@ struct WatchSessionModelTests {
                 if accepted {
                     auditioning = true
                     auditionIndex += 1
-                    deferredStamp = nil
+                    deferredVersion = nil
                 }
                 // **同じ拍の保存は、要求の後に効く。** 試聴に入っていれば (受けた・入っていて断った) 試聴の版になり、
                 // 本番の側は動かない (事後条件 7 の後半)。入っておらず断った回 (本番が居ない) は、普通の保存である
@@ -1414,7 +1443,7 @@ struct WatchSessionModelTests {
                             number: 7,
                             text: "入る要求の拍に、同じ拍の保存 (\(placed ?? "-")) でない版の試聴の子が起きた (\(foreign.sorted().map { "G\($0)=\(launchStamps[$0] ?? "-")" }))")
                     }
-                    deferredStamp = startedByRebuild.isEmpty ? placed : nil
+                    deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: placed) : nil
                     return nil
                 }
                 // **受理した回は保留を捨てる** (``WatchSession/enterAudition``)。受理した拍で試聴の子が起きれば破れ。
@@ -1449,7 +1478,7 @@ struct WatchSessionModelTests {
                     auditioning = false
                     auditionClock = nil
                     clocksSplit = false
-                    deferredStamp = nil
+                    deferredVersion = nil
                     if !auditionAlive().isEmpty {
                         return Violation(number: 7, text: "出る要求の後に、試聴の子が残る (\(name(auditionAlive())))")
                     }
@@ -1476,7 +1505,7 @@ struct WatchSessionModelTests {
                 let before = alive()
                 let productionBefore = productionAlive()
                 let target = auditionAlive().first
-                let deferredBefore = deferredStamp
+                let deferredBefore = deferredVersion
                 // **受けるかは約束から、模型が追った履歴で決める** (見張りの式を写さない): 試聴に入っていて、送る試聴の子が
                 // 生きていて、本番が入れ替わりの途中でない (台の役として乗り換えを待たせている生きた世代が無く、生きている本番の
                 // 側が 1 つまで)
@@ -1536,7 +1565,7 @@ struct WatchSessionModelTests {
                 let rebuildsBefore = rebuilds
                 let reportBefore = session.lastReport
                 let linesBefore = previewLog.count
-                let deferredBefore = deferredStamp
+                let deferredBefore = deferredVersion
                 if case .restarted(let role, _, _) = expectation { restartRole = role }
                 let (report, started) = try await askReport("restart")
                 restartRole = nil
@@ -1551,7 +1580,7 @@ struct WatchSessionModelTests {
                 // 記録は書かない (作り直しではない)。同じ拍の頭で保留していた試聴の子が起きた・起こせない版で断られた回は、
                 // その版の試聴の記録が書かれる (#4119)。免除するのはその記録だけで、別の版・本番の記録への変化は破れ
                 let pendingSettled = !pendingLaunches(started, of: deferredBefore).isEmpty || refusedPendingStamp != nil
-                let pendingRecord = session.lastReport.map { $0.stamp == deferredBefore && $0.audition == true } ?? false
+                let pendingRecord = session.lastReport.map { deferredBefore == DeferredVersion(stamp: $0.stamp) && $0.audition == true } ?? false
                 if session.lastReport != reportBefore, !(pendingSettled && pendingRecord) {
                     return Violation(number: 7, text: "起こし直す要求で、区画 build の記録が変わった")
                 }
@@ -1646,7 +1675,7 @@ struct WatchSessionModelTests {
             case .stop:
                 guard !stopped else { return nil }
                 stopped = true
-                deferredStamp = nil
+                deferredVersion = nil
                 session.noteStopRequested()
                 await session.end()
                 return nil
@@ -1794,7 +1823,7 @@ struct WatchSessionModelTests {
                             if session.waitingGeneration == nil {
                                 return Violation(number: 7, text: "試聴の中で読んだ \(last) の試聴の子が起きない (起きた子 \(launched.sorted().map(label)))")
                             }
-                            deferredStamp = last
+                            deferredVersion = DeferredVersion(stamp: last)
                         }
                     case .audition:
                         if !ofLast.isEmpty {
@@ -1829,7 +1858,7 @@ struct WatchSessionModelTests {
             // 落ち着いた後の拍は何も起こさない (捨てた版を後から本番へ作り直さない)
             let settled = gens.count
             let started = await beat()
-            let extra = Set(settled..<gens.count).subtracting(pendingLaunches(started, of: deferredStamp))
+            let extra = Set(settled..<gens.count).subtracting(pendingLaunches(started, of: deferredVersion))
             if !extra.isEmpty {
                 return Violation(number: 7, text: "落ち着いた後の拍で子が起きた (\(extra.sorted().map(label)))")
             }
@@ -2113,11 +2142,11 @@ struct WatchSessionModelTests {
             }
             guard !gated else { return nil }
             // 本番が乗り換えを待つ間に作った試聴の版は、保留にあり得る
-            if auditionBuilt, auditioning, let waiting, isAlive(waiting) { deferredStamp = stamp }
+            if auditionBuilt, auditioning, let waiting, isAlive(waiting) { deferredVersion = DeferredVersion(stamp: stamp) }
             // 落ち着いた後の拍は何も起こさない
             let settled = gens.count
             let started = await beat()
-            let extra = Set(settled..<gens.count).subtracting(pendingLaunches(started, of: deferredStamp))
+            let extra = Set(settled..<gens.count).subtracting(pendingLaunches(started, of: deferredVersion))
             if !extra.isEmpty {
                 return Violation(number: 7, text: "落ち着いた後の拍で子が起きた (\(extra.sorted().map(label)))")
             }
@@ -2178,7 +2207,7 @@ struct WatchSessionModelTests {
                 if accepted {
                     auditioning = true
                     auditionIndex += 1
-                    deferredStamp = nil
+                    deferredVersion = nil
                 }
             case .leave, .leaveStuck:
                 let wasAuditioning = auditioning
@@ -2203,7 +2232,7 @@ struct WatchSessionModelTests {
                     auditioning = false
                     auditionClock = nil
                     clocksSplit = false
-                    deferredStamp = nil
+                    deferredVersion = nil
                 }
             case .exitShown:
                 let candidates = (shown.map { [$0] } ?? []) + productionAlive().sorted().reversed()
@@ -2216,7 +2245,7 @@ struct WatchSessionModelTests {
             case .stop:
                 // 終われと言われた口 (``WatchCommand``) と同じ順: 作り直しを止め、子を畳む。止めた作り直しは門を開けると戻る
                 stopped = true
-                deferredStamp = nil
+                deferredVersion = nil
                 session.noteStopRequested()
                 _ = await session.stopRebuilding()
                 await session.end()
