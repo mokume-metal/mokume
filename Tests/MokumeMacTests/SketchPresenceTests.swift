@@ -15,7 +15,8 @@ import Testing
 /// 名乗りが**実機の状態を正しく写しているか**は手元でしか確かめられないという意味で、
 /// 描画が CI で回せないのと同じ性質である ([ADR-0019] 決定 7)。
 ///
-/// だから境目の判断と文言の組み立ては純関数に切り出してあり、ここが見るのはそれである。
+/// だから境目の判断と文言の組み立ては純関数に切り出してあり、ここが見るのはそれである。実際に名乗らせる
+/// 検査は、子のプロセスで走らせる ``SketchPresencePolicyTests`` だけである (印は子が終われば消える)。
 ///
 /// [ADR-0019]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0019-drawing-verification.md
 @Suite("走っているスケッチの名乗り")
@@ -72,66 +73,24 @@ struct SketchPresenceTests {
 
     // MARK: - 活動の方針を上げてよいか (#4310)
 
-    /// 走っている `NSApp` の方針は、読みが `.prohibited` でも据え直さない。上げるのは、`NSApp` を誰も
-    /// 走らせていないバンドル無しの実行ファイルだけである。
+    /// 方針を誰かが決めたと分かっていれば、読みが `.prohibited` でも据え直さない。
     @Test(
-        "活動の方針を上げるのは、NSApp が走っておらず、方針が .prohibited のときだけ",
+        "活動の方針を上げるのは、NSApp が走っておらず、run() も据えておらず、読みが .prohibited のときだけ",
         arguments: [
-            // (NSApp が走っている, 読んだ方針, 上げるか)
-            (false, NSApplication.ActivationPolicy.prohibited, true),
-            (false, .accessory, false),
-            (false, .regular, false),
-            (true, .prohibited, false),
-            (true, .accessory, false),
-            (true, .regular, false),
+            // (NSApp が走っている, run() が据えた, 読んだ方針, 上げるか)
+            (false, false, NSApplication.ActivationPolicy.prohibited, true),
+            (false, false, .accessory, false),
+            (false, false, .regular, false),
+            (true, false, .prohibited, false),
+            (false, true, .prohibited, false),
+            (true, true, .prohibited, false),
         ])
-    func raisesThePolicyOnlyWhenNobodyRunsTheApp(
-        appIsRunning: Bool, policy: NSApplication.ActivationPolicy, expected: Bool
+    func raisesThePolicyOnlyWhenNobodyDecidedIt(
+        appIsRunning: Bool, setByRun: Bool, policy: NSApplication.ActivationPolicy, expected: Bool
     ) {
-        #expect(SketchPresence.raisesPolicy(appIsRunning: appIsRunning, policy: policy) == expected)
-    }
-
-    /// 本物の `NSApp` で、判定が `setActivationPolicy:` を呼ぶかを数える。読みの揺れは待たず、子の
-    /// `activationPolicy` を `.prohibited` に固定して作る。方針はプロセス全体に効くので、子のプロセスで走らせる。
-    @Test("読みが .prohibited へ揺れても、走っている NSApp の活動の方針を据え直さない")
-    func keepsThePolicyOfARunningApp() async {
-        await #expect(
-            processExitsWith: .success,
-            "10: 走っていない NSApp を .accessory へ上げなかった・11: 走っている NSApp の方針を据えた・12: 期限切れ"
-        ) {
-            await PolicyChild.run()
-        }
-    }
-
-    /// ``keepsThePolicyOfARunningApp()`` の子で走らせる中身。戻らず、終了コードで答える。
-    nonisolated enum PolicyChild {
-        static func run() async {
-            // main の実行ループが固まっても鳴るよう、別の糸で数える
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(12) }
-            await MainActor.run {
-                let app = NSApplication.shared
-                guard
-                    let read = class_getInstanceMethod(
-                        NSApplication.self, #selector(NSApplication.activationPolicy))
-                else { _exit(12) }
-                let wavering: @convention(block) (AnyObject) -> Int = { _ in
-                    NSApplication.ActivationPolicy.prohibited.rawValue
-                }
-                method_setImplementation(read, imp_implementationWithBlock(wavering))
-                // 走らせる前。ここで 1 度数えられることが、下の「数えて 0 回」が空の緑でないことも示す
-                guard policiesSetByAnnouncing(app) == [NSApplication.ActivationPolicy.accessory.rawValue]
-                else { _exit(10) }
-                Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in
-                    let policies = MainActor.assumeIsolated { policiesSetByAnnouncing(NSApplication.shared) }
-                    _exit(policies.isEmpty ? 0 : 11)
-                }
-                app.run()
-            }
-        }
-
-        @MainActor private static func policiesSetByAnnouncing(_ app: NSApplication) -> [Int] {
-            SecondRunTests.SecondRunChild.policiesSet { SketchPresence.raisePolicyIfNeeded(of: app) }
-        }
+        #expect(
+            SketchPresence.raisesPolicy(appIsRunning: appIsRunning, setByRun: setByRun, policy: policy)
+                == expected)
     }
 
     // MARK: - run loop を誰が回すか (#3120)
@@ -370,5 +329,103 @@ struct SketchPresenceClockTests {
         clockwork.real += 1
         runtime.advanceForPresence()
         #expect(sketch.draws == first + 1, "実時間で止まっているのに、名乗りが進めなかった")
+    }
+}
+
+/// 実際に名乗らせ、名乗りが活動の方針を据えたか (`setActivationPolicy:` の呼び出し) を数える検査 (#4310)。
+///
+/// 読みの揺れは待たない。子の `activationPolicy` を `.prohibited` に固定して作る。方針はプロセス全体に効き、名乗ると
+/// メニューバーに印が出るので、子のプロセスで走らせる。
+@Suite("名乗りは、決まっている活動の方針を据え直さない", .enabled(if: RenderDevice.isAvailable, "対応する GPU が必要"))
+struct SketchPresencePolicyTests {
+    static let exitCodes: Comment = """
+        終了コードの意味 (2: setActivationPolicy: が見つからず数えられない (SecondRunChild)・\
+        10: 誰も方針を決めていないのに .accessory へ上げなかった・11: 決まっている方針を据え直した・12: 期限切れ・\
+        13: activationPolicy が見つからず固定できない・14: スケッチを組めない・15: 名乗らなかった)
+        """
+
+    @Test("誰も方針を決めていなければ .accessory へ上げ、ホストが走らせている NSApp の方針は据え直さない")
+    func keepsThePolicyOfARunningApp() async {
+        await #expect(processExitsWith: .success, Self.exitCodes) {
+            await Child.announceInsideARunningApp()
+        }
+    }
+
+    @Test("SketchApplication.run() が止まって戻った後の名乗りも、run() が据えた方針を据え直さない")
+    func keepsThePolicyAfterRunReturned() async {
+        await #expect(processExitsWith: .success, Self.exitCodes) {
+            await Child.announceAfterRunReturned()
+        }
+    }
+
+    /// 子で走らせる中身。戻らず、終了コード (``exitCodes``) で答える。
+    nonisolated enum Child {
+        @MainActor final class Blank: Sketch {
+            static let settings = SketchSettings(width: 16, height: 16)
+        }
+
+        static func announceInsideARunningApp() async {
+            await MainActor.run {
+                prepare()
+                // 走らせる前。ここで 1 度数えられることが、下の「数えて 0 回」が空の緑でないことも示す
+                guard policiesSetByAnnouncing() == [NSApplication.ActivationPolicy.accessory.rawValue]
+                else { _exit(10) }
+                Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in
+                    let policies = MainActor.assumeIsolated { policiesSetByAnnouncing() }
+                    _exit(policies.isEmpty ? 0 : 11)
+                }
+                NSApplication.shared.run()
+            }
+        }
+
+        static func announceAfterRunReturned() async {
+            await MainActor.run {
+                prepare()
+                Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in
+                    MainActor.assumeIsolated { stopTheApp() }
+                }
+                do {
+                    try SketchApplication(sketch: Blank(), gpu: RenderDevice()).run()
+                } catch { _exit(14) }
+                _exit(policiesSetByAnnouncing().isEmpty ? 0 : 11)
+            }
+        }
+
+        /// 期限を掛け、`activationPolicy` の読みを `.prohibited` に固定する。
+        @MainActor private static func prepare() {
+            // main の実行ループが固まっても鳴るよう、別の糸で数える
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(12) }
+            guard
+                let read = class_getInstanceMethod(
+                    NSApplication.self, #selector(NSApplication.activationPolicy))
+            else { _exit(13) }
+            let wavering: @convention(block) (AnyObject) -> Int = { _ in
+                NSApplication.ActivationPolicy.prohibited.rawValue
+            }
+            method_setImplementation(read, imp_implementationWithBlock(wavering))
+        }
+
+        /// 猶予を越えたフレームを名乗りへ伝え、その間に `setActivationPolicy:` へ渡った値を返す。
+        @MainActor private static func policiesSetByAnnouncing() -> [Int] {
+            guard let runtime = try? SketchRuntime(sketch: Blank(), gpu: RenderDevice()) else { _exit(14) }
+            let presence = SketchPresence(source: runtime)
+            let policies = SecondRunTests.SecondRunChild.policiesSet {
+                presence.advanced(runningFor: SketchPresence.grace)
+            }
+            guard presence.isAnnounced else { _exit(15) }
+            return policies
+        }
+
+        @MainActor private static func stopTheApp() {
+            let app = NSApplication.shared
+            app.stop(nil)
+            // `stop` は次の出来事を処理した後に効く。タイマーは出来事ではないので、1 つ積む
+            if let wake = NSEvent.otherEvent(
+                with: .applicationDefined, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, subtype: 0, data1: 0, data2: 0)
+            {
+                app.postEvent(wake, atStart: true)
+            }
+        }
     }
 }
