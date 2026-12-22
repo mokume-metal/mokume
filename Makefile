@@ -99,16 +99,17 @@ CI_CHECK_HOST ?=
 #      swift test --filter ExamplesTests も回す。名前で例を引く検査の曖昧さは make examples
 #      では出ず、PR #4056 は CI で赤になった
 #
-#   2. Sources/ → make test の全段。swift test --filter で周辺の suite に絞らない
-#      格納を数える網羅検査 (ShapeExitTests) は GPU を要るので PR の ci-check では飛び、
-#      周辺の suite にも入らない。絞った実行では落ちていることに気付けず、専用機の render
-#      (merge queue の合流後の木) で初めて赤になって queue から外れる (PR #2097)。
-#      GPU の枠 (scripts/gpu-slot.py) は make test が自分で取る。絞った実行が取り逃すものは
-#      ほかに 2 つある。(a) 全体の原文を読む門の検査 (名前が GateTests で終わる suite・
-#      NewNameTests・CanvasFrameStateTests など)。触ったモジュールの suite だけを回した
-#      PR #3658・#3661・#3740 は、import の一覧・@Suite の GPU の条件・台帳の載せ忘れで赤に
-#      なった。(b) Metal の検証層。make test は METAL_VALIDATION を付けるが、素の swift test
-#      には付かず、検証層の表明だけで落ちる誤りが手元を素通りする (PR #3692 は queue の
+#   2. Sources/ → make test TEST_FILTER='<触った suite>'。全段は push して専用機の render-pr に任せる
+#      全段は手元で 30 分前後かかり、専用機は同じ段をビルド込みで 25 分ほどで走らせる (#4334)。
+#      手元で TEST_FILTER の無い make test を回すのは、赤を再現するときや render-pr を使えない
+#      ときだけにする。Draft のうちに任せるなら、PR の本文に「render-pr: on-draft」と書く
+#      (.github/workflows/render.yml)。render-pr は必須ではなく、merge queue が枠を使っている間は
+#      見送られる。そのときは queue の render が全段を見る。
+#      **絞るときも素の swift test --filter を打たない。** 取り逃すものが 2 つある。
+#      (a) 全体の原文や格納を読む門の検査。触ったモジュールの suite だけを回した PR #2097・#3658・
+#      #3661・#3740 は、格納の数え漏れ・import の一覧・@Suite の GPU の条件・台帳の載せ忘れで
+#      赤になった。make test は TEST_FILTER に TEST_GATES をいつも足す。(b) Metal の検証層。素の
+#      swift test には付かず、検証層の表明だけで落ちる誤りが手元を素通りする (PR #3692 は queue の
 #      render で落ちた)
 #
 #   3. 本体の行を書き換えた → make hooks-test
@@ -403,12 +404,24 @@ TEST_RECORD_RELEASE := .build/test-results-release-swift-testing.xml
 # よう、走る前に消す (xUnit の記録と同じ)
 TEST_SLOW_SECONDS ?= 5
 
+# **TEST_FILTER を渡すと、それに当たる suite と門の検査 (TEST_GATES) だけを走らせる** (#4334)。
+# 既定は空で、全段が走る (CI と専用機は渡さない)。値は swift test --filter の正規表現。例:
+#     make test TEST_FILTER='ShapeTests|CanvasTests/Blending'
+# TEST_GATES は、本体のどこを触っても赤になりうる検査である。ビルドは絞らない。
+# **名前は suite の型名で書く** — 当たらない名前は黙って何も走らせない (ファイルの名前
+# CanvasFrameStateTests を挙げていた)。実在は scripts/tests/test_vanished_test.py が見る
+TEST_FILTER ?=
+TEST_GATES := GateTests NewNameTests ShapeExitTests CanvasTests/FrameState StoppedUpscaleOutletReadersTests SetupValueRangeTests StartupReadsTests
+empty :=
+space := $(empty) $(empty)
+TEST_FILTER_ARGS = $(if $(strip $(TEST_FILTER)),--filter '$(strip $(TEST_FILTER))|$(subst $(space),|,$(TEST_GATES))')
+
 test:
 	@mkdir -p .build
 	@rm -f $(TEST_RECORD) $(TEST_EVENTS)
 	@touch .build/test-started
 	set -o pipefail; swift build --build-tests $(BUILD_FLAGS) 2>&1 | tee .build/test-log.txt
-	set -o pipefail; env $(METAL_VALIDATION) python3 scripts/gpu-slot.py -- swift test --skip-build --xunit-output $(TEST_RECORD_BASE) --event-stream-output-path $(TEST_EVENTS) --event-stream-version 0 2>&1 | tee -a .build/test-log.txt \
+	set -o pipefail; env $(METAL_VALIDATION) python3 scripts/gpu-slot.py -- swift test --skip-build $(TEST_FILTER_ARGS) --xunit-output $(TEST_RECORD_BASE) --event-stream-output-path $(TEST_EVENTS) --event-stream-version 0 2>&1 | tee -a .build/test-log.txt \
 		|| { code=$$?; bash scripts/test-vanished.sh $$code $(TEST_RECORD) .build/test-log.txt .build/test-started; \
 			python3 scripts/read-test-record.py --slow $(TEST_RECORD) $(TEST_SLOW_SECONDS); \
 			python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS); exit $$code; }

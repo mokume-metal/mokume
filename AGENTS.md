@@ -47,7 +47,7 @@ mokume は Apple Silicon の macOS で動くクリエイティブコーディン
 - 本文は 目的 / 変更点 / 確認方法。確認方法には閉じる Issue ごとに完了条件と確かめ方の対応表を置く。`Closes #N` は本文に書く
 - タイトルとコミットは Conventional Commits (`<type>(<scope>): <要約>`、type は feat / fix / docs / refactor / test / chore / ci / perf / build。要約は日本語でよい)。squash merge なのでタイトルがそのままコミットになる
 - 1 コミット 1 関心。1 PR は 1 つの説明で筋が通る範囲 (同じ親の sub-issue 群や、作業中に起票した障害もまとめて閉じてよい)
-- 検証の入口は `make ci-check`。手元では触った範囲のターゲット (対応は `Makefile` の `CI_CHECK_ALL` の注釈) を通して push し、全体は CI に任せる
+- 検証の入口は `make ci-check`。手元では触った範囲のターゲット (対応は `Makefile` の `CI_CHECK_ALL` の注釈) を通して push し、全体は CI に任せる。`Sources/` なら `make test TEST_FILTER='<触った suite>'` に絞り、全段は専用機の `render-pr` が見る (Draft なら本文に `render-pr: on-draft` と書く)
 - ユーザー影響のある変更は `changelog.d/` に断片を 1 つ置く (CHANGELOG を直接編集しない)
 - ラベルは CI の判定を変える `no-issue` (Issue を閉じない例外)・`release:now`・`no-visual-change` だけで、作成と同時に付ける。新しい PR ラベルは、読むスクリプトと同時にしか足さない
 - PR・コミットはメンテナ自身の `gh` 認証と署名で作る (外部の人は自分の名義)

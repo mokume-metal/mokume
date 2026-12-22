@@ -6,7 +6,7 @@
 ADR-0019 決定 7 は、専用機に届くきっかけを 3 つ (merge_group・同じリポジトリの PR・
 schedule) に限り、それぞれの理由を持つ。**どれも `if:` と権限の 1 行が崩れると、理由ごと
 外れる** — しかも崩れても run は緑のままで、気付くのは専用機に想定外のものが届いた後になる。
-ここで固定するのは次の 14 個:
+ここで固定するのは次の 15 個:
 
   1. schedule の cron は 6 時間おきで、毎時 0 分を避けている (このリポジトリの慣習)
   2. `render` (必須) と `render-pr` は schedule では起動しない — 必須チェックの結論を
@@ -60,6 +60,9 @@ schedule) に限り、それぞれの理由を持つ。**どれも `if:` と権�
      その終了コードで抜ける (#4247)。黙ると「変化が無かった」回と見分けが付かず、#4238 の
      PR で落ちていたのに読まれなかった (#4246)。比べ終えた回・描画のパスに触れず比べなかった
      回は名乗らない。`run:` を取り出し、`git` と `python3` をスタブにして走らせて確かめる
+ 15. Draft の PR では、本文に `render-pr: on-draft` とあるときだけ門番と `render-pr` が走る。
+     fork の PR は、書いてあっても走らない (#4334)。本文は fork の側が書けるので、目印が
+     リポジトリの条件より先に効くと、専用機に外のコードが届く。2 つの `if:` を真偽の表で評価する
 
 5・6 は権限の置き場の方針で、ジョブが打つ書き込みと権限の対応 (要る権限を持つか・使わない
 権限を持たないか) は workflow_permissions_test.py が全 workflow ぶんを見る (#2675)。
@@ -578,6 +581,41 @@ class RenderWorkflowTest(unittest.TestCase):
         # == 'true' と書くと、門番が赤 (出力が空) のときにも外れる
         self.assertIn("needs.render-turn.outputs.go != 'false'", cond)
         self.assertNotIn("== 'true'", cond)
+
+    def test_Draft_は本文の目印があるときだけ走り_fork_は目印があっても走らない(self):
+        mark = "render-pr: on-draft"
+        cases = [
+            # (Draft か, 同じリポジトリか, 本文, 走るか)
+            (False, True, "", True),
+            (False, True, mark, True),
+            (True, True, "", False),
+            (True, True, "render-pr は後で", False),
+            (True, True, f"要約\n\n{mark}\n", True),
+            (False, False, mark, False),
+            (True, False, mark, False),
+        ]
+        for name in ("render-turn", "render-pr"):
+            for draft, same, body, runs in cases:
+                with self.subTest(job=name, draft=draft, same=same, body=body):
+                    self.assertEqual(self.evaluate_pr(condition(self.jobs[name]), draft, same, body), runs)
+
+    def evaluate_pr(self, cond, draft, same, body):
+        """`if:` を pull_request のイベントで評価する。門番は通した (go=true) とする。"""
+        values = {
+            "github.event.pull_request.head.repo.full_name": "o/r" if same else "fork/r",
+            "github.event.pull_request.draft": draft,
+            "github.event.pull_request.body": body,
+            "github.event_name": "pull_request",
+            "github.repository": "o/r",
+            "needs.render-turn.outputs.go": "true",
+        }
+        for key, value in values.items():
+            cond = re.sub(re.escape(key) + r"(?![\w.-])", lambda _: repr(value), cond)
+        cond = cond.replace("&&", " and ").replace("||", " or ")
+        cond = re.sub(r"!(?!=)", " not ", cond)
+        self.assertNotRegex(cond, r"github\.|needs\.", "評価していない値が残っている")
+        scope = {"__builtins__": {}, "contains": lambda a, b: b in a, "cancelled": lambda: False}
+        return bool(eval(cond, scope))  # noqa: S307 — 読むのはこのリポジトリの render.yml だけ
 
     def test_門番は_GitHub_ホストで_actions_read_だけを持つ(self):
         holders = [name for name, body in self.jobs.items() if re.search(r"actions:\s*\w+", body)]

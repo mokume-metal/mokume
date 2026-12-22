@@ -18,6 +18,9 @@
 2. **材料を、次の実行で上書きされない置き場へ残す。** 採れなかった項目はそう名乗って続ける
 3. **test 段の終了コードは非 0 のまま変えない。** 0 で終わって名乗った回だけ、段を赤にする
 
+同じ駆動で、`make test TEST_FILTER=…` の絞り込みも見る (#4334): 門の検査 (TEST_GATES) をいつも
+足し、検証層を外さず、渡さなければ全段を走らせる。門の検査の名前が `Tests/` に実在することも見る。
+
 `swift` と、材料を採る道具 (`log` / `sysctl` / `vm_stat` / `uptime` / `ps`) は PATH の
 先頭に置いた偽物へ差し替え、本物の Makefile を一時ディレクトリで走らせる
 (`ci_check_test.py` が偽の make を置くのと同じ流儀)。Swift も GPU も要らない。
@@ -815,6 +818,30 @@ class ReadGpuDroppedTest(unittest.TestCase):
         self.assertIn("The GPU dropped the work it had queued, so this frame was never finished: ", reader)
 
 
+def gate_suites():
+    """Makefile の TEST_GATES。"""
+    return re.search(r"(?m)^TEST_GATES := (.+)$", MAKEFILE.read_text(encoding="utf-8")).group(1).split()
+
+
+class GateSuitesTest(unittest.TestCase):
+    """門の検査の名前が実在する (#4334)。当たらない `--filter` は、何も走らせずに緑で終わる。"""
+
+    def test_every_gate_names_a_suite_in_Tests(self):
+        sources = [p.read_text(encoding="utf-8") for p in (REPO / "Tests").rglob("*.swift")]
+        for gate in gate_suites():
+            with self.subTest(gate):
+                # 入れ子 (`CanvasTests/FrameState`) は、両方の型が同じファイルに現れることを見る
+                *outer, name = gate.split("/")
+                declared = re.compile(r"\b(?:struct|class|enum|actor) \w*%s\b" % re.escape(name))
+                self.assertTrue(
+                    any(
+                        declared.search(text) and all(re.search(r"\bextension %s\b" % o, text) for o in outer)
+                        for text in sources
+                    ),
+                    f"{gate} という suite が Tests/ に無い。Makefile の TEST_GATES を直す",
+                )
+
+
 class MakeTestTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1057,6 +1084,24 @@ class MakeTestTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assert_not_vanished(out)
 
+
+    # --- 絞り込み (#4334) ---------------------------------------------------
+
+    def test_filter_always_adds_the_gate_suites(self):
+        self.run_make(0, record=RECORD_ALL_PASSED, make_args=["TEST_FILTER=ShapeTests|CanvasTests/Blending"])
+        build, test = (self.root / "swift-calls.txt").read_text().splitlines()
+        self.assertNotIn("--filter", build)
+        pattern = re.search(r"--filter (\S+)", test).group(1).split("|")
+        self.assertEqual(pattern, ["ShapeTests", "CanvasTests/Blending", *gate_suites()])
+        self.assertIn("--xunit-output", test)
+
+    def test_without_a_filter_every_test_runs(self):
+        for args in ([], ["TEST_FILTER="], ["TEST_FILTER= "]):
+            with self.subTest(args):
+                self.run_make(0, record=RECORD_ALL_PASSED, make_args=args)
+                calls = self.root / "swift-calls.txt"
+                self.assertNotIn("--filter", calls.read_text())
+                calls.unlink()
 
     # --- 1 本で長い検査 (#3194) ---------------------------------------------
 
