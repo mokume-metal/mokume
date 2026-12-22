@@ -268,4 +268,31 @@ struct TriangleEdgeAntialiasingTests {
         try frame(cutting: false)
         #expect(canvas.target.multisample?.heldColor == nil, "分けて描き切らないフレームの後も、保存の面を持っている")
     }
+
+    // MARK: - 利用者の断片
+
+    /// 断片へ渡す位置は画素の中心で補間する。覆われた標本の重心で補間すると、1 枚の面を分けた三角形の境目で隣の画素との
+    /// 差が揃わず、`fwidth` で太さを決める格子の線が面の中で乱れる。
+    @Test("面の中の三角形の境目でも、断片の fwidth(in.shapePosition) は揃っている", arguments: ["shapePosition", "worldPosition"])
+    func derivativesAreSmoothInsideAFace(_ field: String) throws {
+        let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 128, height: 128)
+        let shader = try canvas.makeShader(
+            "float4 paint(Fragment in, Values values) { return float4(fwidth(in.\(field).x) * 0.5, 0, 0, 1); }")
+        try canvas.draw {
+            canvas.background(0)
+            canvas.noStroke()
+            canvas.ortho()
+            canvas.translate(64, 64, 0)
+            canvas.rotateZ(0.2)
+            canvas.shader(shader)
+            canvas.box(90)
+        }
+        let pixels = try canvas.target.readPixels()
+        // 手前の面の中心の周り。面を分ける対角線が通る。平行投影なので、値は面の中で一定である
+        var values: [Float] = []
+        for y in 48..<80 { for x in 48..<80 { values.append(pixels[x, y].premultipliedRed) } }
+        let (low, high) = (values.min() ?? 0, values.max() ?? 0)
+        try #require(low > 0.1, "手前の面が写っていない (\(low))")
+        #expect(high - low < 0.02, "面の中で \(low) から \(high) まで揺れている")
+    }
 }

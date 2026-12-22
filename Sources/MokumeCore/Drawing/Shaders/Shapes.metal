@@ -302,6 +302,7 @@ vertex ShapeFragmentIn shapeVertexMain(
     // 平面は光を受けない。列が「光 0 個」を渡すので、ここは 0 で足りる
     out.worldPosition = float3(0.0);
     out.normal = float3(0.0);
+    out.lightNormal = float3(0.0);
     out.isDerivedNormal = 0.0;
     // **利用者の断片へは 0 が届く。** 畳んだ雛形は形自身の座標を持つが、畳めない頂点
     // (字・画像・その場で並べたもの) は変換が焼き込まれていて持たない — 経路によって
@@ -417,6 +418,7 @@ vertex ShapeFragmentIn solidVertexMain(
     // 写しの向きは、移した後で符号だけを裏返す。断片が `-in.normal` で裏返すのと同じ値になる。
     // 形から求めたかの印 (`w`) はそのまま渡す
     out.normal = flipsNormal ? -out.normal : out.normal;
+    out.lightNormal = out.normal;
     out.isDerivedNormal = vertex_in.normal.w;
     // **利用者の断片へは、移す前の値をそのまま渡す。** 置き場所を通していないので
     // 形を動かしても回しても変わらず、ここから作った模様は形の表面に留まる (#367)
@@ -1347,6 +1349,7 @@ vertex ShapeFragmentIn solidStrokeVertexMain(
     out.color = s.color;
     out.worldPosition = world;
     out.normal = float3(0);
+    out.lightNormal = float3(0);
     out.isDerivedNormal = 0;
     out.shapePosition = shape;
     out.shapeNormal = float3(0);

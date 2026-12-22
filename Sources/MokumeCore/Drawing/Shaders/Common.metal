@@ -18,20 +18,21 @@ struct ShapeFragmentIn {
     float2 uv;
     float4 color;
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
-    ///
-    /// **位置と向きの 4 つは、覆われた標本の重心で補間する** (`centroid_perspective`)。4x の描き切りの縁の画素は、
-    /// 中心が三角形の外にあることがある。中心で補間すると面の外の向きまで延ばし、立体の輪郭の明るさが狂う。1 標本と、
-    /// 丸ごと覆われた画素では、重心は中心なので変わらない。**`uv` と `color` は中心のまま** — 1 枚の面を分けた
-    /// 三角形どうしの境目で、どちらの三角形も同じ値 (画素の中心の値) を返すためである。
-    float3 worldPosition [[centroid_perspective]];
+    float3 worldPosition;
     /// 面の向き。立体だけが使う (平面は 0)。
-    float3 normal [[centroid_perspective]];
+    float3 normal;
     /// 面の向きを形から求めたか (1 なら両面として扱う)。
     float isDerivedNormal;
     /// **形自身の座標**での位置。立体だけが使う (平面は 0)。
-    float3 shapePosition [[centroid_perspective]];
+    float3 shapePosition;
     /// 形自身の座標での面の向き。立体だけが使う (平面は 0)。
-    float3 shapeNormal [[centroid_perspective]];
+    float3 shapeNormal;
+    /// 光を当てる向き。値は `normal` と同じで、**覆われた標本の重心で補間する**。4x の描き切りの縁の画素は、中心が
+    /// 三角形の外にあることがある。中心で補間すると面の外の向きまで延ばし、立体の輪郭の明るさが狂う。
+    ///
+    /// **利用者の断片へ渡す位置と向きには使わない。** 重心は三角形ごとに違うので、面の中の三角形の境目でも隣の画素との
+    /// 差が揃わず、`fwidth` や `dfdx` に掛けた値が狂う。渡すのは画素の中心で補間した値である。
+    float3 lightNormal [[centroid_perspective]];
     /// 断片が出した色に掛ける被覆 (0…1)。描く画素で 1 画素より細い線を 1 画素の帯へ広げた
     /// とき、太さの割合をここで運ぶ (#1637)。**頂点の色には掛けない** — 利用者の断片が
     /// `in.color` を掛けずに色を返しても、`in.color.a` を読んでも、`stroke()` で渡した値の
@@ -792,7 +793,7 @@ static inline float4 mokume_shapeColor(
     // **判定は光と断片で 1 つ**にする — 分けると、光が当たっている側と断片が向きだと
     // 思っている側が食い違う面が作れてしまう
     bool isBackOfDerived = in.isDerivedNormal > 0.5 && !isFrontFacing;
-    // 光と断片の 3 つの向きは、この 1 本から作る
+    // 断片の 3 つの向きは、この 1 本から作る
     float3 normal = isBackOfDerived ? -in.normal : in.normal;
 
     Fragment f;
@@ -825,8 +826,9 @@ static inline float4 mokume_shapeColor(
         && (lighting.count > 0 || surroundings.topAndPresence.w > 0.5)
         && dot(in.normal, in.normal) > 0.0)
     {
+        float3 lightNormal = isBackOfDerived ? -in.lightNormal : in.lightNormal;
         float3 lit = mokume_shade(
-            lights, lighting.offset, lighting.count, in.worldPosition, normal,
+            lights, lighting.offset, lighting.count, in.worldPosition, lightNormal,
             lighting.viewer, in.color, material, surroundings, shadow_texture, uniforms);
         f.color = float4(lit, in.color.a);
     }

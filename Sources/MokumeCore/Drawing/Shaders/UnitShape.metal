@@ -129,6 +129,7 @@ vertex ShapeFragmentIn unitShapeVertexMain(
     out.worldPosition = world.xyz;
     out.normal = normalMatrix * vertex_in.normal.xyz;
     out.normal = flipsNormal ? -out.normal : out.normal;
+    out.lightNormal = out.normal;
     out.isDerivedNormal = vertex_in.normal.w;
     // 利用者の断片へは、移す前の値 (寸法ごとに組んだ形の座標) を渡す (#367)
     out.shapePosition = vertex_in.shapePosition;
