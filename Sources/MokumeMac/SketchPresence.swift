@@ -294,12 +294,36 @@ final class SketchPresence: PresenceAnnouncing {
         CFRunLoopRunInMode(.defaultMode, 0, true)
     }
 
+    /// 名乗る前に、活動の方針を `.accessory` へ上げるべきか。
+    ///
+    /// **方針を誰かが決めたと分かっていれば、読んだ方針によらず触れない。** `activationPolicy()` はプロセスの外
+    /// (LaunchServices) の状態で、負荷の高い機械では、据えた値によらず数 ms だけ `.prohibited` と読める。それを信じて据えると、
+    /// `.regular` のスケッチが `.accessory` へ下がったまま Dock から消える。分かるのは次の 2 つで、どちらもプロセスの中の値
+    /// なので揺れない:
+    ///
+    /// - `NSApp` が走っている (`isRunning`)。方針は走らせた側 (``SketchApplication/run()`` かホストのアプリ) が決める
+    /// - ``SketchApplication/run()`` が方針を据えた。`NSApp.stop` で戻った後も、据えた方針は残る
+    ///
+    /// どちらでもなければ、読んだ方針に従う (バンドルを持たない実行ファイルの既定は `.prohibited`)。**`NSApp` を走らせずに
+    /// 自分で方針を据えたプログラムは見分けられない** — 揺れた瞬間に名乗れば、ここが上書きする。
+    ///
+    /// - Parameters:
+    ///   - appIsRunning: `NSApp` が走っているか。
+    ///   - setByRun: ``SketchApplication/run()`` が方針を据えたか。
+    ///   - policy: 読んだ方針。
+    static func raisesPolicy(
+        appIsRunning: Bool, setByRun: Bool, policy: NSApplication.ActivationPolicy
+    ) -> Bool {
+        !appIsRunning && !setByRun && policy == .prohibited
+    }
+
     /// メニューバーへ出す。
     private func announce() {
         let app = NSApplication.shared
-        // **`.regular` を落とさない。** ウィンドウを開く経路は既に `.regular` で、下げると Dock から
-        // 消える。バンドルを持たない実行ファイルの既定は `.prohibited` なので、そこだけ上げる
-        if app.activationPolicy() == .prohibited {
+        if Self.raisesPolicy(
+            appIsRunning: app.isRunning, setByRun: SketchApplication.hasSetActivationPolicy,
+            policy: app.activationPolicy())
+        {
             _ = app.setActivationPolicy(.accessory)
         }
         // **`finishLaunching()` は呼ばない。** 名乗りに要らないことを実測で確かめてある。

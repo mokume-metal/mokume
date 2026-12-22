@@ -556,6 +556,7 @@ TSAN_SKIP := SecondRunTests/ \
 	RunCommandTests/aStopSignalTakesTheSketchDownToo \
 	RenderCommandTests/aSigintToTheToolStopsTheChild \
 	ScratchOwnerTests/theSharedOwnerCleansUpWhenTheProcessEnds \
+	SketchPresencePolicyTests/ \
 	MIDIControllersTests/settingAndSendingDoesNotAllocate \
 	MIDIControllersTests/receivingControlChangesDoesNotAllocate \
 	StandardInputEventsTests/readingAnIdlePipeDoesNotAllocate \
