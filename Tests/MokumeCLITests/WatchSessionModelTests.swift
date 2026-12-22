@@ -412,11 +412,17 @@ struct WatchSessionModelTests {
             [.rebuild, .audition, .rebuild, .promoteWaiting, .restart],
             [.rebuild, .audition, .rebuild, .promoteWaiting, .saveBuildFail],
             [.rebuild, .audition, .rebuild, .promoteWaiting, .saveThenAudition],
+            // 出る要求が保留を捨て、出た後の拍でも入り直した拍でも起きない (免除の無い拍で、捨て忘れを見る列)
             [.rebuild, .audition, .rebuild, .promoteWaiting, .leave, .audition],
             // 免除するのは保留の子が 1 度起きることだけ。次の入る要求の拍では何も起きない
             [.rebuild, .audition, .rebuild, .promoteWaiting, .audition, .audition],
             // 本番の版の作り直しの最中に入って頼んだ版が保留に回る。乗り換えが決着するまでの拍では起きない
             [.rebuild, .promoteWaiting, .rebuildOverlap([.audition, .rebuild]), .promoteWaiting, .audition],
+            // 保留の間にもう 1 度作り直すと、起きるのは後の成果物の子 (世代はどちらも同じ)
+            [.rebuild, .audition, .rebuild, .rebuild, .promoteWaiting, .audition],
+            [.save, .audition, .save, .rebuild, .promoteWaiting, .audition],
+            // 頼まれる前の拍は、世代を読めない版を起こさない
+            [.beat, .rebuild],
         ])
     @MainActor
     func unstampedDeferredColumnsKeepTheirPostconditions(_ ops: [Op]) async {
@@ -658,10 +664,10 @@ struct WatchSessionModelTests {
         /// 保留していた版を後の拍で起こすときも、その版を作った保存で決まる (#3789)。
         private var refusedStamps: Set<String> = []
         /// 起こそうとして断った版 (``refusedStamps`` の版の起動)。拍ごとに、保留の版の起動が断られたかを見る。
-        private var refusedLaunches: [String] = []
-        /// 直前の拍の頭で、保留にあり得た版 (``deferredVersion``) の起動が断られたなら、その版。**断られた回も保留の版の
+        private var refusedLaunches: [DeferredVersion] = []
+        /// 直前の拍の頭で、保留にあり得た版 (``deferredVersion``) の起動が断られたか。**断られた回も保留の版の
         /// 結末** で、起きた回と同じく、その版の記録が書かれ保留は済む (#4119)。
-        private var refusedPendingStamp: String?
+        private var refusedPending = false
         private var stopped = false
         private var history: [String] = []
 
@@ -856,6 +862,11 @@ struct WatchSessionModelTests {
             return executable
         }
 
+        /// 実行ファイルの成果物の番号。作り直しの成果物でなければ `nil`。
+        private static func artifact(of executable: URL) -> Int? {
+            Int(executable.lastPathComponent.replacingOccurrences(of: "build-", with: ""))
+        }
+
         private func launch(_ executable: URL, stamp: String?) throws(CommandFailure) -> Process {
             launches += 1
             // 起こし直しの子は、新しい番号の時計の場所を受ける (起こせない回も番号は使い捨て)
@@ -866,7 +877,7 @@ struct WatchSessionModelTests {
                 }
             }
             if let stamp, refusedStamps.contains(stamp) {
-                refusedLaunches.append(stamp)
+                refusedLaunches.append(DeferredVersion(stamp: stamp, artifact: Self.artifact(of: executable)))
                 throw .cannotLaunch(tool: "sh", place: "", reason: "the model refuses to start a child")
             }
             let process = Process()
@@ -884,7 +895,7 @@ struct WatchSessionModelTests {
             // **試聴の子かは、その版の役で決める** (#3796)。試聴の中で読んだ版で、その試聴がまだ続いていれば試聴の子。
             // 試聴の子は、本番の乗り換えが決着してから起こされる (保存の拍とは限らない)。出た試聴の版が起きるのは、出る要求が
             // 本番を起こし直す回 (本番が居ない・プレビューを戻せない・#3565) だけで、それは本番の子である。**役は模型が控えた
-            // ものだけを使う** — 控えていない版 (最初の 1 回の `nil` を除く) を起こしたら、それ自体を破れとして名乗る
+            // ものだけを使う** — 控えていない版を起こしたら、世代が `nil` でも、それ自体を破れとして名乗る
             let role: Role
             if let restarting = restartRole {
                 // 起こし直しの子は、頼みを読んだ時点の役 (#3428)
@@ -907,11 +918,9 @@ struct WatchSessionModelTests {
                 }
             } else if let noted = builtRoles[stamp] ?? stampRoles[stamp] {
                 role = noted
-            } else if let stamp {
-                role = .production
-                launchViolation = launchViolation ?? "模型が役を控えていない版 \(stamp) を起こした"
             } else {
                 role = .production
+                launchViolation = launchViolation ?? "模型が役を控えていない版 \(stamp ?? "-") を起こした"
             }
             let isAudition: Bool
             switch role {
@@ -945,7 +954,7 @@ struct WatchSessionModelTests {
             launchRoles[gens.count] = role
             launchClocks[gens.count] = selectedClock
             launchBuilds[gens.count] = rebuilds
-            if let artifact = Int(executable.lastPathComponent.replacingOccurrences(of: "build-", with: "")) {
+            if let artifact = Self.artifact(of: executable) {
                 launchArtifacts[gens.count] = artifact
             } else {
                 launchViolation = launchViolation ?? "作り直しの成果物でない実行ファイル \(executable.path) で G\(gens.count) を起こした"
@@ -986,7 +995,7 @@ struct WatchSessionModelTests {
         /// その次の拍まで回す)。保存でも入る要求でもない拍で生きている世代が増えるので、「この操作で世代が変わらない」
         /// 約束は、この戻り値を引いて比べる
         /// (引いてよいのは ``deferredVersion`` の版が保留にあり得る回の、その版の子だけ・``pendingLaunches(_:of:)``)。
-        /// 保留の版が起こせない版なら、子は起きずに起動が断られ、``refusedPendingStamp`` に控える (#4119)。
+        /// 保留の版が起こせない版なら、子は起きずに起動が断られ、``refusedPending`` に控える (#4119)。
         @discardableResult
         private func beat() async -> Set<Int> {
             let auditionsBefore = auditionGens
@@ -997,24 +1006,27 @@ struct WatchSessionModelTests {
             unseen = []
             unseenAudition = []
             let started = auditionGens.subtracting(auditionsBefore)
-            refusedPendingStamp = deferredVersion?.stamp.flatMap { refusedLaunches[refusedBefore...].contains($0) ? $0 : nil }
+            refusedPending = deferredVersion.map { refusedLaunches[refusedBefore...].contains($0) } ?? false
             // 試聴の子が起きれば (起こせない版なら断られれば)、保留は済んだ。保存の操作は、この後で作り直しに取りかかった
             // 拍の結果から ``deferredVersion`` を決め直す (その保存の版が保留に回ったか)
-            if !started.isEmpty || refusedPendingStamp != nil { deferredVersion = nil }
+            if !started.isEmpty || refusedPending { deferredVersion = nil }
             return started
         }
 
         /// 試聴中に、成功する保存が着いた (保留した試聴の子が居るかもしれない)。**保留の有無は ``WatchSession`` の内部の
         /// 事情なので、模型は「あり得る」だけを控える** — 試聴の子が起きるか (起こせない版なら起動が断られるか・#4119)、
         /// 出る・入る要求を受ける・終えるまで立ったまま。
-        /// 立っていない回の拍で試聴の子が起きたら、免除せずに破れとして見る。**控えるのは保留にあり得る版 (保存の世代)** で、
+        /// 立っていない回の拍で試聴の子が起きたら、免除せずに破れとして見る。**控えるのは保留にあり得る版 (世代と成果物)** で、
         /// 免除するのはその版の子だけ — 別の版の子が起きたら破れとして見る (#3794)。
         private var deferredVersion: DeferredVersion?
 
         /// 保留にあり得る版。**保留の有無は ``deferredVersion`` が `nil` かだけが表し、版の世代では表さない** — 世代を読めない
-        /// ソース (最初の保存の前) の版は世代が `nil` のまま保留に回る (#4324)。
+        /// ソース (最初の保存の前) の版は世代が `nil` のまま保留に回る (#4324)。**どの作り直しの版かは成果物の番号で見分ける** —
+        /// 作り直す要求は、同じ世代で別の成果物を作る。
         struct DeferredVersion: Equatable {
             let stamp: String?
+            /// 保留に回った作り直しの成果物 (``builtArtifact``)。後の作り直しが保留に回れば、そちらに代わる。
+            let artifact: Int?
         }
 
         /// 起こした子の版 (起こしたときに見張りが渡した世代)。番号は世代の通し番号。世代が `nil` の版の子は載らない。
@@ -1023,7 +1035,7 @@ struct WatchSessionModelTests {
         /// `started` のうち、保留にあり得た版 `deferred` の子。
         private func pendingLaunches(_ started: Set<Int>, of deferred: DeferredVersion?) -> Set<Int> {
             guard let deferred else { return [] }
-            return started.filter { launchStamps[$0] == deferred.stamp }
+            return started.filter { launchStamps[$0] == deferred.stamp && launchArtifacts[$0] == deferred.artifact }
         }
 
         /// 見張りが見る前に置いた保存 (`placed`) を、試聴に入っていない見張りが普通の保存として扱ったか (事後条件 5 の表)。
@@ -1220,7 +1232,7 @@ struct WatchSessionModelTests {
                     started.formUnion(startedByRebuild)
                 }
                 // 作り直しが通った試聴中の保存は、取りかかった拍で試聴の子が起きなければ保留に回りうる
-                if auditioningBefore, buildStatus == 0, !stopped { deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: stamp) : nil }
+                if auditioningBefore, buildStatus == 0, !stopped { deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: stamp, artifact: builtArtifact) : nil }
                 // 作り直す要求は、いつも受け、中身が変わっていなくても 1 回だけ作り直す (#3428 の完了条件 1)
                 if op == .rebuild {
                     if try lastReport()["accepted"] as? Bool != true {
@@ -1443,7 +1455,7 @@ struct WatchSessionModelTests {
                             number: 7,
                             text: "入る要求の拍に、同じ拍の保存 (\(placed ?? "-")) でない版の試聴の子が起きた (\(foreign.sorted().map { "G\($0)=\(launchStamps[$0] ?? "-")" }))")
                     }
-                    deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: placed) : nil
+                    deferredVersion = startedByRebuild.isEmpty ? DeferredVersion(stamp: placed, artifact: builtArtifact) : nil
                     return nil
                 }
                 // **受理した回は保留を捨てる** (``WatchSession/enterAudition``)。受理した拍で試聴の子が起きれば破れ。
@@ -1579,8 +1591,8 @@ struct WatchSessionModelTests {
                 }
                 // 記録は書かない (作り直しではない)。同じ拍の頭で保留していた試聴の子が起きた・起こせない版で断られた回は、
                 // その版の試聴の記録が書かれる (#4119)。免除するのはその記録だけで、別の版・本番の記録への変化は破れ
-                let pendingSettled = !pendingLaunches(started, of: deferredBefore).isEmpty || refusedPendingStamp != nil
-                let pendingRecord = session.lastReport.map { deferredBefore == DeferredVersion(stamp: $0.stamp) && $0.audition == true } ?? false
+                let pendingSettled = !pendingLaunches(started, of: deferredBefore).isEmpty || refusedPending
+                let pendingRecord = session.lastReport.map { $0.stamp == deferredBefore?.stamp && $0.audition == true } ?? false
                 if session.lastReport != reportBefore, !(pendingSettled && pendingRecord) {
                     return Violation(number: 7, text: "起こし直す要求で、区画 build の記録が変わった")
                 }
@@ -1823,7 +1835,7 @@ struct WatchSessionModelTests {
                             if session.waitingGeneration == nil {
                                 return Violation(number: 7, text: "試聴の中で読んだ \(last) の試聴の子が起きない (起きた子 \(launched.sorted().map(label)))")
                             }
-                            deferredVersion = DeferredVersion(stamp: last)
+                            deferredVersion = DeferredVersion(stamp: last, artifact: builtArtifact)
                         }
                     case .audition:
                         if !ofLast.isEmpty {
@@ -2142,7 +2154,7 @@ struct WatchSessionModelTests {
             }
             guard !gated else { return nil }
             // 本番が乗り換えを待つ間に作った試聴の版は、保留にあり得る
-            if auditionBuilt, auditioning, let waiting, isAlive(waiting) { deferredVersion = DeferredVersion(stamp: stamp) }
+            if auditionBuilt, auditioning, let waiting, isAlive(waiting) { deferredVersion = DeferredVersion(stamp: stamp, artifact: builtArtifact) }
             // 落ち着いた後の拍は何も起こさない
             let settled = gens.count
             let started = await beat()
