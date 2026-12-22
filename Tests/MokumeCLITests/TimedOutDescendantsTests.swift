@@ -336,4 +336,137 @@ struct TimedOutDescendantsTests {
         process.waitUntilExit()
         #expect(process.terminationReason == .uncaughtSignal)
     }
+
+    // MARK: - 偽のプロセスの表で見る
+
+    /// 偽のプロセスの表。撃たれた合図を控え、`react` で表を変える。**本物のプロセスには 1 つも撃たない。**
+    ///
+    /// 番号は本物の番号の上限 (99999) より上を使う。
+    private nonisolated final class FakeTable: Sendable {
+        typealias Entry = ProcessTree.System.Entry
+        struct Shot: Equatable {
+            let pid: pid_t
+            let signal: Int32
+        }
+
+        private let entries: Mutex<[pid_t: Entry]>
+        private let log = Mutex<[Shot]>([])
+        private let react: @Sendable (Shot, inout [pid_t: Entry]) -> Void
+
+        init(_ entries: [pid_t: Entry], react: @escaping @Sendable (Shot, inout [pid_t: Entry]) -> Void) {
+            self.entries = Mutex(entries)
+            self.react = react
+        }
+
+        var shots: [Shot] { log.withLock { $0 } }
+
+        var system: ProcessTree.System {
+            ProcessTree.System(
+                entry: { pid in self.entries.withLock { $0[pid] } },
+                childPIDs: { pid in self.entries.withLock { $0.filter { $0.value.parent == pid }.map(\.key) } },
+                signal: { pid, signal in
+                    let shot = Shot(pid: pid, signal: signal)
+                    self.log.withLock { $0.append(shot) }
+                    self.entries.withLock { self.react(shot, &$0) }
+                    return true
+                })
+        }
+
+        /// 合図のとおりに止まり、消える。
+        static let obedient: @Sendable (Shot, inout [pid_t: Entry]) -> Void = { shot, entries in
+            switch shot.signal {
+            case SIGSTOP: entries[shot.pid]?.state = SSTOP
+            case SIGCONT: entries[shot.pid]?.state = SRUN
+            case SIGKILL: entries[shot.pid] = nil
+            default: break
+            }
+        }
+    }
+
+    /// 一致を見てから `SIGSTOP` が届くまでに番号が使い回されたら、止めてしまった別のプロセスを動かし直す。
+    @Test("SIGSTOP を撃つ間に番号が使い回されたら、動かし直して撃たない")
+    func aNumberReusedWhileStoppingIsResumed() {
+        let table = FakeTable([500_001: .init(parent: 1, startedAt: 10, state: SRUN)]) { shot, entries in
+            if shot.signal == SIGSTOP { entries[shot.pid]?.startedAt = 20 }
+            FakeTable.obedient(shot, &entries)
+        }
+        let struck = ProcessTree.strike(
+            [.init(pid: 500_001, startedAt: 10)], until: .now() + 60, in: table.system)
+        #expect(struck.isEmpty)
+        #expect(table.shots == [.init(pid: 500_001, signal: SIGSTOP), .init(pid: 500_001, signal: SIGCONT)])
+    }
+
+    /// 全員を止め終えてから撃つので、止めてから撃つまでに間が在る。
+    @Test("SIGKILL の直前に番号が使い回されていたら、その番号は撃たない")
+    func aNumberReusedBeforeKillingIsSpared() {
+        let other = ProcessTree.System.Entry(parent: 1, startedAt: 99, state: SRUN)
+        let table = FakeTable([
+            500_001: .init(parent: 1, startedAt: 10, state: SRUN),
+            500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+        ]) { shot, entries in
+            FakeTable.obedient(shot, &entries)
+            // 子を止めている間に、先に止めた親の番号が別のプロセスを指すようになる
+            if shot == .init(pid: 500_002, signal: SIGSTOP) { entries[500_001] = other }
+        }
+        _ = ProcessTree.strike([.init(pid: 500_001, startedAt: 10)], until: .now() + 60, in: table.system)
+        #expect(
+            table.shots == [
+                .init(pid: 500_001, signal: SIGSTOP), .init(pid: 500_002, signal: SIGSTOP),
+                .init(pid: 500_002, signal: SIGKILL),
+            ])
+    }
+
+    /// 本物の子の下に、止まりも消えもしない偽の孫が居る表。
+    private static func stubbornTable(under root: pid_t) -> FakeTable {
+        FakeTable([
+            root: .init(parent: getpid(), startedAt: 1, state: SRUN),
+            500_001: .init(parent: root, startedAt: 2, state: SRUN),
+        ]) { _, _ in }
+    }
+
+    /// 撃つ前に全員が止まるのを待つ分が猶予を使い切っても、撃った後に猶予が残る。**手順の時刻は検査が渡す** ので、
+    /// 機械の負荷で変わらない (止まらない孫が、待つ上限まで必ず待たせる)。
+    @Test("強制終了の猶予は、止まるのを待った分を除いて、撃った後から数える")
+    func theGraceIsCountedAfterTheStrike() throws {
+        let process = Self.shell("trap '' INT; echo ready; exec /bin/sleep 600", in: try TestScratch.directory("mokume-grace"))
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        defer {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+        }
+        _ = output.fileHandleForReading.availableData
+
+        let grace: TimeInterval = 0.05
+        let start = DispatchTime.now()
+        let table = Self.stubbornTable(under: process.processIdentifier)
+        var shutdown = WatchSession.Shutdown(
+            process, timeout: 1, stopTimeout: 1, killGrace: grace, interrupting: true, now: start, system: table.system)
+        #expect(shutdown.poll(now: start) == .waiting)
+        #expect(shutdown.poll(now: start + 1) == .waiting)
+        #expect(table.shots.contains(.init(pid: process.processIdentifier, signal: SIGKILL)), "強制終了に入っていない")
+        #expect(shutdown.poll(now: start + 1 + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
+        #expect(shutdown.poll(now: start + 3600) == .finished(.abandoned(pid: process.processIdentifier)))
+    }
+
+    @Test("子が終わった後も消えない孫は、猶予を待ってから置いていくと名乗る")
+    func aDescendantThatNeverDiesIsAbandonedAfterTheGrace() async throws {
+        let process = Self.shell("exec /bin/sleep 600", in: try TestScratch.directory("mokume-sweep"))
+        try process.run()
+        defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+
+        let grace: TimeInterval = 0.05
+        let start = DispatchTime.now()
+        let table = Self.stubbornTable(under: process.processIdentifier)
+        var shutdown = WatchSession.Shutdown(
+            process, timeout: 1, stopTimeout: 1, killGrace: grace, interrupting: true, now: start, system: table.system)
+        kill(process.processIdentifier, SIGKILL)
+        try #require(try await Self.reaches { !process.isRunning })
+
+        #expect(shutdown.poll(now: start) == .waiting)
+        #expect(table.shots.map(\.pid) == [500_001, 500_001], "孫だけを、止めてから落とす")
+        #expect(shutdown.poll(now: start + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
+        #expect(shutdown.poll(now: start + 3600) == .finished(.abandoned(pid: 500_001)))
+    }
 }

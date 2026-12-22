@@ -1761,6 +1761,11 @@ final class WatchSession {
     /// 後では辿れないので、頼む前から ``poll(now:)`` のたびに控え、子が終わった後に残った者だけを `SIGKILL` で
     /// 落とす。`SIGTERM` で頼む子 (スケッチ) の子孫には触らない。
     ///
+    /// **消えるのを待つ猶予 (`killGrace`) は、撃ち終えてから数える。** 子孫を落とすときは、撃つ前に全員が止まるのを
+    /// `killGrace` まで待つ — 撃つ前から数えると、撃った直後に猶予が切れ、消えかけの者を置いていくと名乗る。頼んで
+    /// から決着までは、最長で期限 + `killGrace` × 4 (子ごと落とす・残りを落とす、のそれぞれで、止まるのと消えるのを
+    /// 待つ。既定で 3 + 2 = 5 秒)。`SIGTERM` で頼む子は、期限 + `killGrace` のまま。
+    ///
     /// **期限は、眠っている間は進まない時計 (`DispatchTime`) で測る。** 壁時計 (`Date`)
     /// は機械が眠っている間も進むので、待っている最中に蓋を閉じて開けると、起きた瞬間に
     /// 期限を越えたと読み、後始末の途中の子を `SIGKILL` で落とす ([#1940])。待つ相手の
@@ -1805,12 +1810,15 @@ final class WatchSession {
         private var descendants: ProcessTree.Descendants?
 
         /// 頼む。**ここで合図を撃つ。**
+        ///
+        /// - Parameter system: 子孫を辿り、落とす口。**検査が偽のプロセスの表を渡せる形にしてある。**
         init(
             _ process: Process, timeout: TimeInterval, stopTimeout: TimeInterval,
-            killGrace: TimeInterval, interrupting: Bool, now: DispatchTime = .now()
+            killGrace: TimeInterval, interrupting: Bool, now: DispatchTime = .now(),
+            system: ProcessTree.System = .live
         ) {
             if interrupting {
-                self.descendants = ProcessTree.Descendants(ofOwnChild: process.processIdentifier)
+                self.descendants = ProcessTree.Descendants(ofOwnChild: process.processIdentifier, system: system)
                 process.interrupt()
             } else {
                 process.terminate()
@@ -1853,11 +1861,18 @@ final class WatchSession {
 
         /// 子が終わった後に、残った子孫を落とす。残っていなければ、そのまま決着する。
         private mutating func sweep(_ now: DispatchTime, outcome: StopOutcome) -> Poll {
-            let stopped = DispatchTime.now() + killGrace
-            descendants?.strike(includingRoot: false, until: stopped)
+            let struck = strikeDescendants(now, includingRoot: false)
             guard descendants?.remaining.isEmpty == false else { return .finished(outcome) }
-            phase = .sweeping(until: now + killGrace, outcome: outcome)
+            phase = .sweeping(until: struck + killGrace, outcome: outcome)
             return .waiting
+        }
+
+        /// 控えた子孫を落とし、撃ち終えた時刻を返す (`now` に、撃つのに掛かった時間を足す)。
+        private mutating func strikeDescendants(_ now: DispatchTime, includingRoot: Bool) -> DispatchTime {
+            let began = DispatchTime.now()
+            let stopped = began + killGrace
+            descendants?.strike(includingRoot: includingRoot, until: stopped)
+            return now + .nanoseconds(Int(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds))
         }
 
         private mutating func kill(_ now: DispatchTime) -> Poll {
@@ -1865,13 +1880,13 @@ final class WatchSession {
             // `kill(0, …)` は**自分のプロセスグループごと**落とす。呼ぶ側の guard が弾いている
             // 形だが、暗黙に頼らない
             let pid = process.processIdentifier
+            var struck = now
             if descendants != nil {
-                let stopped = DispatchTime.now() + killGrace
-                descendants?.strike(includingRoot: true, until: stopped)
+                struck = strikeDescendants(now, includingRoot: true)
             } else if pid > 0, process.isRunning {
                 Darwin.kill(pid, SIGKILL)
             }
-            phase = .killed(until: now + killGrace, pid: pid)
+            phase = .killed(until: struck + killGrace, pid: pid)
             return .waiting
         }
     }
