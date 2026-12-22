@@ -190,7 +190,10 @@ struct SolidStrokeTests {
     @Test("線の太さは画面の画素で測られ、奥に置いても細らない")
     func weightIsMeasuredInScreenPixels() throws {
         /// 正面を向いた面の上の縁を、真ん中の列で縦に横切ったときの線の厚み。
-        func thickness(depth: Float) throws -> Int {
+        ///
+        /// 塗られた画素の数ではなく被覆の和で測る。縁が画素の途中を通っても、画素を何個の標本で数えるかによらず
+        /// 線の厚みになる。
+        func thickness(depth: Float) throws -> Float {
             let canvas = try makeCanvas()
             try canvas.draw {
                 canvas.background(black)
@@ -202,11 +205,9 @@ struct SolidStrokeTests {
                 canvas.plane(120, 120)
                 canvas.pop()
             }
-            let image = try pixels(of: canvas)
-            // 上半分だけを数える (下の縁は数えない)
-            var count = 0
-            for y in 0..<(image.height / 2) where image[100, y].blue > 128 { count += 1 }
-            return count
+            let image = try canvas.target.readPixels()
+            // 上半分だけを足す (下の縁は足さない)
+            return (0..<(image.height / 2)).reduce(0) { $0 + image[100, $1].premultipliedBlue }
         }
         let near = try thickness(depth: 0)
         let far = try thickness(depth: -400)

@@ -113,6 +113,8 @@ struct SVGCompositeGroupTests {
         let (image, _) = try rendered(
             "<path d='\(d)' fill='none' stroke='white' stroke-width='20' stroke-opacity='0.5'/>"
         ) { canvas, shape in
+            // 横の線の中心を画素の行の中心 (2.5) に置く。広げた帯が行 2 を丸ごと覆い、値が被覆そのものになる
+            canvas.translate(0, 0.4)
             canvas.scale(1.5, 0.04)
             canvas.shape(shape)
         }

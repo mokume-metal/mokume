@@ -24,9 +24,10 @@ import Testing
 /// ## 画素と距離の対応
 ///
 /// 線の頂点は画面で半画素寄せられる ([ADR-0039] 決定 2) ので、画素 (x, y) の中心は
-/// 形の座標の (x, y) に当たる。三角形の経路は縁の AA を持たない ([ADR-0039] 決定 3) —
-/// 画素は、その点が帯か円板の内側にあれば線の色になり、外なら下地のまま残る。だから
-/// 「塗られた画素の点」と「折れ線からの距離」をそのまま突き合わせられる。
+/// 形の座標の (x, y) に当たる。画素の値は、画素の中の標本のうち帯か円板の内側にあるものの
+/// 割合である ([ADR-0039] 決定 3)。標本は画素の中心に対して対称に置かれる (中心の 1 つか、向かい合う
+/// 2 組) ので、凸の片では**過半が塗られた画素は、中心も内側にある。** だから「過半が塗られた画素の点」と
+/// 「折れ線からの距離」を突き合わせられる。画素の正方形ごと外にある画素には、1 段も出ない。
 ///
 /// [#1409]: https://github.com/mokume-metal/mokume/issues/1409
 /// [ADR-0019]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0019-drawing-verification.md
@@ -57,6 +58,19 @@ struct CurveJoinTests {
 
     private func isInked(_ image: DisplayImage, _ x: Int, _ y: Int) -> Bool {
         image[x, y] != (0, 0, 0, 255)
+    }
+
+    /// 標本の過半が塗られた画素か。線は白なので、境目は 2/4 と 3/4 の間 (線形 0.625 = 表示の 206)。
+    private func isMostlyInked(_ image: DisplayImage, _ x: Int, _ y: Int) -> Bool {
+        image[x, y].red > 206
+    }
+
+    /// 中心から線の芯までの距離が `distance` の画素が、半幅 `half` の線の外を塗っているか。中心が外なら過半が
+    /// 塗られず、画素の正方形 (中心から隅まで √½) ごと外なら 1 段も塗られない。余白 0.01 画素は、線の縁が画素の
+    /// 中心をちょうど通るときの判定の揺れの分である。
+    private func spills(_ image: DisplayImage, _ x: Int, _ y: Int, distance: Double, half: Double) -> Bool {
+        (distance > half + 0.01 && isMostlyInked(image, x, y))
+            || (distance > half + 0.01 + 0.5.squareRoot() && isInked(image, x, y))
     }
 
     /// 背景 (黒) でない画素の数。**比べる前に、比べる絵に何か出ていることを確かめる。**
@@ -193,8 +207,12 @@ struct CurveJoinTests {
     // MARK: - 急に曲がる曲線
 
     /// 先端で刻み 1 つぶん 107° 折れ返る曲線。脚は斜めに走る。
+    ///
+    /// **左右対称の軸 (x = 32.5) を画素の中心に置かない。** 2 本の脚の内側の縁が軸の上で出会う凹んだ角では、
+    /// 画素の中心は線の外なのに、左右の標本が別々の脚に入って過半が塗られることがある。軸を画素の境目に置けば、
+    /// 凹んだ角でも中心は外・標本の過半も外になる。
     private static let hairpin: [SIMD2<Double>] = [
-        SIMD2(10, 54), SIMD2(58, 4), SIMD2(6, 4), SIMD2(54, 54),
+        SIMD2(10.5, 54), SIMD2(58.5, 4), SIMD2(6.5, 4), SIMD2(54.5, 54),
     ]
 
     private func renderHairpin() throws -> DisplayImage {
@@ -232,8 +250,6 @@ struct CurveJoinTests {
 
     /// 線は刻みの折れ線から太さの半分より外を塗らない。**刻みの継ぎ目に正方形を置くと、
     /// 斜めに走る脚で正方形の角が帯の外へ出る** (#1409 の鋸の歯)。
-    ///
-    /// 外側の余白 0.01 画素は、帯の縁が画素の中心をちょうど通るときの判定の揺れの分である。
     @Test("太い線で引いた曲線は、刻みの折れ線から太さの半分より外へはみ出さない")
     func curveStaysWithinHalfTheWeight() throws {
         let image = try renderHairpin()
@@ -243,9 +259,8 @@ struct CurveJoinTests {
         var outside: [(Int, Int)] = []
         for y in 0..<image.height {
             for x in 0..<image.width where isInked(image, x, y) {
-                if Self.distance(from: SIMD2(Double(x), Double(y)), to: polyline) > half + 0.01 {
-                    outside.append((x, y))
-                }
+                let distance = Self.distance(from: SIMD2(Double(x), Double(y)), to: polyline)
+                if spills(image, x, y, distance: distance, half: half) { outside.append((x, y)) }
             }
         }
         #expect(outside.isEmpty, "\(outside.count) 画素がはみ出している (最初は \(outside.first.map { "\($0)" } ?? ""))")
@@ -298,7 +313,7 @@ struct CurveJoinTests {
         for y in 0..<image.height {
             for x in 0..<image.width where isInked(image, x, y) {
                 let offset = SIMD2(Double(x) - 32, Double(y) - 32)
-                if (offset * offset).sum().squareRoot() > 18 + 5 + 0.01 { outside += 1 }
+                if spills(image, x, y, distance: (offset * offset).sum().squareRoot(), half: 18 + 5) { outside += 1 }
             }
         }
         #expect(outside == 0, "\(outside) 画素がはみ出している")

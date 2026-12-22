@@ -33,6 +33,8 @@ struct ScaledDiscTests {
     /// 塗られた画素。縁を 50% の被覆で白黒にする。
     private struct Coverage {
         var inked: [Bool]
+        /// 画素ごとの被覆 (``render(_:)`` だけが入れる)。
+        var values: [Float] = []
 
         subscript(x: Int, y: Int) -> Bool { inked[y * ScaledDiscTests.size + x] }
 
@@ -53,6 +55,21 @@ struct ScaledDiscTests {
             return count
         }
 
+        /// `region` に入る画素のうち、被覆の差が半分を越えるものの数。縁の値の作り方が違う 2 つの経路 (距離関数の
+        /// `line` と三角形の折れ線) を比べるときに使う。三角形の側が 0 か 1 に倒れるなら、50% で白黒にして違う画素の
+        /// 数と、`line` の被覆がちょうど 0.5 の画素を除いて同じになる。
+        func coverageGaps(from other: Coverage, where region: (Int, Int) -> Bool) -> Int {
+            precondition(values.count == inked.count && other.values.count == inked.count, "被覆を持たない絵を比べた")
+            var count = 0
+            for y in 0..<ScaledDiscTests.size {
+                for x in 0..<ScaledDiscTests.size where region(x, y) {
+                    let index = y * ScaledDiscTests.size + x
+                    if abs(values[index] - other.values[index]) > 0.5 { count += 1 }
+                }
+            }
+            return count
+        }
+
         var count: Int { inked.filter { $0 }.count }
     }
 
@@ -67,10 +84,8 @@ struct ScaledDiscTests {
             body(canvas)
         }
         let pixels = try canvas.target.readPixels()
-        var inked: [Bool] = []
-        inked.reserveCapacity(size * size)
-        for index in 0..<(size * size) { inked.append(Float(pixels.components[index * 4]) >= 0.5) }
-        return Coverage(inked: inked)
+        let values = (0..<(size * size)).map { Float(pixels.components[$0 * 4]) }
+        return Coverage(inked: values.map { $0 >= 0.5 }, values: values)
     }
 
     /// 160×160 の黒地に描いて、赤・緑・青を別々に 50% で白黒にする。塗りと線を別の色で描いて、
@@ -178,10 +193,11 @@ struct ScaledDiscTests {
     ///   50% に近い画素)。**折れ線を含まない、`line` どうしの違い**で、`line` は距離関数の経路なので、
     ///   拡大するだけで縁の画素の丸めが揺れる (折れ線は拡大しても拡大しない折れ線と 0 画素しか違わない
     ///   — `scaledRoundCapMatchesUnscaled`)
-    /// - 拡大した折れ線と拡大した `line` の両端の違い: **19 = 8 + 11** (直す前は 116)
+    /// - 拡大した折れ線と拡大した `line` の両端の違い: **8** (拡大しない組と同じ)
     ///
-    /// 検査はこの 3 つの実測の値で締める。折れ線の側が崩れれば 19 を越える。
-    @Test("拡大した折れ線の両端は、`line()` との違いが実測の 8 + 11 を越えない")
+    /// 折れ線と `line` は被覆の差が半分を越える画素で比べる (``Coverage/coverageGaps(from:where:)``)。50% で白黒に
+    /// すると、`line` の丸めの揺れで被覆 0.5 の両側に割れた画素まで折れ線の違いに数え、その数だけ許容を足すことになる。
+    @Test("拡大した折れ線の両端は、`line()` との違いが拡大しない折れ線と同じ 8 画素を越えない")
     func scaledRoundCapStaysAsCloseToLineAsUnscaled() throws {
         let ends: (Int, Int) -> Bool = { x, _ in x < 40 || x >= 120 }
         let scaledPolyline = try render { canvas in
@@ -202,12 +218,12 @@ struct ScaledDiscTests {
             canvas.strokeWeight(20)
             canvas.line(40, 40, 120, 40)
         }
-        let polygonVersusCircle = plainPolyline.differing(from: plainLine, where: ends)
+        let polygonVersusCircle = plainPolyline.coverageGaps(from: plainLine, where: ends)
         let lineJitter = scaledLine.differing(from: plainLine, where: ends)
-        let measured = scaledPolyline.differing(from: scaledLine, where: ends)
+        let measured = scaledPolyline.coverageGaps(from: scaledLine, where: ends)
         #expect(polygonVersusCircle <= 8, "拡大しない折れ線と `line` の両端の違い: \(polygonVersusCircle)")
         #expect(lineJitter <= 11, "拡大した `line` と拡大しない `line` の両端の違い: \(lineJitter)")
-        #expect(measured <= 8 + 11, "拡大した折れ線と拡大した `line` の両端の違い: \(measured)")
+        #expect(measured <= 8, "拡大した折れ線と拡大した `line` の両端の違い: \(measured)")
     }
 
     // MARK: - 条件 2: 丸い折れ目

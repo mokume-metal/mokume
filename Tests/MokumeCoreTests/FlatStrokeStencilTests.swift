@@ -285,23 +285,34 @@ struct FlatStrokeStencilTests {
         return levels
     }
 
-    /// 細い片は被覆 1 未満なので、不透明の色でも重なると濃くなる。交点 (80, 80) で交わる 2 本はどちらも 45° の
+    /// 描く画素で太さ 0.5 の線を `stroke(255, 0, 0, alpha)` で 1 回だけ混ぜた、線形の赤 (帯に丸ごと入る標本の値)。
+    /// 向き `direction` の細い帯の被覆は、列 (行) が元の帯を切る長さ = 0.5 / cos (近いほうの軸との角) である (#2172)。
+    private static func thinInk(alpha: Float, along direction: SIMD2<Float>) -> Float {
+        let ink: Float = alpha == 255 ? 0.8225 : once
+        return ink * 0.5 * simd_length(direction) / simd_reduce_max(simd_abs(direction))
+    }
+
+    /// 細い片は被覆 1 未満なので、不透明の色でも重なると濃くなる。交点 (80.5, 80.5) は描く画素 (40, 40) の中心に
+    /// 置く (画素の境目に置くと、どちらの帯にも入る標本が無く、2 回混ざっても見えない)。交わる 2 本はどちらも 45° の
     /// 帯で同じ被覆を持つので、1 回だけ混ぜれば交点も帯 1 本ぶんの値を越えない。2 回混ざると、そこだけ
     /// 値が上がる。縦の帯は被覆が違う (帯ごとの被覆は向きで決まる・#2172) ので、比べるのは 45° の帯の値。
+    /// 帯 1 本ぶんは、描いた絵の画素ではなく被覆の式から出す: 45° の帯は画素を斜めに切るので、帯だけの所の画素が
+    /// 帯に丸ごと入るとは限らない。
     @Test("細い線は色によらず区間に入り、自己交差も 1 回だけ混ぜる", arguments: [Float(255), 128])
     func thinSelfCrossingMixesOnce(alpha: Float) throws {
         let sections = Box()
         let pixels = try renderThin(sections: sections) { canvas in
             canvas.stroke(255, 0, 0, alpha)
             canvas.beginShape()
-            canvas.vertex(20, 20)
-            canvas.vertex(140, 140)
-            canvas.vertex(140, 20)
-            canvas.vertex(20, 140)
+            canvas.vertex(20.5, 20.5)
+            canvas.vertex(140.5, 140.5)
+            canvas.vertex(140.5, 20.5)
+            canvas.vertex(20.5, 140.5)
             canvas.endShape()
         }
         #expect(sections.counts == [1], "区間: \(sections.counts)")
-        // 45° の帯 1 本ぶんの値: 交点と縦の帯から離れた所 (描く画素の x < 30) の明るさの最大
+        let once = Self.thinInk(alpha: alpha, along: SIMD2(1, 1))
+        // 交点と縦の帯から離れた所 (描く画素の x < 30) の明るさの最大
         var band: Float = 0
         var brightest: Float = 0
         for y in 0..<pixels.height {
@@ -311,7 +322,7 @@ struct FlatStrokeStencilTests {
             }
         }
         #expect(band > 0.02)
-        #expect(brightest <= band + 0.004, "帯 \(band)・いちばん明るい画素 \(brightest)")
+        #expect(brightest <= once + 0.004, "45° の帯 1 本ぶん \(once)・帯 \(band)・いちばん明るい画素 \(brightest)")
     }
 
     /// 細い線でも、1 つの領域として引ける輪郭は引き算のまま (畳む雛形と揃える)。
@@ -328,11 +339,12 @@ struct FlatStrokeStencilTests {
 
     /// 細い帯の被覆は向きで変わる (#2172): 描く画素で太さ 0.5 の横の帯は 0.5、45° の帯は 0.5 / cos 45°。被覆の
     /// 違う細い片どうしは積んだ順のままなので、交わる所には先に書いた帯の被覆が残る (#4157・ADR-0046 決定 1)。
-    /// 横の帯 (y = 80.6) と最後の 45° の帯が (80, 80.6) = 描く画素の (40, 40.3) で交わる。どの帯の縁も、読む画素の
-    /// 中心から 0.2 以上離す (縁が画素の中心に乗ると、ラスタライザの丸めで行がずれうる)。
+    /// 横の帯 (y = 80.5) と最後の斜めの帯 (傾き 4/5) が、描く画素 (40, 40) の中心で交わる。どちらの帯も読む画素の中心を
+    /// 通る。広げた帯は列をちょうど画素 1 つぶん切り、傾き 4/5 なら画素の中のどの標本 (中心・4x の標本) も帯の縁から
+    /// 0.07 以上内側に入るので、読む値は帯の被覆そのものになる (45° では、画素の隅の標本が帯の縁に乗る)。
     @Test("被覆の違う細い帯が交わる所は、先に書いた帯の濃さが残る", arguments: [true, false])
     func thinCrossingKeepsTheFirstWrittenCoverage(horizontalFirst: Bool) throws {
-        let points: [SIMD2<Float>] = [SIMD2(20, 80.6), SIMD2(140, 80.6), SIMD2(140, 140.6), SIMD2(40, 40.6)]
+        let points: [SIMD2<Float>] = [SIMD2(20.5, 80.5), SIMD2(140.5, 80.5), SIMD2(140.5, 128.5), SIMD2(30.5, 40.5)]
         let sections = Box()
         let pixels = try renderThin(sections: sections) { canvas in
             canvas.stroke(255, 0, 0)
@@ -342,14 +354,14 @@ struct FlatStrokeStencilTests {
         }
         #expect(sections.counts == [1], "区間: \(sections.counts)")
         let horizontal = pixels[20, 40].premultipliedRed
-        let diagonal = pixels[30, 30].premultipliedRed
+        let diagonal = pixels[30, 32].premultipliedRed
         let crossing = pixels[40, 40].premultipliedRed
         // 2 本の帯の値が違わなければ、順を見ていない
-        #expect(diagonal - horizontal > 0.1, "横の帯 \(horizontal)・45° の帯 \(diagonal)")
+        #expect(diagonal - horizontal > 0.1, "横の帯 \(horizontal)・斜めの帯 \(diagonal)")
         #expect(abs(crossing - (horizontalFirst ? horizontal : diagonal)) <= 0.004, "交わる所: \(crossing)")
-        // 被覆の式の目安 (横 0.5・45° 0.71 に、線形の赤 0.822 を掛けた値)
-        #expect(abs(horizontal - 0.411) <= 0.02, "横の帯だけの所: \(horizontal)")
-        #expect(abs(diagonal - 0.582) <= 0.02, "45° の帯だけの所: \(diagonal)")
+        // 被覆の式の目安 (横 0.5・傾き 4/5 で 0.64 に、線形の赤 0.822 を掛けた値)
+        #expect(abs(horizontal - Self.thinInk(alpha: 255, along: SIMD2(1, 0))) <= 0.02, "横の帯だけの所: \(horizontal)")
+        #expect(abs(diagonal - Self.thinInk(alpha: 255, along: SIMD2(5, 4))) <= 0.02, "斜めの帯だけの所: \(diagonal)")
     }
 
     /// 開いた細い線の端の列の片は、帯の被覆に列の割合を掛けた被覆で、ほかの細い片より先に積む (#3745)。端の列が
@@ -398,8 +410,29 @@ struct FlatStrokeStencilTests {
         }
     }
 
+    /// `columns` の塗られた画素のうち、`turn` だけ回した矩形の細い帯を 1 回だけ混ぜた値 (``thinInk(alpha:along:)``・
+    /// 不透明度 128) から出ない値。画素の値は、画素の中の標本 (1 つか 4 つ) の平均で、標本ごとには 1 回ぶんか地の 0
+    /// なので、1 回ぶんの 1/4・1/2・3/4・1 倍のどれかになる (標本 1 つなら 1 倍だけ)。どれか 1 つの標本でも 2 回
+    /// 混ざると、その標本が 1 回ぶんの 1.7 倍ほどになり、どの倍数にも乗らない。何も塗られていなければ `painted` が 0 になる。
+    private func valuesNotMixedOnce(
+        _ pixels: PixelBuffer, columns: Range<Int>, turn: Float
+    ) -> (off: [Float], painted: Int) {
+        let once = Self.thinInk(alpha: 128, along: SIMD2(cos(turn), sin(turn)))
+        var off: [Float] = []
+        var painted = 0
+        for y in 0..<pixels.height {
+            for x in columns {
+                let value = pixels[x, y].premultipliedRed
+                if value > 0.02 { painted += 1 }
+                let samples = (value / once * 4).rounded()
+                if samples > 4 || abs(value - once * samples / 4) > 0.004 { off.append(value) }
+            }
+        }
+        return (off, painted)
+    }
+
     /// 雛形の片は、置き場所ごとに広げ直しても重ならない (額縁の片は h について線形に動く)。半透明の色で
-    /// 描いて、矩形ごとに、塗られた画素がどれも 1 回ぶんの値になる (回さない矩形と 45° の矩形は被覆が違う
+    /// 描いて、矩形ごとに、塗られた標本がどれも 1 回ぶんの値になる (回さない矩形と 45° の矩形は被覆が違う
     /// — 帯の被覆は向きで決まる・#2172)。描く画素 (80×80) の x < 38 が 1 つ目、それより右が 2 つ目。
     @Test("畳んだ回した細い rect の輪郭は、半透明の色でも角を重ねて混ぜない")
     func foldedRotatedThinRectMixesOnce() throws {
@@ -408,14 +441,10 @@ struct FlatStrokeStencilTests {
             canvas.stroke(255, 0, 0, 128)
             Self.rotatedRects(canvas, quads: false)
         }
-        for (name, columns) in [("回さない 1 つ目", 0..<38), ("45° の 2 つ目 (雛形)", 38..<pixels.width)] {
-            var levels: Set<Int> = []
-            for y in 0..<pixels.height {
-                for x in columns where pixels[x, y].premultipliedRed > 0.02 {
-                    levels.insert(Int((pixels[x, y].premultipliedRed / 0.002).rounded()))
-                }
-            }
-            #expect(levels.count == 1, "\(name) の塗られた画素の値: \(levels.sorted().map { Float($0) * 0.002 })")
+        for (name, columns, turn) in [("回さない 1 つ目", 0..<38, Float(0)), ("45° の 2 つ目 (雛形)", 38..<pixels.width, .pi / 4)] {
+            let (off, painted) = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+            #expect(painted > 0, "\(name) が何も塗っていない")
+            #expect(off.isEmpty, "\(name) の 1 回ぶんでない画素の値: \(off)")
         }
     }
 
@@ -443,16 +472,10 @@ struct FlatStrokeStencilTests {
             let pixels = try canvas.target.readPixels()
             pictures.insert(
                 (0..<(pixels.width * pixels.height)).filter { pixels[$0 % pixels.width, $0 / pixels.width].premultipliedRed > 0.02 })
-            for (name, columns) in [("0.3 回した 1 つ目", 0..<38), ("45° の 2 つ目 (雛形)", 38..<pixels.width)] {
-                var levels: Set<Int> = []
-                for y in 0..<pixels.height {
-                    for x in columns where pixels[x, y].premultipliedRed > 0.02 {
-                        levels.insert(Int((pixels[x, y].premultipliedRed / 0.002).rounded()))
-                    }
-                }
-                #expect(
-                    levels.count == 1,
-                    "\(join) のフレーム \(frame) の \(name) の塗られた画素の値: \(levels.sorted().map { Float($0) * 0.002 })")
+            for (name, columns, turn) in [("0.3 回した 1 つ目", 0..<38, Float(0.3)), ("45° の 2 つ目 (雛形)", 38..<pixels.width, .pi / 4)] {
+                let (off, painted) = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+                #expect(painted > 0, "\(join) のフレーム \(frame) の \(name) が何も塗っていない")
+                #expect(off.isEmpty, "\(join) のフレーム \(frame) の \(name) の 1 回ぶんでない画素の値: \(off)")
             }
         }
         #expect(pictures.count > 1, "\(join): 8 フレームで塗られた画素が動かない (揺らしが効いていない)")
@@ -731,6 +754,7 @@ struct FlatStrokeStencilTests {
             }, at: [Placement(scale: 0.5)])
         #expect(sections.counts == [1], "区間: \(sections.counts)")
         // 45° の帯 1 本ぶんの値と比べる (``thinSelfCrossingMixesOnce`` と同じ見方。縮めた交点は (40, 40))
+        let once = Self.thinInk(alpha: 255, along: SIMD2(1, 1))
         var band: Float = 0
         var brightest: Float = 0
         for y in 0..<pixels.height {
@@ -740,7 +764,7 @@ struct FlatStrokeStencilTests {
             }
         }
         #expect(band > 0.02)
-        #expect(brightest <= band + 0.004, "帯 \(band)・いちばん明るい画素 \(brightest)")
+        #expect(brightest <= once + 0.004, "45° の帯 1 本ぶん \(once)・帯 \(band)・いちばん明るい画素 \(brightest)")
     }
 
     /// 道 (`Path`) の線は、部分道をまとめて 1 つの図形 (2026-11-04 の決定)。2 つの部分道が交わる所は 1 回、別々の
@@ -855,6 +879,17 @@ struct FlatStrokeStencilTests {
         return try canvas.output.encodeForDisplay()
     }
 
+    /// 縦に 0.04 倍へ潰す置き方 (#4034)。y = 40 の横の線の中心が描く画素の 2.45 (画素の行の中心のすぐ上) に落ちるように、
+    /// ``squashedRowShift`` だけ下げる。太さ 0.8 の帯は太さ 1 に広がって 1.95〜2.95 を覆うので、行 2 の値は画素の中の
+    /// どこを標本に取るか (中心・4x の標本) によらず被覆 0.8 そのものになる。
+    private static func squash(_ canvas: Canvas) {
+        canvas.translate(0, squashedRowShift)
+        canvas.scale(1.5, 0.04)
+    }
+
+    /// 潰した座標 40 × 0.04 = 1.6 と線の半画素の寄せ 0.5 を足した 2.1 から、2.45 までの差。
+    private static let squashedRowShift: Float = 0.35
+
     /// 縦に 0.04 倍へ潰すと、横の部分道は描く画素で 0.8 画素の太さ (被覆 0.8 = alpha 204)、縦の部分道は太いまま
     /// (被覆 1)。1 つの図形の型板は同じ画素に先に積んだ片を残すので、被覆 1 の片を先に積まないと、細い横の線が
     /// 先に書かれた順で交わる所 (120, 2) が細い線の被覆になる。交わる所は、書いた順によらず太い縦の線が残る。
@@ -865,7 +900,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas { canvas in
             canvas.stroke(255, alpha)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             canvas.shape(Self.crossingSubpaths(canvas, horizontalFirst: horizontalFirst))
         }
         let full = Int(alpha.rounded())
@@ -882,7 +917,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             canvas.beginShape()
             canvas.vertex(20, 40)
             canvas.vertex(140, 40)
@@ -908,17 +943,17 @@ struct FlatStrokeStencilTests {
                 canvas.shape(
                     canvas.createPath {
                         canvas.beginShape()
-                        canvas.vertex(20, 150)
-                        canvas.vertex(60, 150)
+                        canvas.vertex(20, 140)
+                        canvas.vertex(60, 140)
                         canvas.endShape()
                         canvas.beginShape()
-                        canvas.vertex(80, 150)
-                        canvas.vertex(100, 150)
+                        canvas.vertex(80, 140)
+                        canvas.vertex(100, 140)
                         canvas.endShape()
                     })
                 canvas.shape(Self.crossingSubpaths(canvas, horizontalFirst: true))
             }
-            canvas.shape(shape, at: [Placement(scale: Vector3(1.5, 0.04, 1))])
+            canvas.shape(shape, at: [Placement(y: Self.squashedRowShift, scale: Vector3(1.5, 0.04, 1))])
         }
         #expect(image[120, 2].alpha == 255, "交わる所: \(image[120, 2])")
         #expect(abs(Int(image[60, 2].alpha) - 204) <= 1, "横の線だけの所: \(image[60, 2])")
@@ -951,7 +986,9 @@ struct FlatStrokeStencilTests {
 
     /// 細い辺と太い辺が重なる所・細い辺だけの所・太い辺だけの所を見る。
     private func expectFullPieceKept(_ image: DisplayImage, row: Int = 2) {
-        #expect(image[110, row].alpha == 255, "重なる所: \(image[110, row])")
+        // 太い縦の辺は横の辺の中心 (行の中心のすぐ上) から下を覆うので、行の下半分の標本 (標本が中心の 1 つなら
+        // その 1 つ) が 255 になる。細い片が残ると 204 のままなので、半分が 255 の値を境にする
+        #expect(image[110, row].alpha >= (255 + 204) / 2, "重なる所: \(image[110, row])")
         #expect(abs(Int(image[60, row].alpha) - 204) <= 1, "細い辺だけの所: \(image[60, row])")
         #expect(image[110, row + 1].alpha == 255, "太い辺だけの所: \(image[110, row + 1])")
     }
@@ -966,7 +1003,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas(shaded: true) { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             Self.cornerOutline(canvas, kind)
         }
         expectFullPieceKept(image)
@@ -979,10 +1016,11 @@ struct FlatStrokeStencilTests {
         let image = try alphas(shaded: true) { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             canvas.arc(80, 120, 120, 160, Float.pi, 3 * Float.pi / 2, .pie)
         }
-        #expect(image[110, 2].alpha == 255, "重なる所: \(image[110, 2])")
+        // 太い半径は行 2 の中心のすぐ上から下を覆う (``expectFullPieceKept(_:row:)`` と同じ見方)
+        #expect(image[110, 2].alpha >= (255 + 204) / 2, "重なる所: \(image[110, 2])")
         #expect(image[110, 3].alpha == 255, "太い半径だけの所: \(image[110, 3])")
         #expect(image[100, 2].alpha < 255, "細い弧だけの所: \(image[100, 2])")
     }
@@ -993,7 +1031,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             Self.cornerOutline(canvas, "quad")
         }
         expectFullPieceKept(image)
@@ -1011,7 +1049,7 @@ struct FlatStrokeStencilTests {
                 canvas.strokeWeight(20)
                 canvas.rect(20, 40, 60, 80)
             }
-            canvas.shape(shape, at: [Placement(scale: Vector3(1.5, 0.04, 1))])
+            canvas.shape(shape, at: [Placement(y: Self.squashedRowShift, scale: Vector3(1.5, 0.04, 1))])
         }
         expectFullPieceKept(image)
     }
@@ -1022,7 +1060,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas(shaded: true) { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             canvas.rect(20, 40, 60, 80)
             canvas.rect(20, 1040, 60, 80)
             canvas.rect(20, 2040, 60, 80)
@@ -1038,7 +1076,7 @@ struct FlatStrokeStencilTests {
         let image = try alphas { canvas in
             canvas.stroke(255)
             canvas.strokeWeight(20)
-            canvas.scale(1.5, 0.04)
+            Self.squash(canvas)
             canvas.beginShape()
             canvas.vertex(25, 40)
             canvas.vertex(80, 40)
