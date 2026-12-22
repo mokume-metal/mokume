@@ -355,10 +355,12 @@ struct ToolchainUnavailableTests {
             }
             answer.withLock { $0 = result }
         }
-        // 待つ側が期限を持つ
+        // 待つ側が期限を持つ。時刻でなく回数で数える (main actor が塞がれていた間を、待った分に数えない)
         func reaches(_ condition: () -> Bool) async throws -> Bool {
-            let deadline = DispatchTime.now() + 60
-            while !condition(), DispatchTime.now() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<24_000 {
+                if condition() { return true }
+                try await Task.sleep(for: .milliseconds(5))
+            }
             return condition()
         }
         let started = try await reaches { exists("started") }

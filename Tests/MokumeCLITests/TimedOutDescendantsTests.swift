@@ -173,10 +173,16 @@ struct TimedOutDescendantsTests {
         return process
     }
 
-    /// 条件が成り立つまで待つ。**待つ側が期限を持つ。**
+    /// 待つ回数の上限。**期限は時刻でなく回数で持つ** — ほかの検査が main actor を塞いでいる間に時刻の期限が
+    /// 過ぎると、1 歩も進めないまま諦める。
+    private static let turns = 24_000
+
+    /// 条件が成り立つまで待つ。**待つ側が期限を持つ** (``turns``)。
     private static func reaches(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = DispatchTime.now() + 60
-        while !condition(), DispatchTime.now() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<turns {
+            if condition() { return true }
+            try await Task.sleep(for: .milliseconds(5))
+        }
         return condition()
     }
 
@@ -203,10 +209,9 @@ struct TimedOutDescendantsTests {
         #expect(!alive(pids.great, namedAnyOf: ["sleep"]), "作り直しの曾孫が残っている", sourceLocation: sourceLocation)
     }
 
-    /// 手順を決着まで進める。**待つ側が期限を持つ。**
+    /// 手順を決着まで進める。**待つ側が期限を持つ** (``turns``)。
     private static func finish(_ shutdown: inout WatchSession.Shutdown) async throws -> WatchSession.StopOutcome? {
-        let deadline = DispatchTime.now() + 120
-        while DispatchTime.now() < deadline {
+        for _ in 0..<turns {
             if case .finished(let outcome) = shutdown.poll(now: .now()) { return outcome }
             try await Task.sleep(for: .milliseconds(5))
         }
