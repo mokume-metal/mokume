@@ -18,15 +18,20 @@ struct ShapeFragmentIn {
     float2 uv;
     float4 color;
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
-    float3 worldPosition;
+    ///
+    /// **位置と向きの 4 つは、覆われた標本の重心で補間する** (`centroid_perspective`)。4x の描き切りの縁の画素は、
+    /// 中心が三角形の外にあることがある。中心で補間すると面の外の向きまで延ばし、立体の輪郭の明るさが狂う。1 標本と、
+    /// 丸ごと覆われた画素では、重心は中心なので変わらない。**`uv` と `color` は中心のまま** — 1 枚の面を分けた
+    /// 三角形どうしの境目で、どちらの三角形も同じ値 (画素の中心の値) を返すためである。
+    float3 worldPosition [[centroid_perspective]];
     /// 面の向き。立体だけが使う (平面は 0)。
-    float3 normal;
+    float3 normal [[centroid_perspective]];
     /// 面の向きを形から求めたか (1 なら両面として扱う)。
     float isDerivedNormal;
     /// **形自身の座標**での位置。立体だけが使う (平面は 0)。
-    float3 shapePosition;
+    float3 shapePosition [[centroid_perspective]];
     /// 形自身の座標での面の向き。立体だけが使う (平面は 0)。
-    float3 shapeNormal;
+    float3 shapeNormal [[centroid_perspective]];
     /// 断片が出した色に掛ける被覆 (0…1)。描く画素で 1 画素より細い線を 1 画素の帯へ広げた
     /// とき、太さの割合をここで運ぶ (#1637)。**頂点の色には掛けない** — 利用者の断片が
     /// `in.color` を掛けずに色を返しても、`in.color.a` を読んでも、`stroke()` で渡した値の
