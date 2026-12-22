@@ -1027,6 +1027,9 @@ def members_problems(root: pathlib.Path) -> list[str]:
 
 # ---------------------------------------------------------------- 撮る
 
+# 例の本文を包んだファイル。ほかの生成物 (例の一覧と入口) は、例の本文を持たない
+SHOTS_FILE = "Shots.swift"
+
 PACKAGE = """\
 // swift-tools-version: 6.2
 import PackageDescription
@@ -1094,7 +1097,12 @@ do {
 """
 
 
-def generate(root: pathlib.Path, shots: list[Shot], package: pathlib.Path) -> None:
+def generate(root: pathlib.Path, shots: list[Shot], package: pathlib.Path) -> list[pathlib.Path]:
+    """包みのパッケージを書く。返るのは書いた Swift のファイル (`Package.swift` を除く)。
+
+    組めることを見る側 (`check-examples.py`) は、返ったものだけを型検査する。ファイルを足したら、
+    ここで返す並びにも足す。
+    """
     sources = package / "Sources" / "example-shots"
     shutil.rmtree(package, ignore_errors=True)
     sources.mkdir(parents=True)
@@ -1168,9 +1176,14 @@ def generate(root: pathlib.Path, shots: list[Shot], package: pathlib.Path) -> No
         ),
         "]",
     ]
-    (sources / "Shots.swift").write_text("\n".join(body) + "\n", encoding="utf-8")
-    (sources / "Catalogue.swift").write_text("\n".join(catalogue) + "\n", encoding="utf-8")
-    (sources / "main.swift").write_text(MAIN, encoding="utf-8")
+    files = {
+        sources / SHOTS_FILE: "\n".join(body) + "\n",
+        sources / "Catalogue.swift": "\n".join(catalogue) + "\n",
+        sources / "main.swift": MAIN,
+    }
+    for path, text in files.items():
+        path.write_text(text, encoding="utf-8")
+    return list(files)
 
 
 def _type_name(shot: Shot) -> str:

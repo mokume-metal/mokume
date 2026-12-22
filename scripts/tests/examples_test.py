@@ -24,6 +24,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "check-examples.py"
@@ -387,6 +388,15 @@ class 集める(unittest.TestCase):
 # もう片方から見て他人の検査になる
 
 class 通しで(unittest.TestCase):
+    SHOT = """\
+        /// ```swift
+        /// circle(1, 2, 3)
+        /// ```
+        /// <!-- shot: 円 -->
+        /// <!-- /shot -->
+        public func shot() {}
+        """
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -405,6 +415,8 @@ class 通しで(unittest.TestCase):
         stub.write_text(STUB)
         stub.chmod(0o755)
         self.environment = dict(os.environ, PATH=f"{bin_directory}:{os.environ['PATH']}")
+        # 絵を持つ例が 1 本も無い木は空回りとして赤になる (#4323)
+        self.置く("Sources/Shot.swift", self.SHOT)
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -448,34 +460,66 @@ class 通しで(unittest.TestCase):
     def test_撮る側の包みが組めなければ赤い(self):
         """撮る側の生成コードは公開 API に合わせて書かれている。API が動いて組めなくなったことが
         PR の経路で出ないと、専用機の定期の比較が落ち続けるまで分からない (#4323)。"""
-        self.置く(
-            "Sources/A.swift",
-            """\
-            /// ```swift
-            /// circle(1, 2, 3)
-            /// ```
-            /// <!-- shot: 円 -->
-            /// <!-- /shot -->
-            public func a() {}
-            """,
-        )
         self.assertEqual(self.打つ().returncode, 0)
-        # 例そのものには出ず、撮る側の生成物にだけ出る綴りを落とす
+        # 例そのものには出ず、例の一覧にだけ出る綴りを落とす
         self.environment["BROKEN_WORD"] = "HeadlessRun("
         result = self.打つ()
         self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("ng .build/example-check/shots/Sources/example-shots/", result.stdout)
-        self.assertIn("scripts/example-shots.py", result.stdout)
-        self.assertNotIn("ng Sources/A.swift", result.stdout)
+        self.assertIn("ng .build/example-check/shots/Sources/example-shots/Catalogue.swift:", result.stdout)
+        self.assertIn(self.TEMPLATE_ADVICE, result.stdout)
+        self.assertNotIn(self.WRAPPING_ADVICE, result.stdout)
+        self.assertNotIn("ng Sources/", result.stdout)
+
+    TEMPLATE_ADVICE = "直すのは scripts/example-shots.py の MAIN と generate"
+    WRAPPING_ADVICE = "絵を撮る側の包み方でだけ組めない"
+
+    def test_絵を持つ例の本文が壊れたら_例だけを名指しする(self):
+        """両方の包みで落ちる。撮る側の雛形を直せと案内すると、直す場所を取り違える。"""
+        self.置く("Sources/Shot.swift", self.SHOT.replace("circle(1, 2, 3)", "BROKEN()"))
+        result = self.打つ()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.stdout.count("ng "), 1, result.stdout)
+        self.assertIn("ng Sources/Shot.swift:1", result.stdout)
+        self.assertNotIn(self.TEMPLATE_ADVICE, result.stdout)
+        self.assertNotIn(self.WRAPPING_ADVICE, result.stdout)
+
+    def test_撮る側の包み方でだけ組めない例は_例の場所と包み方を言う(self):
+        """撮る側だけが `settings` を足す (#2229)。例の側が緑でも赤のまま、雛形とは別に言う。"""
+        self.environment["BROKEN_WORD"] = "SketchSettings("
+        result = self.打つ()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertEqual(result.stdout.count("ng "), 1, result.stdout)
+        self.assertIn("ng Sources/Shot.swift:1 ", result.stdout)
+        self.assertIn(self.WRAPPING_ADVICE, result.stdout)
+        self.assertNotIn(self.TEMPLATE_ADVICE, result.stdout)
+
+    def test_絵を持つ例が無ければ空回りとして赤い(self):
+        """例の一覧が空だと、例を走らせる行を 1 行も見ずに緑になる。"""
+        self.置く("Sources/Shot.swift", "public func shot() {}\n")
+        result = self.打つ()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("絵を持つ例が 1 本も拾えなかった", result.stdout)
+
+    def test_撮る側が書いたファイルを全部_そのまま型検査へ渡す(self):
+        """置き場を探して拾うと、別の置き場へ書いた分を見ないまま緑になる。"""
+        stray = self.root / "elsewhere" / "Extra.swift"
+        stray.parent.mkdir()
+        stray.write_text("")
+        module = examples._example_shots()
+        generate = module.generate
+        module.generate = lambda *arguments: [*generate(*arguments), stray]
+        with mock.patch.object(examples, "_example_shots", return_value=module), \
+                mock.patch.object(examples, "typecheck_module", return_value=[]) as typecheck:
+            examples.check_harness(self.root, self.root / ".build/debug/Modules", [], set())
+        self.assertIn(stray, typecheck.call_args.args[0])
 
     def test_撮る側の包みは_入口と例の一覧を1つのモジュールで見る(self):
         """片方だけを渡すと、入口が読む一覧の形のずれが見えない。"""
-        self.置く("Sources/A.swift", "public func a() {}\n")
         self.assertEqual(self.打つ().returncode, 0)
         passed = (self.root / "bin/args.txt").read_text().splitlines()
         self.assertEqual(
             [Path(name).name for name in passed if name.endswith(".swift")],
-            ["Catalogue.swift", "Shots.swift", "main.swift"],
+            ["Shots.swift", "Catalogue.swift", "main.swift"],
         )
 
     def test_文脈を付ければ通る(self):

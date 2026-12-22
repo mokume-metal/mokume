@@ -110,6 +110,8 @@ CATALOG = "Documentation/mokume.docc"
 GENERATED = pathlib.Path(".build") / "example-check" / "examples.swift"
 # 撮る側が組む場所 (`.build/example-shots`) とは分ける — 同じ場所だと、撮っている最中の生成物を消す
 HARNESS = pathlib.Path(".build") / "example-check" / "shots"
+# 撮る側が例を包む型の名前 (`example-shots.py` の `_type_name`)
+SHOT_TYPE = re.compile(r"\bShot_[0-9a-f]+\b")
 
 
 @dataclasses.dataclass
@@ -317,8 +319,23 @@ def _example_shots():
     return module
 
 
-def harness_failures(root: pathlib.Path, modules: pathlib.Path) -> tuple[int, list[str]]:
-    """撮る側が書く包みを型検査する。返るのは (包んだ例の数, 誤りの並び)。"""
+@dataclasses.dataclass
+class Harness:
+    """撮る側が書く包みを型検査した結果。"""
+
+    shots: int  # 絵を持つ例の数
+    template: list[str]  # 入口と例の一覧の誤り。直すのは撮る側の雛形
+    wrapping: list[str]  # 組める側では通る例が、撮る側の包みでだけ組めない誤り
+
+
+def check_harness(
+    root: pathlib.Path, modules: pathlib.Path, examples: list[Example], failed: set[str]
+) -> Harness:
+    """撮る側が書く包みを型検査する。
+
+    `failed` は組める側が既に名指しした例の場所。**その例の誤りは包みの誤りに数えない** — 例の本文が
+    壊れれば両方の包みで組めず、撮る側の雛形を直せと案内すると直す場所を取り違える。
+    """
     example_shots = _example_shots()
     # 見るファイルは例と同じ (`sources`)。撮る側の `collect` は無視されたファイルも読む
     shots = [
@@ -327,13 +344,31 @@ def harness_failures(root: pathlib.Path, modules: pathlib.Path) -> tuple[int, li
         if path.suffix == ".swift"
         for shot in example_shots.shots_in(root, path)
     ]
-    package = root / HARNESS
-    example_shots.generate(root, shots, package)
-    written = sorted((package / "Sources" / "example-shots").glob("*.swift"))
-    return len(shots), [
-        f"{path.relative_to(root)}:{line} {complaint}"
-        for path, line, complaint in typecheck_module(written, modules)
-    ]
+    result = Harness(shots=len(shots), template=[], wrapping=[])
+    if not shots:
+        return result
+    # 同じ指紋の例は 1 つの型にまとまるので、型の名前から引ける場所は 1 つとは限らない
+    places: dict[str, list[str]] = {}
+    for shot in shots:
+        above = [e for e in examples if e.path == shot.path and e.line <= shot.open_line]
+        where = max(above, key=lambda e: e.line).where if above else shot.where
+        places.setdefault(example_shots._type_name(shot), []).append(where)
+
+    written = example_shots.generate(root, shots, root / HARNESS)
+    texts = {path: path.read_text(encoding="utf-8").split("\n") for path in written}
+    for path, line, complaint in typecheck_module(written, modules):
+        in_shots = path.name == example_shots.SHOTS_FILE
+        # 例を包んだファイルでは誤りの行を囲む型、一覧ではその行が名指す型が、どの例かを言う
+        lines = texts[path][:line] if in_shots else texts[path][line - 1 : line]
+        named = [name for text in lines for name in SHOT_TYPE.findall(text) if name in places]
+        at = places[named[-1]] if named else []
+        if failed.intersection(at):
+            continue
+        if in_shots and at:
+            result.wrapping.append(f"{' / '.join(at)} {complaint}")
+        else:
+            result.template.append(f"{path.relative_to(root)}:{line} {complaint}")
+    return result
 
 
 def main() -> int:
@@ -372,10 +407,13 @@ def main() -> int:
     for trouble in problems:
         print(f"  ng {trouble}")
 
-    shot_count, harness = harness_failures(root, modules)
-    print(f"例の絵を撮る包み (scripts/example-shots.py の generate) — 絵を持つ例 {shot_count} 本")
-    for complaint in dict.fromkeys(harness):
+    harness = check_harness(root, modules, usable, set(failures))
+    print(f"例の絵を撮る包み (scripts/example-shots.py の generate) — 絵を持つ例 {harness.shots} 本")
+    for complaint in dict.fromkeys(harness.template + harness.wrapping):
         print(f"  ng {complaint}")
+    if not harness.shots:
+        # **空回りを緑で隠さない。** 例の一覧が空なら、例を走らせる行を 1 行も見ていない
+        print("  ng 絵を持つ例が 1 本も拾えなかった (囲みの書き方が動いたか、読み方が壊れている)")
 
     print("見ていない範囲:")
     print("  - 例が動くこと (型検査まで。走らせて絵にするのは make example-shots)")
@@ -390,14 +428,19 @@ def main() -> int:
         for example in skipped:
             print(f"       {example.where} — {example.skip}")
 
-    if harness:
+    if harness.template:
         print(
             "例の絵を撮る包みが、いまの公開 API で組めない。直すのは scripts/example-shots.py の"
             f" MAIN と generate (生成物は {HARNESS} にある)"
         )
+    if harness.wrapping:
+        print(
+            "例は組めるのに、絵を撮る側の包み方でだけ組めない。見るのは、撮る側が足す settings と import"
+            f" (scripts/example-shots.py の generate) と scripts/example_wrapping.py (生成物は {HARNESS} にある)"
+        )
     if failures or problems:
         print(f"組み立てたものは {GENERATED} にある")
-    if failures or problems or harness:
+    if failures or problems or harness.template or harness.wrapping or not harness.shots:
         return 1
     print("ok: 説明文の中の例と、例の絵を撮る包みはすべて組める")
     return 0
