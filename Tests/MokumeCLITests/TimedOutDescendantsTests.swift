@@ -422,6 +422,9 @@ struct TimedOutDescendantsTests {
 
         var shots: [Shot] { log.withLock { $0 } }
 
+        /// 合図によらない変化 (自分で終わる・親が変わる) を起こす。
+        func change(_ body: (inout [pid_t: Entry]) -> Void) { entries.withLock { body(&$0) } }
+
         var system: ProcessTree.System {
             ProcessTree.System(
                 entry: { pid in self.entries.withLock { $0[pid] } },
@@ -523,6 +526,42 @@ struct TimedOutDescendantsTests {
             ])
         #expect(shutdown.poll(now: start + 3600 + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
         #expect(shutdown.poll(now: start + 7200) == .finished(.abandoned(pid: root)))
+    }
+
+    /// 後始末をする者は新しく子を起こせる。親が先に終わると辿れないので、待つ間も控え直す。
+    @Test("孫が後始末の途中で起こした子も、残さない")
+    func aChildBornDuringTheCleanupIsNoted() async throws {
+        let process = Self.shell("exec /bin/sleep 600", in: try TestScratch.directory("mokume-cleanup-born"))
+        try process.run()
+        defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        let root = process.processIdentifier
+        let table = FakeTable([
+            root: .init(parent: getpid(), startedAt: 1, state: SRUN),
+            500_001: .init(parent: root, startedAt: 2, state: SRUN),
+        ]) { shot, entries in
+            FakeTable.obedient(shot, &entries)
+            if shot == .init(pid: 500_001, signal: SIGCONT) {
+                entries[500_002] = .init(parent: 500_001, startedAt: 3, state: SRUN)
+            }
+        }
+        // `SIGINT` を受けて先に終わらないよう、撃つ前の番だけ偽の `swift` を止めておく
+        kill(root, SIGSTOP)
+
+        let grace: TimeInterval = 3600
+        let start = DispatchTime.now()
+        var shutdown = WatchSession.Shutdown(
+            process, timeout: 1, stopTimeout: 1, killGrace: grace, interrupting: true, now: start, system: table.system)
+        #expect(shutdown.poll(now: start + 1) == .waiting)
+        kill(root, SIGKILL)
+        try #require(try await Self.reaches { !process.isRunning })
+        #expect(shutdown.poll(now: start + 1) == .waiting)
+        table.change {
+            $0[500_001] = nil
+            $0[500_002]?.parent = 1
+        }
+        #expect(shutdown.poll(now: start + 1) == .waiting, "後始末の途中で生まれた子を置いて、決着した")
+        #expect(shutdown.poll(now: start + 1 + grace * 2) == .finished(.killed))
+        #expect(table.shots.suffix(2) == [.init(pid: 500_002, signal: SIGSTOP), .init(pid: 500_002, signal: SIGKILL)])
     }
 
     @Test("子が終わった後も消えない孫は、猶予を待ってから置いていくと名乗る")
