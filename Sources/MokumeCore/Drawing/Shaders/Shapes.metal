@@ -295,6 +295,7 @@ vertex ShapeFragmentIn shapeVertexMain(
     ShapeFragmentIn out;
     out.position = frame.projection * float4(placed, 0.0, 1.0);
     out.uv = formUV;
+    mokume_setReadPosition(out);
     // 置き場所の色は**頂点の色に掛かる**。畳んだ雛形は頂点が白、畳めない頂点は置き場所が
     // 白なので、どちらもこの 1 本で通る (立体と同じ)
     out.color = vertex_in.color
@@ -409,6 +410,7 @@ vertex ShapeFragmentIn solidVertexMain(
     bool isStroke = vertex_in.stroke > 0.0;
     out.position.xy += (isStroke ? 1.0 : 0.0) * frame.strokeShift.xy * out.position.w;
     out.uv = vertex_in.uv;
+    mokume_setReadPosition(out);
     // 置き場所の色は**頂点の色に掛かる**。組み込みの形は頂点が白、頂点ごとに色を
     // 変えた形は置き場所が白なので、どちらもこの 1 本で通る
     out.color = vertex_in.color * placement.color;
@@ -1346,6 +1348,7 @@ vertex ShapeFragmentIn solidStrokeVertexMain(
     out.position = frame.projection * float4(world, 1);
     out.position.xy += frame.strokeShift.xy * out.position.w;
     out.uv = s.uv.xy;
+    mokume_setReadPosition(out);
     out.color = s.color;
     out.worldPosition = world;
     out.normal = float3(0);

@@ -125,6 +125,7 @@ vertex ShapeFragmentIn unitShapeVertexMain(
     bool isStroke = vertex_in.stroke > 0.0;
     out.position.xy += (isStroke ? 1.0 : 0.0) * frame.strokeShift.xy * out.position.w;
     out.uv = vertex_in.uv;
+    mokume_setReadPosition(out);
     out.color = vertex_in.color * placement.color;
     out.worldPosition = world.xyz;
     out.normal = normalMatrix * vertex_in.normal.xyz;
