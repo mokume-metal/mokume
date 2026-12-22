@@ -413,18 +413,22 @@ struct FlatStrokeStencilTests {
     /// `columns` の塗られた画素のうち、`turn` だけ回した矩形の細い帯を 1 回だけ混ぜた値 (``thinInk(alpha:along:)``・
     /// 不透明度 128) から出ない値。画素の値は、画素の中の標本 (1 つか 4 つ) の平均で、標本ごとには 1 回ぶんか地の 0
     /// なので、1 回ぶんの 1/4・1/2・3/4・1 倍のどれかになる (標本 1 つなら 1 倍だけ)。どれか 1 つの標本でも 2 回
-    /// 混ざると、その標本が 1 回ぶんの 1.7 倍ほどになり、どの倍数にも乗らない。
-    private func valuesNotMixedOnce(_ pixels: PixelBuffer, columns: Range<Int>, turn: Float) -> [Float] {
+    /// 混ざると、その標本が 1 回ぶんの 1.7 倍ほどになり、どの倍数にも乗らない。何も塗られていなければ `painted` が 0 になる。
+    private func valuesNotMixedOnce(
+        _ pixels: PixelBuffer, columns: Range<Int>, turn: Float
+    ) -> (off: [Float], painted: Int) {
         let once = Self.thinInk(alpha: 128, along: SIMD2(cos(turn), sin(turn)))
         var off: [Float] = []
+        var painted = 0
         for y in 0..<pixels.height {
             for x in columns {
                 let value = pixels[x, y].premultipliedRed
+                if value > 0.02 { painted += 1 }
                 let samples = (value / once * 4).rounded()
                 if samples > 4 || abs(value - once * samples / 4) > 0.004 { off.append(value) }
             }
         }
-        return off
+        return (off, painted)
     }
 
     /// 雛形の片は、置き場所ごとに広げ直しても重ならない (額縁の片は h について線形に動く)。半透明の色で
@@ -438,7 +442,8 @@ struct FlatStrokeStencilTests {
             Self.rotatedRects(canvas, quads: false)
         }
         for (name, columns, turn) in [("回さない 1 つ目", 0..<38, Float(0)), ("45° の 2 つ目 (雛形)", 38..<pixels.width, .pi / 4)] {
-            let off = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+            let (off, painted) = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+            #expect(painted > 0, "\(name) が何も塗っていない")
             #expect(off.isEmpty, "\(name) の 1 回ぶんでない画素の値: \(off)")
         }
     }
@@ -468,7 +473,8 @@ struct FlatStrokeStencilTests {
             pictures.insert(
                 (0..<(pixels.width * pixels.height)).filter { pixels[$0 % pixels.width, $0 / pixels.width].premultipliedRed > 0.02 })
             for (name, columns, turn) in [("0.3 回した 1 つ目", 0..<38, Float(0.3)), ("45° の 2 つ目 (雛形)", 38..<pixels.width, .pi / 4)] {
-                let off = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+                let (off, painted) = valuesNotMixedOnce(pixels, columns: columns, turn: turn)
+                #expect(painted > 0, "\(join) のフレーム \(frame) の \(name) が何も塗っていない")
                 #expect(off.isEmpty, "\(join) のフレーム \(frame) の \(name) の 1 回ぶんでない画素の値: \(off)")
             }
         }
