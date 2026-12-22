@@ -1761,10 +1761,14 @@ final class WatchSession {
     /// 後では辿れないので、頼む前から ``poll(now:)`` のたびに控え、子が終わった後に残った者だけを `SIGKILL` で
     /// 落とす。`SIGTERM` で頼む子 (スケッチ) の子孫には触らない。
     ///
+    /// **期限を越えたら、落とすのは子だけで、子孫には後始末をさせる。** 依存の取得の途中で `git` を `SIGKILL` で落とすと
+    /// 作業コピーに錠が残り、共有の置き場での次の解決が失敗する。子を `SIGKILL`・子孫を `SIGTERM` で撃ち、
+    /// `killGrace` まで控え直しながら待って、残った者だけを `SIGKILL` で落とす。
+    ///
     /// **消えるのを待つ猶予 (`killGrace`) は、撃ち終えてから数える。** 子孫を落とすときは、撃つ前に全員が止まるのを
     /// `killGrace` まで待つ — 撃つ前から数えると、撃った直後に猶予が切れ、消えかけの者を置いていくと名乗る。頼んで
-    /// から決着までは、最長で期限 + `killGrace` × 4 (子ごと落とす・残りを落とす、のそれぞれで、止まるのと消えるのを
-    /// 待つ。既定で 3 + 2 = 5 秒)。`SIGTERM` で頼む子は、期限 + `killGrace` のまま。
+    /// から決着までは、最長で期限 + `killGrace` × 4 (子を落として子孫に頼む・残りを落とす、のそれぞれで、止まるのと
+    /// 終わるのを待つ。既定で 3 + 2 = 5 秒)。`SIGTERM` で頼む子は、期限 + `killGrace` のまま。
     ///
     /// **期限は、眠っている間は進まない時計 (`DispatchTime`) で測る。** 壁時計 (`Date`)
     /// は機械が眠っている間も進むので、待っている最中に蓋を閉じて開けると、起きた瞬間に
@@ -1796,9 +1800,9 @@ final class WatchSession {
             case asked(until: DispatchTime)
             /// 後始末の分を延ばして待つ (終えるときだけ)。
             case extended(until: DispatchTime)
-            /// 強制終了した。消えるのを待つ。
+            /// 子を強制終了し、子孫には後始末を頼んだ。どちらも終わるのを待つ。
             case killed(until: DispatchTime, pid: Int32)
-            /// 子は終わり、残った子孫を落とした。消えるのを待つ。
+            /// 残った子孫を落とした。消えるのを待つ。
             case sweeping(until: DispatchTime, outcome: StopOutcome)
         }
 
@@ -1849,29 +1853,34 @@ final class WatchSession {
                 // **消えたことを確かめる。** 捕まえられない合図でも、割り込めない待ちに入って
                 // いるものは即座には消えない — 確かめずに名乗ると、置いていったものを
                 // 「止めた」と言うことになる (#732)
-                if !process.isRunning { return sweep(now, outcome: .killed) }
+                descendants?.note()
+                if !process.isRunning, descendants?.remaining.isEmpty != false { return .finished(.killed) }
                 guard now >= until else { return .waiting }
-                return .finished(.abandoned(pid: pid))
+                guard descendants != nil else { return .finished(.abandoned(pid: pid)) }
+                return sweep(now, outcome: .killed)
             case .sweeping(let until, let outcome):
-                guard let left = descendants?.remaining.first else { return .finished(outcome) }
+                let running = process.isRunning ? process.processIdentifier : nil
+                guard let left = running ?? descendants?.remaining.first else { return .finished(outcome) }
                 guard now >= until else { return .waiting }
                 return .finished(.abandoned(pid: left))
             }
         }
 
-        /// 子が終わった後に、残った子孫を落とす。残っていなければ、そのまま決着する。
+        /// 残った子孫を落とす。子も子孫も残っていなければ、そのまま決着する。
         private mutating func sweep(_ now: DispatchTime, outcome: StopOutcome) -> Poll {
-            let struck = strikeDescendants(now, includingRoot: false)
-            guard descendants?.remaining.isEmpty == false else { return .finished(outcome) }
+            let struck = striking(now) { $0?.strike(until: $1) }
+            guard process.isRunning || descendants?.remaining.isEmpty == false else { return .finished(outcome) }
             phase = .sweeping(until: struck + killGrace, outcome: outcome)
             return .waiting
         }
 
-        /// 控えた子孫を落とし、撃ち終えた時刻を返す (`now` に、撃つのに掛かった時間を足す)。
-        private mutating func strikeDescendants(_ now: DispatchTime, includingRoot: Bool) -> DispatchTime {
+        /// 控えた子孫に合図を撃ち、撃ち終えた時刻を返す (`now` に、撃つのに掛かった時間を足す)。`strike` は控えと、
+        /// 止まるのを待つ上限を受ける。
+        private mutating func striking(
+            _ now: DispatchTime, _ strike: (inout ProcessTree.Descendants?, DispatchTime) -> Void
+        ) -> DispatchTime {
             let began = DispatchTime.now()
-            let stopped = began + killGrace
-            descendants?.strike(includingRoot: includingRoot, until: stopped)
+            strike(&descendants, began + killGrace)
             return now + .nanoseconds(Int(DispatchTime.now().uptimeNanoseconds - began.uptimeNanoseconds))
         }
 
@@ -1882,7 +1891,7 @@ final class WatchSession {
             let pid = process.processIdentifier
             var struck = now
             if descendants != nil {
-                struck = strikeDescendants(now, includingRoot: true)
+                struck = striking(now) { $0?.killRootTerminatingOthers(until: $1) }
             } else if pid > 0, process.isRunning {
                 Darwin.kill(pid, SIGKILL)
             }

@@ -13,10 +13,10 @@ import Foundation
 ///
 /// **止めてから辿る。** 走っている子は、子を引いた後にも新しく子を起こせる。止まった (`SIGSTOP`) プロセスは子を
 /// 起こせず、終わった子を刈り取れない — 引いた子の番号は、撃つまで別のプロセスへ使い回されない。全員を止め終えて
-/// から `SIGKILL` を撃つ。
+/// から合図 (`SIGKILL`、後始末をさせる相手には `SIGTERM`) を撃つ。
 ///
 /// **撃つのは自分の直接の子の木だけ。** 番号は使い回されるので、辿り始めるプロセスは番号と開始時刻の組
-/// (``Member``) で持ち、`SIGSTOP` の前後と `SIGKILL` の直前に組が一致するのを見る。止めた後に違っていたら、
+/// (``Member``) で持ち、`SIGSTOP` の前後と、続く合図を撃つ直前に組が一致するのを見る。止めた後に違っていたら、
 /// 動かし直して撃たない。
 ///
 /// 使い方は 2 つある。子が生きているうちに木ごと落とすなら ``kill(_:waitingUntil:)``。子が自分で終わるのを待ち、
@@ -106,13 +106,24 @@ nonisolated enum ProcessTree {
             }
         }
 
-        /// 控えた子孫と、その下に居る者を落とす。消えるのは待たない (``remaining`` で見る)。
+        /// 控えた子孫と、その下に居る者を `SIGKILL` で落とす。消えるのは待たない (``remaining`` で見る)。
         ///
-        /// - Parameter includingRoot: 子そのものも落とすか。
         /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
-        mutating func strike(includingRoot: Bool, until deadline: DispatchTime) {
+        mutating func strike(until deadline: DispatchTime) {
+            noted = ProcessTree.strike(noted, until: deadline, in: system)
+        }
+
+        /// 子を `SIGKILL` で落とし、子孫には `SIGTERM` で後始末をさせる。終わるのは待たない (``remaining`` で見る)。
+        ///
+        /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
+        /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
+        ///
+        /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
+        mutating func killRootTerminatingOthers(until deadline: DispatchTime) {
+            let root = root
+            // 子を最後に置くと、最初に止まり、最初に撃たれる
             let struck = ProcessTree.strike(
-                (includingRoot ? [root] : []) + noted, until: deadline, in: system)
+                noted + [root], until: deadline, with: { $0 == root ? [SIGKILL] : [SIGTERM, SIGCONT] }, in: system)
             noted = struck.filter { $0 != root }
         }
 
@@ -132,12 +143,17 @@ nonisolated enum ProcessTree {
         return waitUntilGone(strike([root], until: deadline), until: deadline)
     }
 
-    /// `roots` とその子孫を全員止めてから `SIGKILL` を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
-    /// いた者は、撃たずに外す。
+    /// `roots` とその子孫を全員止めてから合図を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
+    /// いた者は、撃たずに外す。止めるのも撃つのも、`roots` の後ろから。
     ///
     /// **止まったのを見てから子を引く** (合図は非同期に届く)。止まるのを待つのは `deadline` まで — 割り込めない待ちに
     /// 入っている者は止まるまで時間がかかる。越えたら、その時点の子を引いて進む。
-    static func strike(_ roots: [Member], until deadline: DispatchTime, in system: System = .live) -> [Member] {
+    ///
+    /// - Parameter signals: 相手ごとに、順に撃つ合図。省けば `SIGKILL`。
+    static func strike(
+        _ roots: [Member], until deadline: DispatchTime, with signals: (Member) -> [Int32] = { _ in [SIGKILL] },
+        in system: System = .live
+    ) -> [Member] {
         var found: [Member] = []
         var seen = Set<Member>()
         var pending = roots
@@ -147,7 +163,9 @@ nonisolated enum ProcessTree {
             waitUntilStopped(member, until: deadline, in: system)
             pending.append(contentsOf: children(of: member, in: system))
         }
-        for member in found where member.isCurrent(in: system) { _ = system.signal(member.pid, SIGKILL) }
+        for member in found {
+            for signal in signals(member) where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
+        }
         return found
     }
 

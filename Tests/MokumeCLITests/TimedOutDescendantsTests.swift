@@ -302,6 +302,63 @@ struct TimedOutDescendantsTests {
         Self.expectGone(pids)
     }
 
+    /// 依存の取得の途中の `git` は、`SIGTERM` で錠を消してから終わる。`SIGKILL` で落とすと錠が残る。
+    @Test("期限を越えて強制終了するとき、孫は後始末を終えてから消える")
+    func aDescendantFinishesItsCleanupBeforeDying() async throws {
+        let directory = try TestScratch.directory("mokume-stopped-rebuild-cleanup")
+        let lock = directory.appendingPathComponent("go")
+        // `$3` を錠に見立てる。孫は `SIGTERM` を受けると、少し掛けて錠を消してから終わる
+        let process = Self.shell(
+            """
+            set -m; trap '' INT; : > "$3"
+            /bin/sh -c '
+                trap "/bin/sleep 0.2; /bin/rm -f \"$2\"; exit 0" TERM
+                /bin/sleep 600 & echo $! > "$1"; wait
+            ' sh "$2" "$3" & echo $! > "$1"
+            wait
+            """, in: directory)
+        try process.run()
+        defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        let pids = try await Self.descendants(in: directory)
+        defer { Self.killLeft(pids) }
+        #expect(FileManager.default.fileExists(atPath: lock.path))
+
+        var shutdown = WatchSession.Shutdown(
+            process, timeout: 0.1, stopTimeout: 0.1, killGrace: WatchSessionTests.reapDeadline, interrupting: true)
+        #expect(try await Self.finish(&shutdown) == .killed)
+        #expect(!FileManager.default.fileExists(atPath: lock.path), "孫が錠を消す前に落とした")
+        Self.expectGone(pids)
+    }
+
+    /// 手順の時刻は検査が渡す。猶予 (`grace`) は機械の負荷では切れない長さにし、検査が越えさせる。
+    @Test("SIGTERM に応えない孫は、猶予の後に落とす")
+    func aDescendantIgnoringTerminateIsKilledAfterTheGrace() async throws {
+        let directory = try TestScratch.directory("mokume-stopped-rebuild-ignoring")
+        let process = Self.shell("set -m; trap '' INT TERM; \(Self.spawnGrand); wait", in: directory)
+        try process.run()
+        defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        let pids = try await Self.descendants(in: directory)
+        defer { Self.killLeft(pids) }
+
+        let grace: TimeInterval = 3600
+        let start = DispatchTime.now()
+        var shutdown = WatchSession.Shutdown(
+            process, timeout: 1, stopTimeout: 1, killGrace: grace, interrupting: true, now: start)
+        #expect(shutdown.poll(now: start + 1) == .waiting)
+        try #require(try await Self.reaches { !process.isRunning })
+        #expect(shutdown.poll(now: start + 1) == .waiting)
+        #expect(Self.alive(pids.grand, namedAnyOf: Self.shells), "猶予を待たずに孫を落とした")
+
+        let expired = start + 1 + grace * 2
+        var outcome: WatchSession.StopOutcome?
+        _ = try await Self.reaches {
+            if case .finished(let result) = shutdown.poll(now: expired) { outcome = result }
+            return outcome != nil
+        }
+        #expect(outcome == .killed)
+        Self.expectGone(pids)
+    }
+
     /// 子孫を落とすのは作り直しを止めるときだけ。スケッチが起こしたものには触らない。
     @Test("スケッチの子を SIGTERM で止めるときは、その孫に触らない")
     func aSketchStoppedWithTerminateKeepsItsDescendants() async throws {
@@ -450,9 +507,22 @@ struct TimedOutDescendantsTests {
             process, timeout: 1, stopTimeout: 1, killGrace: grace, interrupting: true, now: start, system: table.system)
         #expect(shutdown.poll(now: start) == .waiting)
         #expect(shutdown.poll(now: start + 1) == .waiting)
-        #expect(table.shots.contains(.init(pid: process.processIdentifier, signal: SIGKILL)), "強制終了に入っていない")
+        let root = process.processIdentifier
+        let asked: [FakeTable.Shot] = [
+            .init(pid: root, signal: SIGSTOP), .init(pid: 500_001, signal: SIGSTOP),
+            .init(pid: root, signal: SIGKILL),
+            .init(pid: 500_001, signal: SIGTERM), .init(pid: 500_001, signal: SIGCONT),
+        ]
+        #expect(table.shots == asked, "全員を止めてから、子を先に落とし、孫には後始末をさせる")
         #expect(shutdown.poll(now: start + 1 + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
-        #expect(shutdown.poll(now: start + 3600) == .finished(.abandoned(pid: process.processIdentifier)))
+        #expect(table.shots == asked, "猶予の中で、もう 1 度撃った")
+        #expect(shutdown.poll(now: start + 3600) == .waiting)
+        #expect(
+            table.shots.dropFirst(asked.count) == [
+                .init(pid: 500_001, signal: SIGSTOP), .init(pid: 500_001, signal: SIGKILL),
+            ])
+        #expect(shutdown.poll(now: start + 3600 + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
+        #expect(shutdown.poll(now: start + 7200) == .finished(.abandoned(pid: root)))
     }
 
     @Test("子が終わった後も消えない孫は、猶予を待ってから置いていくと名乗る")
