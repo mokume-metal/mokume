@@ -1567,11 +1567,11 @@ struct DensityInvarianceTests {
     /// 表: 矩形のほかの小さい閉じた輪郭の細い輪郭の光の量 (期待との比) を、描く画素での短い辺 (短い径) の区間ごとに測る
     /// (#4078)。**`MOKUME_SMALL_CLOSED_TABLE=1` のときだけ走り、表を `MOKUME_SMALL_CLOSED_TABLE_OUT` のファイルへ書く**。
     ///
-    /// 形は ``SmallClosedShape`` の 5 つ (`MOKUME_SMALL_CLOSED_SHAPES` に `ellipse,triangle` の形で絞れる) で、`shader()` を
-    /// 掛けた経路と掛けない経路の両方を測る。置き方の選び方・件数 (`MOKUME_SMALL_CLOSED_SAMPLES`。既定 100)・区間の端
-    /// (`MOKUME_SMALL_CLOSED_EDGES`)・角の形 (`MOKUME_SMALL_CLOSED_JOIN`)・seed は矩形の表 (``smallRectTable()``) と揃える。
-    /// 形ごとに、縦横比 `[1, 2)`・三角形の頂点と平行四辺形のずれ `[-0.5, 0.5)`・角丸の半径 (短い辺の半分の `[0.1, 1)`) も選ぶ。
-    /// 期待は ``SmallClosedPose/expected`` (周 × 太さ − 角の欠け)。
+    /// 置き方は ``smallClosedKeepsItsWeight(_:shaded:)`` と同じ座標 (``smallClosedAxes``) から引き、短い辺だけを区間の中で
+    /// 選ぶ。約束の下限 (``smallClosedFloor(_:)``) は、この表の裾から決める。裾は 1 つの seed の数百件には出ないので、
+    /// 独立した seed を並べて (`MOKUME_SMALL_CLOSED_SEEDS`。既定 4) 区間・seed ごとに `MOKUME_SMALL_CLOSED_SAMPLES` 件
+    /// (既定 1,000) を引く。`MOKUME_PROBE_FRESH=1` なら実行ごとに新しい seed になる。形は `MOKUME_SMALL_CLOSED_SHAPES` に
+    /// `ellipse,triangle` の形で、区間の端は `MOKUME_SMALL_CLOSED_EDGES` で絞れる。
     @Test(
         "表: 矩形のほかの小さい閉じた輪郭の細い輪郭の光の量を、描く画素での短い辺ごとに測る (#4078)",
         .enabled(if: ProcessInfo.processInfo.environment["MOKUME_SMALL_CLOSED_TABLE"] == "1", "表を出すときだけ走る"))
@@ -1579,86 +1579,148 @@ struct DensityInvarianceTests {
         let environment = ProcessInfo.processInfo.environment
         let path = try #require(
             environment["MOKUME_SMALL_CLOSED_TABLE_OUT"], "表を書くファイルを MOKUME_SMALL_CLOSED_TABLE_OUT で渡す")
-        let samples = environment["MOKUME_SMALL_CLOSED_SAMPLES"].flatMap { Int($0) } ?? 100
-        let seed: UInt64 = environment["MOKUME_PROBE_FRESH"] == "1" ? .random(in: .min ... .max) : 0x4078
+        let samples = environment["MOKUME_SMALL_CLOSED_SAMPLES"].flatMap { Int($0) } ?? 1000
+        let seeds = environment["MOKUME_SMALL_CLOSED_SEEDS"].flatMap { Int($0) } ?? 4
         let edges =
             environment["MOKUME_SMALL_CLOSED_EDGES"].map { $0.split(separator: ",").compactMap { Float($0) } }
-            ?? [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 6, 10]
-        let join: StrokeJoin =
-            switch environment["MOKUME_SMALL_CLOSED_JOIN"] {
-            case "bevel": .bevel
-            case "round": .round
-            default: .miter
-            }
+            ?? [3, 3.5, 4, 4.5, 5, 5.5, 6, 8, 10]
         let shapes =
             environment["MOKUME_SMALL_CLOSED_SHAPES"].map { $0.split(separator: ",").compactMap { SmallClosedShape(rawValue: String($0)) } }
             ?? SmallClosedShape.allCases
         var lines: [String] = []
         for shape in shapes {
             for shaded in [true, false] {
-                lines += try Self.smallClosedRows(
-                    shape, shaded: shaded, edges: edges, samples: samples, seed: seed, join: join)
+                lines += try Self.smallClosedRows(shape, shaded: shaded, edges: edges, seeds: seeds, samples: samples)
+                try (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
             }
         }
-        try (lines.joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
     }
 
     /// ``smallClosedTable()`` の 1 つの形と経路の表。
     @MainActor
     static func smallClosedRows(
-        _ shape: SmallClosedShape, shaded: Bool, edges: [Float], samples: Int, seed: UInt64, join: StrokeJoin
+        _ shape: SmallClosedShape, shaded: Bool, edges: [Float], seeds: Int, samples: Int
     ) throws -> [String] {
-        var random = ProbeRandom(seed: seed)
-        func unit() -> Float { Float(random.nextUnit()) }
-        let route = shaded ? "shader() あり" : "shader() なし"
-        var lines = ["\(shape)・\(route)・角 \(join)・seed 0x\(String(seed, radix: 16))・区間ごと \(samples) 件"]
+        let fresh = ProcessInfo.processInfo.environment["MOKUME_PROBE_FRESH"] == "1"
+        var lines = [
+            "\(shape)・\(shaded ? "shader() あり" : "shader() なし")・\(fresh ? "新しい" : "固定の") seed \(seeds) 個・区間と seed ごとに \(samples) 件"
+        ]
         for (low, high) in zip(edges, edges.dropFirst()) {
-            var (lowest, highest) = (Double.infinity, -Double.infinity)
-            var (lowestPose, highestPose) = ("", "")
-            var over = 0
-            for _ in 0..<samples {
-                var base: Pose
-                repeat {
-                    let density = (32 + Float(Int(unit() * 97))) / 128
-                    base = Pose(
-                        weight: 0.07 + unit() * 0.93, density: density, offset: SIMD2(unit() * 2, unit() * 2),
-                        angle: unit() * .pi / 2, squash: 1)
-                } while base.weight * base.density < 0.07
-                base.join = join
-                let pose = SmallClosedPose(
-                    shape: shape, base: base, side: low + unit() * (high - low), aspect: 1 + unit(),
-                    skew: unit() - 0.5, round: 0.1 + unit() * 0.9)
-                let canvas = try makeCanvas(density: base.density)
-                try draw(on: canvas) {
-                    canvas.background(0)
-                    canvas.noFill()
-                    canvas.stroke(255)
-                    try pose.draw(on: canvas, shaded: shaded)
+            var poses: [SmallClosedPose] = []
+            var ends: [Int] = []
+            for seed in 0..<seeds {
+                _ = Probe.run(
+                    "density", suite: "DensityInvarianceTests", key: "smallClosedTable/\(shape)/\(low)/\(seed)",
+                    axes: smallClosedAxes, cases: samples, environment: fresh ? ["MOKUME_PROBE_FRESH": "1"] : [:]
+                ) { input in
+                    var pose = smallClosedPose(shape, input)
+                    pose.side = low + input.float("side") * (high - low)
+                    guard pose.base.weight * pose.base.density >= 0.07 else { return .skip }
+                    poses.append(pose)
+                    return .pass
                 }
-                let ratio = totalSum(try canvas.target.readPixels()) / pose.expected
-                if abs(ratio - 1) > 0.25 { over += 1 }
-                if ratio < lowest { (lowest, lowestPose) = (ratio, "\(pose)") }
-                if ratio > highest { (highest, highestPose) = (ratio, "\(pose)") }
+                ends.append(poses.count)
             }
+            let ratios = try smallClosedRatios(poses, shaded: shaded)
+            let over = ratios.indices.filter { abs(ratios[$0] - 1) > 0.25 }
+            let perSeed = zip([0] + ends, ends).map { start, end in over.count { (start..<end).contains($0) } }
+            let largest = over.map { poses[$0].side }.max().map { "\($0)" } ?? "なし"
+            let lowest = try #require(ratios.indices.min { ratios[$0] < ratios[$1] })
+            let highest = try #require(ratios.indices.max { ratios[$0] < ratios[$1] })
             lines.append(
-                "[\(low), \(high))\t×\(String(format: "%.3f", lowest))\t×\(String(format: "%.3f", highest))\t±25% 越え \(over)/\(samples)"
-                    + "\t最小: \(lowestPose)\t最大: \(highestPose)")
+                "[\(low), \(high))\t×\(String(format: "%.3f", ratios[lowest]))\t×\(String(format: "%.3f", ratios[highest]))"
+                    + "\t±25% 越え \(over.count)/\(poses.count) (seed ごとに \(perSeed)・越えた短い辺の最大 \(largest))"
+                    + "\t最小: \(poses[lowest])\t最大: \(poses[highest])")
         }
         return lines
     }
 
-    /// 小さい閉じた輪郭の約束の下限 (描く画素での短い辺・``SmallClosedPose/side``)。これ未満の形は約束の外
-    /// (#4105・ADR-0039 決定 6)。三角形だけ 3.5 で、ほかの 4 形は矩形 (``smallRectFloor``) と同じ 3。
+    /// 置き方ごとの光の量の、約束の量に対する比 (`poses` と同じ順)。
     ///
-    /// 値は ``smallClosedTable()`` の表から読む。三角形の短い辺は囲む矩形 (回す前) の短い辺で、尖った三角形の実際の
-    /// 幅はそれより細い。定期の検査がこの値以上の形で ±25% を越えたら、値を上げずに Bug として起票する。
+    /// 細かさの同じ置き方を、1 枚の面に出す画素 ``size`` 四方の区画で並べて描く。細かさは 1/``size`` 刻み
+    /// (``smallClosedAxes``) なので、区画の原点は描く画素の格子に乗り、1 つずつ描いたとき (``smallClosedMeasurement``) と
+    /// 格子の位相が同じになる。ただし区画の原点を足した座標は単精度で丸まるので、画素の境目に乗った縁は隣の画素へ移りうる。
+    /// 1 つの置き方の値を記録するときは、1 つずつ描いて測り直す。
+    @MainActor
+    static func smallClosedRatios(_ poses: [SmallClosedPose], shaded: Bool) throws -> [Double] {
+        let columns = 8
+        let gpu = try RenderDevice()
+        var ratios = [Double](repeating: 0, count: poses.count)
+        for (density, indices) in Dictionary(grouping: poses.indices, by: { poses[$0].base.density }) {
+            for start in stride(from: 0, to: indices.count, by: columns * columns) {
+                let chunk = indices[start..<min(start + columns * columns, indices.count)]
+                // 面を 1 枚ごとに手放す。まとめて測ると、手放すまでの面が数 GB まで溜まる
+                try autoreleasepool {
+                    let output = try RenderTarget(gpu: gpu, width: size * columns, height: size * columns)
+                    let canvas = try Canvas(output: output, gpu: gpu, pixelDensity: density, upscale: .spatial)
+                    try draw(on: canvas) {
+                        canvas.background(0)
+                        canvas.noFill()
+                        canvas.stroke(255)
+                        for (cell, index) in chunk.enumerated() {
+                            canvas.pushMatrix()
+                            canvas.translate(Float(cell % columns * size), Float(cell / columns * size))
+                            try poses[index].draw(on: canvas, shaded: shaded)
+                            canvas.popMatrix()
+                        }
+                    }
+                    let pixels = try canvas.target.readPixels()
+                    let side = Int(Float(size) * density)
+                    for (cell, index) in chunk.enumerated() {
+                        let (left, top) = (cell % columns * side, cell / columns * side)
+                        var total = 0.0
+                        for y in top..<(top + side) {
+                            for x in left..<(left + side) { total += Double(pixels.components[(y * pixels.width + x) * 4]) }
+                        }
+                        ratios[index] = total / poses[index].expected
+                    }
+                }
+            }
+        }
+        return ratios
+    }
+
+    /// 1 枚の面に並べて描いた光の量 (``smallClosedRatios(_:shaded:)``) は、1 つずつ描いた光の量と、画素の境目に乗った縁を
+    /// 除いて同じになる。区画の位置や格子の位相を取り違えると、大半の置き方で値が離れる。
+    @Test(
+        "小さい閉じた輪郭の表は、並べて描いても、1 つずつ描いたときと同じ光の量を測る",
+        arguments: SmallClosedShape.allCases, [true, false])
+    func smallClosedRatiosMatchSingleDrawing(_ shape: SmallClosedShape, shaded: Bool) throws {
+        var poses: [SmallClosedPose] = []
+        _ = Probe.run(
+            "density", suite: "DensityInvarianceTests", key: "smallClosedRatios/\(shape)", axes: Self.smallClosedAxes, cases: 12
+        ) { input in
+            var pose = Self.smallClosedPose(shape, input)
+            // 同じ面に並ぶように、細かさを 2 通りに揃える
+            pose.base.density = input["density"] < 0.625 ? 0.3359375 : 0.7265625
+            pose.base.weight = max(pose.base.weight, 0.3)
+            poses.append(pose)
+            return .pass
+        }
+        var gaps: [Double] = []
+        for (pose, ratio) in zip(poses, try Self.smallClosedRatios(poses, shaded: shaded)) {
+            let (measured, expected) = try #require(try Self.smallClosedMeasurement(pose, shaded: shaded, ignoringFloor: true))
+            gaps.append(abs(ratio - measured / expected))
+            #expect(gaps.last! < 0.05, "\(pose): 並べて ×\(ratio)・1 つで ×\(measured / expected)")
+        }
+        #expect(gaps.count { $0 < 0.005 } * 4 >= gaps.count * 3, "1 つずつ描いた値と離れた置き方が多い: \(gaps)")
+    }
+
+    /// 小さい閉じた輪郭の約束の下限 (描く画素での短い辺・``SmallClosedPose/side``)。これ未満の形は約束の外
+    /// (#4105・#4207・ADR-0039 決定 6)。`shader()` のあり・なしは同じ値にする (``smallRectFloor`` と同じ理由)。
+    ///
+    /// 値は ``smallClosedTable()`` を複数の seed で測った裾から決める。三角形の短い辺は囲む矩形 (回す前) の短い辺で、
+    /// 尖った三角形の実際の幅はそれより細い。
+    ///
+    /// 測った値は、これ以上の形が必ず ±25% に収まることの証明ではない。定期の検査がこの値以上の形で ±25% を越えたら、
+    /// 値を上げて赤を消さずに Bug として起票する。値を上げるか描き方を直すかは、測った値を見てメンテナが決める。
     static func smallClosedFloor(_ shape: SmallClosedShape) -> Float {
-        shape == .triangle ? 3.5 : smallRectFloor
+        shape == .triangle ? 5.5 : 4.5
     }
 
     /// 小さい閉じた輪郭の生成の座標 (#4105)。太さ・細かさ・ずらし・角度は ``axes(for:)`` と同じ範囲。
     ///
-    /// - 短い辺: `side` の [0, 1) から、形の下限のすぐ上から 10 までを作る (``smallClosedSide(_:floor:)``)
+    /// - 短い辺: `side` の [0, 1) から、形の下限のすぐ上から 10 までを、下限の近くを濃く作る (``smallClosedSide(_:floor:)``)
     /// - 縦横比 `[1, 2)`・三角形の頂点と平行四辺形のずれ `[-0.5, 0.5)`・角丸の半径 (短い辺の半分の `[0.1, 1)`)・
     ///   角の形 (0 が `miter`・1 が `bevel`・2 が `round`)。表 (``smallClosedRows``) と同じ範囲
     static let smallClosedAxes: [ProbeAxis] = [
@@ -1674,11 +1736,12 @@ struct DensityInvarianceTests {
         ProbeAxis("join", 0..<3, simplest: 0, step: 1),
     ]
 
-    /// `side` の座標 `unit` ([0, 1)) から作る、描く画素での短い辺。半分を下限のすぐ上から 4 まで、残りを 4 から 10 まで
-    /// (``smallRectSide(_:)`` と同じ分け方)。下端は下限の 0.01 内側から始める。
+    /// `side` の座標 `unit` ([0, 1)) から作る、描く画素での短い辺。半分を下限のすぐ上の 1 画素の幅に、残りをそこから 10 までに
+    /// 割り当てる。約束を割る置き方は下限の近くに集まるので、下限の値によらず同じ幅を濃く見る。下端は下限の 0.01 内側から
+    /// 始める。
     static func smallClosedSide(_ unit: Float, floor: Float) -> Float {
         let low = floor + 0.01
-        let knee = max(low, 4)
+        let knee = floor + 1
         return unit < 0.5 ? low + unit * 2 * (knee - low) : knee + (unit - 0.5) * 2 * (10 - knee)
     }
 
@@ -1726,7 +1789,7 @@ struct DensityInvarianceTests {
     /// 細かさ・置く位置・角度・角の形によらず周 × 太さぶんの光の量 (±25%) で出る (#4105・ADR-0039 決定 6)。
     /// 赤の読み方と再現は ``amountKeepsItsWeight(_:)`` と同じ。
     @Test(
-        "小さい閉じた輪郭の細い輪郭は、形の下限 (三角形 3.5・ほか 3) 以上の短い辺で、周 × 太さぶんの濃さで出る",
+        "小さい閉じた輪郭の細い輪郭は、形の下限 (三角形 5.5・ほか 4.5) 以上の短い辺で、周 × 太さぶんの濃さで出る",
         arguments: SmallClosedShape.allCases, [true, false])
     func smallClosedKeepsItsWeight(_ shape: SmallClosedShape, shaded: Bool) throws {
         let report = try Probe.run(
@@ -1739,31 +1802,138 @@ struct DensityInvarianceTests {
         #expect(report.ran * 2 >= report.ran + report.skipped, "\(shape): 見たのは \(report.ran) 件・約束の外 \(report.skipped) 件")
     }
 
-    /// #4105 の再現: `smallClosedTable` (seed 0x4078) で光の量がいちばん少なかった三角形 (囲む矩形の短い辺 3.27)。
-    nonisolated static let smallTriangleOf4105: SmallClosedPose = {
-        var base = Pose(weight: 0.2617, density: 0.3125, offset: SIMD2(0.835, 0.996), angle: 0.7037, squash: 1)
-        base.join = .miter
-        return SmallClosedPose(shape: .triangle, base: base, side: 3.2747, aspect: 1.114, skew: -0.183, round: 0.5)
-    }()
+    /// 光の量が ±25% を割った小さい閉じた輪郭と、その光の量の比の記録。
+    struct SmallClosedCounterexample: Sendable, CustomTestStringConvertible {
+        var pose: SmallClosedPose
+        var shaded: Bool
+        /// 約束の量に対する光の量の比の記録
+        var ratio: Double
 
-    /// 三角形の下限を 3 に下げると、この例が約束の内で判定されて赤になる。
-    @Test("固定の例: #4105 の再現 (囲む矩形の短い辺 3.27 の三角形の細い輪郭) は約束の外で、光の量は ×0.721 のまま")
-    func smallTriangleOf4105IsOutsideThePromise() throws {
-        let pose = Self.smallTriangleOf4105
-        #expect(try Self.measureSmallClosed(pose, shaded: true) == .skip, "\(pose) が約束の内で判定された")
+        nonisolated init(
+            _ shape: SmallClosedShape, shaded: Bool, ratio: Double, side: Float, weight: Float, density: Float,
+            offset: SIMD2<Float>, angle: Float, aspect: Float, skew: Float = 0, round: Float = 0.5, join: StrokeJoin = .miter
+        ) {
+            var base = Pose(weight: weight, density: density, offset: offset, angle: angle, squash: 1)
+            base.join = join
+            pose = SmallClosedPose(shape: shape, base: base, side: side, aspect: aspect, skew: skew, round: round)
+            (self.shaded, self.ratio) = (shaded, ratio)
+        }
+
+        var testDescription: String { "\(pose.shape)・短い辺 \(pose.side)・shader() \(shaded)・×\(ratio)" }
+    }
+
+    /// 約束の下限を決めた反例。前半は #4105 の再現と、下限が三角形 3.5・ほか 3 だったときに生成の検査がその内で見つけた
+    /// もの (#4202・#4207。縮めた後の置き方)。後半は ``smallClosedTable()`` で見つけた、形ごとに短い辺がいちばん長いもの。
+    nonisolated static let smallClosedCounterexamples: [SmallClosedCounterexample] = [
+        .init(
+            .triangle, shaded: true, ratio: 0.721, side: 3.2747, weight: 0.2617, density: 0.3125,
+            offset: SIMD2(0.835, 0.996), angle: 0.7037, aspect: 1.114, skew: -0.183),
+        .init(
+            .triangle, shaded: true, ratio: 0.740, side: 3.51, weight: 1, density: 0.7109375,
+            offset: SIMD2(1.3216344, 1.2219199), angle: 0.7820532, aspect: 1.2121593, skew: -0.48851475),
+        .init(
+            .triangle, shaded: false, ratio: 0.736, side: 3.7756432, weight: 1, density: 0.7265625,
+            offset: SIMD2(0.05597409, 1.4564515), angle: 0.054905625, aspect: 1.1006726, skew: 0.42172397),
+        .init(
+            .triangle, shaded: true, ratio: 0.724, side: 3.6559296, weight: 0.79340747, density: 0.9140625,
+            offset: SIMD2(1.6313897, 1.04), angle: 0.14530038, aspect: 1.1965102, skew: -0.48363378),
+        .init(
+            .ellipse, shaded: true, ratio: 0.701, side: 3.2197144, weight: 1, density: 0.5703125,
+            offset: SIMD2(1.2960309, 1.4263202), angle: 0, aspect: 1.1334897),
+        .init(
+            .triangle, shaded: true, ratio: 0.743, side: 3.5131698, weight: 1, density: 0.3359375,
+            offset: SIMD2(0.68, 0.06684559), angle: 1.5287906, aspect: 1.7116478, skew: 0.38264755, join: .bevel),
+        .init(
+            .ellipse, shaded: true, ratio: 0.737, side: 3.2916086, weight: 1, density: 0.765625,
+            offset: SIMD2(1.6023936, 0.11313013), angle: 0.44288697, aspect: 1.0482035),
+        .init(
+            .triangle, shaded: false, ratio: 0.737, side: 3.51, weight: 0.7839107, density: 0.921875,
+            offset: SIMD2(0.6392952, 0.40675548), angle: 0.35361046, aspect: 1.0881904, skew: -0.29471898),
+        .init(
+            .ellipse, shaded: true, ratio: 0.698, side: 3.01, weight: 1, density: 0.703125,
+            offset: SIMD2(1.59375, 0.19025857), angle: 0, aspect: 1.2680817),
+        .init(
+            .triangle, shaded: true, ratio: 0.749, side: 3.6831607, weight: 0.3043472, density: 0.546875,
+            offset: SIMD2(1.5350858, 0.3362158), angle: 0.96, aspect: 1.005589, skew: -0.187200255, join: .round),
+        .init(
+            .triangle, shaded: true, ratio: 0.747, side: 5.181649, weight: 0.119651325, density: 0.6171875,
+            offset: SIMD2(1.3179759, 0.92442), angle: 1.5686111, aspect: 1.0135882, skew: 0.476428, join: .round),
+        .init(
+            .ellipse, shaded: true, ratio: 0.748, side: 4.020004, weight: 0.3578599, density: 0.796875,
+            offset: SIMD2(0.11489236, 0.79709435), angle: 0.8574905, aspect: 1.0599469, join: .round),
+        .init(
+            .polygon, shaded: true, ratio: 0.742, side: 3.800058, weight: 0.13996857, density: 0.7265625,
+            offset: SIMD2(1.7725441, 0.29003084), angle: 1.177473, aspect: 1.1987435, join: .bevel),
+        .init(
+            .roundedRect, shaded: true, ratio: 1.269, side: 4.0469465, weight: 0.99970347, density: 0.96875,
+            offset: SIMD2(1.4841013, 0.54188627), angle: 0.56645674, aspect: 1.0587983, round: 0.7776009, join: .bevel),
+        .init(
+            .quad, shaded: true, ratio: 0.747, side: 4.2495565, weight: 0.324219, density: 0.265625,
+            offset: SIMD2(1.4371899, 1.316522), angle: 0.70098704, aspect: 1.2357731, skew: 0.3917101, join: .bevel),
+    ]
+
+    /// 下限を反例の短い辺より下へ下げると、その例が約束の内で判定されて赤になる。
+    @Test(
+        "固定の例: 光の量が ±25% を割った小さい閉じた輪郭は約束の外で、光の量は記録のまま",
+        arguments: smallClosedCounterexamples)
+    func smallClosedCounterexampleIsOutsideThePromise(_ example: SmallClosedCounterexample) throws {
+        let (pose, shaded) = (example.pose, example.shaded)
+        #expect(try Self.measureSmallClosed(pose, shaded: shaded) == .skip, "\(pose) が約束の内で判定された")
         // 描画を変えていないこと。直して光の量が揃ったら、この期待と ``smallClosedFloor(_:)`` の見直しを同じ PR で行う
-        let (measured, expected) = try #require(try Self.smallClosedMeasurement(pose, shaded: true, ignoringFloor: true))
-        #expect(abs(measured / expected - 0.721) < 0.005, "光の量は期待の ×\(measured / expected) (記録は ×0.721)")
-        #expect(measured / expected < 0.75, "再現が ±25% の内へ入った: ×\(measured / expected)")
+        let (measured, expected) = try #require(try Self.smallClosedMeasurement(pose, shaded: shaded, ignoringFloor: true))
+        #expect(abs(measured / expected - example.ratio) < 0.005, "光の量は期待の ×\(measured / expected) (記録は ×\(example.ratio))")
+        #expect(abs(measured / expected - 1) > 0.25, "再現が ±25% の内へ入った: ×\(measured / expected)")
+    }
+
+    /// 3 点の `beginShape` の閉じた形は `triangle` と同じ光の量で出る。名乗りの文は、この形を三角形の下限に入れている。
+    @Test(
+        "3 点の beginShape の細い輪郭は、triangle と同じ光の量で出る",
+        arguments: smallClosedCounterexamples.filter { $0.pose.shape == .triangle })
+    func threePointShapeMatchesTriangle(_ example: SmallClosedCounterexample) throws {
+        let pose = example.pose
+        let canvas = try Self.makeCanvas(density: pose.base.density)
+        try Self.draw(on: canvas) {
+            canvas.background(0)
+            canvas.noFill()
+            canvas.stroke(255)
+            if example.shaded { canvas.shader(try Amount.plainShader(canvas)) }
+            canvas.strokeWeight(pose.base.weight)
+            canvas.strokeJoin(pose.base.join)
+            canvas.translate(pose.base.offset.x, 0)
+            canvas.translate(64, 64 + pose.base.offset.y)
+            canvas.rotate(pose.base.angle)
+            canvas.beginShape()
+            for point in try #require(pose.vertices) { canvas.vertex(point.x, point.y) }
+            canvas.endShape(.close)
+        }
+        let (measured, _) = try #require(
+            try Self.smallClosedMeasurement(pose, shaded: example.shaded, ignoringFloor: true))
+        #expect(Self.totalSum(try canvas.target.readPixels()) == measured, "\(pose)")
+    }
+
+    /// 生成する短い辺 (``smallClosedSide(_:floor:)``) は、下端が形の下限から落ちず、半分を下限のすぐ上の 1 画素の幅に
+    /// 置く。GPU を使わず、生成の式だけを見る。
+    @Test("小さい閉じた輪郭の生成は、下端が下限から落ちず、半分を下限のすぐ上の 1 画素に置く", arguments: SmallClosedShape.allCases)
+    func smallClosedSidesLeanAboveTheFloor(_ shape: SmallClosedShape) {
+        let floor = Self.smallClosedFloor(shape)
+        for unit: Float in [0, 0.1, 0.25, 0.4, 0.499] {
+            let side = Self.smallClosedSide(unit, floor: floor)
+            #expect(side >= floor && side < floor + 1, "side=\(unit) → \(side) が下限 \(floor) のすぐ上 1 画素の外")
+        }
+        #expect(Self.smallClosedSide(0.4, floor: floor) > floor + 0.75, "下限のすぐ上の 1 画素を端まで見ていない")
+        for unit: Float in [0.5, 0.75, 0.999] {
+            let side = Self.smallClosedSide(unit, floor: floor)
+            #expect(side >= floor + 1 && side < 10, "side=\(unit) → \(side) が残りの区間の外")
+        }
     }
 
     /// 約束の下限の値そのもの: ``smallClosedFloor(_:)`` から導かず、名乗りの文 (ADR-0039 決定 6・`strokeWeight(_:)` の説明・
     /// changelog) の数をリテラルで書く。細かさ 1 で置くので、描く画素の短い辺が渡した値のままになる。
     @Test(
-        "小さい閉じた輪郭の約束の下限は、三角形が短い辺 3.5、ほかの 4 形が 3 (すぐ下は約束の外、ちょうどは約束の内で判定する)",
+        "小さい閉じた輪郭の約束の下限は、三角形が短い辺 5.5、ほかの 4 形が 4.5 (すぐ下は約束の外、ちょうどは約束の内で判定する)",
         arguments: SmallClosedShape.allCases)
     func smallClosedFloorIsPerShape(_ shape: SmallClosedShape) throws {
-        let floor: Float = shape == .triangle ? 3.5 : 3
+        let floor: Float = shape == .triangle ? 5.5 : 4.5
         var base = Pose(weight: 0.5, density: 1, offset: SIMD2(0.3, 0.7), angle: 0.4, squash: 1)
         base.join = .miter
         var pose = SmallClosedPose(shape: shape, base: base, side: floor - 0.01, aspect: 1.5, skew: 0, round: 0.5)
