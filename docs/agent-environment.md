@@ -174,7 +174,7 @@ gh api graphql -f query='{repository(owner:"mokume-metal",name:"mokume"){mergeQu
    入る。AGENTS.md「マージ」の「queue に入れてよい」は、この PR には当てはまらない。
 2. **起動した `render-pr` と `CI` を、作った直後と push のたびに取り消す。** hosted の `CI`
    (macOS の `ci-check`) は Draft でも起動する。`Render` の `render-pr` は
-   Draft では skipped だが (render.yml の `!github.event.pull_request.draft`)、Ready の間は
+   本文に `render-pr: on-draft` と書かない限り Draft では skipped だが (render.yml)、Ready の間は
    専用機のキューに入り、計測が待たされる (#1922 では起動した `render-pr` を取り消した)。
    `gh run list --branch <ブランチ>` で run を見つけ、`gh run cancel <run-id>` で取り消す。反映に
    30 秒ほどかかる。取り消すのは計測のワークフロー以外である。計測のワークフローには、

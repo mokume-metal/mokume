@@ -126,7 +126,8 @@ queue`・`kIOGPUCommandBufferCallbackErrorOutOfMemory`) で、変更と関係の
 
     python3 scripts/gpu-slot.py -- swift test --filter …
 
-`make test` に絞り込みの手段は無い。ビルドの指定が `make` と違えば再ビルドが起きうる (Makefile の
+本体を触ったときの絞り込みは `make test TEST_FILTER=…` で打つ (この枠・検証層・門の検査が付く。
+#4334)。上の形は、繰り返しなど `make test` に無い引数が要るときに使う。ビルドの指定が `make` と違えば再ビルドが起きうる (Makefile の
 `SYMBOL_GRAPH_FLAGS` の節)。
 
 **枠の外のまま残す実行が 1 つある。** ShadowTests の負荷の手順は、重なりを作って遅れをあぶり出す
