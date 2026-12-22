@@ -72,7 +72,7 @@ struct Tools {
             case .buildStatus:
                 "Return the result of the most recent build (whether it passed, whether the sketch was started, the exit code, the output, a breakdown of how long it took, and the source stamp). A build that passed but did not start the new version (ok true, launched false) leaves the drawing as it was; notStartedReason says why. That includes a version that started but failed (a nonzero exit code, or a signal) before drawing its first frame; the version from before keeps running if it had drawn, otherwise nothing is running. While the watching tool is auditioning, a record of a version shown only in the preview carries audition true: the work's window still runs the version from before, and leaving the audition writes that version's record back. Read this when you want to know why the drawing did not change."
             case .input:
-                "Send input events to the running sketch. Coordinates are in the canvas coordinate system. The types are mouseDown / mouseUp / mouseMoved / mouseMovedBy / scrolled / pinched / fileDropped / fileSelected / focusChanged / keyDown / keyUp. The four positional types (mouseDown / mouseUp / mouseMoved / fileDropped) need x and y; the two key types need code (the macOS virtual key code: 49 = Space, 0 = A, 126 = up arrow); pinched needs amount (the change in magnification, as a trackpad pinch gives it: 0.1 = opened to 1.1 times, negative = closed; the sketch reads a frame's total as pinch); fileDropped needs paths (an array of absolute file paths, as when files are dropped on the window; an empty array, or an element that does not start with / such as a URL or a relative path, counts in ignored) and the position x / y of the drop, and the sketch's fileDropped(_ paths: [String]) is called once with the paths while mouseX / mouseY move to that position. fileSelected is the result of the dialog the sketch asked for with selectInput(), selectOutput() or selectFolder(): paths holds the one chosen file, place to save or folder (an absolute path), or is empty for a cancel (the call then returns nil); a fileSelected without paths, with two or more, or sent when none of them is waiting counts in ignored. It can also carry serial, the number of the request it answers (an integer from 1; leave it out to answer the wait there is now): a result whose serial is not the one waiting counts in ignored. The dialog is shown by the tool's window under mokume watch, so an old tool window shows none and the wait only ends when you send the result. focusChanged needs focused (true when the window came to the front, false when it left, as with Command-Tab): the sketch reads it as focused from that frame (it starts true). It releases nothing: keys and buttons you injected stay held until you send their release, even while focused is false. An event missing one is counted in ignored and the rest still go through. A mouseDown can also carry clickCount (1 for a single press, the default; 2 for the second press of a double-click; a value that is not a non-negative integer counts that event in ignored). amount is read on pinched only, clickCount on mouseDown only, paths on fileDropped and fileSelected only, serial on fileSelected only and focused on focusChanged only: on any other type they are not read and the reply's warnings name them. scrolled carries dx and dy in points as they are, never converted (a wheel notch is about 10, a trackpad swipe tens to hundreds; the tail of motion after the fingers leave a trackpad is the same kind of amount). mouseMovedBy moves by dx and dy (canvas pixels, down is positive) without changing mouseX / mouseY, as a sketch that holds the pointer (requestPointerLock()) receives it; it reaches mouseMoved(deltaX:deltaY:), or mouseDragged(deltaX:deltaY:) while a button is held. button / dx / dy / characters / isRepeat can be left out. keyPressed() fires only when a key that is not held goes down, so a repeat (isRepeat true) reaches keyTyped() alone. The modifier keys (56 / 60 = Shift, 59 / 62 = Control, 58 / 61 = Option, 55 / 54 = Command) only change which keys are held, which the sketch reads with keyboard.isPressed(.shift). button is the macOS button number (0 = left, the primary one, and the default; 1 = right; 2 = center), which is not the browser order, where 1 is the middle button and 2 the secondary one."
+                "Send input events to the running sketch. Coordinates are in the canvas coordinate system. The types, and the fields each one needs: mouseDown, mouseUp and mouseMoved need x and y; keyDown and keyUp need code; pinched needs amount; fileDropped needs paths and the position x and y; fileSelected needs paths; focusChanged needs focused; mouseMovedBy and scrolled need nothing (dx and dy say how far). The other fields can be left out. Each field's own description gives its meaning, unit and default. An event missing a field it needs is counted in ignored and the rest still go through. amount is read on pinched only, clickCount on mouseDown only, paths on fileDropped and fileSelected only, serial on fileSelected only and focused on focusChanged only: on any other type they are not read and the reply's warnings name them. mouseMovedBy moves without changing mouseX / mouseY, as a sketch that holds the pointer (requestPointerLock()) receives it; it reaches mouseMoved(deltaX:deltaY:), or mouseDragged(deltaX:deltaY:) while a button is held. fileDropped calls the sketch's fileDropped(_ paths: [String]) once with the paths, while mouseX / mouseY move to x / y. fileSelected is the result of the dialog the sketch asked for with selectInput(), selectOutput() or selectFolder(); sent when none of them is waiting, it counts in ignored. The dialog is shown by the tool's window under mokume watch, so an old tool window shows none and the wait only ends when you send the result. focusChanged releases nothing: keys and buttons you injected stay held until you send their release, even while focused is false."
             case .reference:
                 "Return a document this interface serves. With no argument you get the list; pass name for one of them. Pass api for the public API of the version currently depended on (which types and functions exist, and how to call them: the declarations only). To read what a function or type means (its scale, lifetime, cautions and an example, as written in the source of that same version), pass api as name together with symbol, for example symbol \"ambientLight\", or \"SoundFile.play\" to narrow it to one type (\"Camera.init\" for initializers, \"ArcMode.pie\" for an enum case); every overload comes back. Pass startup for the things decided the moment a process starts (the ones that have no effect while it runs). The rest are surface specs (the shape of requests and replies). symbol goes only with name api; with any other name it is refused."
             }
@@ -142,7 +142,7 @@ struct Tools {
                         "events": [
                             "type": "array",
                             "description": "The events to send. Any number of them in one call.",
-                            "items": ["type": "object"],
+                            "items": ["type": "object", "properties": Self.eventFields],
                         ]
                     ],
                 ]
@@ -162,6 +162,71 @@ struct Tools {
                 ]
             }
         }
+
+        /// `input` の出来事 (`events` の要素) の欄。名前と型は `Schemas/input-request.schema.json` と揃える。
+        ///
+        /// **型のほかの制約 (`required`・`additionalProperties`・`enum`・値の範囲や形) を宣言しない。**
+        /// 読めない出来事は区画の読み手がその 1 件だけを `ignored` に数えて残りを通す。制約を宣言すると、
+        /// スキーマで検めるクライアントが、残りの出来事ごと呼び出しを断りうる。
+        private static let eventFields: [String: [String: Any]] = [
+            "type": [
+                "type": "string",
+                "description": "What happened, needed on every event: mouseDown / mouseUp / mouseMoved / mouseMovedBy / scrolled / pinched / fileDropped / fileSelected / focusChanged / keyDown / keyUp.",
+            ],
+            "x": [
+                "type": "number",
+                "description": "The horizontal position in canvas coordinates. For fileDropped, where the files were dropped.",
+            ],
+            "y": [
+                "type": "number",
+                "description": "The vertical position in canvas coordinates. For fileDropped, where the files were dropped.",
+            ],
+            "button": [
+                "type": ["integer", "null"],
+                "description": "The macOS button number: 0 = left, the primary one, and the default; 1 = right; 2 = center. This is not the browser order, where 1 is the middle button and 2 the secondary one.",
+            ],
+            "clickCount": [
+                "type": ["integer", "null"],
+                "description": "For mouseDown, which press in a run this is: 1 = a single press, the default; 2 = the second press of a double-click. A value that is not a non-negative integer counts that event in ignored.",
+            ],
+            "amount": [
+                "type": ["number", "null"],
+                "description": "For pinched, the change in magnification, as a trackpad pinch gives it: 0.1 = opened to 1.1 times, negative = closed. The sketch reads a frame's total as pinch.",
+            ],
+            "paths": [
+                "type": ["array", "null"],
+                "items": ["type": "string"],
+                "description": "Absolute file paths. For fileDropped, the files dropped on the window; an empty array, or an element that does not start with / such as a URL or a relative path, counts that event in ignored. For fileSelected, the one chosen file, place to save or folder, or an empty array for a cancel (the sketch's call then returns nil); without paths, or with two or more, that event counts in ignored.",
+            ],
+            "serial": [
+                "type": ["integer", "null"],
+                "description": "For fileSelected, the number of the request it answers (an integer from 1). Leave it out to answer the wait there is now; a result whose serial is not the one waiting counts in ignored.",
+            ],
+            "focused": [
+                "type": ["boolean", "null"],
+                "description": "For focusChanged, true when the window came to the front, false when it left, as with Command-Tab. The sketch reads it as focused from that frame (it starts true).",
+            ],
+            "dx": [
+                "type": ["number", "null"],
+                "description": "The horizontal amount; 0 when left out. For scrolled, in points, taken as they are and never converted: a wheel notch is about 10, a trackpad swipe tens to hundreds, and the tail of motion after the fingers leave a trackpad is the same kind of amount. For mouseMovedBy, in canvas pixels.",
+            ],
+            "dy": [
+                "type": ["number", "null"],
+                "description": "The vertical amount; 0 when left out. The units are those of dx. For mouseMovedBy, down is positive.",
+            ],
+            "code": [
+                "type": "integer",
+                "description": "For keyDown and keyUp, the macOS virtual key code: 49 = Space, 0 = A, 126 = up arrow. The modifier keys (56 / 60 = Shift, 59 / 62 = Control, 58 / 61 = Option, 55 / 54 = Command) only change which keys are held, which the sketch reads with keyboard.isPressed(.shift).",
+            ],
+            "characters": [
+                "type": ["string", "null"],
+                "description": "For keyDown, the characters the key types; empty when left out.",
+            ],
+            "isRepeat": [
+                "type": ["boolean", "null"],
+                "description": "For keyDown, whether this is the key repeat of a key that stays held; false when left out. keyPressed() fires only when a key that is not held goes down, so a repeat reaches keyTyped() alone.",
+            ],
+        ]
     }
 
     /// 一覧。名前と説明と引数の形。

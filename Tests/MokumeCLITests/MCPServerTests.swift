@@ -7,6 +7,7 @@ import Testing
 import mokume
 
 @testable import MokumeCLI
+@testable import MokumeCore
 
 extension Tools {
     /// 検査から、道具を名前の綴りで呼ぶ。在らない綴りは検査の書き誤りとして赤にする
@@ -1362,6 +1363,31 @@ struct MCPServerTests {
         let missing = tools.call("input", arguments: try decode(#"{"events":null}"#))
         #expect(missing.isError)
         #expect(missing.text == "events needs an array of events")
+    }
+
+    /// 出来事の欄の過不足は、MCP サーバでは断らない (#1132・#2486)。置かれた要求をスケッチの読み手で
+    /// 読み、読めない 1 件だけが捨てられることまで見る。
+    @Test("input に code の無い keyDown を混ぜても、その 1 件だけが ignored に数えられ、残りは通る")
+    @MainActor
+    func anEventMissingAFieldCostsOnlyThatEvent() throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let facets = Facets(directory: directory, waitLimit: 0.2)
+        let tools = Tools(facets: facets, makeID: { "fixed" })
+        // 誰も応えないので上限まで待って諦めるが、要求は置かれている
+        _ = tools.call(
+            "input",
+            arguments: try decode(
+                #"{"events":[{"type":"keyDown"},{"type":"mouseMoved","x":5,"y":6}]}"#))
+
+        let state = InputState()
+        let report = try #require(InputInbox(directory: facets.inputFacet).drain(into: state))
+        #expect(report.id == "fixed")
+        #expect(report.accepted == 1)
+        #expect(report.ignored == 1)
+        state.beginFrame()
+        #expect(state.x == 5)
+        #expect(state.y == 6)
     }
 
     @Test("tools/list の道具はどれも、余りの引数を additionalProperties: false で断ると名乗る")

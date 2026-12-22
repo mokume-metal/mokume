@@ -110,12 +110,6 @@ struct NameCorrespondenceTests {
         let declared = try Self.declaredObserveProperties()
         let announced = try #require(
             Tools.ToolName.observe.inputSchema["properties"] as? [String: Any])
-
-        /// 型の綴り (`"integer"` でも `["integer", "null"]` でも) を集合にする
-        func types(_ type: Any?) -> Set<String> {
-            if let single = type as? String { return [single] }
-            return Set(type as? [String] ?? [])
-        }
         for name in ["scale", "count", "every", "time"] {
             let fromSchema = try #require(declared[name] as? [String: Any], "\(name)")
             let fromWindow = try #require(announced[name] as? [String: Any], "\(name)")
@@ -123,10 +117,10 @@ struct NameCorrespondenceTests {
             // のを防ぐ。`null` の差だけは許す — 面の仕様は省略できる欄の `null` を受けると書き、
             // MCP サーバはそれを省略と読む (#2393) が、`inputSchema` には `null` を型として書かない。
             // `null` 以外の型の差は赤にする
-            let schemaTypes = types(fromSchema["type"])
+            let schemaTypes = Self.types(fromSchema["type"])
             #expect(
-                schemaTypes.subtracting(["null"]) == types(fromWindow["type"]).subtracting(["null"]),
-                "\(name) の type が食い違う: 面 \(schemaTypes.sorted()) と MCP サーバ \(types(fromWindow["type"]).sorted())")
+                schemaTypes.subtracting(["null"]) == Self.types(fromWindow["type"]).subtracting(["null"]),
+                "\(name) の type が食い違う: 面 \(schemaTypes.sorted()) と MCP サーバ \(Self.types(fromWindow["type"]).sorted())")
             guard name != "time" else { continue }
             for bound in ["minimum", "maximum", "exclusiveMinimum"] {
                 #expect(
@@ -189,13 +183,92 @@ struct NameCorrespondenceTests {
         }
     }
 
-    /// 面の仕様が名乗る `observe` の引数。**在処を 1 箇所に保つ** — 読む検査が増える
-    /// たびにパスを写すと、動かした日に片方だけ古いファイルを読む。
+    /// **`input` の出来事の欄は、名前も型も面の仕様と揃う。** 欄は `inputSchema` と
+    /// `Schemas/input-request.schema.json` の 2 か所にあり、片方だけに足す・型を変えると、繋いだ側は
+    /// 読まれない欄を送るか、送れる欄を知らないままになる。省略できる欄の `null` も型に含めて比べる。
+    @Test("input の出来事の欄は、名前も型も面の仕様と一致する")
+    func theInputEventFieldsMatchTheSchema() throws {
+        let declared = try #require(
+            try Self.eventItems(in: Self.declaredProperties("input-request"))["properties"]
+                as? [String: [String: Any]])
+        let announced = try #require(
+            try Self.eventItems(in: Self.announcedInputProperties())["properties"]
+                as? [String: [String: Any]])
+        #expect(announced.keys.sorted() == declared.keys.sorted())
+        for (name, field) in announced {
+            let fromSchema = try #require(declared[name], "\(name)")
+            #expect(Self.types(field["type"]) == Self.types(fromSchema["type"]), "\(name) の type が食い違う")
+            #expect(
+                Self.types((field["items"] as? [String: Any])?["type"])
+                    == Self.types((fromSchema["items"] as? [String: Any])?["type"]),
+                "\(name) の要素の type が食い違う")
+            #expect((field["description"] as? String)?.isEmpty == false, "\(name) に説明が無い")
+        }
+    }
+
+    /// **型のほかの制約は宣言しない。** 読めない出来事は区画の読み手がその 1 件だけを `ignored` に
+    /// 数えて残りを通す (#1132)。`required` などを宣言すると、スキーマで検めるクライアントが
+    /// 残りの出来事ごと呼び出しを断りうる。
+    @Test("input の出来事は、型と説明のほかの制約を宣言しない")
+    func theInputEventsDeclareNothingBeyondTypes() throws {
+        let items = try Self.eventItems(in: Self.announcedInputProperties())
+        #expect(items.keys.sorted() == ["properties", "type"])
+        #expect(items["type"] as? String == "object")
+        for (name, field) in try #require(items["properties"] as? [String: [String: Any]]) {
+            #expect(
+                Set(field.keys).isSubset(of: ["type", "description", "items"]),
+                "\(name) が \(field.keys.sorted()) を宣言している")
+            if let elements = field["items"] as? [String: Any] {
+                #expect(elements.keys.sorted() == ["type"], "\(name) の要素")
+            }
+        }
+    }
+
+    /// 道具の説明を長さで切るクライアントがある (Claude Code は 4,096 文字、v2.1.296 より前は 2,048 文字)。
+    /// 切られた先はモデルに届かないので、短いほうに収める。種類の一覧は説明文に残す。
+    @Test("input の説明文は 2,048 文字以内で、面の仕様が挙げる出来事の種類をすべて並べる")
+    func theInputDescriptionStaysShortAndNamesEveryType() throws {
+        let description = Tools.ToolName.input.description
+        #expect(description.utf16.count <= 2048, "\(description.utf16.count) 文字ある")
+        let fields = try #require(
+            try Self.eventItems(in: Self.declaredProperties("input-request"))["properties"]
+                as? [String: [String: Any]])
+        let kinds = try #require(fields["type"]?["examples"] as? [String])
+        try #require(!kinds.isEmpty)
+        // 語として比べる。部分文字列だと `mouseMoved` が `mouseMovedBy` に当たる
+        let words = Set(description.split { !$0.isLetter }.map(String.init))
+        for kind in kinds { #expect(words.contains(kind), "\(kind) が説明文に無い") }
+    }
+
+    /// 型の綴り (`"integer"` でも `["integer", "null"]` でも) を集合にする。
+    private static func types(_ type: Any?) -> Set<String> {
+        if let single = type as? String { return [single] }
+        return Set(type as? [String] ?? [])
+    }
+
+    /// `events` の要素の形。
+    private static func eventItems(in properties: [String: Any]) throws -> [String: Any] {
+        let events = try #require(properties["events"] as? [String: Any])
+        return try #require(events["items"] as? [String: Any])
+    }
+
+    /// MCP サーバが名乗る `input` の引数。
+    private static func announcedInputProperties() throws -> [String: Any] {
+        try #require(Tools.ToolName.input.inputSchema["properties"] as? [String: Any])
+    }
+
+    /// 面の仕様が名乗る `observe` の引数。
     private static func declaredObserveProperties() throws -> [String: Any] {
+        try declaredProperties("observe-request")
+    }
+
+    /// 面の仕様 (`Schemas/<名前>.schema.json`) の最上位の欄。**在処を 1 箇所に保つ** — 読む検査が増える
+    /// たびにパスを写すと、動かした日に片方だけ古いファイルを読む。
+    private static func declaredProperties(_ name: String) throws -> [String: Any] {
         let file = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Schemas/observe-request.schema.json")
+            .appendingPathComponent("Schemas/\(name).schema.json")
         let document = try #require(
             try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
         return try #require(document["properties"] as? [String: Any])
