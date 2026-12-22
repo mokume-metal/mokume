@@ -93,8 +93,12 @@ def plugin_flags(modules: pathlib.Path, package: pathlib.Path | None = None) -> 
     return flags
 
 
-def command(source: pathlib.Path, modules: pathlib.Path) -> list[str]:
-    """組み立てた `swiftc` の呼び出し。**呼び方の正典はこの 1 本。**"""
+def command(modules: pathlib.Path, *sources: pathlib.Path) -> list[str]:
+    """組み立てた `swiftc` の呼び出し。**呼び方の正典はこの 1 本。**
+
+    ソースを並べて渡すと 1 つのモジュールとして読む。`main.swift` という名前のファイルだけが
+    トップレベルの文を持てる。
+    """
     return [
         "swiftc",
         "-typecheck",
@@ -102,16 +106,24 @@ def command(source: pathlib.Path, modules: pathlib.Path) -> list[str]:
         *plugin_flags(modules),
         "-I",
         str(modules),
-        str(source),
+        *map(str, sources),
     ]
 
 
 def typecheck(source: pathlib.Path, modules: pathlib.Path) -> list[tuple[int, str]]:
     """`(行, 言い分)` の並び。**error だけを拾う。**"""
-    result = subprocess.run(command(source, modules), capture_output=True, text=True)
-    reported = re.compile(rf"^{re.escape(str(source))}:(\d+):\d+: error: (.*)$")
+    return [(line, message) for _, line, message in typecheck_module([source], modules)]
+
+
+def typecheck_module(
+    sources: list[pathlib.Path], modules: pathlib.Path
+) -> list[tuple[pathlib.Path, int, str]]:
+    """複数のファイルを 1 つのモジュールとして見る。`(ファイル, 行, 言い分)` の並び。"""
+    result = subprocess.run(command(modules, *sources), capture_output=True, text=True)
+    names = "|".join(re.escape(str(source)) for source in sources)
+    reported = re.compile(rf"^({names}):(\d+):\d+: error: (.*)$")
     found = [
-        (int(match[1]), match[2])
+        (pathlib.Path(match[1]), int(match[2]), match[3])
         for line in result.stderr.splitlines()
         if (match := reported.match(line))
     ]

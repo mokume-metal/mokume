@@ -308,6 +308,10 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         }
     }
 
+    /// ``run()`` が、このプロセスの活動の方針を据えたか。**``run()`` から戻っても (`NSApp.stop`) 下ろさない** — 据えた方針は
+    /// 残るのに `NSApp.isRunning` は偽へ戻るので、メニューバーの名乗り (``SketchPresence``) は、方針が決まっていることをここで知る。
+    private(set) static var hasSetActivationPolicy = false
+
     /// 映している実行を載せた控え。**降ろすときも同じ控えから降ろす** — 検査が控えを差して載せたものを、
     /// 差していない所から降ろすと、プロセスの控えを探して残る。
     private var presentedIn: OutsideRun?
@@ -609,6 +613,7 @@ package final class SketchApplication: NSObject, ScreenDisplayLinkOwner {
         // 並ばない (`.accessory`) — 並ぶと、道具が出すウィンドウと作品が 2 つ並んで見える
         resolveOutlet()
         app.setActivationPolicy(activationPolicy)
+        SketchApplication.hasSetActivationPolicy = true
         // **delegate と自分を強く持っておく。** AppKit は delegate を弱く参照するので、
         // ここで持たないと、delegate を渡した直後に解放され、以後の呼び出しが 1 つも
         // 来ない (ウィンドウが開かない形で表に出る)。走らせている間は生きているべきものなので、

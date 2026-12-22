@@ -111,6 +111,12 @@ struct MCPServer {
             guard let name = call.params["name"] as? String else {
                 return JSONRPC.failure(id: call.id, code: -32602, message: "name is required")
             }
+            // **在らない道具は、道具の結果 (`isError: true`) ではなく呼び出しの誤りで答える**
+            // (MCP 2024-11-05 の Tools・Error Handling)。引数より先に見るので、引数によらず同じ答えになる
+            guard let tool = Tools.ToolName(rawValue: name) else {
+                return JSONRPC.failure(
+                    id: call.id, code: -32602, message: "There is no such tool: \(name)")
+            }
             // **オブジェクトでない引数は、道具を走らせずに断る。** 黙って空に倒すと、
             // `"arguments":"x"` が引数なしの頼みに化けて道具が走る (#2319)。省いたときと
             // `null` は「渡していない」と読み、従来どおり空の引数で走らせる
@@ -122,7 +128,7 @@ struct MCPServer {
                 return JSONRPC.failure(
                     id: call.id, code: -32602, message: "arguments must be an object")
             }
-            let outcome = tools.call(name, arguments: arguments, cancellation: cancellation)
+            let outcome = tools.call(tool, arguments: arguments, cancellation: cancellation)
             return JSONRPC.response(
                 id: call.id,
                 result: [

@@ -120,7 +120,7 @@ class CommandTest(unittest.TestCase):
         出ない食い違いを検査が拾ってしまう。"""
         with tempfile.TemporaryDirectory() as directory:
             modules, _ = build_tree(directory, None)
-            argv = swift.command(Path("a.swift"), modules)
+            argv = swift.command(modules, Path("a.swift"))
         self.assertEqual(argv[:2], ["swiftc", "-typecheck"])
         for flag in ("-swift-version", "6", "-default-isolation", "MainActor"):
             self.assertIn(flag, argv)

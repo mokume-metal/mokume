@@ -19,6 +19,11 @@
 後に置く必要がある (`make examples` が順序を持つ)。SwiftPM を通さない代償として、
 macro の plugin だけは手で繋ぐ (`plugin_flags`)。
 
+**撮る側が書く包みも、同じ成果物に当てる** (#4323)。例の絵を撮る道具 (`example-shots.py`) は、
+例を走らせる `main.swift` と例の一覧を生成する。生成コードは公開 API に合わせて書かれているので、
+API が動くと組めなくなるが、実際に組んで走らせるのは GPU の要る口 (`make example-shots`・`--drift`)
+だけである。撮る側の `generate` が書くファイルをそのまま型検査し、写しは持たない。
+
 ## 印
 
 既定は「印なし = 組む」。**印は例外の側に付く** — 逆にすると、新しく書かれた例は
@@ -55,6 +60,7 @@ macro の plugin だけは手で繋ぐ (`plugin_flags`)。
 
 - **例が動くことは見ない。** 型検査までで、走らせて絵にするのは `make example-shots`
   (GPU と鍵が要るので手元だけ)
+- **撮る側の包みの `Package.swift`** (製品の名前・道具の版) は見ない。型検査は SwiftPM を通さない
 - **型検査の警告は落とさない** (使われない値など)。例は断片なので、そこを揃えると
   読みにくい書き方を強いることになる
 - `README.md` / `Documentation/site/` / `docs/` の例は見ない。説明文ではないので、
@@ -68,6 +74,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import dataclasses
+import importlib.util
 import pathlib
 import re
 import subprocess
@@ -79,7 +86,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # 同じものを読まないと、組める例と撮れる例が食い違う (#667)
 # 型検査の呼び方は swift_typecheck が持つ (#820)。**片方だけが macro の plugin 名を
 # 動的に解いている状態**を畳んだ — check-param-declarations.sh も同じ呼び方を通る
-from swift_typecheck import typecheck  # noqa: E402
+from swift_typecheck import typecheck, typecheck_module  # noqa: E402
 
 from example_wrapping import (  # noqa: E402
     ASSET_FENCE_OPEN,
@@ -101,6 +108,10 @@ MARK_LOOSE = re.compile(r"^\s*(?:///\s*)?<!--\s*example:")
 
 CATALOG = "Documentation/mokume.docc"
 GENERATED = pathlib.Path(".build") / "example-check" / "examples.swift"
+# 撮る側が組む場所 (`.build/example-shots`) とは分ける — 同じ場所だと、撮っている最中の生成物を消す
+HARNESS = pathlib.Path(".build") / "example-check" / "shots"
+# 撮る側が例を包む型の名前 (`example-shots.py` の `_type_name`)
+SHOT_TYPE = re.compile(r"\bShot_[0-9a-f]+\b")
 
 
 @dataclasses.dataclass
@@ -298,6 +309,68 @@ def find_modules(binary: pathlib.Path) -> pathlib.Path:
     return binary / "Modules"
 
 
+def _example_shots():
+    """撮る側のモジュール。名前にハイフンがあるので、パスから読む。"""
+    path = pathlib.Path(__file__).resolve().parent / "example-shots.py"
+    spec = importlib.util.spec_from_file_location("example_shots_for_check", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+@dataclasses.dataclass
+class Harness:
+    """撮る側が書く包みを型検査した結果。"""
+
+    shots: int  # 絵を持つ例の数
+    template: list[str]  # 入口と例の一覧の誤り。直すのは撮る側の雛形
+    wrapping: list[str]  # 組める側では通る例が、撮る側の包みでだけ組めない誤り
+
+
+def check_harness(
+    root: pathlib.Path, modules: pathlib.Path, examples: list[Example], failed: set[str]
+) -> Harness:
+    """撮る側が書く包みを型検査する。
+
+    `failed` は組める側が既に名指しした例の場所。**その例の誤りは包みの誤りに数えない** — 例の本文が
+    壊れれば両方の包みで組めず、撮る側の雛形を直せと案内すると直す場所を取り違える。
+    """
+    example_shots = _example_shots()
+    # 見るファイルは例と同じ (`sources`)。撮る側の `collect` は無視されたファイルも読む
+    shots = [
+        shot
+        for path in sources(root)
+        if path.suffix == ".swift"
+        for shot in example_shots.shots_in(root, path)
+    ]
+    result = Harness(shots=len(shots), template=[], wrapping=[])
+    if not shots:
+        return result
+    # 同じ指紋の例は 1 つの型にまとまるので、型の名前から引ける場所は 1 つとは限らない
+    places: dict[str, list[str]] = {}
+    for shot in shots:
+        above = [e for e in examples if e.path == shot.path and e.line <= shot.open_line]
+        where = max(above, key=lambda e: e.line).where if above else shot.where
+        places.setdefault(example_shots._type_name(shot), []).append(where)
+
+    written = example_shots.generate(root, shots, root / HARNESS)
+    texts = {path: path.read_text(encoding="utf-8").split("\n") for path in written}
+    for path, line, complaint in typecheck_module(written, modules):
+        in_shots = path.name == example_shots.SHOTS_FILE
+        # 例を包んだファイルでは誤りの行を囲む型、一覧ではその行が名指す型が、どの例かを言う
+        lines = texts[path][:line] if in_shots else texts[path][line - 1 : line]
+        named = [name for text in lines for name in SHOT_TYPE.findall(text) if name in places]
+        at = places[named[-1]] if named else []
+        if failed.intersection(at):
+            continue
+        if in_shots and at:
+            result.wrapping.append(f"{' / '.join(at)} {complaint}")
+        else:
+            result.template.append(f"{path.relative_to(root)}:{line} {complaint}")
+    return result
+
+
 def main() -> int:
     argparse.ArgumentParser(description="説明文の中の例が組めるかを見る").parse_args()
 
@@ -334,8 +407,17 @@ def main() -> int:
     for trouble in problems:
         print(f"  ng {trouble}")
 
+    harness = check_harness(root, modules, usable, set(failures))
+    print(f"例の絵を撮る包み (scripts/example-shots.py の generate) — 絵を持つ例 {harness.shots} 本")
+    for complaint in dict.fromkeys(harness.template + harness.wrapping):
+        print(f"  ng {complaint}")
+    if not harness.shots:
+        # **空回りを緑で隠さない。** 例の一覧が空なら、例を走らせる行を 1 行も見ていない
+        print("  ng 絵を持つ例が 1 本も拾えなかった (囲みの書き方が動いたか、読み方が壊れている)")
+
     print("見ていない範囲:")
     print("  - 例が動くこと (型検査まで。走らせて絵にするのは make example-shots)")
+    print("  - 例の絵を撮る包みの Package.swift (型検査は SwiftPM を通さない)")
     print("  - 型検査の警告 (使われない値など) — 断片なので落とさない")
     print("  - README.md / Documentation/site/ / docs/ の例 (説明文ではない)")
     attached = sum(len(example.assets) for example in examples)
@@ -346,10 +428,21 @@ def main() -> int:
         for example in skipped:
             print(f"       {example.where} — {example.skip}")
 
+    if harness.template:
+        print(
+            "例の絵を撮る包みが、いまの公開 API で組めない。直すのは scripts/example-shots.py の"
+            f" MAIN と generate (生成物は {HARNESS} にある)"
+        )
+    if harness.wrapping:
+        print(
+            "例は組めるのに、絵を撮る側の包み方でだけ組めない。見るのは、撮る側が足す settings と import"
+            f" (scripts/example-shots.py の generate) と scripts/example_wrapping.py (生成物は {HARNESS} にある)"
+        )
     if failures or problems:
         print(f"組み立てたものは {GENERATED} にある")
+    if failures or problems or harness.template or harness.wrapping or not harness.shots:
         return 1
-    print("ok: 説明文の中の例はすべて組める")
+    print("ok: 説明文の中の例と、例の絵を撮る包みはすべて組める")
     return 0
 
 

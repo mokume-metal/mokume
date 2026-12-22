@@ -56,6 +56,32 @@ struct WatchAuditionRefutationTests {
         #expect(harness.gens.count == again)
     }
 
+    /// 保存の前に作り直す要求だけで作った版は、世代が `nil` のまま保留に回る。世代が無いことを、保留が無いことや起こせないことと
+    /// 取り違えない (#4324)。
+    @Test("世代を読めない版の試聴の子も、保留に回り、乗り換えが決着した後の最初の拍で 1 度だけ起きる")
+    func anUnstampedHeldAuditionStartsOnceProductionSettles() async throws {
+        let harness = try Harness()
+        harness.autoPromote = false
+        _ = try await harness.ask("rebuild")
+        let production = try #require(harness.session.child)
+        #expect(harness.session.waitingGeneration === production)
+        _ = try await harness.ask("audition")
+        _ = try await harness.ask("rebuild")
+        #expect(harness.session.auditionChild == nil, "乗り換えを待つ間に、試聴の子を起こした")
+        let held = try buildRecord(harness)
+        #expect(held["audition"] as? Bool == true && held["launched"] as? Bool == false && held["stamp"] == nil, "\(held)")
+
+        await harness.session.generationPromoted(pid: production.processIdentifier)
+        let launched = harness.gens.count
+        await harness.beat()
+        let audition = try #require(harness.session.auditionChild, "決着したのに、保留した試聴の子を起こさない")
+        #expect(harness.gens.count == launched + 1 && audition.isRunning && production.isRunning)
+        let record = try buildRecord(harness)
+        #expect(record["audition"] as? Bool == true && record["launched"] as? Bool == true && record["stamp"] == nil, "\(record)")
+        await harness.beat()
+        #expect(harness.gens.count == launched + 1, "保留していた試聴の子を 2 度起こした")
+    }
+
     @Test("乗り換えを待つ新しい本番が 1 枚目の前に落ちたら、前の本番へ戻り、保留していた試聴の子を起こす。作品のウィンドウは凍らない")
     func theNewProductionFailingBeforeItsFirstFrameFallsBackToThePreviousOne() async throws {
         let harness = try Harness()
