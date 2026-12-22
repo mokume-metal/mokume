@@ -649,7 +649,7 @@ struct SolidStrokeStencilTests {
 
     /// 断片が `discard_fragment()` で捨てた画素には、線は奥行きも書かない (反証 #2)。消し描きを組み込みの断片で
     /// 描くと、捨てた画素にも線の奥行きが残り、後に奥へ置いた形がそこだけ隠れる。消し描きは列と同じ断片で組む
-    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:)``)。
+    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:sampleCount:)``)。
     @Test("断片が捨てた画素には、線の奥行きも残らない")
     func discardedStrokeLeavesNoDepth() throws {
         let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 160, height: 160)

@@ -107,6 +107,47 @@ import MokumeDiagnostics
     /// [#3574]: https://github.com/mokume-metal/mokume/issues/3574
     let stencilTexture: any MTLTexture
 
+    /// 三角形の経路を含む描き切りが描く 4x の面 (ADR-0039 決定 3)。**初めて 4x で描き切るときに作る**
+    /// (``prepareMultisample(holdingDepth:drawingBack:)``) ので、数式の図形だけを描く面は 1 枚も持たない。
+    private(set) var multisample: MultisampleSurfaces?
+
+    /// 4x の描き切りの面。色・型板・奥行きは memoryless で、パスの外へ何も運ばない。運ぶのは 2 つだけ:
+    ///
+    /// - **描く先の絵**: パスの終わりに描く先 (1 標本の正本) へ resolve する。描き足す描き切りは、頭で
+    ///   正本の写し (``drawBackSource``) を全標本へ描き戻す
+    /// - **分けて描き切るときの奥行き** (D1): 奥行きを残す・引き継ぐ描き切りだけが、private の
+    ///   ``heldDepth`` を読み書きする。標本ごとの奥行きを潰さずに次の描き切りへ渡す
+    struct MultisampleSurfaces {
+        /// 色。memoryless。パスの終わりに描く先へ resolve する。
+        let color: any MTLTexture
+        /// 型板。memoryless。標本の数は色の面に合わせる (``stencilTexture`` と同じくパスごとに捨てる)。
+        let stencil: any MTLTexture
+        /// 奥行きを引き継がず残さない描き切り (フレームの終わり) の奥行き。memoryless。
+        let depth: any MTLTexture
+        /// 分けて描き切るときの奥行き。private。奥行きを残す 4x の描き切りが初めて要るときに作り、
+        /// 残さないフレームが 1 つ来たら手放す (``releaseIdleHeldDepth()``)。
+        var heldDepth: (any MTLTexture)?
+        /// 前に手放すかを決めてから、``heldDepth`` へ奥行きを残したか。
+        var heldDepthStored = false
+        /// 描き戻す正本の写し (1 標本・private)。描き足す 4x の描き切りが初めて要るときに作り、使い回す。
+        var drawBackSource: (any MTLTexture)?
+        /// 止まっている間に効果を通す前の絵の控えへ 4x で描くときの奥行き (``heldDepth`` の写し・private)。
+        /// 引き継ぐ奥行きを持つ控えへの描き切りが初めて要るときに作る。
+        var carryDepth: (any MTLTexture)?
+
+        /// private の面が確保しているバイト数。memoryless の面は数えない。
+        var allocatedBytes: Int {
+            [heldDepth, drawBackSource, carryDepth].reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
+        }
+    }
+
+    /// 4x の面 (``multisample``) を作った回数 (検査用)。作るのは高々 1 回。
+    private(set) var multisampleSurfacesMade = 0
+    /// 4x の奥行きを保存する面 (``MultisampleSurfaces/heldDepth``) を作った回数 (検査用)。
+    private(set) var heldMultisampleDepthsMade = 0
+    /// 4x のパスを組んだ回数 (検査用)。
+    private(set) var multisampledPassesMade = 0
+
     let gpu: RenderDevice
 
     /// この面を出す先 (``Canvas/output``) に持つ描き場所。
@@ -364,9 +405,12 @@ import MokumeDiagnostics
         gpu.awaitSettlement(of: clearSubmission, by: self)
     }
 
-    /// 色と奥行きの面が確保しているバイト数 (`allocatedSize`)。型板は memoryless なので数えない。
+    /// 色と奥行きの面が確保しているバイト数 (`allocatedSize`)。型板と 4x の色・型板・奥行きは memoryless なので
+    /// 数えない。4x の描き切りが持つ private の面 (保存した奥行き・描き戻しの写し) は数える。
     /// 合成の単位の中間面の置き場が、持つ面の重さに数える (#4029)。
-    var allocatedBytes: Int { texture.allocatedSize + depthTexture.allocatedSize }
+    var allocatedBytes: Int {
+        texture.allocatedSize + depthTexture.allocatedSize + (multisample?.allocatedBytes ?? 0)
+    }
 
     /// **色と奥行きの面を常駐から退かせる** ([#795])。
     ///
@@ -380,7 +424,127 @@ import MokumeDiagnostics
     isolated deinit {
         gpu.retire(texture)
         gpu.retire(depthTexture)
-        // 型板の面は常駐していない (memoryless) ので、外す番も無い
+        // 型板の面は常駐していない (memoryless) ので、外す番も無い。4x の面も private のものだけを外す
+        for surface in [multisample?.heldDepth, multisample?.drawBackSource, multisample?.carryDepth] {
+            if let surface { gpu.retire(surface) }
+        }
+    }
+
+    // MARK: - 4x の描き切り
+
+    /// 4x で描き切る前に、そのパスが使う面をそろえる (ADR-0039 決定 3)。**作るのは要る面だけ**で、作った面は
+    /// 使い回す。
+    ///
+    /// - Parameters:
+    ///   - holdingDepth: 奥行きを残すか引き継ぐ (``heldDepth`` を読み書きする) か。
+    ///   - drawingBack: 塗り直さずに描き足すか (正本の写し ``drawBackSource`` を描き戻す)。
+    func prepareMultisample(holdingDepth: Bool, drawingBack: Bool) throws(RenderFailure) {
+        let count = ShapePipeline.multisampleCount
+        if multisample == nil {
+            func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> any MTLTexture {
+                let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: format, width: width, height: height, mipmapped: false)
+                descriptor.textureType = .type2DMultisample
+                descriptor.sampleCount = count
+                descriptor.usage = [.renderTarget]
+                descriptor.storageMode = .memoryless
+                let texture = try gpu.makeMemorylessTexture(descriptor: descriptor)
+                texture.label = label
+                return texture
+            }
+            multisample = MultisampleSurfaces(
+                color: try memoryless(Self.pixelFormat, "mokume.target.x\(count)"),
+                stencil: try memoryless(Self.stencilFormat, "mokume.target.stencil.x\(count)"),
+                depth: try memoryless(Self.depthFormat, "mokume.target.depth.x\(count)"))
+            multisampleSurfacesMade += 1
+        }
+        if holdingDepth, multisample?.heldDepth == nil {
+            multisample?.heldDepth = try makeMultisampleDepth(label: "mokume.target.depth.x\(count).held")
+            heldMultisampleDepthsMade += 1
+        }
+        if drawingBack, multisample?.drawBackSource == nil {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.pixelFormat, width: width, height: height, mipmapped: false)
+            descriptor.usage = [.shaderRead]
+            descriptor.storageMode = .private
+            let texture = try gpu.makeTexture(descriptor: descriptor)
+            texture.label = "mokume.target.draw-back"
+            multisample?.drawBackSource = texture
+        }
+    }
+
+    /// 4x の奥行きを保存できる private の面を作る。
+    private func makeMultisampleDepth(label: String) throws(RenderFailure) -> any MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: Self.depthFormat, width: width, height: height, mipmapped: false)
+        descriptor.textureType = .type2DMultisample
+        descriptor.sampleCount = ShapePipeline.multisampleCount
+        descriptor.usage = [.renderTarget]
+        descriptor.storageMode = .private
+        let texture = try gpu.makeTexture(descriptor: descriptor)
+        texture.label = label
+        return texture
+    }
+
+    /// 止まっている間に控えへ 4x で描くときの奥行き (``MultisampleSurfaces/carryDepth``)。要るときに作る。
+    func multisampleCarryDepth() throws(RenderFailure) -> any MTLTexture {
+        if let made = multisample?.carryDepth { return made }
+        precondition(multisample != nil, "4x surfaces are prepared before a carry is drawn at 4x")
+        let made = try makeMultisampleDepth(
+            label: "mokume.target.depth.x\(ShapePipeline.multisampleCount).carry")
+        multisample?.carryDepth = made
+        return made
+    }
+
+    /// `source` (描く先か控え) を描き戻しの写し (``MultisampleSurfaces/drawBackSource``) へ写す blit を積む。
+    /// 前の段 (書き戻し・前の 4x のパス) が終わるのを待ち、写し終わるのを続くパスが待つ。
+    func encodeDrawBackCopy(of source: any MTLTexture, into commands: any MTL4CommandBuffer) throws(RenderFailure) {
+        guard let copy = multisample?.drawBackSource else {
+            preconditionFailure("the draw-back copy is prepared before a 4x pass draws back")
+        }
+        guard let encoder = commands.makeComputeCommandEncoder() else {
+            throw .encoderUnavailable
+        }
+        encoder.barrier(
+            afterQueueStages: [.fragment, .blit], beforeStages: .blit, visibilityOptions: .device)
+        encoder.copy(sourceTexture: source, destinationTexture: copy)
+        encoder.barrier(
+            afterStages: .blit, beforeQueueStages: [.vertex, .fragment], visibilityOptions: .device)
+        encoder.endEncoding()
+    }
+
+    /// 4x の保存した奥行きを、控えへ描くときの奥行きへ写す blit を積む。描く先へのパスより先に積む
+    /// (描く先へのパスが奥行きを書き換えるため)。
+    func encodeMultisampleCarryDepthCopy(into commands: any MTL4CommandBuffer) throws(RenderFailure) {
+        guard let held = multisample?.heldDepth else {
+            preconditionFailure("a carried 4x depth is copied only while a depth is held")
+        }
+        let carry = try multisampleCarryDepth()
+        guard let encoder = commands.makeComputeCommandEncoder() else {
+            throw .encoderUnavailable
+        }
+        encoder.barrier(
+            afterQueueStages: [.fragment, .blit], beforeStages: .blit, visibilityOptions: .device)
+        encoder.copy(sourceTexture: held, destinationTexture: carry)
+        encoder.barrier(
+            afterStages: .blit, beforeQueueStages: [.vertex, .fragment], visibilityOptions: .device)
+        encoder.endEncoding()
+    }
+
+    /// フレームの終わりに呼ぶ。前に呼んでから 4x の奥行きを 1 度も残さなかったなら、保存の面を手放す
+    /// (D1: 分けて描き切るフレームだけが払う)。続けて分けて描き切るフレームは、面を作り直さない。
+    func releaseIdleHeldDepth() {
+        guard let held = multisample?.heldDepth else { return }
+        if multisample?.heldDepthStored == true {
+            multisample?.heldDepthStored = false
+            return
+        }
+        gpu.retire(held)
+        multisample?.heldDepth = nil
+        if let carry = multisample?.carryDepth {
+            gpu.retire(carry)
+            multisample?.carryDepth = nil
+        }
     }
 
     // MARK: - 画素として見る
@@ -675,9 +839,14 @@ import MokumeDiagnostics
     ///
     /// [#1888]: https://github.com/mokume-metal/mokume/issues/1888
     func makeRenderPass(
-        clearColor: Color?, continuingDepth: Bool = false, keepingDepth: Bool = false
+        clearColor: Color?, continuingDepth: Bool = false, keepingDepth: Bool = false,
+        multisampled: Bool = false
     ) -> MTL4RenderPassDescriptor {
         assertPlacersSettledBeforeWriting()
+        if multisampled {
+            return makeMultisampledRenderPass(
+                clearColor: clearColor, continuingDepth: continuingDepth, keepingDepth: keepingDepth)
+        }
         let pass = MTL4RenderPassDescriptor()
         let attachment = pass.colorAttachments[0]!
         attachment.texture = texture
@@ -721,6 +890,54 @@ import MokumeDiagnostics
         // 消し描きが 0 へ戻すので、引き継ぐものが無い
         let stencil = pass.stencilAttachment!
         stencil.texture = stencilTexture
+        stencil.loadAction = .clear
+        stencil.clearStencil = 0
+        stencil.storeAction = .dontCare
+        return pass
+    }
+
+    /// 4x の描き切りのパス (ADR-0039 決定 3)。面は ``prepareMultisample(holdingDepth:drawingBack:)`` で
+    /// そろえてある。
+    ///
+    /// 色は memoryless の面に描き、終わりに描く先へ resolve する。memoryless の面は読み込めないので、
+    /// 描き足すパスは塗って始め、描く側が頭で正本の写しを全標本へ描き戻す (``RenderDevice/drawBackState(pixelFormat:)``)。
+    /// 奥行きの引き継ぎと保存は 1 標本のパスと同じ意味で、読み書きするのは保存の面 (``MultisampleSurfaces/heldDepth``)
+    /// だけである。引き継がず残さないパスは memoryless の奥行きで描く。
+    private func makeMultisampledRenderPass(
+        clearColor: Color?, continuingDepth: Bool, keepingDepth: Bool
+    ) -> MTL4RenderPassDescriptor {
+        guard let surfaces = multisample else {
+            preconditionFailure("4x surfaces are prepared before a 4x pass is made")
+        }
+        multisampledPassesMade += 1
+        let pass = MTL4RenderPassDescriptor()
+        let attachment = pass.colorAttachments[0]!
+        attachment.texture = surfaces.color
+        attachment.resolveTexture = texture
+        attachment.loadAction = .clear
+        attachment.clearColor = clearColor.map { HalfSurface.clearColor($0) } ?? MTLClearColor()
+        attachment.storeAction = .multisampleResolve
+
+        let depth = pass.depthAttachment!
+        if continuingDepth || keepingDepth {
+            guard let held = surfaces.heldDepth else {
+                preconditionFailure("the held 4x depth is prepared before a pass keeps or continues it")
+            }
+            depth.texture = held
+            if keepingDepth { multisample?.heldDepthStored = true }
+        } else {
+            depth.texture = surfaces.depth
+        }
+        if continuingDepth {
+            depth.loadAction = .load
+        } else {
+            depth.loadAction = .clear
+            depth.clearDepth = 1
+        }
+        depth.storeAction = keepingDepth ? .store : .dontCare
+
+        let stencil = pass.stencilAttachment!
+        stencil.texture = surfaces.stencil
         stencil.loadAction = .clear
         stencil.clearStencil = 0
         stencil.storeAction = .dontCare
