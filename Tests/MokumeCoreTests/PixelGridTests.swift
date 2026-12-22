@@ -12,9 +12,9 @@ import simd
 /// GPU を要する。
 ///
 /// **縁の中間値は見ない。** 経路によって縁の AA の掛け方が違う (距離関数の経路は解析的な
-/// 被覆率、三角形の経路は無し) のは約束の内であり、比べたいのは**どこを覆ったか**だけで
-/// ある。だから絵を「被覆 50% 以上の画素の集合」と「線形の被覆で重みを付けた重心」に
-/// 畳んでから比べる (ADR-0039 決定 1)。
+/// 被覆率、三角形の経路は画素の中の標本を数える) のは約束の内であり、比べたいのは**どこを覆ったか**だけで
+/// ある。だから絵を「被覆が半分より大きく食い違う画素の数」と「線形の被覆で重みを付けた重心」で
+/// 比べる (ADR-0039 決定 1)。
 ///
 /// [ADR-0039]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0039-pixel-grid-and-edge-antialiasing.md
 /// [ADR-0021]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0021-solid-space-and-frame-assembly.md
@@ -34,31 +34,36 @@ struct PixelGridTests {
 
     /// 絵を幾何として読んだもの。
     private struct Coverage {
-        /// 被覆 50% 以上の画素か (行優先)。
-        let mask: [Bool]
+        /// 画素ごとの線形の被覆 (行優先)。
+        let values: [Double]
         /// 線形の被覆で重みを付けた重心。画素 i の中心を i + 0.5 とする連続の座標。
         let centroid: SIMD2<Double>
 
         /// - Parameter channel: 被覆として読む成分 (0 が赤・2 が青)
         init(_ pixels: PixelBuffer, channel: Int = 0) {
-            var mask = [Bool](repeating: false, count: pixels.width * pixels.height)
+            var values = [Double](repeating: 0, count: pixels.width * pixels.height)
             var weight = 0.0
             var sum = SIMD2<Double>(0, 0)
             for y in 0..<pixels.height {
                 for x in 0..<pixels.width {
                     // 白を黒に置いているので、赤の成分がそのまま被覆である
                     let value = Double(pixels.components[(y * pixels.width + x) * 4 + channel])
-                    mask[y * pixels.width + x] = value >= 0.5
+                    values[y * pixels.width + x] = value
                     weight += value
                     sum += value * SIMD2(Double(x) + 0.5, Double(y) + 0.5)
                 }
             }
-            self.mask = mask
+            self.values = values
             self.centroid = weight > 0 ? sum / weight : SIMD2(-1, -1)
         }
 
+        /// 覆い方が食い違う画素の数: 被覆の差が半分 (0.5) を越える画素を数える。
+        ///
+        /// 三角形の経路が画素の中心の 1 標本で 0 か 1 に倒れるなら、「50% で白黒にして食い違う」と同じ数になる
+        /// (倒れた先が 1 なら相手の被覆は 0.5 未満、0 なら 0.5 超。相手がちょうど 0.5 の画素だけは数えない)。標本を増やして 0.5 の画素が出る描き方では、
+        /// 白黒は 0.5 と 0.49 を食い違いに数えるが、被覆の差は数えない。
         func differingPixels(from other: Coverage) -> Int {
-            zip(mask, other.mask).filter { $0 != $1 }.count
+            zip(values, other.values).filter { abs($0 - $1) > 0.5 }.count
         }
     }
 
@@ -78,7 +83,7 @@ struct PixelGridTests {
     }
 
     /// - Parameters:
-    ///   - allowedDifferingPixels: 白黒にした集合の食い違いを何画素まで許すか
+    ///   - allowedDifferingPixels: 被覆が半分より大きく食い違う画素を何画素まで許すか
     ///   - tolerance: 重心の差の許容 (画素)
     private func expectSameGeometry(
         _ a: Coverage, _ b: Coverage, _ what: String,
@@ -89,7 +94,7 @@ struct PixelGridTests {
         let differing = a.differingPixels(from: b)
         #expect(
             differing <= allowedDifferingPixels,
-            "\(what): 被覆 50% で白黒にした画素の集合が \(differing) 画素違う", sourceLocation: sourceLocation)
+            "\(what): 被覆が半分より大きく食い違う画素が \(differing) ある", sourceLocation: sourceLocation)
         #expect(
             abs(a.centroid.x - b.centroid.x) < tolerance
                 && abs(a.centroid.y - b.centroid.y) < tolerance,

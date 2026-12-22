@@ -804,7 +804,10 @@ struct SolidStrokeStencilTests {
             canvas.vertex(40, 0, 0)
             canvas.endShape()
         }.pixels
-        let ceiling = painted(single).map { single[$0.x, $0.y].premultipliedRed }.max() ?? 0
+        // 1 回だけ混ぜた値: 45° の帯の被覆 (太さ 0.5 / cos 45°) × 線形の赤 0.8225。45° の帯は画素を斜めに切るので、
+        // 描いた線の画素が帯に丸ごと入るとは限らず、いちばん明るい画素からは読まない
+        let ceiling = 0.8225 * 0.5 * Float(2).squareRoot()
+        let drawn = painted(single).map { single[$0.x, $0.y].premultipliedRed }.max() ?? 0
         let (pixels, batches) = try thin { canvas in
             if roundJoin { canvas.strokeJoin(.round) }
             canvas.translate(80, 80, 0)
@@ -816,7 +819,7 @@ struct SolidStrokeStencilTests {
         }
         #expect(batches.compactMap(\.strokeGeometry).count == (roundJoin ? 0 : 1))
         let brighter = painted(pixels).filter { pixels[$0.x, $0.y].premultipliedRed > ceiling + 0.005 }
-        #expect(ceiling > 0.4)
+        #expect(drawn > 0.4 && drawn <= ceiling + 0.005, "45° の線 1 本の画素の最大 \(drawn) が式 \(ceiling) と合わない")
         #expect(brighter.isEmpty, "45° の線 1 本の値 \(ceiling) を越える画素 \(brighter.count)")
     }
 

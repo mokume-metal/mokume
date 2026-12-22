@@ -66,7 +66,9 @@ struct SolidDiscSegmentTests {
         let pixels = try canvas.target.readPixels()
         var inked: [Bool] = []
         inked.reserveCapacity(size * size)
-        for index in 0..<(size * size) { inked.append(Float(pixels.components[index * 4]) >= 0.5) }
+        // 値は塗られた標本の割合 (1 標本なら 0 か 1、4 標本なら 1/4 刻み) なので、境目は割合が取りうる値のどれとも
+        // 重ならない所 (2/4 と 3/4 の間) に置く。線の不透明度だけが違う 2 枚を比べても、同じ割合なら同じ側に落ちる
+        for index in 0..<(size * size) { inked.append(Float(pixels.components[index * 4]) > 0.625) }
         return Coverage(inked: inked)
     }
 

@@ -38,7 +38,8 @@ struct ContourFillTests {
     ]
 
     private struct Tally {
-        var painted = 0
+        /// 塗られた広さ (画素)。被覆の和なので、縁の画素を何個の標本で数えるかによらず形の面積になる。
+        var painted: Float = 0
         /// 回り数 ±1 なのに塗られていない画素。
         var missing = 0
         /// 回り数 0 なのに塗られた画素。
@@ -70,8 +71,9 @@ struct ContourFillTests {
         var result = Tally()
         for y in 0..<size {
             for x in 0..<size {
-                let painted = pixels.components[(y * size + x) * 4] > 0.5
-                if painted { result.painted += 1 }
+                let coverage = Float(pixels.components[(y * size + x) * 4])
+                result.painted += coverage
+                let painted = coverage > 0.5
                 let center = SIMD2<Float>(Float(x) + 0.5, Float(y) + 0.5)
                 if isNearAnEdge(center, rings) { continue }
                 let inside = winding(center, rings) != 0
@@ -210,7 +212,7 @@ struct ContourFillTests {
         #expect(result.missing == 0)
         #expect(result.spilled == 0)
         // 穴ごとに 100 画素が抜ける
-        #expect(result.painted == 140 * 140 - 100 * holes.count)
+        #expect(result.painted == Float(140 * 140 - 100 * holes.count))
     }
 
     /// 穴は一辺 10 で、26 おきに並べる (外周 10〜150 の中に 5 つ入る)。

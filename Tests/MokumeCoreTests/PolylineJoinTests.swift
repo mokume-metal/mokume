@@ -62,7 +62,10 @@ struct PolylineJoinTests {
         let pixels = try canvas.target.readPixels()
         var inked: [Bool] = []
         inked.reserveCapacity(size * size)
-        for index in 0..<(size * size) { inked.append(Float(pixels.components[index * 4]) >= 0.5) }
+        // 比べる 2 枚はどちらも三角形の経路なので、値は塗られた標本の割合 (1 標本なら 0 か 1、4 標本なら 1/4 刻み) である。
+        // 境目は割合が取りうる値のどれとも重ならない所 (2/4 と 3/4 の間) に置く。線の不透明度だけが違う 2 枚
+        // (255 と 250) を比べても、塗られた標本の数が同じなら同じ側に落ちる
+        for index in 0..<(size * size) { inked.append(Float(pixels.components[index * 4]) > 0.625) }
         return Coverage(inked: inked, size: size)
     }
 
