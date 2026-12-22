@@ -833,7 +833,11 @@ struct SolidStrokeStencilTests {
             let line = try picture(curve: false, shift: shift)
             let curve = try picture(curve: true, shift: shift)
             #expect(!painted(line).isEmpty)
-            let extra = painted(curve).subtracting(painted(line))
+            // 線の端は、列の境目で切る 2 点の線と切らない曲線とで形が違う。円板を見るのは端から 2 画素より内側
+            let extra = painted(curve).subtracting(painted(line)).filter { pixel in
+                let along = (Float(pixel.x + pixel.y) + 1 - (160 + shift) * density) / Float(2).squareRoot()
+                return abs(along) < 40 * density - 2
+            }
             #expect(extra.isEmpty, "ずらし \(shift): 曲線だけが塗った画素 \(extra.count)")
         }
         func picture(curve: Bool, shift: Float) throws -> PixelBuffer {

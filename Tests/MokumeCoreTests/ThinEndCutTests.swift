@@ -187,7 +187,8 @@ struct ThinEndCutRenderTests {
         let expected = Self.endArea(row.cap, drawn: Double(row.density))
         var broken: [String] = []
         for step in 0..<12 {
-            let dy = Float(step) * 0.25
+            // 1/8 画素の倍数に置くと、端の辺が 4x の標本の位置にちょうど乗る
+            let dy = Float(step) * 0.25 + 0.06
             let capped = try Self.subdividedLight(row, cap: row.cap, dy: dy, canvas: canvas, shader: shader)
             let flat = try Self.subdividedLight(row, cap: .square, dy: dy, canvas: canvas, shader: shader)
             if abs(capped - flat - expected) > 0.1 * expected {

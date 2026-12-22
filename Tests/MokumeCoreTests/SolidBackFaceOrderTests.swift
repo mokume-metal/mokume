@@ -85,6 +85,10 @@ struct SolidBackFaceOrderTests {
 
         var testDescription: String { rawValue }
 
+        /// 向きの組で違ってよい画素の数。torus は `rotateY(π)` の丸めで輪郭の頂点が 1 ulp 動き、縁の標本が 1 つ
+        /// 入れ替わる画素が出る。面の順の誤りは数千画素になる。
+        var swappedSamples: Int { self == .torus ? 8 : 0 }
+
         func place(on canvas: Canvas, turned: Bool) {
             canvas.push()
             canvas.translate(SolidBackFaceOrderTests.center, SolidBackFaceOrderTests.center, 0)
@@ -134,7 +138,7 @@ struct SolidBackFaceOrderTests {
             canvas.fill(255, 255, 255, 128)
             form.place(on: canvas, turned: turned)
         }
-        #expect(differingPixels(pair.plain, pair.turned) == 0)
+        #expect(differingPixels(pair.plain, pair.turned) <= form.swappedSamples)
         if form != .torus {
             for picture in [pair.plain, pair.turned] {
                 #expect(abs(picture[80, 80].premultipliedRed - Self.twoLayers) <= 0.01, "(80, 80) \(picture[80, 80])")
@@ -151,7 +155,7 @@ struct SolidBackFaceOrderTests {
             canvas.fill(255, 255, 255, 128)
             form.place(on: canvas, turned: turned)
         }
-        #expect(differingPixels(pair.plain, pair.turned) == 0)
+        #expect(differingPixels(pair.plain, pair.turned) <= form.swappedSamples)
     }
 
     // MARK: - 形どうしの隠れ方は変えない (ADR-0021 決定 2)

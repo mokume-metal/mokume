@@ -117,9 +117,9 @@ struct RetainedGPUStrokeTests {
             #expect(lit > 20, "\(name) \(scene): 物差しに線が写っていない")
             let count = differingPixels(direct.bytes, gpu.bytes)
             if count > 0 { differing.append("\(scene): \(count) 画素") }
-            // 以前の経路 (CPU の帯) とも、この場面では一致する (視点を回すと縁の 1 画素が
-            // 違うことがあるのは以前の経路の側で、直接描いた絵と違う — 下の検査)
-            #expect(differingPixels(cpu.bytes, gpu.bytes) == 0, "\(name) \(scene): 以前の経路と違う")
+            // 以前の経路 (CPU の帯) は頂点の位置が 1 ulp 違うことがあり、縁の標本が 1 つ入れ替わる。許すのは
+            // 1 画素まで。直接描いた絵とは、上で 1 画素も違わないことを見ている
+            #expect(differingPixels(cpu.bytes, gpu.bytes) <= 1, "\(name) \(scene): 以前の経路と違う")
         }
         #expect(differing.isEmpty, "\(name) 塗り \(filled): \(differing)")
     }
