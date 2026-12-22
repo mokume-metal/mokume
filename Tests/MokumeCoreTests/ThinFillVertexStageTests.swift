@@ -589,6 +589,8 @@ struct ThinFillVertexStageTests {
             // 周は雛形の 1 回だけ (置き場所ごとに組み直さない)
             #expect(canvas.outlinesAssembledThisFrame < 10, "周を組んだ数: \(canvas.outlinesAssembledThisFrame)")
         }
+        // 画素を読んで GPU の終わりまで待つ。重い絵を待たずに抜けると、打ち切られたときに続く検査の側が赤になる
+        _ = try canvas.target.readPixels()
     }
 
     /// 畳まずに置く道 (角丸の周を作って直に `draw(_:)` へ渡す。畳む前の `rect` が通っていた道) と、
