@@ -114,9 +114,13 @@ struct NameCorrespondenceTests {
             let fromSchema = try #require(declared[name] as? [String: Any], "\(name)")
             let fromWindow = try #require(announced[name] as? [String: Any], "\(name)")
             // **型も突き合わせる。** 面の仕様が型を広げても、MCP サーバの `inputSchema` との差が見えなくなる
-            // のを防ぐ。`null` の差だけは許す — 面の仕様は省略できる欄の `null` を受けると書き、
-            // MCP サーバはそれを省略と読む (#2393) が、`inputSchema` には `null` を型として書かない。
-            // `null` 以外の型の差は赤にする
+            // のを防ぐ。`null` の差だけは許し、`null` 以外の型の差は赤にする。
+            //
+            // `observe` の引数は MCP サーバが自分で読み、`null` は落として区画の要求に載せない (#2393)。
+            // `null` は面の仕様の値としては届かないので、`inputSchema` は値のある形だけを名乗る。
+            // `input` の出来事は中を読まずに区画へ渡し、面の仕様がそのまま相手の約束になるうえ、
+            // クライアントが 1 件の `null` で断ると残りの出来事も失われるので、`null` まで揃える
+            // (``theInputEventFieldsMatchTheSchema()``)
             let schemaTypes = Self.types(fromSchema["type"])
             #expect(
                 schemaTypes.subtracting(["null"]) == Self.types(fromWindow["type"]).subtracting(["null"]),
@@ -198,6 +202,9 @@ struct NameCorrespondenceTests {
         for (name, field) in announced {
             let fromSchema = try #require(declared[name], "\(name)")
             #expect(Self.types(field["type"]) == Self.types(fromSchema["type"]), "\(name) の type が食い違う")
+            // どの種類にも使わない欄があり、その `null` は省いたのと同じに読まれる。どの出来事にも要るのは
+            // `type` だけ
+            #expect(Self.types(field["type"]).contains("null") == (name != "type"), "\(name) の null")
             #expect(
                 Self.types((field["items"] as? [String: Any])?["type"])
                     == Self.types((fromSchema["items"] as? [String: Any])?["type"]),
@@ -225,19 +232,54 @@ struct NameCorrespondenceTests {
     }
 
     /// 道具の説明を長さで切るクライアントがある (Claude Code は 4,096 文字、v2.1.296 より前は 2,048 文字)。
-    /// 切られた先はモデルに届かないので、短いほうに収める。種類の一覧は説明文に残す。
-    @Test("input の説明文は 2,048 文字以内で、面の仕様が挙げる出来事の種類をすべて並べる")
-    func theInputDescriptionStaysShortAndNamesEveryType() throws {
-        let description = Tools.ToolName.input.description
-        #expect(description.utf16.count <= 2048, "\(description.utf16.count) 文字ある")
-        let fields = try #require(
-            try Self.eventItems(in: Self.declaredProperties("input-request"))["properties"]
-                as? [String: [String: Any]])
+    /// 切られた先はモデルに届かないので、短いほうに収める。
+    @Test("input の説明文は 2,048 文字以内")
+    func theInputDescriptionStaysShort() {
+        let length = Tools.ToolName.input.description.utf16.count
+        #expect(length <= 2048, "\(length) 文字ある")
+    }
+
+    /// **要る欄は `inputSchema` に制約として宣言しないので、説明文の一覧だけが伝える。** 種類と、種類ごとに
+    /// 要る欄を、一覧の文だけを切り出して面の仕様と比べる — 種類の名前は説明文のほかの文にも
+    /// 現れるので、全体を見ると一覧から落ちても気付けない。
+    @Test("input の説明が並べる出来事の種類と要る欄は、面の仕様と一致する")
+    func theInputListsMatchTheSchema() throws {
+        let items = try Self.eventItems(in: Self.declaredProperties("input-request"))
+        let fields = try #require(items["properties"] as? [String: [String: Any]])
         let kinds = try #require(fields["type"]?["examples"] as? [String])
-        try #require(!kinds.isEmpty)
-        // 語として比べる。部分文字列だと `mouseMoved` が `mouseMovedBy` に当たる
-        let words = Set(description.split { !$0.isLetter }.map(String.init))
-        for kind in kinds { #expect(words.contains(kind), "\(kind) が説明文に無い") }
+        // 面の仕様: 種類ごとの条件 (`allOf`) が課す `required` を足し合わせる
+        var required = Dictionary(uniqueKeysWithValues: kinds.map { ($0, Set<String>()) })
+        for branch in try #require(items["allOf"] as? [[String: Any]]) {
+            let condition = (branch["if"] as? [String: Any])?["properties"] as? [String: [String: Any]]
+            let names = try #require((branch["then"] as? [String: Any])?["required"] as? [String])
+            for kind in try #require(condition?["type"]?["enum"] as? [String]) {
+                required[kind, default: []].formUnion(names)
+            }
+        }
+
+        // 説明文: 「A, B and C need x and y; …」の並び。括弧の中は補足なので読まない
+        let list = try #require(
+            Tools.ToolName.input.description
+                .firstMatch(of: /The types, and the fields each one needs: (.+?)\./)?.1
+        ).replacing(/\([^)]*\)/, with: "")
+        var listed: [String: Set<String>] = [:]
+        for clause in list.split(separator: ";") {
+            let parts = clause.split(separator: /\bneeds?\b/)
+            try #require(parts.count == 2, "読めない並び: \(clause)")
+            let needs = Set(parts[1].split { !$0.isLetter }.map(String.init)).intersection(fields.keys)
+            for word in parts[0].split(whereSeparator: { !$0.isLetter }) where word != "and" {
+                #expect(listed.updateValue(needs, forKey: String(word)) == nil, "\(word) が 2 度並ぶ")
+            }
+        }
+        #expect(listed == required)
+
+        // `type` の欄の説明にある、もう 1 つの並び
+        let announced = try #require(
+            try Self.eventItems(in: Self.announcedInputProperties())["properties"]
+                as? [String: [String: Any]])
+        let typeList = try #require(
+            (announced["type"]?["description"] as? String)?.firstMatch(of: /: (.+)\.$/)?.1)
+        #expect(typeList.split(separator: " / ").map(String.init).sorted() == kinds.sorted())
     }
 
     /// 型の綴り (`"integer"` でも `["integer", "null"]` でも) を集合にする。
