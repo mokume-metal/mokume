@@ -129,6 +129,8 @@ import MokumeDiagnostics
         var heldDepth: (any MTLTexture)?
         /// 前に手放すかを決めてから、``heldDepth`` へ奥行きを残したか。
         var heldDepthStored = false
+        /// 分けて描き切るときの色。private。``heldDepth`` と同じときに作り、同じときに手放す。
+        var heldColor: (any MTLTexture)?
         /// 描き戻す正本の写し (1 標本・private)。描き足す 4x の描き切りが初めて要るときに作り、使い回す。
         var drawBackSource: (any MTLTexture)?
         /// 止まっている間に効果を通す前の絵の控えへ 4x で描くときの奥行き (``heldDepth`` の写し・private)。
@@ -137,7 +139,7 @@ import MokumeDiagnostics
 
         /// private の面が確保しているバイト数。memoryless の面は数えない。
         var allocatedBytes: Int {
-            [heldDepth, drawBackSource, carryDepth].reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
+            [heldDepth, heldColor, drawBackSource, carryDepth].reduce(0) { $0 + ($1?.allocatedSize ?? 0) }
         }
     }
 
@@ -425,7 +427,7 @@ import MokumeDiagnostics
         gpu.retire(texture)
         gpu.retire(depthTexture)
         // 型板の面は常駐していない (memoryless) ので、外す番も無い。4x の面も private のものだけを外す
-        for surface in [multisample?.heldDepth, multisample?.drawBackSource, multisample?.carryDepth] {
+        for surface in [multisample?.heldDepth, multisample?.heldColor, multisample?.drawBackSource, multisample?.carryDepth] {
             if let surface { gpu.retire(surface) }
         }
     }
@@ -461,6 +463,17 @@ import MokumeDiagnostics
         if holdingDepth, multisample?.heldDepth == nil {
             multisample?.heldDepth = try makeMultisampleDepth(label: "mokume.target.depth.x\(count).held")
             heldMultisampleDepthsMade += 1
+        }
+        if holdingDepth, multisample?.heldColor == nil {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.pixelFormat, width: width, height: height, mipmapped: false)
+            descriptor.textureType = .type2DMultisample
+            descriptor.sampleCount = count
+            descriptor.usage = [.renderTarget]
+            descriptor.storageMode = .private
+            let texture = try gpu.makeTexture(descriptor: descriptor)
+            texture.label = "mokume.target.x\(count).held"
+            multisample?.heldColor = texture
         }
         if drawingBack, multisample?.drawBackSource == nil {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -541,6 +554,10 @@ import MokumeDiagnostics
         }
         gpu.retire(held)
         multisample?.heldDepth = nil
+        if let color = multisample?.heldColor {
+            gpu.retire(color)
+            multisample?.heldColor = nil
+        }
         if let carry = multisample?.carryDepth {
             gpu.retire(carry)
             multisample?.carryDepth = nil
@@ -840,12 +857,13 @@ import MokumeDiagnostics
     /// [#1888]: https://github.com/mokume-metal/mokume/issues/1888
     func makeRenderPass(
         clearColor: Color?, continuingDepth: Bool = false, keepingDepth: Bool = false,
-        multisampled: Bool = false
+        multisampled: Bool = false, continuingColor: Bool = false
     ) -> MTL4RenderPassDescriptor {
         assertPlacersSettledBeforeWriting()
         if multisampled {
             return makeMultisampledRenderPass(
-                clearColor: clearColor, continuingDepth: continuingDepth, keepingDepth: keepingDepth)
+                clearColor: clearColor, continuingDepth: continuingDepth, keepingDepth: keepingDepth,
+                continuingColor: continuingColor)
         }
         let pass = MTL4RenderPassDescriptor()
         let attachment = pass.colorAttachments[0]!
@@ -904,7 +922,7 @@ import MokumeDiagnostics
     /// 奥行きの引き継ぎと保存は 1 標本のパスと同じ意味で、読み書きするのは保存の面 (``MultisampleSurfaces/heldDepth``)
     /// だけである。引き継がず残さないパスは memoryless の奥行きで描く。
     private func makeMultisampledRenderPass(
-        clearColor: Color?, continuingDepth: Bool, keepingDepth: Bool
+        clearColor: Color?, continuingDepth: Bool, keepingDepth: Bool, continuingColor: Bool
     ) -> MTL4RenderPassDescriptor {
         guard let surfaces = multisample else {
             preconditionFailure("4x surfaces are prepared before a 4x pass is made")
@@ -917,6 +935,15 @@ import MokumeDiagnostics
         attachment.loadAction = .clear
         attachment.clearColor = clearColor.map { HalfSurface.clearColor($0) } ?? MTLClearColor()
         attachment.storeAction = .multisampleResolve
+        // 分けて描き切るフレームは、標本ごとの色を private の面で次の描き切りへ渡す (案 a)
+        if continuingColor || keepingDepth {
+            guard let held = surfaces.heldColor else {
+                preconditionFailure("the held 4x color is prepared before a pass keeps or continues it")
+            }
+            attachment.texture = held
+            if continuingColor { attachment.loadAction = .load }
+            if keepingDepth { attachment.storeAction = .storeAndMultisampleResolve }
+        }
 
         let depth = pass.depthAttachment!
         if continuingDepth || keepingDepth {

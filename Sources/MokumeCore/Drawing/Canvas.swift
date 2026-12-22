@@ -1697,6 +1697,9 @@ public final class Canvas {
     /// 描き切りへ渡る。奥行きを消して始めた 1 標本の描き切りの後は、4x の面の中身は古いので引き継がない。
     private var multisampleDepthIsHeld = false
 
+    /// 直前の描き切りが標本ごとの色を 4x の保存の面に残し、その後に描く先が別の口で書き換わっていないか (案 a)。
+    private var multisampleColorIsHeld = false
+
     /// 描き切りの印。**溜めた計算と列を投入するか捨てると、必ず変わる** ([#1651])。
     ///
     /// 溜めた列を投入して空にするのは ``discardFrame()`` で、呼ばれるのは描き切れたとき (描き切った
@@ -5277,9 +5280,13 @@ public final class Canvas {
         //
         // [#1888]: https://github.com/mokume-metal/mokume/issues/1888
         let continuesDepth = depthIsHeld && pendingBackground == nil
-        let multisampled = multisamplesFlush
+        // 標本ごとの色を引き継いだら、数式の図形だけの描き切りも 4x で描く (1 標本の正本だけに描くと、
+        // 引き継ぐ標本の色に載らない)
+        let continuesColor =
+            multisampleColorIsHeld && pendingBackground == nil && !target.hasPendingPixelWrites
+        let multisampled = multisamplesFlush || (continuesColor && hasPendingGeometry)
         let continuesMultisampleDepth = continuesDepth && multisampleDepthIsHeld
-        let drawsBack = multisampled && pendingBackground == nil
+        let drawsBack = multisampled && pendingBackground == nil && !continuesColor
         // **次のフレームの入りは、効果を通す前の絵** ([#1469])。前のフレームが描く先へ効果を
         // 通した絵を書いていたら、このフレームの最初の描き切りで控えを描く先へ戻す (面の取り替え・#2388)。
         // 塗り直す描き切りでは戻さない — 戻しても消えるだけなので、毎フレーム塗り直すスケッチは
@@ -5375,13 +5382,15 @@ public final class Canvas {
             // (``multisampleDepthIsHeld``)。塗り直さない描き切りは、正本を写して頭で全標本へ描き戻す
             if multisampled {
                 try target.prepareMultisample(
-                    holdingDepth: continuesMultisampleDepth || !applyingEffects, drawingBack: drawsBack)
+                    holdingDepth: continuesColor || continuesMultisampleDepth || !applyingEffects,
+                    drawingBack: drawsBack || (drawsIntoCarry && pendingBackground == nil))
             }
             // 描く先へのパスは、取り替えた後の面で組む
             let pass = target.makeRenderPass(
                 clearColor: pendingBackground,
                 continuingDepth: multisampled ? continuesMultisampleDepth : continuesDepth,
-                keepingDepth: !applyingEffects, multisampled: multisampled)
+                keepingDepth: !applyingEffects, multisampled: multisampled,
+                continuingColor: continuesColor)
 
             // **CPU が画素へ書いたものがあれば、描く前に描画先へ戻す。** 描画先は GPU 専用の
             // 面なので、`pixels` への書き込みは写しに載っている。書いていないフレームは
@@ -5520,6 +5529,8 @@ public final class Canvas {
         // ([#1183] と同じ作法) — 投げたコマンドは捨てられ、奥行きは書き換わらない
         depthIsHeld = !applyingEffects && (continuesDepth || hasDrawing)
         multisampleDepthIsHeld = depthIsHeld && (multisampled || (continuesDepth && multisampleDepthIsHeld))
+        multisampleColorIsHeld = !applyingEffects
+            && (multisampled || (continuesColor && !changesTarget))
         if applyingEffects { target.releaseIdleHeldDepth() }
         if assembled.wroteBack { target.markPixelsWrittenBack(by: assembled.submission) }
         // **拡大より後に描く先が変わったかを憶える** ([#1882])。フレームの終わりの描き切りは、
@@ -5671,6 +5682,7 @@ public final class Canvas {
         gpu.pendingUploads.dropFinishedOwners()
         if applyingEffects {
             depthIsHeld = false
+            multisampleColorIsHeld = false
             target.releaseIdleHeldDepth()
         }
     }
