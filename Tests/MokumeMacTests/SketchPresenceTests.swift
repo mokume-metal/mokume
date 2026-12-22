@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import AppKit
+import ObjectiveC
 import Testing
 
 @testable import MokumeCore
@@ -67,6 +68,70 @@ struct SketchPresenceTests {
     func graceSitsBetweenTheTwoScales() {
         #expect(SketchPresence.grace > 10)
         #expect(SketchPresence.grace < 600)
+    }
+
+    // MARK: - 活動の方針を上げてよいか (#4310)
+
+    /// 走っている `NSApp` の方針は、読みが `.prohibited` でも据え直さない。上げるのは、`NSApp` を誰も
+    /// 走らせていないバンドル無しの実行ファイルだけである。
+    @Test(
+        "活動の方針を上げるのは、NSApp が走っておらず、方針が .prohibited のときだけ",
+        arguments: [
+            // (NSApp が走っている, 読んだ方針, 上げるか)
+            (false, NSApplication.ActivationPolicy.prohibited, true),
+            (false, .accessory, false),
+            (false, .regular, false),
+            (true, .prohibited, false),
+            (true, .accessory, false),
+            (true, .regular, false),
+        ])
+    func raisesThePolicyOnlyWhenNobodyRunsTheApp(
+        appIsRunning: Bool, policy: NSApplication.ActivationPolicy, expected: Bool
+    ) {
+        #expect(SketchPresence.raisesPolicy(appIsRunning: appIsRunning, policy: policy) == expected)
+    }
+
+    /// 本物の `NSApp` で、判定が `setActivationPolicy:` を呼ぶかを数える。読みの揺れは待たず、子の
+    /// `activationPolicy` を `.prohibited` に固定して作る。方針はプロセス全体に効くので、子のプロセスで走らせる。
+    @Test("読みが .prohibited へ揺れても、走っている NSApp の活動の方針を据え直さない")
+    func keepsThePolicyOfARunningApp() async {
+        await #expect(
+            processExitsWith: .success,
+            "10: 走っていない NSApp を .accessory へ上げなかった・11: 走っている NSApp の方針を据えた・12: 期限切れ"
+        ) {
+            await PolicyChild.run()
+        }
+    }
+
+    /// ``keepsThePolicyOfARunningApp()`` の子で走らせる中身。戻らず、終了コードで答える。
+    nonisolated enum PolicyChild {
+        static func run() async {
+            // main の実行ループが固まっても鳴るよう、別の糸で数える
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { _exit(12) }
+            await MainActor.run {
+                let app = NSApplication.shared
+                guard
+                    let read = class_getInstanceMethod(
+                        NSApplication.self, #selector(NSApplication.activationPolicy))
+                else { _exit(12) }
+                let wavering: @convention(block) (AnyObject) -> Int = { _ in
+                    NSApplication.ActivationPolicy.prohibited.rawValue
+                }
+                method_setImplementation(read, imp_implementationWithBlock(wavering))
+                // 走らせる前。ここで 1 度数えられることが、下の「数えて 0 回」が空の緑でないことも示す
+                guard policiesSetByAnnouncing(app) == [NSApplication.ActivationPolicy.accessory.rawValue]
+                else { _exit(10) }
+                Timer.scheduledTimer(withTimeInterval: 0, repeats: false) { _ in
+                    let policies = MainActor.assumeIsolated { policiesSetByAnnouncing(NSApplication.shared) }
+                    _exit(policies.isEmpty ? 0 : 11)
+                }
+                app.run()
+            }
+        }
+
+        @MainActor private static func policiesSetByAnnouncing(_ app: NSApplication) -> [Int] {
+            SecondRunTests.SecondRunChild.policiesSet { SketchPresence.raisePolicyIfNeeded(of: app) }
+        }
     }
 
     // MARK: - run loop を誰が回すか (#3120)
