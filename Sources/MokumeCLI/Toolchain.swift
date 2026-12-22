@@ -38,18 +38,22 @@ nonisolated enum Toolchain {
     /// 起こせなかった失敗は、子を起こす口が読み分けたもの (``RunCommand/launchFailure(of:error:executableMissing:)``・
     /// `env` 越しの 127) をそのまま理由にする。ここで読み替えない。
     ///
+    /// - Parameter running: 起こした子を外から止められるように掴む先 (``RunningBuild``)。**作り直しの中で聞く口だけが
+    ///   渡す。** `ask` を渡した回は使わない。
     /// - Parameter ask: 聞く口。**検査から偽の答え・失敗を渡せる形にしてある** — 聞く側は
     ///   `/usr/bin/env swift` を書き固めている (`PATH` を差し替えずに、127 の回を通すため)。
     static func read(
-        in directory: URL,
-        asking ask: (URL) throws(CommandFailure) -> (status: Int32, output: String) = {
-            directory throws(CommandFailure) in
-            try RunCommand.swift(["--version"], in: directory, capturing: true, errors: .discard)
-        }
+        in directory: URL, running: RunningBuild? = nil,
+        asking ask: ((URL) throws(CommandFailure) -> (status: Int32, output: String))? = nil
     ) -> Reading {
         let result: (status: Int32, output: String)
         do throws(CommandFailure) {
-            result = try ask(directory)
+            if let ask {
+                result = try ask(directory)
+            } else {
+                result = try RunCommand.swift(
+                    ["--version"], in: directory, capturing: true, errors: .discard, running: running)
+            }
         } catch {
             return .unanswered(reason: reason(for: error))
         }
@@ -146,8 +150,8 @@ nonisolated enum Toolchain {
     ///
     /// 置き場の鍵が読む形で、`nil` は「共有しない」へ倒れる — 読めないことが黙って共有を
     /// 許すことにはならない。理由が要る読み手 (`doctor`) は ``read(in:)`` を使う。
-    static func describe(in directory: URL) -> String? {
-        guard case .version(let version) = read(in: directory) else { return nil }
+    static func describe(in directory: URL, running: RunningBuild? = nil) -> String? {
+        guard case .version(let version) = read(in: directory, running: running) else { return nil }
         return version
     }
 }

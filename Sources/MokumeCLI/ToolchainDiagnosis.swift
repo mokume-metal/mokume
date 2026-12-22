@@ -208,13 +208,15 @@ nonisolated extension Toolchain {
     }
 
     /// 本物の子に聞き直す。`environment` は子 (`swift`) に渡した環境 (`nil` は親から継いだ)、`directory` は子の
-    /// 作業ディレクトリ、`deadline` は呼び手の締め切り。
+    /// 作業ディレクトリ、`deadline` は呼び手の締め切り、`running` は起こした子を掴む先。
     static func diagnose(
-        environment: [String: String]?, in directory: URL?, deadline: DispatchTime
+        environment: [String: String]?, in directory: URL?, deadline: DispatchTime, running: RunningBuild? = nil
     ) -> CommandFailure? {
         diagnose(
             asking: { executable, arguments, timeout in
-                run(executable, arguments, environment: environment, in: directory, timeout: timeout)
+                run(
+                    executable, arguments, environment: environment, in: directory, timeout: timeout,
+                    running: running)
             }, overrides: Overrides(environment: environment ?? ProcessInfo.processInfo.environment),
             deadline: deadline)
     }
@@ -224,9 +226,12 @@ nonisolated extension Toolchain {
 
     /// 子を起こし、標準出力と標準エラーを別々に読み切る。**待つ側が期限を持つ** — 越えたら殺して `nil`。
     /// 標準入力は継がせない (`mokume mcp` では JSON-RPC の経路である)。
+    ///
+    /// - Parameter running: 起こした子を外から止められるように掴む先 (``RunningBuild``)。止めると決めた後は起こさず、
+    ///   止めた子の答えも読まずに `nil` — 止めた合図で落ちたことを、道具立てが使えないと読まない。
     static func run(
         _ executable: URL, _ arguments: [String], environment: [String: String]?, in directory: URL?,
-        timeout: TimeInterval = askTimeout
+        timeout: TimeInterval = askTimeout, running: RunningBuild? = nil
     ) -> Answer? {
         let process = Process()
         process.executableURL = executable
@@ -241,10 +246,15 @@ nonisolated extension Toolchain {
         let deadline = DispatchTime.now() + timeout
         let exited = ExitWait(for: process)
         do {
-            try process.run()
+            if let running {
+                guard try running.launch(process) else { return nil }
+            } else {
+                try process.run()
+            }
         } catch {
             return nil
         }
+        defer { running?.finished() }
         // **2 本の管を別の糸で読む。** 片方を読み切るまで待つと、もう片方が埋まった子が書けずに止まる
         let read = DispatchGroup()
         let outputData = Mutex(Data())
@@ -267,7 +277,7 @@ nonisolated extension Toolchain {
             _ = exited.wait(until: grace)
             return nil
         }
-        guard read.wait(timeout: deadline) == .success else { return nil }
+        guard read.wait(timeout: deadline) == .success, running?.isStopped != true else { return nil }
         return Answer(
             ending: ChildEnding(of: process),
             output: String(decoding: outputData.withLock { $0 }, as: UTF8.self),

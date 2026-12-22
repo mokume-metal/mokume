@@ -202,12 +202,14 @@ enum RunCommand {
     /// 掃除の当てなく残る。
     ///
     /// - Parameters:
-    ///   - environment: 環境。**検査から渡せる形にしてある。**
+    ///   - running: 起こした子 (宣言の読み・道具立ての版・依存の解決) を外から止められるように掴む先 (``RunningBuild``)。
+    ///     **見張りだけが渡す** — 宣言が変わった回の作り直しは、ここで評価を待つ時間から始まる (#4302)。
+    ///   - environment: 環境。省けば自分の環境。**検査から渡せる形にしてある。**
     ///   - home: ホームディレクトリ。同上。
     ///   - announce: 依存の解決を始める前に、その待ちを名乗る先 (#3427)。既定は標準出力へ 1 行。
     ///     **見張りは自分の書き方 (`WatchCommand.say`) を渡す** — 速さの行が書き換え続けている
     ///     最中に素の `print` で書くと、行の途中から続いて読めなくなる (#685)。
-    ///   - resolver: 解決の `swift` を起こす手。**検査から偽の手を渡せる形にしてある。**
+    ///   - resolver: 解決の `swift` を起こす手。**検査から偽の手を渡せる形にしてある。** 省けば ``launchResolve(_:in:running:)``。
     ///   - afterReading: 宣言を読んだ直後に、読んだ宣言 (読めなければ `nil`) を渡す先。投げれば
     ///     そこで止まる。`run`・`render`・`watch` は資材の宣言の検査を渡す (#3984)。
     ///
@@ -219,14 +221,14 @@ enum RunCommand {
     /// [#1067](https://github.com/mokume-metal/mokume/issues/1067))。触るのは `Process` と
     /// `FileManager` と環境変数だけで、main actor の状態は読まない (ADR-0010 決定 4)。
     nonisolated static func context(
-        in directory: URL, invocation: Invocation,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        in directory: URL, invocation: Invocation, running: RunningBuild? = nil,
+        environment: [String: String]? = nil,
         home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true),
         announce: (String) -> Void = { print($0) },
-        resolver: (_ arguments: [String], _ directory: URL) -> Void = launchResolve,
+        resolver: ((_ arguments: [String], _ directory: URL) -> Void)? = nil,
         afterReading: (SwiftPM.Package?) throws(CommandFailure) -> Void
     ) throws(CommandFailure) -> BuildContext {
-        let declared = try dumpPackage(in: directory)
+        let declared = try dumpPackage(in: directory, running: running)
         // **読んだ宣言を、他の段より先に渡す** — 資材の宣言の検査 (``ResourceDeclaration``) は
         // ここで読んだものを見る。`dump-package` を検査のために重ねて起こさない (#3984)
         try afterReading(declared)
@@ -255,15 +257,18 @@ enum RunCommand {
         }
 
         let root = try BuildDirectory.root(
-            environment: environment, home: home, currentDirectory: invocation.currentDirectory)
-        let toolchain = Toolchain.describe(in: directory)
+            environment: environment ?? ProcessInfo.processInfo.environment, home: home,
+            currentDirectory: invocation.currentDirectory)
+        let toolchain = Toolchain.describe(in: directory, running: running)
         // 固定を引くのにも読んだ宣言を渡す (fork から引いた mokume の pin を決めるのに、宣言を読み直さない)
         var pin = DependencyVersion.pin(forPackageAt: directory, declaration: .read(declared))
         var shareability = BuildDirectory.shareability(
             package: declared, pin: pin, toolchain: toolchain)
         // 足りないのが固定だけなら、1 回だけ解決して取り直す
         if shareability == .unshared(.unresolved) {
-            resolveDependencies(in: directory, root: root, announce: announce, resolver: resolver)
+            resolveDependencies(
+                in: directory, root: root, announce: announce,
+                resolver: resolver ?? { launchResolve($0, in: $1, running: running) })
             pin = DependencyVersion.pin(forPackageAt: directory, declaration: .read(declared))
             shareability = BuildDirectory.shareability(
                 package: declared, pin: pin, toolchain: toolchain)
@@ -332,8 +337,8 @@ enum RunCommand {
         "Resolving the sketch's dependencies… (the first one takes a while)"
 
     /// 本物の解決。標準出力を掴み、標準エラーを捨て、失敗しても投げない。
-    nonisolated static func launchResolve(_ arguments: [String], in directory: URL) {
-        _ = try? swift(arguments, in: directory, capturing: true, errors: .discard)
+    nonisolated static func launchResolve(_ arguments: [String], in directory: URL, running: RunningBuild? = nil) {
+        _ = try? swift(arguments, in: directory, capturing: true, errors: .discard, running: running)
     }
 
     /// 見張りの区画が残っている場所で `run` したときに名乗る 1 行。区画が無ければ `nil`。
@@ -1118,7 +1123,11 @@ enum RunCommand {
         if process.executableURL == envURL, ending == .exited(commandNotFound) {
             throw .toolchainMissing(toolName(of: process))
         }
-        if let failure = toolchainFailure(of: process, ending: ending) {
+        // 聞き直す子も同じ先に掴ませる — 止めると決めた後は聞き直さず、終了コードのまま返す
+        let failure = toolchainFailure(of: process, ending: ending) {
+            Toolchain.diagnose(environment: $0, in: $1, deadline: $2, running: running)
+        }
+        if let failure {
             // **掴んで混ぜた出力 (作り直しの記録 ``BuildReport/output``) は捨てない。** 道具立ての理由を後ろに足し、
             // 終了コードもそのまま返す — 投げると、SwiftPM が書いた全文と元の終了コードが記録から消える
             guard capturing, case .merge = errors else { throw failure }
@@ -1144,8 +1153,9 @@ enum RunCommand {
     nonisolated static func toolchainFailure(
         of process: Process, ending: ChildEnding,
         deadline: DispatchTime = .now() + Toolchain.askTimeout,
-        diagnosing diagnose: ([String: String]?, URL?, DispatchTime) -> CommandFailure? =
-            Toolchain.diagnose(environment:in:deadline:)
+        diagnosing diagnose: ([String: String]?, URL?, DispatchTime) -> CommandFailure? = {
+            Toolchain.diagnose(environment: $0, in: $1, deadline: $2)
+        }
     ) -> CommandFailure? {
         guard process.executableURL == envURL, toolName(of: process) == "swift",
             case .exited(let status) = ending, status != 0,
@@ -1337,6 +1347,9 @@ nonisolated final class RunningBuild: @unchecked Sendable {
     func finished() {
         lock.withLock { current = nil }
     }
+
+    /// 止めると決めたか。
+    var isStopped: Bool { lock.withLock { stopped } }
 
     /// 止めると決め、いま走っている子を返す。**居なければ `nil`。**
     func stop() -> Process? {

@@ -4,23 +4,133 @@
 import Darwin
 import Foundation
 
-/// 期限で殺す子を、子孫ごと落とす (#4241)。
+/// 途中で止める子を、子孫ごと落とす (#4241・#4302)。
 ///
 /// **直接の子だけを撃つと、子孫は launchd に付け替えられて残る。** `swift package dump-package` は宣言の評価を
 /// 孫として起こし、その孫は自分のプロセスグループを持つ — プロセスグループで撃つ (`killpg`) と届かない。
-/// `SIGINT` で SwiftPM に畳ませても、評価の孫は残る。なので親子関係で辿る。
+/// `SIGINT` で SwiftPM に畳ませても、評価の孫は残る (コンパイルの `swift-frontend` も残ることがある)。なので親子関係で
+/// 辿る。
 ///
 /// **止めてから辿る。** 走っている子は、子を引いた後にも新しく子を起こせる。止まった (`SIGSTOP`) プロセスは子を
 /// 起こせず、終わった子を刈り取れない — 引いた子の番号は、撃つまで別のプロセスへ使い回されない。全員を止め終えて
-/// から `SIGKILL` を撃つ。
+/// から合図 (`SIGKILL`、後始末をさせる相手には `SIGTERM`) を撃つ。
 ///
-/// **撃つのは自分の直接の子の木だけ。** 根を止めた後に、親が自分かを見る — 生きているのを見てから撃つまでの間に
-/// 子が終わって刈り取られ、番号が別のプロセスへ使い回されていたら、そのプロセスを動かし直して何も撃たない。
+/// **撃つのは自分の直接の子の木だけ。** 番号は使い回されるので、辿り始めるプロセスは番号と開始時刻の組
+/// (``Member``) で持ち、`SIGSTOP` の前後と、続く合図を撃つ直前に組が一致するのを見る。止めた後に違っていたら、
+/// 動かし直して撃たない。
 ///
-/// **辿れないもの**: 撃つ前にもう親から離れていた子孫 — 二重 fork で launchd に付け替わったものと、子が自分で
-/// 終わった後に残ったもの (管の書き口を継いで読みを塞ぐ孫など)。後者は子が終わった時点で付け替わっているので、
-/// 呼び手は撃たずに諦める。
+/// 使い方は 2 つある。子が生きているうちに木ごと落とすなら ``kill(_:waitingUntil:)``。子が自分で終わるのを待ち、
+/// 残った子孫だけを落とすなら ``Descendants``。
+///
+/// **辿れないもの**: 控える前にもう親から離れていた子孫 — 二重 fork で launchd に付け替わったものと、控えないまま
+/// 子が終わって残ったもの。親が終わると親子関係は残らないので、撃たずに諦める。
 nonisolated enum ProcessTree {
+    /// 番号と開始時刻の組で指した 1 つのプロセス。番号が別のプロセスへ使い回されると、開始時刻が変わる。
+    struct Member: Hashable {
+        let pid: pid_t
+        /// 開始時刻 (1970 年からのマイクロ秒)。`exec` では変わらない。
+        let startedAt: Int64
+
+        init(pid: pid_t, startedAt: Int64) {
+            self.pid = pid
+            self.startedAt = startedAt
+        }
+
+        /// いま番号が指しているプロセス。居なければ `nil`。
+        init?(_ pid: pid_t, in system: System = .live) {
+            guard pid > 0, let entry = system.entry(pid) else { return nil }
+            self.init(pid: pid, startedAt: entry.startedAt)
+        }
+
+        /// 番号がまだこのプロセスを指しているか (ゾンビを含む)。
+        func isCurrent(in system: System) -> Bool { Member(pid, in: system) == self }
+
+        /// まだ終わっていないか。**ゾンビは終わったと見る。**
+        func isAlive(in system: System) -> Bool {
+            system.entry(pid).map { $0.startedAt == startedAt && $0.state != SZOMB } ?? false
+        }
+    }
+
+    /// プロセスの表を読み、合図を撃つ口。**検査が偽の表を渡せる形にしてある** — 撃つ直前に番号が使い回された回と、
+    /// `SIGKILL` でも消えない者は、本物のプロセスでは作れない。
+    struct System: Sendable {
+        /// 番号の指すプロセス。
+        struct Entry {
+            var parent: pid_t
+            /// 開始時刻 (``Member/startedAt``)。
+            var startedAt: Int64
+            /// `SRUN`・`SSTOP`・`SZOMB` など。
+            var state: Int32
+        }
+
+        /// 番号の指すプロセスを読む。居なければ `nil`。
+        var entry: @Sendable (pid_t) -> Entry?
+        /// 直接の子の番号を引く。
+        var childPIDs: @Sendable (pid_t) -> [pid_t]
+        /// 合図を撃つ。届けば `true`。
+        var signal: @Sendable (pid_t, Int32) -> Bool
+
+        /// 本物のカーネル。
+        static let live = System(
+            entry: { ProcessTree.entry(of: $0) }, childPIDs: { ProcessTree.childPIDs(of: $0) },
+            signal: { Darwin.kill($0, $1) == 0 })
+    }
+
+    /// 子の子孫を、子が生きているうちから控えておき、子が終わった後に落とす。
+    ///
+    /// 子が終わると孫は launchd に付け替えられ、親子関係では辿れなくなる。``note()`` を子が終わるまで繰り返し呼ぶ。
+    /// 最後に控えてから子が終わるまでに生まれた孫は辿れない。
+    struct Descendants {
+        private let system: System
+        private let root: Member
+        private var noted: [Member] = []
+
+        /// 控え始める。`pid` が自分の直接の子でなければ `nil`。
+        init?(ofOwnChild pid: pid_t, system: System = .live) {
+            guard let root = ProcessTree.ownChild(pid, in: system) else { return nil }
+            self.system = system
+            self.root = root
+            note()
+        }
+
+        /// いまの子孫を控えに足し、終わったものを外す。
+        mutating func note() {
+            noted.removeAll { !$0.isAlive(in: system) }
+            var pending = [root] + noted
+            var seen = Set(pending)
+            while let parent = pending.popLast() {
+                for child in ProcessTree.children(of: parent, in: system) where seen.insert(child).inserted {
+                    noted.append(child)
+                    pending.append(child)
+                }
+            }
+        }
+
+        /// 控えた子孫と、その下に居る者を `SIGKILL` で落とす。消えるのは待たない (``remaining`` で見る)。
+        ///
+        /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
+        mutating func strike(until deadline: DispatchTime) {
+            noted = ProcessTree.strike(noted, until: deadline, in: system)
+        }
+
+        /// 子を `SIGKILL` で落とし、子孫には `SIGTERM` で後始末をさせる。終わるのは待たない (``remaining`` で見る)。
+        ///
+        /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
+        /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
+        ///
+        /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
+        mutating func killRootTerminatingOthers(until deadline: DispatchTime) {
+            let root = root
+            // 子を最後に置くと、最初に止まり、最初に撃たれる
+            let struck = ProcessTree.strike(
+                noted + [root], until: deadline, with: { $0 == root ? [SIGKILL] : [SIGTERM, SIGCONT] }, in: system)
+            noted = struck.filter { $0 != root }
+        }
+
+        /// 控えた子孫のうち、まだ終わっていない者の番号。
+        var remaining: [pid_t] { noted.filter { $0.isAlive(in: system) }.map(\.pid) }
+    }
+
     /// `root` を子孫ごと止めてから落とし、消えるのを `deadline` まで待つ。止める・撃つ・消えるのを待つのは、全部
     /// 合わせて `deadline` まで — 割り込めない待ちに入っていて期限までに消えない者は、置いて戻る。
     ///
@@ -29,53 +139,76 @@ nonisolated enum ProcessTree {
     /// - Returns: 期限までに全員が消えたか (ゾンビは消えたと見る)。`root` が自分の子でなかった回も `true`。
     @discardableResult
     static func kill(_ root: pid_t, waitingUntil deadline: DispatchTime) -> Bool {
-        guard root > 0, Darwin.kill(root, SIGSTOP) == 0 else { return true }
-        guard parent(of: root) == getpid() else {
-            _ = Darwin.kill(root, SIGCONT)
-            return true
-        }
-        let found = stopAll(from: root, until: deadline)
-        for pid in found { _ = Darwin.kill(pid, SIGKILL) }
-        return waitUntilGone(found, until: deadline)
+        guard let root = ownChild(root, in: .live) else { return true }
+        return waitUntilGone(strike([root], until: deadline), until: deadline)
     }
 
-    /// `root` とその子孫を止め、止めた番号を返す (`root` が先頭)。
+    /// `roots` とその子孫を全員止めてから合図を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
+    /// いた者は、撃たずに外す。止めるのも撃つのも、`roots` の後ろから。
     ///
     /// **止まったのを見てから子を引く** (合図は非同期に届く)。止まるのを待つのは `deadline` まで — 割り込めない待ちに
     /// 入っている者は止まるまで時間がかかる。越えたら、その時点の子を引いて進む。
-    private static func stopAll(from root: pid_t, until deadline: DispatchTime) -> [pid_t] {
-        var found: [pid_t] = []
-        var seen = Set<pid_t>()
-        var pending = [root]
-        while let pid = pending.popLast() {
-            guard seen.insert(pid).inserted, Darwin.kill(pid, SIGSTOP) == 0 else { continue }
-            found.append(pid)
-            waitUntilStopped(pid, until: deadline)
-            pending.append(contentsOf: children(of: pid))
+    ///
+    /// - Parameter signals: 相手ごとに、順に撃つ合図。省けば `SIGKILL`。
+    static func strike(
+        _ roots: [Member], until deadline: DispatchTime, with signals: (Member) -> [Int32] = { _ in [SIGKILL] },
+        in system: System = .live
+    ) -> [Member] {
+        var found: [Member] = []
+        var seen = Set<Member>()
+        var pending = roots
+        while let member = pending.popLast() {
+            guard seen.insert(member).inserted, stop(member, in: system) else { continue }
+            found.append(member)
+            waitUntilStopped(member, until: deadline, in: system)
+            pending.append(contentsOf: children(of: member, in: system))
+        }
+        for member in found {
+            for signal in signals(member) where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
         }
         return found
     }
 
+    /// `SIGSTOP` を撃つ。撃った相手が `member` でなかったら、動かし直して `false`。
+    private static func stop(_ member: Member, in system: System) -> Bool {
+        guard member.isCurrent(in: system), system.signal(member.pid, SIGSTOP) else { return false }
+        guard member.isCurrent(in: system) else {
+            _ = system.signal(member.pid, SIGCONT)
+            return false
+        }
+        return true
+    }
+
     /// 番号の子の状態 (`SRUN`・`SSTOP`・`SZOMB` など)。居なければ `nil`。
-    static func state(of pid: pid_t) -> Int32? {
-        info(of: pid).map { Int32($0.kp_proc.p_stat) }
+    static func state(of pid: pid_t) -> Int32? { entry(of: pid)?.state }
+
+    private static func ownChild(_ pid: pid_t, in system: System) -> Member? {
+        guard pid > 0, let entry = system.entry(pid), entry.parent == getpid() else { return nil }
+        return Member(pid: pid, startedAt: entry.startedAt)
     }
 
-    /// 番号の子の親。居なければ `nil`。
-    static func parent(of pid: pid_t) -> pid_t? {
-        info(of: pid).map { $0.kp_eproc.e_ppid }
-    }
-
-    private static func info(of pid: pid_t) -> kinfo_proc? {
+    private static func entry(of pid: pid_t) -> System.Entry? {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0, size > 0 else { return nil }
-        return info
+        let started = info.kp_proc.p_un.__p_starttime
+        return System.Entry(
+            parent: info.kp_eproc.e_ppid,
+            startedAt: Int64(started.tv_sec) * 1_000_000 + Int64(started.tv_usec),
+            state: Int32(info.kp_proc.p_stat))
     }
 
-    /// 直接の子の番号。
-    static func children(of pid: pid_t) -> [pid_t] {
+    /// 直接の子。引いてから読むまでに番号が使い回された者は、親が違うので外れる。
+    private static func children(of parent: Member, in system: System) -> [Member] {
+        let found = system.childPIDs(parent.pid).compactMap { pid -> Member? in
+            guard let entry = system.entry(pid), entry.parent == parent.pid else { return nil }
+            return Member(pid: pid, startedAt: entry.startedAt)
+        }
+        return parent.isCurrent(in: system) ? found : []
+    }
+
+    private static func childPIDs(of pid: pid_t) -> [pid_t] {
         var capacity = 64
         while true {
             var buffer = [pid_t](repeating: 0, count: capacity)
@@ -90,16 +223,18 @@ nonisolated enum ProcessTree {
 
     private static let pollInterval: TimeInterval = 0.002
 
-    private static func waitUntilStopped(_ pid: pid_t, until deadline: DispatchTime) {
-        while let state = state(of: pid), state != SSTOP, state != SZOMB, DispatchTime.now() < deadline {
+    private static func waitUntilStopped(_ member: Member, until deadline: DispatchTime, in system: System) {
+        while let entry = system.entry(member.pid), entry.startedAt == member.startedAt, entry.state != SSTOP,
+            entry.state != SZOMB, DispatchTime.now() < deadline
+        {
             Thread.sleep(forTimeInterval: pollInterval)
         }
     }
 
-    private static func waitUntilGone(_ pids: [pid_t], until deadline: DispatchTime) -> Bool {
-        var left = pids
+    private static func waitUntilGone(_ members: [Member], until deadline: DispatchTime) -> Bool {
+        var left = members
         while true {
-            left.removeAll { pid in state(of: pid).map { $0 == SZOMB } ?? true }
+            left.removeAll { !$0.isAlive(in: .live) }
             if left.isEmpty { return true }
             if DispatchTime.now() >= deadline { return false }
             Thread.sleep(forTimeInterval: pollInterval)
