@@ -204,7 +204,7 @@ enum RunCommand {
     /// - Parameters:
     ///   - running: 起こした子 (宣言の読み・道具立ての版・依存の解決) を外から止められるように掴む先 (``RunningBuild``)。
     ///     **見張りだけが渡す** — 宣言が変わった回の作り直しは、ここで評価を待つ時間から始まる (#4302)。
-    ///   - environment: 環境。**検査から渡せる形にしてある。**
+    ///   - environment: 環境。省けば自分の環境。**検査から渡せる形にしてある。**
     ///   - home: ホームディレクトリ。同上。
     ///   - announce: 依存の解決を始める前に、その待ちを名乗る先 (#3427)。既定は標準出力へ 1 行。
     ///     **見張りは自分の書き方 (`WatchCommand.say`) を渡す** — 速さの行が書き換え続けている
@@ -222,7 +222,7 @@ enum RunCommand {
     /// `FileManager` と環境変数だけで、main actor の状態は読まない (ADR-0010 決定 4)。
     nonisolated static func context(
         in directory: URL, invocation: Invocation, running: RunningBuild? = nil,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String]? = nil,
         home: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true),
         announce: (String) -> Void = { print($0) },
         resolver: ((_ arguments: [String], _ directory: URL) -> Void)? = nil,
@@ -257,7 +257,8 @@ enum RunCommand {
         }
 
         let root = try BuildDirectory.root(
-            environment: environment, home: home, currentDirectory: invocation.currentDirectory)
+            environment: environment ?? ProcessInfo.processInfo.environment, home: home,
+            currentDirectory: invocation.currentDirectory)
         let toolchain = Toolchain.describe(in: directory, running: running)
         // 固定を引くのにも読んだ宣言を渡す (fork から引いた mokume の pin を決めるのに、宣言を読み直さない)
         var pin = DependencyVersion.pin(forPackageAt: directory, declaration: .read(declared))

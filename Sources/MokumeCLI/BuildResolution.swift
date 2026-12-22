@@ -105,10 +105,10 @@ extension BuildResolver {
     /// - Parameter afterReading: 宣言を読むたびに、読んだ宣言を渡す先 (``RunCommand/context(in:invocation:running:environment:home:announce:resolver:afterReading:)``)。
     ///   **見張りだけが渡す** — 資材の宣言の検査 (``ResourceDeclaration/Once``)。投げれば導けなかった
     ///   回になり、作り直しの失敗と同じ道を通る。
-    /// - Parameter environment: 環境。**検査が共有の置き場を差し替えられる形にしてある。**
+    /// - Parameter environment: 環境。省けば自分の環境。**検査が共有の置き場を差し替えられる形にしてある。**
     static func live(
         in directory: URL, invocation: Invocation, running: RunningBuild? = nil,
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String]? = nil,
         announce: @escaping @Sendable (String) -> Void = { print($0) },
         afterReading: @escaping @Sendable (SwiftPM.Package?) throws(CommandFailure) -> Void
     ) -> BuildResolver {
