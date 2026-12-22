@@ -221,8 +221,9 @@ struct TriangleEdgeAntialiasingTests {
                     place()
                 }
             case .stopped, .stoppedAfterEffects:
+                // 効果を通す前と後で下地の値が違うように、黒でない下地を塗る
                 try canvas.draw {
-                    canvas.background(0)
+                    canvas.background(120)
                     if moment == .stoppedAfterEffects { canvas.effects([.vignette(amount: 0.6)]) }
                 }
                 canvas.carriesOver = true
