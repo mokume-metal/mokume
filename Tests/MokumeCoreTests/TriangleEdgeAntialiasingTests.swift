@@ -102,6 +102,22 @@ struct TriangleEdgeAntialiasingTests {
         #expect(!circleEdge.isEmpty, "circle の左の縁に間の値の画素が無い: \(Array(path[76...84]))")
     }
 
+    /// 切り抜かれるのは数式の図形 (`rect`) なので、縁を滑らかにするのは型板の標本だけである。
+    @Test("clip { } の円の縁は間の値になり、縁から離れた内と外は変わらない")
+    func shapeClipEdgeIsBetween() throws {
+        let (image, _) = try picture(width: 160, height: 120) { canvas in
+            canvas.background(20)
+            canvas.noStroke()
+            canvas.fill(240)
+            canvas.clip { canvas.circle(80, 60, 90) }
+            canvas.rect(0, 0, 160, 120)
+        }
+        let edge = image[51, 25].red
+        #expect(isBetween(edge, 20, 240), "切り抜きの縁の画素が \(edge)")
+        #expect(image[80, 60].red == 240, "切り抜きの内側が塗りの 240 でない")
+        #expect(image[20, 20].red == 20, "切り抜きの外側が下地の 20 でない")
+    }
+
     /// 完了条件 4。数式の図形だけの描き切りは 4x の面を作らず、パスも 1 標本で組む。三角形を 1 つ足した
     /// フレームから 4x で描く。
     @Test("数式の図形だけの描き切りは 4x の面を作らず、三角形を含む描き切りだけが 4x で描く")
