@@ -202,7 +202,7 @@ enum RunCommand {
     /// 掃除の当てなく残る。
     ///
     /// - Parameters:
-    ///   - running: 起こした子 (宣言の読みと依存の解決) を外から止められるように掴む先 (``RunningBuild``)。
+    ///   - running: 起こした子 (宣言の読み・道具立ての版・依存の解決) を外から止められるように掴む先 (``RunningBuild``)。
     ///     **見張りだけが渡す** — 宣言が変わった回の作り直しは、ここで評価を待つ時間から始まる (#4302)。
     ///   - environment: 環境。**検査から渡せる形にしてある。**
     ///   - home: ホームディレクトリ。同上。
@@ -258,7 +258,7 @@ enum RunCommand {
 
         let root = try BuildDirectory.root(
             environment: environment, home: home, currentDirectory: invocation.currentDirectory)
-        let toolchain = Toolchain.describe(in: directory)
+        let toolchain = Toolchain.describe(in: directory, running: running)
         // 固定を引くのにも読んだ宣言を渡す (fork から引いた mokume の pin を決めるのに、宣言を読み直さない)
         var pin = DependencyVersion.pin(forPackageAt: directory, declaration: .read(declared))
         var shareability = BuildDirectory.shareability(
@@ -1122,7 +1122,11 @@ enum RunCommand {
         if process.executableURL == envURL, ending == .exited(commandNotFound) {
             throw .toolchainMissing(toolName(of: process))
         }
-        if let failure = toolchainFailure(of: process, ending: ending) {
+        // 聞き直す子も同じ先に掴ませる — 止めると決めた後は聞き直さず、終了コードのまま返す
+        let failure = toolchainFailure(of: process, ending: ending) {
+            Toolchain.diagnose(environment: $0, in: $1, deadline: $2, running: running)
+        }
+        if let failure {
             // **掴んで混ぜた出力 (作り直しの記録 ``BuildReport/output``) は捨てない。** 道具立ての理由を後ろに足し、
             // 終了コードもそのまま返す — 投げると、SwiftPM が書いた全文と元の終了コードが記録から消える
             guard capturing, case .merge = errors else { throw failure }
@@ -1148,8 +1152,9 @@ enum RunCommand {
     nonisolated static func toolchainFailure(
         of process: Process, ending: ChildEnding,
         deadline: DispatchTime = .now() + Toolchain.askTimeout,
-        diagnosing diagnose: ([String: String]?, URL?, DispatchTime) -> CommandFailure? =
-            Toolchain.diagnose(environment:in:deadline:)
+        diagnosing diagnose: ([String: String]?, URL?, DispatchTime) -> CommandFailure? = {
+            Toolchain.diagnose(environment: $0, in: $1, deadline: $2)
+        }
     ) -> CommandFailure? {
         guard process.executableURL == envURL, toolName(of: process) == "swift",
             case .exited(let status) = ending, status != 0,
@@ -1341,6 +1346,9 @@ nonisolated final class RunningBuild: @unchecked Sendable {
     func finished() {
         lock.withLock { current = nil }
     }
+
+    /// 止めると決めたか。
+    var isStopped: Bool { lock.withLock { stopped } }
 
     /// 止めると決め、いま走っている子を返す。**居なければ `nil`。**
     func stop() -> Process? {

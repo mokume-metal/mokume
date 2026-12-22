@@ -4,6 +4,7 @@
 import Darwin
 import Foundation
 import MokumeTestSupport
+import Synchronization
 import Testing
 
 @testable import MokumeCLI
@@ -136,13 +137,25 @@ struct TimedOutDescendantsTests {
         case capture
         /// 依存の木の問い (``BundleCommand/ask(_:timeout:running:)``)。
         case ask
+        /// 道具立ての聞き直し (``Toolchain/run(_:_:environment:in:timeout:running:)``)。
+        case diagnosis
 
-        func run(_ process: Process, running: RunningBuild) {
+        /// 起こして、終わるまで待つ。
+        ///
+        /// - Returns: 止めた子の終わり方を、道具立ての答えに読んでいないか。
+        func run(_ process: Process, running: RunningBuild) -> Bool {
             switch self {
             case .capture:
                 _ = try? RunCommand.capture(process, capturing: true, errors: .discard, running: running)
+                return true
             case .ask:
                 _ = BundleCommand.ask(process, timeout: 600, running: running)
+                return true
+            case .diagnosis:
+                // 子を自分で作る口なので、同じ引数で起こさせる
+                return Toolchain.run(
+                    process.executableURL!, process.arguments ?? [], environment: nil, in: nil, timeout: 600,
+                    running: running) == nil
             }
         }
     }
@@ -207,12 +220,12 @@ struct TimedOutDescendantsTests {
     func stoppingARebuildLeavesNoDescendants(door: Door, blocking: Bool) async throws {
         let directory = try TestScratch.directory("mokume-stopped-rebuild")
         let running = RunningBuild()
-        let returned = WatchOffMainTests.Flag()
+        let returned = Mutex<Bool?>(nil)
         // 並行プールの糸を塞がないように、専用の糸で待たせる
         Thread.detachNewThread {
             let process = Self.shell("set -m; trap 'exit 130' INT; \(Self.spawnGrand); wait", in: directory)
-            door.run(process, running: running)
-            returned.raise()
+            let unread = door.run(process, running: running)
+            returned.withLock { $0 = unread }
         }
         let pids = try await Self.descendants(in: directory)
         defer { Self.killLeft(pids) }
@@ -234,7 +247,8 @@ struct TimedOutDescendantsTests {
             #expect(await session.stopRebuilding() == .terminated, "SIGINT で終わった子を、強制終了したと名乗った")
         }
         Self.expectGone(pids)
-        #expect(try await Self.reaches { returned.isRaised }, "起こした口が戻らない")
+        #expect(try await Self.reaches { returned.withLock { $0 != nil } }, "起こした口が戻らない")
+        #expect(returned.withLock { $0 } != false, "止めた子の終わり方を、聞き直しの答えに読んだ")
 
         gate.open()
         _ = await building.value
@@ -321,24 +335,5 @@ struct TimedOutDescendantsTests {
         #expect(ProcessTree.strike([real], until: .now() + 5) == [real])
         process.waitUntilExit()
         #expect(process.terminationReason == .uncaughtSignal)
-    }
-
-    /// 宣言が変わった回の作り直しは、置き場を導き直すところ (``RunCommand/context(in:invocation:running:environment:home:announce:resolver:afterReading:)``)
-    /// から始まる。掴まずに起こすと、止める口はその子を知らない。
-    @Test("置き場を導き直す子も、止める口が掴む")
-    func theChildrenOfTheResolutionAreHeld() throws {
-        let running = RunningBuild()
-        _ = running.stop()
-        // 掴まれている口は、止めると決めた後に子を起こさない
-        let directory = try TestScratch.directory("mokume-stopped-resolution")
-        #expect(throws: CommandFailure.rebuildStopped) {
-            try RunCommand.context(
-                in: directory, invocation: Invocation(place: directory.path), running: running,
-                resolver: { _, _ in }, afterReading: { _ in })
-        }
-        RunCommand.launchResolve(["package", "init", "--type", "empty"], in: directory, running: running)
-        #expect(
-            !FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path),
-            "止めると決めた後に、依存の解決の子を起こした")
     }
 }

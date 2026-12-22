@@ -3,6 +3,7 @@
 
 import Foundation
 import MokumeTestSupport
+import Synchronization
 import Testing
 
 @testable import MokumeCLI
@@ -319,6 +320,58 @@ struct ToolchainUnavailableTests {
             }
             #expect(said.contains("unable to exec Xcode native xcrun"), "\(said)")
             #expect(kind == .developerDirectory(file.path))
+        }
+    }
+
+    /// `SIGINT` を受けた `swift` は、終了コードで終わることがある。**止めると決めた後の失敗を聞き直すと、掴まれない子を
+    /// 起こすうえ、止めたことを道具立ての不備と名乗る** (#4302)。
+    ///
+    /// 走り終える前に止めた回を作るため、`DEVELOPER_DIR` の下に置いた偽の xcrun に `swift` を引き受けさせる
+    /// (`/usr/bin/swift` はそこへ渡す)。聞き直しには使えないと答えるので、聞き直した回は失敗を名乗る。
+    @Test("止めると決めた後に失敗した swift は、道具立てを聞き直さず終了コードで返す", arguments: [false, true])
+    func aStoppedSwiftIsNotAskedAbout(stopped: Bool) async throws {
+        let directory = try TestScratch.directory("mokume-clt-stopped")
+        let place = { (name: String) in directory.appendingPathComponent(name) }
+        let bin = place("usr/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let xcrun = bin.appendingPathComponent("xcrun")
+        try """
+        #!/bin/sh
+        if [ "$1" != swift ]; then echo asked >> "\(place("asked").path)"; exit 1; fi
+        : > "\(place("started").path)"
+        while [ ! -e "\(place("go").path)" ]; do /bin/sleep 0.02; done
+        exit 1
+        """.write(to: xcrun, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: xcrun.path)
+        let exists = { (name: String) in FileManager.default.fileExists(atPath: place(name).path) }
+
+        let running = RunningBuild()
+        let answer = Mutex<Result<Int32, CommandFailure>?>(nil)
+        let child = swiftThroughEnv(["build"], extra: ["DEVELOPER_DIR": directory.path])
+        // 並行プールの糸を塞がないように、専用の糸で待たせる
+        Thread.detachNewThread {
+            let result = Result { () throws(CommandFailure) in
+                try RunCommand.capture(child, capturing: true, errors: .discard, running: running).status
+            }
+            answer.withLock { $0 = result }
+        }
+        // 待つ側が期限を持つ
+        func reaches(_ condition: () -> Bool) async throws -> Bool {
+            let deadline = DispatchTime.now() + 60
+            while !condition(), DispatchTime.now() < deadline { try await Task.sleep(for: .milliseconds(5)) }
+            return condition()
+        }
+        let started = try await reaches { exists("started") }
+        if stopped { #expect(running.stop() != nil) }
+        try Data().write(to: place("go"))
+        try #require(started, "偽の xcrun が起きなかった")
+        try #require(try await reaches { answer.withLock { $0 != nil } }, "起こした口が戻らない")
+
+        #expect(exists("asked") == !stopped)
+        switch answer.withLock({ $0 }) {
+        case .success(let status): #expect(stopped && status == 1, "\(status)")
+        case .failure(.toolchainUnavailable): #expect(!stopped, "止めたことを、道具立ての不備と名乗った")
+        case let other: Issue.record("別の終わり方をした: \(String(describing: other))")
         }
     }
 

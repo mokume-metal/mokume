@@ -3,6 +3,7 @@
 
 import Foundation
 import MokumeTestSupport
+import Synchronization
 import Testing
 
 @testable import MokumeCLI
@@ -129,5 +130,60 @@ struct BuildResolutionTests {
         fails = false
         _ = try resolver.current()
         #expect(counter.resolved == 1, "導けなかった回のあと、導き直していない")
+    }
+
+    // MARK: - 止めると決めた後 (#4302)
+
+    /// 導く途中で、止めると決める所。
+    nonisolated enum StopPoint: CaseIterable {
+        /// 宣言を読む前。
+        case beforeReading
+        /// 宣言を読んだ後 (道具立ての版を聞く前)。
+        case afterReading
+        /// 依存の解決を名乗った後 (解決の子を起こす前)。
+        case whileResolving
+    }
+
+    /// 導く子は 5 本ある (宣言・道具立ての版・解決 2 本・置き場)。見張りは止めるときに掴んだ 1 本しか撃たないので、
+    /// 掴まずに起こす子が 1 本でも在ると残る。**止める所より後の子を起こせば、次の段まで進んだことで分かる。**
+    @Test("止めると決めた後は、導くための子を 1 本も起こさない", arguments: StopPoint.allCases)
+    func nothingIsLaunchedAfterStopping(at point: StopPoint) throws {
+        let directory = try makeSketch(
+            manifest: """
+                // swift-tools-version: 6.2
+                import PackageDescription
+                let package = Package(
+                    name: "hello",
+                    dependencies: [.package(url: "file:///nonexistent/mokume.git", from: "0.1.0")],
+                    targets: [.executableTarget(name: "hello")])
+                """)
+        let sources = directory.appendingPathComponent("Sources/hello", isDirectory: true)
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try Data().write(to: sources.appendingPathComponent("main.swift"))
+        let store = try TestScratch.directory("mokume-resolver-store")
+
+        let running = RunningBuild()
+        let reached = Mutex<[StopPoint]>([])
+        let arrive: @Sendable (StopPoint) -> Void = { here in
+            reached.withLock { $0.append(here) }
+            if here == point { _ = running.stop() }
+        }
+        arrive(.beforeReading)
+        let resolver = BuildResolver.live(
+            in: directory, invocation: Invocation(place: directory.path), running: running,
+            environment: [BuildDirectory.environmentKey: store.path],
+            announce: { _ in arrive(.whileResolving) },
+            afterReading: { declared in
+                #expect(declared != nil, "宣言が読めなかった")
+                arrive(.afterReading)
+            })
+        #expect(throws: CommandFailure.rebuildStopped) { try resolver.current() }
+
+        let expected = StopPoint.allCases.prefix { $0 != point } + [point]
+        #expect(reached.withLock { $0 } == Array(expected), "止めると決めた後に、次の段へ進んだ")
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: store.appendingPathComponent(BuildDirectory.resolveSegment).path),
+            "止めると決めた後に、依存の解決の子を起こした")
     }
 }
