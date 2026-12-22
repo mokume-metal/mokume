@@ -21,7 +21,7 @@ import Synchronization
 /// 道具立てが受け付ける `.copy("./assets")` を宣言漏れとして拒み、別の target やコメントの
 /// `resources: [.copy("assets")]` で通してしまう。`dump-package` が解いた target ごとの資材の
 /// パスを読む。**宣言はコマンドが読んだものを受け取る** — 各コマンドは宣言を読んだ直後・ビルドの
-/// 前にここを呼ぶ (`run`・`render`・`watch` は ``RunCommand/context(in:invocation:environment:home:announce:resolver:afterReading:)``
+/// 前にここを呼ぶ (`run`・`render`・`watch` は ``RunCommand/context(in:invocation:running:environment:home:announce:resolver:afterReading:)``
 /// の `afterReading`、`bundle` は宣言を読む段の直後)。検査のために `dump-package` を重ねない。
 ///
 /// ## 見る範囲
@@ -49,7 +49,7 @@ nonisolated enum ResourceDeclaration {
         }
     }
 
-    /// 読んだ宣言を ``check(in:declared:)`` へ渡す手 (``RunCommand/context(in:invocation:environment:home:announce:resolver:afterReading:)`` へ渡す形)。
+    /// 読んだ宣言を ``check(in:declared:)`` へ渡す手 (``RunCommand/context(in:invocation:running:environment:home:announce:resolver:afterReading:)`` へ渡す形)。
     static func checking(in root: URL) -> (SwiftPM.Package?) throws(CommandFailure) -> Void {
         { declared throws(CommandFailure) in try check(in: root, declared: declared) }
     }

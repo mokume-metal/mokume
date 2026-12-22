@@ -1665,6 +1665,7 @@ final class WatchSession {
     ///   `SIGTERM` では本体だけが死んで `swift-driver` と `swift-frontend` が launchd に
     ///   付け替えられて残る。手元の実測では `SIGINT` は配下ごと 0.4 秒で消え、`SIGTERM` は
     ///   配下が 1〜4.5 秒残った ([#1147](https://github.com/mokume-metal/mokume/issues/1147))。
+    ///   `SIGINT` でも残った配下 (宣言の評価など) は、``Shutdown`` が落とす (#4302)。
     private func bringDown(
         _ running: Process?, timeout: TimeInterval, interrupting: Bool = false
     ) async -> StopOutcome {
@@ -1755,6 +1756,11 @@ final class WatchSession {
     /// 他の仕事へ手放すか) は呼ぶ側が決める** ので、同じ手順を main を塞ぐ版と塞がない版が
     /// 分け持つ ([#2576](https://github.com/mokume-metal/mokume/issues/2576))。
     ///
+    /// **`SIGINT` で頼むときは、子孫を控えながら待つ** (#4302)。`SIGINT` を受けた `swift` は、宣言 (`Package.swift`)
+    /// の評価や `swift-frontend` を残して自分だけ終わることがあり、残った者は launchd に付け替えられる。終わった
+    /// 後では辿れないので、頼む前から ``poll(now:)`` のたびに控え、子が終わった後に残った者だけを `SIGKILL` で
+    /// 落とす。`SIGTERM` で頼む子 (スケッチ) の子孫には触らない。
+    ///
     /// **期限は、眠っている間は進まない時計 (`DispatchTime`) で測る。** 壁時計 (`Date`)
     /// は機械が眠っている間も進むので、待っている最中に蓋を閉じて開けると、起きた瞬間に
     /// 期限を越えたと読み、後始末の途中の子を `SIGKILL` で落とす ([#1940])。待つ相手の
@@ -1787,19 +1793,28 @@ final class WatchSession {
             case extended(until: DispatchTime)
             /// 強制終了した。消えるのを待つ。
             case killed(until: DispatchTime, pid: Int32)
+            /// 子は終わり、残った子孫を落とした。消えるのを待つ。
+            case sweeping(until: DispatchTime, outcome: StopOutcome)
         }
 
         private let process: Process
         private let extra: TimeInterval
         private let killGrace: TimeInterval
         private var phase: Phase
+        /// 控えた子孫。`SIGINT` で頼んだときだけ持つ。
+        private var descendants: ProcessTree.Descendants?
 
         /// 頼む。**ここで合図を撃つ。**
         init(
             _ process: Process, timeout: TimeInterval, stopTimeout: TimeInterval,
             killGrace: TimeInterval, interrupting: Bool, now: DispatchTime = .now()
         ) {
-            if interrupting { process.interrupt() } else { process.terminate() }
+            if interrupting {
+                self.descendants = ProcessTree.Descendants(ofOwnChild: process.processIdentifier)
+                process.interrupt()
+            } else {
+                process.terminate()
+            }
             let first = min(timeout, stopTimeout)
             self.process = process
             self.extra = timeout > first ? timeout - first : 0
@@ -1811,23 +1826,38 @@ final class WatchSession {
         mutating func poll(now: DispatchTime) -> Poll {
             switch phase {
             case .asked(let until):
-                if !process.isRunning { return .finished(.terminated) }
+                descendants?.note()
+                if !process.isRunning { return sweep(now, outcome: .terminated) }
                 guard now >= until else { return .waiting }
                 guard extra > 0 else { return kill(now) }
                 phase = .extended(until: now + extra)
                 return .extending(extra)
             case .extended(let until):
-                if !process.isRunning { return .finished(.terminated) }
+                descendants?.note()
+                if !process.isRunning { return sweep(now, outcome: .terminated) }
                 guard now >= until else { return .waiting }
                 return kill(now)
             case .killed(let until, let pid):
                 // **消えたことを確かめる。** 捕まえられない合図でも、割り込めない待ちに入って
                 // いるものは即座には消えない — 確かめずに名乗ると、置いていったものを
                 // 「止めた」と言うことになる (#732)
-                if !process.isRunning { return .finished(.killed) }
+                if !process.isRunning { return sweep(now, outcome: .killed) }
                 guard now >= until else { return .waiting }
                 return .finished(.abandoned(pid: pid))
+            case .sweeping(let until, let outcome):
+                guard let left = descendants?.remaining.first else { return .finished(outcome) }
+                guard now >= until else { return .waiting }
+                return .finished(.abandoned(pid: left))
             }
+        }
+
+        /// 子が終わった後に、残った子孫を落とす。残っていなければ、そのまま決着する。
+        private mutating func sweep(_ now: DispatchTime, outcome: StopOutcome) -> Poll {
+            let stopped = DispatchTime.now() + killGrace
+            descendants?.strike(includingRoot: false, until: stopped)
+            guard descendants?.remaining.isEmpty == false else { return .finished(outcome) }
+            phase = .sweeping(until: now + killGrace, outcome: outcome)
+            return .waiting
         }
 
         private mutating func kill(_ now: DispatchTime) -> Poll {
@@ -1835,7 +1865,12 @@ final class WatchSession {
             // `kill(0, …)` は**自分のプロセスグループごと**落とす。呼ぶ側の guard が弾いている
             // 形だが、暗黙に頼らない
             let pid = process.processIdentifier
-            if pid > 0, process.isRunning { Darwin.kill(pid, SIGKILL) }
+            if descendants != nil {
+                let stopped = DispatchTime.now() + killGrace
+                descendants?.strike(includingRoot: true, until: stopped)
+            } else if pid > 0, process.isRunning {
+                Darwin.kill(pid, SIGKILL)
+            }
             phase = .killed(until: now + killGrace, pid: pid)
             return .waiting
         }
