@@ -174,11 +174,11 @@ struct Tools {
                 "description": "What happened, needed on every event: mouseDown / mouseUp / mouseMoved / mouseMovedBy / scrolled / pinched / fileDropped / fileSelected / focusChanged / keyDown / keyUp.",
             ],
             "x": [
-                "type": "number",
+                "type": ["number", "null"],
                 "description": "The horizontal position in canvas coordinates. For fileDropped, where the files were dropped.",
             ],
             "y": [
-                "type": "number",
+                "type": ["number", "null"],
                 "description": "The vertical position in canvas coordinates. For fileDropped, where the files were dropped.",
             ],
             "button": [
@@ -196,7 +196,7 @@ struct Tools {
             "paths": [
                 "type": ["array", "null"],
                 "items": ["type": "string"],
-                "description": "Absolute file paths. For fileDropped, the files dropped on the window; an empty array, or an element that does not start with / such as a URL or a relative path, counts that event in ignored. For fileSelected, the one chosen file, place to save or folder, or an empty array for a cancel (the sketch's call then returns nil); without paths, or with two or more, that event counts in ignored.",
+                "description": "Absolute file paths; an element that does not start with / such as a URL or a relative path counts that event in ignored. For fileDropped, the files dropped on the window; an empty array counts that event in ignored too. For fileSelected, the one chosen file, place to save or folder, or an empty array for a cancel (the sketch's call then returns nil); without paths, or with two or more, that event counts in ignored.",
             ],
             "serial": [
                 "type": ["integer", "null"],
@@ -215,7 +215,7 @@ struct Tools {
                 "description": "The vertical amount; 0 when left out. The units are those of dx. For mouseMovedBy, down is positive.",
             ],
             "code": [
-                "type": "integer",
+                "type": ["integer", "null"],
                 "description": "For keyDown and keyUp, the macOS virtual key code: 49 = Space, 0 = A, 126 = up arrow. The modifier keys (56 / 60 = Shift, 59 / 62 = Control, 58 / 61 = Option, 55 / 54 = Command) only change which keys are held, which the sketch reads with keyboard.isPressed(.shift).",
             ],
             "characters": [

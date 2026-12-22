@@ -1390,6 +1390,27 @@ struct MCPServerTests {
         #expect(state.y == 6)
     }
 
+    /// 種類が要らない欄の `null` は、省いたのと同じに読む。`x`・`y`・`code` も例外ではない。
+    @Test(
+        "input の出来事に、その種類が使わない欄の null が付いていても、出来事は accepted に数えられる",
+        arguments: [
+            #"{"type":"keyDown","code":49,"x":null,"y":null}"#,
+            #"{"type":"mouseMoved","x":1,"y":2,"code":null}"#,
+            #"{"type":"scrolled","dy":3,"x":null,"y":null,"code":null}"#,
+        ])
+    @MainActor
+    func aNullInAFieldTheTypeDoesNotUseIsReadAsLeftOut(event: String) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let facets = Facets(directory: directory, waitLimit: 0.2)
+        _ = Tools(facets: facets, makeID: { "fixed" })
+            .call("input", arguments: try decode(#"{"events":["# + event + "]}"))
+
+        let report = try #require(InputInbox(directory: facets.inputFacet).drain(into: InputState()))
+        #expect(report.accepted == 1, "\(event)")
+        #expect(report.ignored == 0, "\(event)")
+    }
+
     @Test("tools/list の道具はどれも、余りの引数を additionalProperties: false で断ると名乗る")
     func listedToolsDeclareNoAdditionalProperties() throws {
         let (server, recorder) = makeServer(

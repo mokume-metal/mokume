@@ -13,7 +13,15 @@
       "dy": 3.0
     },
     {
+      "type": "mouseMoved",
+      "x": 330.0,
+      "y": 180.0,
+      "code": null
+    },
+    {
       "type": "keyDown",
+      "x": null,
+      "y": null,
       "code": 49,
       "characters": null,
       "isRepeat": null
