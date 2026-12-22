@@ -695,6 +695,7 @@ import MokumeDiagnostics
             @Sendable [commandFaults, completionNotices, gpuTimes, weak self] (feedback: any MTL4CommitFeedback) in
             // **GPU の時刻を記す** (#2378)。1 行で、待たず、main actor へも渡さない。結末の検査用の
             // 差し込みとは独立に、届いたものを必ず記す
+            HangProbe.note(error: feedback.error, start: feedback.gpuStartTime, end: feedback.gpuEndTime)
             gpuTimes.note(
                 submission, start: feedback.gpuStartTime, end: feedback.gpuEndTime,
                 failed: feedback.error != nil)

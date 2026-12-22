@@ -318,6 +318,7 @@ vertex ShapeFragmentIn shapeVertexMain(
     mokume_setReadPosition(out);
     // 平面の頂点は添字を使わず 3 つずつ三角形になるので、番号から同じ三角形の頂点が分かる。箱から作る塗りは、3 頂点とも
     // 同じ式で作る (畳まずに置いた頂点が持つ値と同じ)。頂点段で広げる輪郭は、白い区画の 1 点しか読まない
+#ifndef HANG_SLIM
     if (widensThinStroke) {
         out.readBounds = float4(formUV, formUV);
     } else {
@@ -334,6 +335,7 @@ vertex ShapeFragmentIn shapeVertexMain(
         }
         out.readBounds = mokume_boundsOf(uvs[0], uvs[1], uvs[2]);
     }
+#endif
     // 置き場所の色は**頂点の色に掛かる**。畳んだ雛形は頂点が白、畳めない頂点は置き場所が
     // 白なので、どちらもこの 1 本で通る (立体と同じ)
     out.color = vertex_in.color
@@ -449,11 +451,13 @@ vertex ShapeFragmentIn solidVertexMain(
     out.position.xy += (isStroke ? 1.0 : 0.0) * frame.strokeShift.xy * out.position.w;
     out.uv = vertex_in.uv;
     mokume_setReadPosition(out);
+#ifndef HANG_SLIM
     if (frame.triangleStart != UINT_MAX) {
         uint number = index & ~kSolidFlipsNormal;
         uint first = number - (number - frame.triangleStart) % 3u;
         out.readBounds = mokume_boundsOf(vertices[first].uv, vertices[first + 1u].uv, vertices[first + 2u].uv);
     }
+#endif
     // 置き場所の色は**頂点の色に掛かる**。組み込みの形は頂点が白、頂点ごとに色を
     // 変えた形は置き場所が白なので、どちらもこの 1 本で通る
     out.color = vertex_in.color * placement.color;

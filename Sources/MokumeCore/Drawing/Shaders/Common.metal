@@ -20,13 +20,19 @@ struct ShapeFragmentIn {
     float2 uv;
     /// 組み込みが、中心の `uv` の代わりに絵を読む位置。値は `uv` と同じで、**覆われた標本の重心で補間する**ので、頂点の
     /// 値の範囲を越えない (`mokume_readPosition`)。絵の読み方は微分を使わない (縮小の段を持たない)。
+#ifndef HANG_SLIM
     float2 texelUV [[centroid_perspective]];
     /// 三角形の 3 頂点の `uv` の囲み (xy が下限・zw が上限)。添字で読む立体は、下限が上限を越える値を渡す。
     float4 readBounds [[flat]];
     /// `uv` を渡した頂点が 0…1 の外なら 1、内なら 0。3 頂点とも内なら補間しても 0 のままで、`Fragment.uv` を 0…1 に収める。
     float uvBeyondUnit;
+#endif
     /// 図形の色。重心で補間し、頂点の値の範囲を越えない。
+#ifdef HANG_SLIM
+    float4 color;
+#else
     float4 color [[centroid_perspective]];
+#endif
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
     float3 worldPosition;
     /// 面の向き。立体だけが使う (平面は 0)。
@@ -56,9 +62,11 @@ struct ShapeFragmentIn {
 
 /// 頂点関数が `uv` を決めた後に呼び、`uv` から作る値を埋める。三角形の囲みを持つ側は、この後で `readBounds` を書く。
 static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
+#ifndef HANG_SLIM
     out.texelUV = out.uv;
     out.readBounds = float4(1.0, 1.0, 0.0, 0.0);
     out.uvBeyondUnit = all(out.uv >= 0.0 && out.uv <= 1.0) ? 0.0 : 1.0;
+#endif
 }
 
 /// 三角形の 3 頂点の `uv` の囲み (`readBounds` の形)。
@@ -72,9 +80,13 @@ static inline float4 mokume_boundsOf(float2 a, float2 b, float2 c) {
 /// 絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。範囲は三角形の `uv` の囲みで、添字で頂点を共用する立体は
 /// 頂点関数が囲みを知れないので、3 頂点とも 0…1 の内なら 0…1、それ以外は範囲を持たない (いつも重心)。
 static inline float2 mokume_readPosition(ShapeFragmentIn in) {
+#ifdef HANG_SLIM
+    return in.uv;
+#else
     const bool wholePicture = in.readBounds.x > in.readBounds.z && in.uvBeyondUnit == 0.0;
     const float4 bounds = wholePicture ? float4(0.0, 0.0, 1.0, 1.0) : in.readBounds;
     return select(in.texelUV, in.uv, in.uv >= bounds.xy && in.uv <= bounds.zw);
+#endif
 }
 
 /// 置いた光 1 つぶん。並びは Swift 側の `Light` と一致する。
@@ -840,7 +852,11 @@ static inline float4 mokume_shapeColor(
     f.place = f.position / uniforms.resolution;
     // 縁の画素では中心が三角形の外にあるので、0…1 と決まっている位置は 0…1 に収める。絵に出ない補助の画素は
     // 収めずに渡し、`fwidth` の相手として延ばした値のまま使わせる
+#ifdef HANG_SLIM
+    f.uv = in.uv;
+#else
     f.uv = in.uvBeyondUnit == 0.0 && !simd_is_helper_thread() ? saturate(in.uv) : in.uv;
+#endif
     f.color = in.color;
     // **光を通す前の色は、ここで取っておく** (#3573)。下の 2 つの分岐が `f.color` を光の後の色で上書きする
     f.baseColor = in.color;

@@ -281,7 +281,7 @@ final class ShaderLibraries {
         /// その場で組む。
         func runNow() throws(RenderFailure) -> any MTLLibrary {
             do {
-                return try device.makeLibrary(source: source, options: nil)
+                return try device.makeLibrary(source: source, options: HangProbe.compileOptions)
             } catch {
                 throw failure(error)
             }
@@ -290,7 +290,7 @@ final class ShaderLibraries {
         /// 裏で組む。組んでいる間、呼んだ側の糸を塞がない。
         func run() async throws(RenderFailure) -> any MTLLibrary {
             do {
-                return try await device.makeLibrary(source: source, options: nil)
+                return try await device.makeLibrary(source: source, options: HangProbe.compileOptions)
             } catch {
                 throw failure(error)
             }

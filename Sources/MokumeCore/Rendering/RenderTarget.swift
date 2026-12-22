@@ -430,6 +430,7 @@ import MokumeDiagnostics
         let count = ShapePipeline.multisampleCount
         if multisample == nil {
             func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> any MTLTexture {
+                if HangProbe.usesPrivateSurfaces { return try makeMultisampleSurface(format, label: label) }
                 let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: format, width: width, height: height, mipmapped: false)
                 descriptor.textureType = .type2DMultisample

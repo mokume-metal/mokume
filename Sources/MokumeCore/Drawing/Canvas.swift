@@ -6434,6 +6434,7 @@ public final class Canvas {
         }
         guard run.isIndexed else {
             let range = section ?? run.start..<(run.start + run.count)
+            HangProbe.draw(vertices: range.count, instances: instances.count)
             encoder.drawPrimitives(
                 primitiveType: .triangle,
                 vertexStart: range.lowerBound, vertexCount: range.count, instanceCount: instances.count,

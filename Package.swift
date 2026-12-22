@@ -166,6 +166,8 @@ let package = Package(
         .executableTarget(
             name: "reference-sketches", dependencies: ["mokume"], path: "Sketches",
             exclude: ["data"], swiftSettings: .mokume),
+        // 使い捨ての切り分け (#2427)。merge しない
+        .executableTarget(name: "hang-2427", dependencies: ["MokumeCore"], exclude: ["run.py"], swiftSettings: .mokume),
         .executableTarget(name: "frame-rate-probe", dependencies: ["mokume"], swiftSettings: .mokume),
         // 本体の中の最小の受け手 (ADR-0049 決定 7・#3922)。走っているスケッチへ別のプロセスとして繋ぎ、受けた出来事を出す。
         // product には含めない。`FrameLinkContractTests` が子として起こす
