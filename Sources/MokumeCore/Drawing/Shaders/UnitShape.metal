@@ -51,6 +51,8 @@ struct FlatFrame {
     uint thinStroke;
     /// x: 線の太さ (形自身の座標)・y: 1 に丸める描く画素の太さの下限・zw: 白い区画の読み取り位置。
     float4 thinStrokeParams;
+    /// 添字を使わない立体の列の、最初の三角形の頂点の番号。最大値なら添字で読む列である。
+    uint triangleStart;
 };
 
 struct SolidVertex {

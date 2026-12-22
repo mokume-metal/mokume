@@ -2585,6 +2585,12 @@ public final class Canvas {
         /// [#2364]: https://github.com/mokume-metal/mokume/issues/2364
         /// [#3083]: https://github.com/mokume-metal/mokume/issues/3083
         var readsDetail: Bool { source != .form }
+
+        /// 添字を使わない立体の列の、最初の三角形の頂点の番号 (``FlatFrame/triangleStart``)。
+        var triangleStart: UInt32 {
+            guard source == .solid, !run.isIndexed, strokeGeometry == nil else { return FlatFrame.indexedTriangles }
+            return UInt32(run.start)
+        }
     }
 
     /// 列がどちらの並びから描かれるか。
@@ -6567,7 +6573,8 @@ public final class Canvas {
                 fillUVFromBox: batch.fillBox == nil ? 0 : 1,
                 fillBox: batch.fillBox ?? SIMD4(repeating: 0),
                 thinStroke: batch.thinStrokeParams == nil ? 0 : 1,
-                thinStrokeParams: batch.thinStrokeParams ?? SIMD4(repeating: 0))
+                thinStrokeParams: batch.thinStrokeParams ?? SIMD4(repeating: 0),
+                triangleStart: batch.triangleStart)
             matrices.contents().advanced(by: matrixOffset)
                 .copyMemory(from: &frame, byteCount: MemoryLayout<FlatFrame>.stride)
 

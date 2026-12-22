@@ -21,7 +21,7 @@ struct ShapeFragmentIn {
     /// 組み込みが、中心の `uv` の代わりに絵を読む位置。値は `uv` と同じで、**覆われた標本の重心で補間する**ので、頂点の
     /// 値の範囲を越えない (`mokume_readPosition`)。絵の読み方は微分を使わない (縮小の段を持たない)。
     float2 texelUV [[centroid_perspective]];
-    /// 三角形の 3 頂点の `uv` の囲み (xy が下限・zw が上限)。平面の頂点関数だけが渡し、ほかは下限が上限を越える値を渡す。
+    /// 三角形の 3 頂点の `uv` の囲み (xy が下限・zw が上限)。添字で読む立体は、下限が上限を越える値を渡す。
     float4 readBounds [[flat]];
     /// `uv` を渡した頂点が 0…1 の外なら 1、内なら 0。3 頂点とも内なら補間しても 0 のままで、`Fragment.uv` を 0…1 に収める。
     float uvBeyondUnit;
@@ -61,13 +61,20 @@ static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
     out.uvBeyondUnit = all(out.uv >= 0.0 && out.uv <= 1.0) ? 0.0 : 1.0;
 }
 
+/// 三角形の 3 頂点の `uv` の囲み (`readBounds` の形)。
+static inline float4 mokume_boundsOf(float2 a, float2 b, float2 c) {
+    return float4(min(min(a, b), c), max(max(a, b), c));
+}
+
 /// 組み込みが絵を読む位置。縁の画素でも、頂点の `uv` の範囲の外 (切り出した範囲の隣・繰り返しの反対側) を読まない。
 ///
-/// 平面は、画素の中心の値が三角形の `uv` の囲みを出たときだけ、重心の値を使う。いつも重心を使うと、四角を分ける対角線の
-/// 上の画素でも中心から外れ、絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。立体は頂点を添字で共用し、頂点関数が
-/// 三角形の囲みを知れないので、いつも重心を使う。
+/// 画素の中心の値が範囲を出たときだけ、重心の値を使う。いつも重心を使うと、面を分ける三角形の境目の画素でも中心から外れ、
+/// 絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。範囲は三角形の `uv` の囲みで、添字で頂点を共用する立体は
+/// 頂点関数が囲みを知れないので、3 頂点とも 0…1 の内なら 0…1、それ以外は範囲を持たない (いつも重心)。
 static inline float2 mokume_readPosition(ShapeFragmentIn in) {
-    return select(in.texelUV, in.uv, in.uv >= in.readBounds.xy && in.uv <= in.readBounds.zw);
+    const bool wholePicture = in.readBounds.x > in.readBounds.z && in.uvBeyondUnit == 0.0;
+    const float4 bounds = wholePicture ? float4(0.0, 0.0, 1.0, 1.0) : in.readBounds;
+    return select(in.texelUV, in.uv, in.uv >= bounds.xy && in.uv <= bounds.zw);
 }
 
 /// 置いた光 1 つぶん。並びは Swift 側の `Light` と一致する。

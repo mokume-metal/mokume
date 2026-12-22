@@ -254,6 +254,57 @@ struct TriangleEdgeValueTests {
         #expect(total < limit, "隣のコマが 1 行あたり \(total)")
     }
 
+    /// 上限は 1 標本で描いた値で、``neighbouringFramesDoNotBleed(_:_:)`` と同じ場面である。
+    @Test(
+        "立体の頂点で切り出した範囲を縮めて置いても、隣のコマが縁から余分に入り込まない",
+        arguments: [(Float(8), Float(0.07)), (16, 0.13), (32, 0.25)])
+    func neighbouringFramesDoNotBleedOnSolids(_ width: Float, _ limit: Float) throws {
+        let total = try bleed(width: width) { canvas, sheet, x in
+            canvas.ortho()
+            canvas.texture(sheet)
+            canvas.beginShape(.quads)
+            canvas.vertex(x, 8, 1, 32, 0)
+            canvas.vertex(x + width, 8, 1, 64, 0)
+            canvas.vertex(x + width, 40, 1, 64, 32)
+            canvas.vertex(x, 40, 1, 32, 32)
+            canvas.endShape()
+        }
+        #expect(total < limit, "隣のコマが 1 行あたり \(total)")
+    }
+
+    /// 組み込みの立体は頂点を添字で共用する。面の中の三角形の境目では、画素の中心の値を読む。
+    @Test("絵を貼った立体の面の中では、三角形の境目でも隣のテクセルを混ぜない")
+    func texturedSolidFacesStayExact() throws {
+        let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 64, height: 64)
+        let checker = try canvas.createImage(32, 32)
+        var bytes = [UInt8](repeating: 255, count: 32 * 32 * 4)
+        for y in 0..<32 {
+            for x in 0..<32 where !(x + y).isMultiple(of: 2) {
+                let at = (y * 32 + x) * 4
+                (bytes[at], bytes[at + 1], bytes[at + 2]) = (0, 0, 0)
+            }
+        }
+        checker.write(DisplayImage(width: 32, height: 32, bytes: bytes))
+        try canvas.draw {
+            canvas.background(0)
+            canvas.noStroke()
+            canvas.ortho()
+            canvas.texture(checker)
+            canvas.translate(32, 32, 0)
+            canvas.box(32)
+        }
+        let pixels = try canvas.target.readPixels()
+        var (mixed, white) = (0, 0)
+        for y in 16..<48 {
+            for x in 16..<48 {
+                let value = pixels[x, y].premultipliedRed
+                if value > 0.98 { white += 1 } else if value > 0.02 { mixed += 1 }
+            }
+        }
+        #expect(white == 512, "白い画素が \(white)")
+        #expect(mixed == 0, "\(mixed) 画素に隣のテクセルが混ざっている")
+    }
+
     /// 四角を分ける対角線の上の画素でも、読む位置をテクセルの中心から外さない。正方形は対角線が画素の中心を通る。
     @Test(
         "等倍で置いた絵は、対角線の上でも隣のテクセルを混ぜない",

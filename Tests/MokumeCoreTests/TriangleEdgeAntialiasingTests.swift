@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
@@ -264,6 +265,88 @@ struct TriangleEdgeAntialiasingTests {
             differing.removeAll { $0 == (90, 4) }
         }
         #expect(differing.isEmpty, "\(differing.count) 画素が違う (最初は \(differing.prefix(3)))")
+    }
+
+    /// 描く先の画素が座標の画素と違う面でも、縁は間の値になり、分けて描き切っても・描き足しても絵は変わらない。
+    @Test(
+        "細かさを変えた面でも、縁は滑らかで、分けて描き切っても描き足しても絵は変わらない",
+        arguments: [(Float(0.5), Upscale.spatial, 1), (0.5, .temporal, 1), (1, .spatial, 2)])
+    func scaledSurfacesKeepTheEdges(_ density: Float, _ upscale: Upscale, _ outputScale: Int) throws {
+        func draw(cutting: Bool) throws -> (first: PixelBuffer, second: PixelBuffer) {
+            let gpu = try RenderDevice()
+            let output = try RenderTarget(gpu: gpu, width: 96 * outputScale, height: 96 * outputScale)
+            let canvas = try Canvas(
+                output: output, gpu: gpu, pixelDensity: density, upscale: upscale, outputScale: outputScale)
+            try canvas.draw {
+                canvas.background(0)
+                canvas.noStroke()
+                canvas.fill(255)
+                canvas.triangle(10, 80, 13, 11, 71, 80)
+                if cutting { _ = canvas.get(0, 0) }
+                canvas.triangle(13, 11, 71, 80, 74, 13)
+            }
+            let first = try canvas.target.readPixels()
+            #expect(canvas.target.width != 96, "描く先の細かさが座標と同じ")
+            try canvas.draw { canvas.triangle(80, 90, 90, 90, 85, 84) }
+            return (first, try canvas.target.readPixels())
+        }
+        let whole = try draw(cutting: false)
+        let split = try draw(cutting: true)
+        let (width, height) = (whole.first.width, whole.first.height)
+        var (differing, between, moved) = (0, 0, 0)
+        for y in 0..<height {
+            for x in 0..<width {
+                let value = whole.first[x, y]
+                if value != split.first[x, y] || whole.second[x, y] != split.second[x, y] { differing += 1 }
+                if value.premultipliedRed > 0.05, value.premultipliedRed < 0.95 { between += 1 }
+                if x < width * 3 / 4, value != whole.second[x, y] { moved += 1 }
+            }
+        }
+        #expect(differing == 0, "分けて描き切ると \(differing) 画素が違う")
+        #expect(between > height / 4, "間の値の画素が \(between) しか無い")
+        #expect(moved == 0, "描き足した三角形から離れた前の絵が \(moved) 画素動いた")
+    }
+
+    /// 描く先は 1 標本のままなので、出す側はどれも resolve した絵を受け取る。ウィンドウの大きさは途中で変わりうる。
+    @Test("ウィンドウの大きさが変わっても、別のプロセスへ渡す IOSurface でも、受け取る絵は描いた絵と一致する")
+    func handedOverPicturesAreResolved() throws {
+        let gpu = try RenderDevice()
+        let canvas = try CanvasFixture.make(gpu: gpu, width: 64, height: 32)
+        let presenter = try FramePresenter(gpu: gpu, pixelFormat: RenderTarget.pixelFormat)
+        let directory = try TestScratch.directory("mokume-triangle-edge")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let shared = try SharedFrameSurface(gpu: gpu, width: 64, height: 32, at: directory)
+        try shared.publishManifest()
+        for (frame, scale) in [1, 3, 2, 1].enumerated() {
+            try canvas.draw {
+                // 1 枚おきに描き足す
+                if frame.isMultiple(of: 2) { canvas.background(0) }
+                canvas.noStroke()
+                canvas.triangle(5, 30, 22 + Float(frame), 2, 40, 30)
+            }
+            let window = try RenderTarget(gpu: gpu, width: 64 * scale, height: 32 * scale)
+            try presenter.draw(canvas.target, into: window.texture)
+            SharedFrameSurfaceTests.awaitOutcomes(gpu)
+            try shared.write(canvas.target, using: presenter, numbers: SharedFrameSurfaceTests.numbers(frame: frame + 1))
+            SharedFrameSurfaceTests.awaitOutcomes(gpu)
+            try shared.publishPending()
+            let drawn = try canvas.target.readPixels()
+            let shown = try window.readPixels()
+            let newest = try #require(SharedFrameSurface.newest(among: shared.ids))
+            #expect(newest.frame == frame + 1)
+            var (between, wrong, unlike) = (0, 0, 0)
+            for y in 0..<32 {
+                for x in 0..<64 {
+                    let value = drawn[x, y].premultipliedRed
+                    if value > 0.05, value < 0.95 { between += 1 }
+                    if scale == 1, shown[x, y] != drawn[x, y] { wrong += 1 }
+                    if SharedSurfaceReader.pixel(id: newest.id, x: x, y: y)?.red != Float(value) { unlike += 1 }
+                }
+            }
+            #expect(between > 10, "\(frame) 枚目の縁に間の値の画素が \(between) しか無い")
+            #expect(wrong == 0, "\(frame) 枚目: ウィンドウの \(wrong) 画素が違う")
+            #expect(unlike == 0, "\(frame) 枚目: IOSurface の \(unlike) 画素が違う")
+        }
     }
 
     // MARK: - 利用者の断片

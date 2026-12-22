@@ -438,7 +438,7 @@ struct ShaderInterfaceTests {
             ("strokeShift", \.strokeShift), ("unitsPerDrawnPixel", \.unitsPerDrawnPixel),
             ("readsCoverage", \.readsCoverage), ("thinFill", \.thinFill),
             ("fillUVFromBox", \.fillUVFromBox), ("fillBox", \.fillBox), ("thinStroke", \.thinStroke),
-            ("thinStrokeParams", \.thinStrokeParams),
+            ("thinStrokeParams", \.thinStrokeParams), ("triangleStart", \.triangleStart),
         ])
 
     static let thinFillRecord = layout(

@@ -48,6 +48,8 @@ struct FlatFrame {
     uint thinStroke;
     /// x: 線の太さ (形自身の座標)・y: 1 に丸める描く画素の太さの下限・zw: 白い区画の読み取り位置。
     float4 thinStrokeParams;
+    /// 添字を使わない立体の列の、最初の三角形の頂点の番号。最大値なら添字で読む列である。
+    uint triangleStart;
 };
 
 /// 細い塗りの置き場所ごとの記述 (#2208)。並びは Swift 側の `Canvas.ThinFillRecord` と一致する。
@@ -304,10 +306,7 @@ vertex ShapeFragmentIn shapeVertexMain(
         out.readBounds = float4(0.0, 0.0, 1.0, 1.0);
     } else {
         uint first = index - index % 3u;
-        float2 uv0 = vertices[first].uv;
-        float2 uv1 = vertices[first + 1u].uv;
-        float2 uv2 = vertices[first + 2u].uv;
-        out.readBounds = float4(min(min(uv0, uv1), uv2), max(max(uv0, uv1), uv2));
+        out.readBounds = mokume_boundsOf(vertices[first].uv, vertices[first + 1u].uv, vertices[first + 2u].uv);
     }
     // 置き場所の色は**頂点の色に掛かる**。畳んだ雛形は頂点が白、畳めない頂点は置き場所が
     // 白なので、どちらもこの 1 本で通る (立体と同じ)
@@ -424,6 +423,11 @@ vertex ShapeFragmentIn solidVertexMain(
     out.position.xy += (isStroke ? 1.0 : 0.0) * frame.strokeShift.xy * out.position.w;
     out.uv = vertex_in.uv;
     mokume_setReadPosition(out);
+    if (frame.triangleStart != UINT_MAX) {
+        uint number = index & ~kSolidFlipsNormal;
+        uint first = number - (number - frame.triangleStart) % 3u;
+        out.readBounds = mokume_boundsOf(vertices[first].uv, vertices[first + 1u].uv, vertices[first + 2u].uv);
+    }
     // 置き場所の色は**頂点の色に掛かる**。組み込みの形は頂点が白、頂点ごとに色を
     // 変えた形は置き場所が白なので、どちらもこの 1 本で通る
     out.color = vertex_in.color * placement.color;
