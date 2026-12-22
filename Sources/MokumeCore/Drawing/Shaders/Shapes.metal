@@ -186,41 +186,35 @@ static inline float2 mokume_thinRectCorner(float2 corner, float halfWidth, float
     return corner + halfWidth * slope;
 }
 
-vertex ShapeFragmentIn shapeVertexMain(
-    uint index [[vertex_id]],
-    uint instance [[instance_id]],
-    constant ShapeVertex *vertices [[buffer(0)]],
-    constant FlatFrame &frame [[buffer(1)]],
-    constant FlatInstance *instances [[buffer(10)]],
-    constant float *coverages [[buffer(12)]],
-    constant ThinFillRecord *thinFills [[buffer(13)]],
-    constant ThinFillSpan *thinFillSpans [[buffer(14)]])
-{
-    ShapeVertex vertex_in = vertices[index];
-    FlatInstance placement = instances[instance];
-    // 置き場所の位置 (形自身の座標の原点を置く点) と、変換の平行移動 (#3555)
-    float2 anchor = placement.offset.xy;
-    float2 translation = placement.offset.zw;
+/// 平面の頂点の、形自身の座標での位置 (置き場所の位置を足した後) と、細い塗りの被覆。
+struct FlatCorner {
+    float2 position;
+    float coverage;
+};
 
-    // **細い塗りの雛形の塗りの頂点は、片の番号と角の番号だけを持つ** (#2208)。置き場所ごとの記述から
-    // 片の角を形自身の座標で組み (置き場所の位置は角へ足し済み)、以降は畳んだ頂点と同じ経路を通る。
-    // 使わない片と、置かない片 (被覆 0) は、角を 1 点に潰して面積 0 にする
-    float2 formPosition = vertex_in.position;
-    float2 formUV = vertex_in.uv;
-    float thinCoverage = 1.0;
-    bool expandsThin = frame.thinFill != 0 && index < frame.strokeStart;
+/// 頂点の並びの `position` から、置き場所の位置を足した位置を組む。
+///
+/// **細い塗りの雛形の塗りの頂点は、片の番号と角の番号だけを持つ** (#2208)。置き場所ごとの記述から
+/// 片の角を形自身の座標で組み (置き場所の位置は角へ足し済み)、以降は畳んだ頂点と同じ経路を通る。
+/// 使わない片と、置かない片 (被覆 0) は、角を 1 点に潰して面積 0 にする。
+static inline FlatCorner mokume_flatCorner(
+    float2 position, float2 anchor, bool expandsThin, uint instance,
+    constant ThinFillRecord *thinFills, constant ThinFillSpan *thinFillSpans)
+{
+    FlatCorner placed;
+    placed.coverage = 1.0;
     if (expandsThin) {
         // 置き場所の記述は、先頭から順に片の数を引いて、片が入る記述を探す (塗りの置き場所は記述が 1 つ)
         ThinFillSpan recordSpan = thinFillSpans[instance];
         uint slot = recordSpan.first;
         uint lastSlot = recordSpan.first + max(recordSpan.count, 1u) - 1u;
-        float piece = vertex_in.position.x;
+        float piece = position.x;
         while (slot < lastSlot && piece >= thinFills[slot].layout.w) {
             piece -= thinFills[slot].layout.w;
             slot += 1u;
         }
         ThinFillRecord record = thinFills[slot];
-        uint corner = uint(vertex_in.position.y);
+        uint corner = uint(position.y);
         float origin = record.layout.x;
         float side = record.acrossSlopeSide.w;
         // 使わない片 (雛形の区間が記述の片の数より大きいぶん) は、割り算も平方根も通さずに潰す
@@ -253,19 +247,43 @@ vertex ShapeFragmentIn shapeVertexMain(
             if (alive) {
                 along = (corner == 1 || corner == 2) ? to : from;
                 offset = corner < 2 ? -side : side;
-                thinCoverage = cover;
+                placed.coverage = cover;
             }
         }
-        formPosition = mokume_thinFillCorner(record, recordSpan.anchor, along, offset);
+        placed.position = mokume_thinFillCorner(record, recordSpan.anchor, along, offset);
     } else {
         // **ほかの頂点は、置き場所の位置を先に足す** (#3555)。CPU が畳まずに置くときは周をずらしてから
         // (`Outline.moved(by:)`) 変換するので、同じ順にする。何も動かさない置き場所は位置 0 で、足しても
         // 値は変わらない (畳めない頂点も同じ経路を通る)
-        formPosition = mokume_flatMove(vertex_in.position, anchor);
+        placed.position = mokume_flatMove(position, anchor);
     }
+    return placed;
+}
+
+vertex ShapeFragmentIn shapeVertexMain(
+    uint index [[vertex_id]],
+    uint instance [[instance_id]],
+    constant ShapeVertex *vertices [[buffer(0)]],
+    constant FlatFrame &frame [[buffer(1)]],
+    constant FlatInstance *instances [[buffer(10)]],
+    constant float *coverages [[buffer(12)]],
+    constant ThinFillRecord *thinFills [[buffer(13)]],
+    constant ThinFillSpan *thinFillSpans [[buffer(14)]])
+{
+    ShapeVertex vertex_in = vertices[index];
+    FlatInstance placement = instances[instance];
+    // 置き場所の位置 (形自身の座標の原点を置く点) と、変換の平行移動 (#3555)
+    float2 anchor = placement.offset.xy;
+    float2 translation = placement.offset.zw;
+
+    bool expandsThin = frame.thinFill != 0 && index < frame.strokeStart;
+    FlatCorner corner = mokume_flatCorner(vertex_in.position, anchor, expandsThin, instance, thinFills, thinFillSpans);
+    float2 formPosition = corner.position;
+    float2 formUV = vertex_in.uv;
     // 貼る絵のある雛形の塗りは、読み取り位置を置き場所ぶんずらした周の箱から作る (CPU の `boxUV` と同じ順)。
     // 雛形の頂点が持つ読み取り位置はずらす前の箱から作ったもので、箱の幅の丸めがずらした後と違う
-    if (frame.fillUVFromBox != 0 && index < frame.strokeStart) {
+    bool readsBox = frame.fillUVFromBox != 0 && index < frame.strokeStart;
+    if (readsBox) {
         formUV = mokume_flatFillUV(frame.fillBox, anchor, formPosition);
     }
 
@@ -298,15 +316,23 @@ vertex ShapeFragmentIn shapeVertexMain(
     out.position = frame.projection * float4(placed, 0.0, 1.0);
     out.uv = formUV;
     mokume_setReadPosition(out);
-    // 平面の頂点は添字を使わず 3 つずつ三角形になるので、番号から同じ三角形の頂点が分かる。頂点の `uv` を読まずに
-    // 決めた位置 (箱から作る塗り・頂点段で広げる輪郭) は、決めた側の範囲を渡す
+    // 平面の頂点は添字を使わず 3 つずつ三角形になるので、番号から同じ三角形の頂点が分かる。箱から作る塗りは、3 頂点とも
+    // 同じ式で作る (畳まずに置いた頂点が持つ値と同じ)。頂点段で広げる輪郭は、白い区画の 1 点しか読まない
     if (widensThinStroke) {
         out.readBounds = float4(formUV, formUV);
-    } else if (frame.fillUVFromBox != 0 && index < frame.strokeStart) {
-        out.readBounds = float4(0.0, 0.0, 1.0, 1.0);
     } else {
         uint first = index - index % 3u;
-        out.readBounds = mokume_boundsOf(vertices[first].uv, vertices[first + 1u].uv, vertices[first + 2u].uv);
+        float2 uvs[3];
+        for (uint number = 0; number < 3u; number++) {
+            ShapeVertex other = vertices[first + number];
+            uvs[number] = other.uv;
+            if (readsBox) {
+                FlatCorner placed = mokume_flatCorner(
+                    other.position, anchor, expandsThin, instance, thinFills, thinFillSpans);
+                uvs[number] = mokume_flatFillUV(frame.fillBox, anchor, placed.position);
+            }
+        }
+        out.readBounds = mokume_boundsOf(uvs[0], uvs[1], uvs[2]);
     }
     // 置き場所の色は**頂点の色に掛かる**。畳んだ雛形は頂点が白、畳めない頂点は置き場所が
     // 白なので、どちらもこの 1 本で通る (立体と同じ)
@@ -324,7 +350,7 @@ vertex ShapeFragmentIn shapeVertexMain(
     out.shapeNormal = float3(0.0);
     // 細い線を広げた頂点だけが 1 未満の被覆を持つ (#1637)。持つ頂点の無いフレームは読まない
     out.coverage = expandsThin
-        ? thinCoverage
+        ? corner.coverage
         : (widensThinStroke ? thinStrokeCoverage : (frame.readsCoverage != 0 ? coverages[index] : 1.0));
     out.particleAge = 0.0;
     return out;
