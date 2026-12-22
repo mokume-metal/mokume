@@ -19,6 +19,11 @@
 後に置く必要がある (`make examples` が順序を持つ)。SwiftPM を通さない代償として、
 macro の plugin だけは手で繋ぐ (`plugin_flags`)。
 
+**撮る側が書く包みも、同じ成果物に当てる** (#4323)。例の絵を撮る道具 (`example-shots.py`) は、
+例を走らせる `main.swift` と例の一覧を生成する。生成コードは公開 API に合わせて書かれているので、
+API が動くと組めなくなるが、実際に組んで走らせるのは GPU の要る口 (`make example-shots`・`--drift`)
+だけである。撮る側の `generate` が書くファイルをそのまま型検査し、写しは持たない。
+
 ## 印
 
 既定は「印なし = 組む」。**印は例外の側に付く** — 逆にすると、新しく書かれた例は
@@ -55,6 +60,7 @@ macro の plugin だけは手で繋ぐ (`plugin_flags`)。
 
 - **例が動くことは見ない。** 型検査までで、走らせて絵にするのは `make example-shots`
   (GPU と鍵が要るので手元だけ)
+- **撮る側の包みの `Package.swift`** (製品の名前・道具の版) は見ない。型検査は SwiftPM を通さない
 - **型検査の警告は落とさない** (使われない値など)。例は断片なので、そこを揃えると
   読みにくい書き方を強いることになる
 - `README.md` / `Documentation/site/` / `docs/` の例は見ない。説明文ではないので、
@@ -68,6 +74,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import dataclasses
+import importlib.util
 import pathlib
 import re
 import subprocess
@@ -79,7 +86,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # 同じものを読まないと、組める例と撮れる例が食い違う (#667)
 # 型検査の呼び方は swift_typecheck が持つ (#820)。**片方だけが macro の plugin 名を
 # 動的に解いている状態**を畳んだ — check-param-declarations.sh も同じ呼び方を通る
-from swift_typecheck import typecheck  # noqa: E402
+from swift_typecheck import typecheck, typecheck_module  # noqa: E402
 
 from example_wrapping import (  # noqa: E402
     ASSET_FENCE_OPEN,
@@ -101,6 +108,8 @@ MARK_LOOSE = re.compile(r"^\s*(?:///\s*)?<!--\s*example:")
 
 CATALOG = "Documentation/mokume.docc"
 GENERATED = pathlib.Path(".build") / "example-check" / "examples.swift"
+# 撮る側が組む場所 (`.build/example-shots`) とは分ける — 同じ場所だと、撮っている最中の生成物を消す
+HARNESS = pathlib.Path(".build") / "example-check" / "shots"
 
 
 @dataclasses.dataclass
@@ -298,6 +307,35 @@ def find_modules(binary: pathlib.Path) -> pathlib.Path:
     return binary / "Modules"
 
 
+def _example_shots():
+    """撮る側のモジュール。名前にハイフンがあるので、パスから読む。"""
+    path = pathlib.Path(__file__).resolve().parent / "example-shots.py"
+    spec = importlib.util.spec_from_file_location("example_shots_for_check", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def harness_failures(root: pathlib.Path, modules: pathlib.Path) -> tuple[int, list[str]]:
+    """撮る側が書く包みを型検査する。返るのは (包んだ例の数, 誤りの並び)。"""
+    example_shots = _example_shots()
+    # 見るファイルは例と同じ (`sources`)。撮る側の `collect` は無視されたファイルも読む
+    shots = [
+        shot
+        for path in sources(root)
+        if path.suffix == ".swift"
+        for shot in example_shots.shots_in(root, path)
+    ]
+    package = root / HARNESS
+    example_shots.generate(root, shots, package)
+    written = sorted((package / "Sources" / "example-shots").glob("*.swift"))
+    return len(shots), [
+        f"{path.relative_to(root)}:{line} {complaint}"
+        for path, line, complaint in typecheck_module(written, modules)
+    ]
+
+
 def main() -> int:
     argparse.ArgumentParser(description="説明文の中の例が組めるかを見る").parse_args()
 
@@ -334,8 +372,14 @@ def main() -> int:
     for trouble in problems:
         print(f"  ng {trouble}")
 
+    shot_count, harness = harness_failures(root, modules)
+    print(f"例の絵を撮る包み (scripts/example-shots.py の generate) — 絵を持つ例 {shot_count} 本")
+    for complaint in dict.fromkeys(harness):
+        print(f"  ng {complaint}")
+
     print("見ていない範囲:")
     print("  - 例が動くこと (型検査まで。走らせて絵にするのは make example-shots)")
+    print("  - 例の絵を撮る包みの Package.swift (型検査は SwiftPM を通さない)")
     print("  - 型検査の警告 (使われない値など) — 断片なので落とさない")
     print("  - README.md / Documentation/site/ / docs/ の例 (説明文ではない)")
     attached = sum(len(example.assets) for example in examples)
@@ -346,10 +390,16 @@ def main() -> int:
         for example in skipped:
             print(f"       {example.where} — {example.skip}")
 
+    if harness:
+        print(
+            "例の絵を撮る包みが、いまの公開 API で組めない。直すのは scripts/example-shots.py の"
+            f" MAIN と generate (生成物は {HARNESS} にある)"
+        )
     if failures or problems:
         print(f"組み立てたものは {GENERATED} にある")
+    if failures or problems or harness:
         return 1
-    print("ok: 説明文の中の例はすべて組める")
+    print("ok: 説明文の中の例と、例の絵を撮る包みはすべて組める")
     return 0
 
 

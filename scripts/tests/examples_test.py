@@ -46,17 +46,18 @@ shots = _load("example_shots", REPO / "scripts" / "example-shots.py")
 # 本物の型検査は make examples が受け持つ (こちらは仕組みの側だけを見る)
 STUB = """\
 #!/usr/bin/env python3
-import pathlib, sys
+import os, pathlib, sys
 # 渡された引数を残す。**旗が本当に型検査まで届いたか**は、ここを読まないと分からない
 pathlib.Path(__file__).with_name("args.txt").write_text("\\n".join(sys.argv))
-source = pathlib.Path(sys.argv[-1])
+word = os.environ.get("BROKEN_WORD", "BROKEN")
 bad = [
-    number
-    for number, line in enumerate(source.read_text().splitlines(), start=1)
-    if "BROKEN" in line
+    (source, number)
+    for source in sys.argv[1:] if source.endswith(".swift")
+    for number, line in enumerate(pathlib.Path(source).read_text().splitlines(), start=1)
+    if word in line
 ]
-for number in bad:
-    print(f"{source}:{number}:5: error: cannot find 'BROKEN' in scope", file=sys.stderr)
+for source, number in bad:
+    print(f"{source}:{number}:5: error: cannot find '{word}' in scope", file=sys.stderr)
 sys.exit(1 if bad else 0)
 """
 
@@ -443,6 +444,39 @@ class 通しで(unittest.TestCase):
         # 6 行目が 2 つ目の囲み。組み立てたファイルの行番号ではなく、こちらが出る
         self.assertIn("ng Sources/A.swift:6", result.stdout)
         self.assertNotIn("Sources/A.swift:1", result.stdout)
+
+    def test_撮る側の包みが組めなければ赤い(self):
+        """撮る側の生成コードは公開 API に合わせて書かれている。API が動いて組めなくなったことが
+        PR の経路で出ないと、専用機の定期の比較が落ち続けるまで分からない (#4323)。"""
+        self.置く(
+            "Sources/A.swift",
+            """\
+            /// ```swift
+            /// circle(1, 2, 3)
+            /// ```
+            /// <!-- shot: 円 -->
+            /// <!-- /shot -->
+            public func a() {}
+            """,
+        )
+        self.assertEqual(self.打つ().returncode, 0)
+        # 例そのものには出ず、撮る側の生成物にだけ出る綴りを落とす
+        self.environment["BROKEN_WORD"] = "HeadlessRun("
+        result = self.打つ()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("ng .build/example-check/shots/Sources/example-shots/", result.stdout)
+        self.assertIn("scripts/example-shots.py", result.stdout)
+        self.assertNotIn("ng Sources/A.swift", result.stdout)
+
+    def test_撮る側の包みは_入口と例の一覧を1つのモジュールで見る(self):
+        """片方だけを渡すと、入口が読む一覧の形のずれが見えない。"""
+        self.置く("Sources/A.swift", "public func a() {}\n")
+        self.assertEqual(self.打つ().returncode, 0)
+        passed = (self.root / "bin/args.txt").read_text().splitlines()
+        self.assertEqual(
+            [Path(name).name for name in passed if name.endswith(".swift")],
+            ["Catalogue.swift", "Shots.swift", "main.swift"],
+        )
 
     def test_文脈を付ければ通る(self):
         self.置く(
