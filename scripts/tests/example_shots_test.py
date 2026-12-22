@@ -300,6 +300,19 @@ class ExampleShotsTest(unittest.TestCase):
             (package / "Package.swift").read_text(encoding="utf-8").count(".executableTarget"), 1
         )
 
+    def test_例の実体は実行の文脈の中で作る(self):
+        """`HeadlessRun` は `@autoclosure` の引数を、実行を組み立てた後に評価する。実体を先に作って渡すと、
+        例の `init` の `width` や `loadImage` が働かない (#4183)。先に `any Sketch` へ畳むと組めない (#4323)。"""
+        found = self.collect()
+        body = self.generated(found, "Catalogue.swift")
+        for shot in found:
+            kind = shots._type_name(shot)
+            self.assertIn(
+                f'    ("{shot.name}", {shot.frames}, {{ gpu in try HeadlessRun({kind}(), gpu: gpu) }}),', body
+            )
+            self.assertEqual(body.count(f"{kind}()"), 1, body)
+        self.assertNotIn("any Sketch", body)
+
     def test_生成した入口は失敗を名乗って落ち_裸のtryを持たない(self):
         # **裸の top-level `try` は Swift ランタイムの既定処理 (trap) へ落ちる** (#2541)。
         # 入口の失敗は何が足りないかを名乗って exit(1) で終わる (規範は Sketches/main.swift の exitReporting)
@@ -338,10 +351,10 @@ class ExampleShotsTest(unittest.TestCase):
         self.assertEqual(body.count("import Foundation"), 1, body)
         self.assertLess(body.index("import Foundation"), body.index("final class "), body)
 
-    def generated(self, found):
+    def generated(self, found, name="Shots.swift"):
         package = self.root / "generated"
         shots.generate(self.root, found, package)
-        return (package / "Sources" / "example-shots" / "Shots.swift").read_text(encoding="utf-8")
+        return (package / "Sources" / "example-shots" / name).read_text(encoding="utf-8")
 
     def test_settingsを宣言する例は例の宣言で組む(self):
         """#2229 の 1。撮る側が自分の `settings` も足すと、同じ型に 2 つ並んで組めない。"""
@@ -359,7 +372,8 @@ class ExampleShotsTest(unittest.TestCase):
         self.assertEqual(found[0].fingerprint, found[1].fingerprint)
         body = self.generated(found)
         self.assertEqual(body.count(f"final class {shots._type_name(found[0])}: Sketch {{"), 1, body)
-        self.assertEqual(body.count(f'("{found[0].name}", '), 1, body)
+        catalogue = self.generated(found, "Catalogue.swift")
+        self.assertEqual(catalogue.count(f'("{found[0].name}", '), 1, catalogue)
 
     def with_skip_mark(self, text):
         """1 本目の例に `組めない` の印を付ける。**指紋は動かない** (印は文脈ではない)。"""
