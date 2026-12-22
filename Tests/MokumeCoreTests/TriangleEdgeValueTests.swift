@@ -254,6 +254,40 @@ struct TriangleEdgeValueTests {
         #expect(total < limit, "隣のコマが 1 行あたり \(total)")
     }
 
+    /// 四角を分ける対角線の上の画素でも、読む位置をテクセルの中心から外さない。正方形は対角線が画素の中心を通る。
+    @Test(
+        "等倍で置いた絵は、対角線の上でも隣のテクセルを混ぜない",
+        arguments: [BlendMode.blend, .replace, .multiply, .screen], [(2, 2), (31, 31), (800, 800), (800, 450)])
+    func picturesPlacedAtFullSizeStayExact(_ mode: BlendMode, _ size: (width: Int, height: Int)) throws {
+        let gpu = try RenderDevice()
+        let canvas = try CanvasFixture.make(gpu: gpu, width: size.width + 16, height: size.height + 16)
+        // 1 画素ごとに 0 と 1 が替わる絵。隣が少しでも混ざれば 0 か 1 から外れる
+        let checker = try canvas.createImage(size.width, size.height)
+        var bytes = [UInt8](repeating: 255, count: size.width * size.height * 4)
+        for y in 0..<size.height {
+            for x in 0..<size.width where !(x + y).isMultiple(of: 2) {
+                let at = (y * size.width + x) * 4
+                (bytes[at], bytes[at + 1], bytes[at + 2]) = (0, 0, 0)
+            }
+        }
+        checker.write(DisplayImage(width: size.width, height: size.height, bytes: bytes))
+        try canvas.draw {
+            // どの混ぜ方でも絵の値がそのまま出る下地
+            canvas.background(mode == .multiply ? 255 : 0)
+            canvas.blendMode(mode)
+            canvas.image(checker, 7, 9)
+        }
+        let pixels = try canvas.target.readPixels()
+        var worst: Float = 0
+        for y in 0..<size.height {
+            for x in 0..<size.width {
+                let expected: Float = (x + y).isMultiple(of: 2) ? 1 : 0
+                worst = max(worst, abs(Float(pixels[7 + x, 9 + y].premultipliedRed) - expected))
+            }
+        }
+        #expect(worst < 1.0 / 512, "隣のテクセルが \(worst) 混ざっている")
+    }
+
     @Test("textureWrap(.repeat) で 1 周分を縮めて置いても、縁で反対側の端を余分に読まない")
     func repeatedTextureDoesNotReadTheFarSide() throws {
         // 左半分が赤・右半分が緑の絵を 1 周分だけ置き、左の縁の画素の緑を見る

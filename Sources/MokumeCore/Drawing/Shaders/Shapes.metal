@@ -296,6 +296,19 @@ vertex ShapeFragmentIn shapeVertexMain(
     out.position = frame.projection * float4(placed, 0.0, 1.0);
     out.uv = formUV;
     mokume_setReadPosition(out);
+    // 平面の頂点は添字を使わず 3 つずつ三角形になるので、番号から同じ三角形の頂点が分かる。頂点の `uv` を読まずに
+    // 決めた位置 (箱から作る塗り・頂点段で広げる輪郭) は、決めた側の範囲を渡す
+    if (widensThinStroke) {
+        out.readBounds = float4(formUV, formUV);
+    } else if (frame.fillUVFromBox != 0 && index < frame.strokeStart) {
+        out.readBounds = float4(0.0, 0.0, 1.0, 1.0);
+    } else {
+        uint first = index - index % 3u;
+        float2 uv0 = vertices[first].uv;
+        float2 uv1 = vertices[first + 1u].uv;
+        float2 uv2 = vertices[first + 2u].uv;
+        out.readBounds = float4(min(min(uv0, uv1), uv2), max(max(uv0, uv1), uv2));
+    }
     // 置き場所の色は**頂点の色に掛かる**。畳んだ雛形は頂点が白、畳めない頂点は置き場所が
     // 白なので、どちらもこの 1 本で通る (立体と同じ)
     out.color = vertex_in.color

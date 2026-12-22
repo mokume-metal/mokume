@@ -18,9 +18,11 @@ struct ShapeFragmentIn {
     /// 読む面の中の位置。**画素の中心で補間する** — 利用者の断片へ渡す値 (`Fragment.uv`) の元で、面の中の三角形の境目でも
     /// `fwidth` が揃う。縁の画素では中心が三角形の外にあり、頂点の値の範囲を越えうる。
     float2 uv;
-    /// 組み込みが絵を読む位置。値は `uv` と同じで、**覆われた標本の重心で補間する**。頂点の値の範囲を越えないので、
-    /// 切り出した範囲の隣も、繰り返しの反対側も読まない。絵の読み方は微分を使わない (縮小の段を持たない)。
+    /// 組み込みが、中心の `uv` の代わりに絵を読む位置。値は `uv` と同じで、**覆われた標本の重心で補間する**ので、頂点の
+    /// 値の範囲を越えない (`mokume_readPosition`)。絵の読み方は微分を使わない (縮小の段を持たない)。
     float2 texelUV [[centroid_perspective]];
+    /// 三角形の 3 頂点の `uv` の囲み (xy が下限・zw が上限)。平面の頂点関数だけが渡し、ほかは下限が上限を越える値を渡す。
+    float4 readBounds [[flat]];
     /// `uv` を渡した頂点が 0…1 の外なら 1、内なら 0。3 頂点とも内なら補間しても 0 のままで、`Fragment.uv` を 0…1 に収める。
     float uvBeyondUnit;
     /// 図形の色。重心で補間し、頂点の値の範囲を越えない。
@@ -52,10 +54,20 @@ struct ShapeFragmentIn {
     float particleAge [[flat]];
 };
 
-/// 頂点関数が `uv` を決めた後に呼び、`uv` から作る 2 つを埋める。
+/// 頂点関数が `uv` を決めた後に呼び、`uv` から作る値を埋める。三角形の囲みを持つ側は、この後で `readBounds` を書く。
 static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
     out.texelUV = out.uv;
+    out.readBounds = float4(1.0, 1.0, 0.0, 0.0);
     out.uvBeyondUnit = all(out.uv >= 0.0 && out.uv <= 1.0) ? 0.0 : 1.0;
+}
+
+/// 組み込みが絵を読む位置。縁の画素でも、頂点の `uv` の範囲の外 (切り出した範囲の隣・繰り返しの反対側) を読まない。
+///
+/// 平面は、画素の中心の値が三角形の `uv` の囲みを出たときだけ、重心の値を使う。いつも重心を使うと、四角を分ける対角線の
+/// 上の画素でも中心から外れ、絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。立体は頂点を添字で共用し、頂点関数が
+/// 三角形の囲みを知れないので、いつも重心を使う。
+static inline float2 mokume_readPosition(ShapeFragmentIn in) {
+    return select(in.texelUV, in.uv, in.uv >= in.readBounds.xy && in.uv <= in.readBounds.zw);
 }
 
 /// 置いた光 1 つぶん。並びは Swift 側の `Light` と一致する。
@@ -855,8 +867,8 @@ static inline float4 mokume_shapeColor(
     // **端の外を繰り返して読むのは、`textureWrap(.repeat)` の下で置いた塗りの列だけ** (印 2・#3717)。
     // 字の焼き場 (印 1) と端を延ばす面 (印 0) は今までどおり
     f.texel = textureReading == kTextureRepeats
-        ? source_texture.sample(kTextureRepeatSampler, in.texelUV)
-        : source_texture.sample(kGlyphSampler, in.texelUV);
+        ? source_texture.sample(kTextureRepeatSampler, mokume_readPosition(in))
+        : source_texture.sample(kGlyphSampler, mokume_readPosition(in));
     f.shapePosition = in.shapePosition;
     // **長さがあるときだけ揃える。** 向きを持たない頂点 (立体の線と点) と平面は 0 で、
     // そのまま正規化すると 0 が数でない値に化ける
@@ -910,7 +922,7 @@ fragment float4 mokume_fragmentMain(
     if (mode == kReplace) {
         float coverage = in.coverage;
         if (textureReading == kTextureGlyphPage) {
-            float glyph = source_texture.sample(kGlyphSampler, in.texelUV).a;
+            float glyph = source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a;
             if (glyph <= 0.0) {
                 discard_fragment();
                 return destination;
@@ -974,7 +986,7 @@ fragment float4 mokume_fragmentReplace(
     MOKUME_NUMBERS_PARAMS
     MOKUME_SHAPE_PARAMS)
 {
-    if (textureReading == kTextureGlyphPage && source_texture.sample(kGlyphSampler, in.texelUV).a <= 0.0) {
+    if (textureReading == kTextureGlyphPage && source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a <= 0.0) {
         discard_fragment();
         return float4(0.0);
     }
