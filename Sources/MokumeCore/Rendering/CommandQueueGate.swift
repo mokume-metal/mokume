@@ -271,7 +271,9 @@ package nonisolated final class CommandQueueGate: Sendable {
         // 解放は錠の外で起こす (溢れた 1 本を外へ持ち出してから捨てる)
         let released: (any MTL4CommandQueue)? = state.withLock { state in
             state.retired.append(queue)
-            guard state.retired.count > Self.retiredQueueLimit else { return nil }
+            let number = QueueReleaseProbe.noteRetired()
+            guard state.retired.count > Self.retiredQueueLimit, !QueueReleaseProbe.keepsQueues else { return nil }
+            QueueReleaseProbe.noteReleasing(number - Self.retiredQueueLimit)
             return state.retired.removeFirst()
         }
         _ = released
@@ -288,4 +290,50 @@ package nonisolated final class CommandQueueGate: Sendable {
     /// 検査は、印が立った後にこれが増えないことを見る。投げたことだけを見ると、作ってから投げる
     /// 形に崩れても気付けない。
     var queuesMade: Int { state.withLock { $0.queuesMade } }
+}
+
+/// 使い捨ての切り分け (#2427)。merge しない。**どちらの環境変数も無ければ何もしない。**
+///
+/// - `HANG_KEEP_QUEUES=1`: 手放された発行口を押し出さず、プロセスの終わりまで持つ
+/// - `HANG_QUEUE_RECORD=<パス>`: 手放した時刻と解放する直前の時刻を、`<パス>.<pid>` へ書く。64 ビットの整数の並びで、
+///   先頭が件数、続けて 1 件が 3 つ (種類 1 = 手放した・2 = 解放する直前 / 何本目か / 1970 年からのナノ秒)
+///
+/// 呼ぶのは関所の錠の中だけ。書き先はメモリへ写したファイルで、書くのは数個の代入で済む (殺されても残る)。
+nonisolated enum QueueReleaseProbe {
+    static let keepsQueues = ProcessInfo.processInfo.environment["HANG_KEEP_QUEUES"] == "1"
+
+    private static let capacity = 5_000
+    /// 錠の中からしか触らない
+    nonisolated(unsafe) private static let words: UnsafeMutablePointer<Int64>? = {
+        guard let path = ProcessInfo.processInfo.environment["HANG_QUEUE_RECORD"], !path.isEmpty else { return nil }
+        let bytes = (1 + capacity * 3) * MemoryLayout<Int64>.stride
+        let file = open("\(path).\(getpid())", O_RDWR | O_CREAT | O_TRUNC, 0o644)
+        guard file >= 0 else { return nil }
+        defer { close(file) }
+        guard ftruncate(file, off_t(bytes)) == 0,
+            let mapped = mmap(nil, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0), mapped != MAP_FAILED
+        else { return nil }
+        // 最初の書き込みの頁の割り当てを、ここで済ませる
+        memset(mapped, 0, bytes)
+        return mapped.bindMemory(to: Int64.self, capacity: bytes / MemoryLayout<Int64>.stride)
+    }()
+    nonisolated(unsafe) private static var retiredSoFar = 0
+
+    /// 何本目に手放したかを返す (1 から)。
+    static func noteRetired() -> Int {
+        retiredSoFar += 1
+        note(1, retiredSoFar)
+        return retiredSoFar
+    }
+
+    static func noteReleasing(_ number: Int) { note(2, number) }
+
+    private static func note(_ kind: Int64, _ number: Int) {
+        guard let words, words[0] < capacity else { return }
+        let slot = 1 + Int(words[0]) * 3
+        words[slot] = kind
+        words[slot + 1] = Int64(number)
+        words[slot + 2] = Int64(clock_gettime_nsec_np(CLOCK_REALTIME))
+        words[0] += 1
+    }
 }

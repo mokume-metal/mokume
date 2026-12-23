@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 mokume-metal
+# SPDX-License-Identifier: MIT
+#
+# 使い捨ての 2 つ目の切り分け (#2427)。merge しない (Draft のまま 1 回走らせて閉じる)。
+# **GPU をハングさせうる。** 条件・止め方・判定は scripts/hang-2427b.py の冒頭。
+name: hang-2427b
+
+on:
+  pull_request:
+    types: [opened]
+    paths: [.github/workflows/hang-2427b.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # merge queue の render に順番を譲ってから積む
+  turn:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read # checkout
+      actions: read # merge queue の render の run を読む
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RENDER_TURN_SLOTS: ${{ vars.RENDER_TURN_SLOTS }}
+        run: bash scripts/render-turn.sh wait
+
+  hang:
+    needs: turn
+    runs-on: [self-hosted, mokume-render]
+    timeout-minutes: 30
+    steps:
+      # A と G の木。PR の merge commit でなく、この枝の先頭 (cc7fe4a4 に道具を足しただけ) を取る
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      # F の木。枝を切ったときの origin/main
+      - uses: actions/checkout@v7
+        with:
+          ref: b94bdf86906c27c19a3c4f7c5272e385d15fb024
+          path: main-tree
+          persist-credentials: false
+      - run: bash scripts/runner-preflight.sh
+      # 関所は 2 つの木で同じ中身なので、記録を足したものをそのまま置く。違うのはこの 1 ファイルだけ
+      - name: main の木へ記録の口を足す
+        run: |
+          mkdir -p .build/hang
+          { sysctl -n machdep.cpu.brand_string; sw_vers; git log -1 --format=%H; git -C main-tree log -1 --format=%H; } \
+            | tee .build/hang/machine.txt
+          cp Sources/MokumeCore/Rendering/CommandQueueGate.swift main-tree/Sources/MokumeCore/Rendering/CommandQueueGate.swift
+          git -C main-tree status --short
+      # 枠を取る前に、両方の木を検査と同じ debug で組む。出力はパスを伏せて末尾だけ出す
+      - name: 組む
+        timeout-minutes: 11
+        run: |
+          set -o pipefail
+          for tree in . main-tree; do
+            swift build --package-path "$tree" --build-tests 2>&1 \
+              | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g" | tail -15
+          done
+      # GPU の枠を全部取り、ほかの GPU の検査と重ねない。握るのは走らせる間だけ。並列の幅は包みが 1 にする
+      - name: 走らせる
+        timeout-minutes: 18
+        env:
+          MOKUME_GPU_SLOT_WAIT: "300"
+        run: |
+          set -o pipefail
+          python3 scripts/gpu-slot.py --exclusive -- python3 scripts/hang-2427b.py main-tree .build/hang 2>&1 \
+            | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g"
+      - name: 結果を要約へ書く
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat .build/hang/machine.txt .build/hang/results.jsonl
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # 次の job を走らせられる状態か
+      - name: 終わった後の機械
+        if: always()
+        run: bash scripts/runner-preflight.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hang-2427b
+          path: .build/hang/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
