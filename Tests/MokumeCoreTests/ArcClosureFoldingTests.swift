@@ -87,8 +87,6 @@ struct ArcClosureFoldingTests {
                 // 周を組んだのは、畳む相手を待って置いた 1 つ目と雛形だけ
                 #expect(canvas.outlinesAssembledThisFrame < 10, "\(name): 周を組んだ数 \(canvas.outlinesAssembledThisFrame)")
             }
-            // 画素を読んで GPU の終わりまで待つ。重い絵を待たずに抜けると、打ち切られたときに続く検査の側が赤になる
-            _ = try canvas.target.readPixels()
         }
     }
 
