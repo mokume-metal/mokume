@@ -701,6 +701,13 @@ import MokumeDiagnostics
     /// 落とす。投入した側が参照を手放しても、ここが抱えている間は解放されない。
     private var held: [(submission: UInt64, resources: [AnyObject])] = []
 
+    /// ``held`` を刈り終えた番号。**ここまでに終わった仕事の物は、預けられても列へ積まない**
+    /// (``holdUntilSubmittedWorkFinishes(_:)``)。積むと、以後何も投げない土台に残り続ける。
+    ///
+    /// GPU の合図 (`completion`) を直に読まないのは、進むのを main actor の刈りの中だけにするため。合図だけが進んで
+    /// まだ刈っていない番号の物は列へ積み、その番号の完了の知らせが刈る。
+    private var releasedThrough: UInt64 = 0
+
     /// 診断: 完了を待って抱えているリソースの数。
     var heldResourceCount: Int { held.reduce(0) { $0 + $1.resources.count } }
 
@@ -1596,14 +1603,22 @@ import MokumeDiagnostics
     ///
     /// **``held`` から辿れるものの `deinit` は、``settle()`` と
     /// ``waitForSubmission(_:)`` を呼んではならない。** どちらも `defer` でここを呼ぶので、
-    /// `held.removeSubrange` の最中に再入し、同じ配列への排他アクセスが重なる。いま
-    /// 成立しているのは ``retire(_:)`` が待たずに返る形だからである (#738)。
+    /// 刈りの最中に再入する。いま成立しているのは、``retire(_:)`` と
+    /// ``holdUntilSubmittedWorkFinishes(_:)`` が待たずに返る形だからである (#738)。
+    ///
+    /// **抱えたものは、列から外し終えてから手放す。** 手放した持ち主の `deinit` は ``KeptForGPU`` を通して
+    /// ``held`` へ預け直しうるので、列を書き換えている最中に手放すと、同じ配列への排他アクセスが重なる。
+    /// 刈り終えた番号 (``releasedThrough``) は手放す前に進めるので、預け直しがもう終わった番号なら列へ積まれず、
+    /// 1 度の刈りで足りる。
     ///
     /// [#738]: https://github.com/mokume-metal/mokume/issues/738
     /// [#1076]: https://github.com/mokume-metal/mokume/issues/1076
     private func releaseFinished(through finished: UInt64) {
+        releasedThrough = max(releasedThrough, finished)
         if let last = held.lastIndex(where: { $0.submission <= finished }) {
+            let done = Array(held[...last])
             held.removeSubrange(...last)
+            withExtendedLifetime(done) {}
         }
         guard let last = retired.lastIndex(where: { $0.submission <= finished }) else { return }
         for entry in retired[...last] { residencySet.removeAllocation(entry.allocation) }
@@ -1714,11 +1729,13 @@ import MokumeDiagnostics
     /// 扱う) ので、前のフレームがまだ走っている間に手放すと、GPU が読んでいる途中で解放しうる。
     ///
     /// 番号は ``retire(_:)`` と同じ決め方で、組み立て中のコマンドがあればその 1 本の後まで待つ。
+    /// その番号をもう刈り終えていれば (``releasedThrough``)、抱えずに返る。
     ///
     /// [#1830]: https://github.com/mokume-metal/mokume/issues/1830
     func holdUntilSubmittedWorkFinishes(_ objects: [AnyObject]) {
         guard !objects.isEmpty else { return }
         let after = slotOfOpenCommands.isEmpty ? submissionCount : submissionCount + 1
+        guard after > releasedThrough else { return }
         held.append((after, objects))
     }
 

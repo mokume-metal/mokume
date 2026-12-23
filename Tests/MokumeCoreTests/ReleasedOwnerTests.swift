@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
+import Foundation
 import Metal
 import Testing
 
@@ -8,8 +9,8 @@ import Testing
 
 /// 持ち主を手放しても、投入済みの仕事が使う物は、その仕事が終わるまで生きている (#4349)。GPU を要する。
 ///
-/// 見ているのは、常駐の集合に入れていない物 (引数表・パイプラインの状態・memoryless のテクスチャ)。画素にも時間にも
-/// 頼らず、弱い参照で数える。抱えた物が落ちるのは main actor の刈り (完了の知らせか ``RenderDevice/settle()``) だけなので、
+/// 見ているのは、常駐の集合に入れていない物 (``KeptForGPU``)。画素にも時間にも頼らず、
+/// 弱い参照で数える。抱えた物が落ちるのは main actor の刈り (完了の知らせか ``RenderDevice/settle()``) だけなので、
 /// main actor を譲らない間は、GPU がもう終わっていても残っている。
 @Suite(
     "持ち主を手放した後の GPU の物",
@@ -48,6 +49,32 @@ import Testing
         for one in watched {
             #expect(one.object == nil, "\(owner.rawValue): 投入が終わった後も、\(one.name) を抱え続けている")
         }
+        #expect(gpu.heldResourceCount == 0)
+    }
+
+    /// 以後何も投げない土台では、次に刈る機会が来ない。終わった仕事の物を列へ積むと、そこに残り続ける。
+    @Test("待つ仕事が無い土台で手放した物は、その場で解放し、抱えに残さない")
+    func isNotHeldWhenNothingIsInFlight() throws {
+        let gpu = try RenderDevice()
+        // 1 度も投げていない土台
+        weak var unused: NSObject?
+        do {
+            let object = NSObject()
+            unused = object
+            _ = KeptForGPU(object, gpu: gpu)
+        }
+        #expect(unused == nil)
+        #expect(gpu.heldResourceCount == 0)
+
+        // 投げた仕事が全部終わった土台
+        let watched = try autoreleasepool {
+            let target = try RenderTarget(gpu: gpu, width: 16, height: 16)
+            _ = try target.encodeToImage()
+            try gpu.settle()
+            let pass = try #require(target.outputPassStorage)
+            return [Watched("引数表", pass.argumentTable), Watched("パイプラインの状態", pass.state)]
+        }
+        for one in watched { #expect(one.object == nil, "終わった仕事の\(one.name) を抱えている") }
         #expect(gpu.heldResourceCount == 0)
     }
 

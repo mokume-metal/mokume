@@ -23,9 +23,11 @@ import Metal
     static let textureBindCount = 1
     static let samplerBindCount = 1
 
-    let state: any MTLRenderPipelineState
-    let argumentTable: any MTL4ArgumentTable
-    private let sampler: any MTLSamplerState
+    var state: any MTLRenderPipelineState { keptState.object }
+    var argumentTable: any MTL4ArgumentTable { keptArgumentTable.object }
+    private let keptState: KeptForGPU<any MTLRenderPipelineState>
+    private let keptArgumentTable: KeptForGPU<any MTL4ArgumentTable>
+    private let sampler: KeptForGPU<any MTLSamplerState>
 
     /// 差し出しごとに書く置き場の環。
     ///
@@ -59,7 +61,7 @@ import Metal
 
         let compiler = try gpu.shaders.compiler()
         do {
-            state = try compiler.makeRenderPipelineState(descriptor: descriptor)
+            keptState = KeptForGPU(try compiler.makeRenderPipelineState(descriptor: descriptor), gpu: gpu)
         } catch {
             throw .pipelineUnavailable(reason: error.localizedDescription)
         }
@@ -73,7 +75,7 @@ import Metal
         guard let sampler = gpu.device.makeSamplerState(descriptor: samplerDescriptor) else {
             throw .samplerUnavailable
         }
-        self.sampler = sampler
+        self.sampler = KeptForGPU(sampler, gpu: gpu)
 
         let ring = FrameRing(gpu: gpu)
         self.ring = ring
@@ -87,7 +89,8 @@ import Metal
         tableDescriptor.maxTextureBindCount = Self.textureBindCount
         tableDescriptor.maxSamplerStateBindCount = Self.samplerBindCount
         do {
-            argumentTable = try gpu.device.makeArgumentTable(descriptor: tableDescriptor)
+            keptArgumentTable = KeptForGPU(
+                try gpu.device.makeArgumentTable(descriptor: tableDescriptor), gpu: gpu)
         } catch {
             throw .argumentTableUnavailable(reason: error.localizedDescription)
         }

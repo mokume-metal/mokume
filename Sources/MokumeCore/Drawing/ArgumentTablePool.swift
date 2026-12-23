@@ -19,7 +19,7 @@ struct ArgumentTablePool {
     private let label: String
     private let bufferBindCount: Int
     private let textureBindCount: Int
-    private var tables: [any MTL4ArgumentTable] = []
+    private var tables: [KeptForGPU<any MTL4ArgumentTable>] = []
     /// テーブルを作った回数 (組んでから通算)。**毎フレーム確保していないことを数える。**
     ///
     /// 読むのは検査である — `ParticleTests`「長く回しても、置き場の確保が積み上がらない」と
@@ -47,12 +47,12 @@ struct ArgumentTablePool {
             descriptor.maxBufferBindCount = bufferBindCount
             descriptor.maxTextureBindCount = textureBindCount
             do {
-                tables.append(try gpu.device.makeArgumentTable(descriptor: descriptor))
+                tables.append(KeptForGPU(try gpu.device.makeArgumentTable(descriptor: descriptor), gpu: gpu))
             } catch {
                 throw .argumentTableUnavailable(reason: error.localizedDescription)
             }
             built += 1
         }
-        return tables[index]
+        return tables[index].object
     }
 }

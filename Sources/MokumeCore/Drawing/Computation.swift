@@ -26,7 +26,8 @@ import MokumeDiagnostics
     public var generation: Int { box.generation }
 
     /// いま走らせるパイプライン。差し替えに失敗しても**前のものが残る**。
-    private(set) var state: any MTLComputePipelineState
+    var state: any MTLComputePipelineState { keptState.object }
+    private var keptState: KeptForGPU<any MTLComputePipelineState>
     /// いま効いている値。
     var values: [String: ShaderValue] { box.values }
     var watcher: FileWatcher? { box.watcher }
@@ -83,9 +84,11 @@ import MokumeDiagnostics
             name: name, url: url, body: body, values: values,
             label: "computation", valuesHint: "the values you pass when making it")
 
-        self.state = try pipeline.makeState(
-            library: library, functionName: name, label: "mokume.computation.\(name)",
-            bodyName: box.bodyName)
+        self.keptState = KeptForGPU(
+            try pipeline.makeState(
+                library: library, functionName: name, label: "mokume.computation.\(name)",
+                bodyName: box.bodyName),
+            gpu: gpu)
         box.watch { [weak self] in self?.reload() }
     }
 
@@ -130,9 +133,8 @@ import MokumeDiagnostics
                     })
             },
             adopt: { rebuilt in
-                // 入れ替えた古い状態は、投入済みの計算が終わるまで抱える (``Shader/reload()`` と同じ)
-                gpu.holdUntilSubmittedWorkFinishes([state])
-                state = rebuilt
+                // 入れ替えた古い状態は、投入済みの計算が終わるまで包みが抱えさせる (``KeptForGPU``)
+                keptState = KeptForGPU(rebuilt, gpu: gpu)
             })
     }
 }

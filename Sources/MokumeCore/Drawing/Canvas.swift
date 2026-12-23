@@ -114,7 +114,8 @@ public final class Canvas {
 
     /// 描くたびに番地を書き換える引数のテーブル。**面ごとに 1 つ**で、分け合わない
     /// (``ShapePipeline`` の型の説明)。
-    let argumentTable: any MTL4ArgumentTable
+    var argumentTable: any MTL4ArgumentTable { keptArgumentTable.object }
+    private let keptArgumentTable: KeptForGPU<any MTL4ArgumentTable>
 
     /// 描画先の座標へ落とす行列。整数の座標を画素の角へ落とす。
     let projection: simd_float4x4
@@ -3028,7 +3029,7 @@ public final class Canvas {
         self.height = Float(output.height / outputScale)
         self.outputScale = outputScale
         self.pipeline = try gpu.shapePipeline(pixelFormat: RenderTarget.pixelFormat)
-        self.argumentTable = try ShapePipeline.makeArgumentTable(gpu: gpu)
+        self.keptArgumentTable = KeptForGPU(try ShapePipeline.makeArgumentTable(gpu: gpu), gpu: gpu)
         self.emptyNumbers = try Numbers(gpu: gpu, count: 1)
         self.projection = Self.makeProjection(width: self.width, height: self.height)
 
