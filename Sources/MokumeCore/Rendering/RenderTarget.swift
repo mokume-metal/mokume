@@ -119,6 +119,9 @@ import MokumeDiagnostics
         /// 止まっている間に効果を通す前の絵の控えへ 4x で描くときの奥行き (``heldDepth`` の写し・private)。
         var carryDepth: (any MTLTexture)?
 
+        /// パスの中でだけ使う memoryless の面。常駐の集合に入っていない (``RenderDevice/retireMemoryless(_:)``)。
+        var memoryless: [any MTLTexture] { [color, stencil, depth] }
+
         /// 引き継ぐ private の面。
         var held: [any MTLTexture] { [heldDepth, heldColor, carryColor, carryDepth].compactMap { $0 } }
     }
@@ -411,9 +414,10 @@ import MokumeDiagnostics
     /// [#1079]: https://github.com/mokume-metal/mokume/issues/1079
     isolated deinit {
         gpu.retire(texture)
-        // memoryless の面は常駐していないので、外す番も無い
         for surface in multisample?.held ?? [] { gpu.retire(surface) }
         if let pictureCopy { gpu.retire(pictureCopy) }
+        // memoryless の面は常駐していないが、投入済みのパスがまだ添え付けに使っている
+        for surface in multisample?.memoryless ?? [] { gpu.retireMemoryless(surface) }
     }
 
     // MARK: - 4x の描き切り
