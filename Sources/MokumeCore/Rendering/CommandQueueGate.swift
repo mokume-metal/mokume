@@ -53,7 +53,7 @@ import Synchronization
 /// ## 手放した発行口の解放を遅らせる ([#2054])
 ///
 /// **土台が手放した発行口は、すぐには解放しない。** 後から ``retiredQueueLimit`` 本が手放される
-/// まで、関所が持っておく (``retire(_:pastDeadline:)``)。
+/// まで、関所が持っておく (``retire(_:unfinished:)``)。
 ///
 /// 発行口を解放した直後 (50〜200ms) に、同じプロセスが別の土台へ投入した仕事が、GPU の hang
 /// (`kIOGPUCommandBufferCallbackErrorHang`) か page fault で打ち切られる。土台が待ちを済ませてから
@@ -87,7 +87,8 @@ import Synchronization
 /// **期限切れで手放したものは、環に入れず、プロセスの終わりまで持つ** ([#2235])。環に入れると、
 /// 後から ``retiredQueueLimit`` 本が手放されたときに押し出され、実行中の仕事を載せたまま集合ごと
 /// 解放される。それは `RenderDevice` の「実行中のものが終わる前に土台を畳まない」の約束を、期限切れの
-/// 分岐だけが破る形になる。印が立った後は新しい土台を作らないので、持つ本数は増え続けない (印の前から
+/// 分岐だけが破る形になる。発行口だけを残しても足りない — コマンドは使う物を保持しないので、土台が持っていた
+/// 物 (``UnfinishedWork``) も一緒に持つ。印が立った後は新しい土台を作らないので、持つ本数は増え続けない (印の前から
 /// 在った土台のうち、期限を越えて手放されたものだけ)。
 ///
 /// ## プロセスの外の記録 ([#2235])
@@ -152,8 +153,16 @@ package nonisolated final class CommandQueueGate: Sendable {
         var queuesMade = 0
         /// 手放されて、解放を待っている発行口 (古い順)
         var retired: [any MTL4CommandQueue] = []
-        /// 待ちが期限を越えて手放された発行口。**押し出さず、プロセスの終わりまで持つ** (#2235)
-        var held: [any MTL4CommandQueue] = []
+        /// 待ちが期限を越えて手放された発行口と、その仕事が使いうる物。**押し出さず、プロセスの終わりまで持つ** (#2235)
+        var held: [(queue: any MTL4CommandQueue, work: UnfinishedWork)] = []
+    }
+
+    /// 答えの来ない仕事が使いうる、土台の持ち物。**解放しないためだけに持つ。**
+    ///
+    /// 中身を読む口が無く、作った側も手放すだけなので、隔離をまたいで渡してよい。
+    nonisolated struct UnfinishedWork: @unchecked Sendable {
+        private let objects: [AnyObject]
+        init(_ objects: [AnyObject]) { self.objects = objects }
     }
 
     /// 手放された発行口を、解放せずに持っておく本数。計測 (#2054) では 8 本で打ち切りが消えた。
@@ -260,12 +269,12 @@ package nonisolated final class CommandQueueGate: Sendable {
     /// 渡す前に、常駐の集合を発行口から外しておくこと。付けたままだと、集合が抱える前の土台の資源まで
     /// 生き延びる。
     ///
-    /// - Parameter pastDeadline: **待ちが期限を越えて手放したものなら `true`。** 環に入れず、押し出されない
-    ///   場所へ入れ、プロセスの終わりまで持つ (#2235。上の「手放した発行口の解放を遅らせる」)。
-    ///   この場合は集合を外さずに渡す。
-    func retire(_ queue: sending any MTL4CommandQueue, pastDeadline: Bool = false) {
-        guard !pastDeadline else {
-            state.withLock { $0.held.append(queue) }
+    /// - Parameter unfinished: **待ちが期限を越えて手放したものなら、その仕事が使いうる物。** 発行口ごと、環に
+    ///   入れず、押し出されない場所へ入れ、プロセスの終わりまで持つ (#2235。上の「手放した発行口の解放を
+    ///   遅らせる」)。この場合は集合を外さずに渡す。待ちを済ませたなら `nil`。
+    func retire(_ queue: sending any MTL4CommandQueue, unfinished: UnfinishedWork? = nil) {
+        if let unfinished {
+            state.withLock { $0.held.append((queue, unfinished)) }
             return
         }
         // 解放は錠の外で起こす (溢れた 1 本を外へ持ち出してから捨てる)

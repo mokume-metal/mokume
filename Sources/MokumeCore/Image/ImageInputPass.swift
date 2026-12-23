@@ -12,7 +12,7 @@ import Metal
     private let surfaceState: any MTLRenderPipelineState
     private let patchState: any MTLRenderPipelineState
     private let lookup: any MTLBuffer
-    private var tables: [ArgumentTablePool]
+    private(set) var tables: [ArgumentTablePool]
     /// 面に被せたテクスチャの持ち回し (#2962)。動画の読み手のプールは同じ面を巡らせるので、作って常駐させる
     /// のは初めて見た面だけにする — 毎フレーム作ると、作る・常駐の確定・外すを 1 枚ごとに main で払う。
     /// テクスチャは面の使用数を上げない (プールの使い回しを妨げない) が、面の記憶は抱えるので、しばらく

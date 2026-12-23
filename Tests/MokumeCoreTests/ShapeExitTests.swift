@@ -167,7 +167,7 @@ enum ShapeExit {
             "outputScale": "\(construction)。書き出しの倍率 (#3453)",
             "target": "\(construction)。中の露出と明るさの丸め方 (target.brightness) は断る",
             "output": construction, "upscaleStage": construction, "gpu": construction,
-            "frameRing": construction, "pipeline": construction, "argumentTable": construction,
+            "frameRing": construction, "pipeline": construction, "keptArgumentTable": construction,
             "projection": construction,
             "atlas": construction, "timebase": "時刻と刻み。ランタイムが進める",
             "sketchTimeLease": "draw(into:) の閉包を抜けた後も開いていたフレームのために、借りた時刻の置き場を手放す処理 (#2454)。フレームを出る道が呼んで下ろす。組み立ての出口は触らない",

@@ -581,7 +581,7 @@ extension CanvasTests {
                 "outputScale": "\(construction)。書き出しの倍率で、描き場所の作り方が引き継ぐ (#3453)",
                 "target": "\(construction)。中のフレームに属する状態は nestedFrameState が見る (#1678)",
                 "output": construction, "upscaleStage": construction, "gpu": construction,
-                "frameRing": construction, "pipeline": construction, "argumentTable": construction,
+                "frameRing": construction, "pipeline": construction, "keptArgumentTable": construction,
                 "projection": construction,
                 "atlas": construction, "timebase": "時刻と刻み。ランタイムが進め、描き場所は作った面と共有する (#1467)",
                 "placementKey": "\(construction)。置いた側の記録が置いた描き場所を見分ける通し番号 (#2306)",

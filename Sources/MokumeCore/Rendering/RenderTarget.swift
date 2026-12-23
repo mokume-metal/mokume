@@ -98,7 +98,7 @@ import MokumeDiagnostics
     ///   ``heldDepth`` と ``heldColor`` を読み書きする。標本ごとの値を潰さずに次の描き切りへ渡す
     struct MultisampleSurfaces {
         /// 色。memoryless。パスの終わりに描く先へ resolve する。
-        let color: any MTLTexture
+        let color: KeptForGPU<any MTLTexture>
         /// 線を 1 回だけ混ぜる印 ([ADR-0046]) と形の切り抜きの段数 (#2431) を書く型板。memoryless。
         ///
         /// **パスごとに 0 から始めて捨てる。** 印を付けた区間は、同じパスの中で消し描きが 0 へ戻す
@@ -106,9 +106,9 @@ import MokumeDiagnostics
         /// 7 ビットが切り抜きの段数である。
         ///
         /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
-        let stencil: any MTLTexture
+        let stencil: KeptForGPU<any MTLTexture>
         /// 奥行きを引き継がず残さない描き切り (フレームの終わり) の奥行き。memoryless。
-        let depth: any MTLTexture
+        let depth: KeptForGPU<any MTLTexture>
         /// 分けて描き切るときの奥行き。private。
         var heldDepth: (any MTLTexture)?
         /// 分けて描き切るときの色。private。
@@ -118,9 +118,6 @@ import MokumeDiagnostics
         var carryColor: (any MTLTexture)?
         /// 止まっている間に効果を通す前の絵の控えへ 4x で描くときの奥行き (``heldDepth`` の写し・private)。
         var carryDepth: (any MTLTexture)?
-
-        /// パスの中でだけ使う memoryless の面。常駐の集合に入っていない (``RenderDevice/retireMemoryless(_:)``)。
-        var memoryless: [any MTLTexture] { [color, stencil, depth] }
 
         /// 引き継ぐ private の面。
         var held: [any MTLTexture] { [heldDepth, heldColor, carryColor, carryDepth].compactMap { $0 } }
@@ -416,8 +413,7 @@ import MokumeDiagnostics
         gpu.retire(texture)
         for surface in multisample?.held ?? [] { gpu.retire(surface) }
         if let pictureCopy { gpu.retire(pictureCopy) }
-        // memoryless の面は常駐していないが、投入済みのパスがまだ添え付けに使っている
-        for surface in multisample?.memoryless ?? [] { gpu.retireMemoryless(surface) }
+        // memoryless の面は常駐していない。投入の完了まで抱えさせるのは包みである
     }
 
     // MARK: - 4x の描き切り
@@ -433,7 +429,7 @@ import MokumeDiagnostics
     func prepareMultisample(holding: Bool, drawingIntoCarry: Bool = false) throws(RenderFailure) {
         let count = ShapePipeline.multisampleCount
         if multisample == nil {
-            func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> any MTLTexture {
+            func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> KeptForGPU<any MTLTexture> {
                 let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: format, width: width, height: height, mipmapped: false)
                 descriptor.textureType = .type2DMultisample
@@ -442,7 +438,7 @@ import MokumeDiagnostics
                 descriptor.storageMode = .memoryless
                 let texture = try gpu.makeMemorylessTexture(descriptor: descriptor)
                 texture.label = label
-                return texture
+                return KeptForGPU(texture, gpu: gpu)
             }
             multisample = MultisampleSurfaces(
                 color: try memoryless(Self.pixelFormat, "mokume.target.x\(count)"),
@@ -941,7 +937,7 @@ import MokumeDiagnostics
         multisampledPassesMade += 1
         let pass = MTL4RenderPassDescriptor()
         let attachment = pass.colorAttachments[0]!
-        attachment.texture = surfaces.color
+        attachment.texture = surfaces.color.object
         attachment.resolveTexture = texture
         attachment.loadAction = .clear
         attachment.clearColor = clearColor.map { HalfSurface.clearColor($0) } ?? MTLClearColor()
@@ -963,7 +959,7 @@ import MokumeDiagnostics
             }
             depth.texture = held
         } else {
-            depth.texture = surfaces.depth
+            depth.texture = surfaces.depth.object
         }
         if multisampling.continuingDepth {
             depth.loadAction = .load
@@ -974,7 +970,7 @@ import MokumeDiagnostics
         depth.storeAction = multisampling.keeping ? .store : .dontCare
 
         let stencil = pass.stencilAttachment!
-        stencil.texture = surfaces.stencil
+        stencil.texture = surfaces.stencil.object
         stencil.loadAction = .clear
         stencil.clearStencil = 0
         stencil.storeAction = .dontCare

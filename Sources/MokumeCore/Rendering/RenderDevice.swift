@@ -768,20 +768,23 @@ import MokumeDiagnostics
     /// 落とす。投入した側が参照を手放しても、ここが抱えている間は解放されない。
     private var held: [(submission: UInt64, resources: [AnyObject])] = []
 
+    /// ``held`` を刈り終えた番号。**ここまでに終わった仕事の物は、預けられても列へ積まない**
+    /// (``holdUntilSubmittedWorkFinishes(_:)``)。積むと、以後何も投げない土台では刈る機会が来ない。
+    ///
+    /// GPU の合図 (`completion`) を直に読まないのは、進むのを main actor の刈りの中だけにするため。合図だけが進んで
+    /// まだ刈っていない番号の物は列へ積み、その番号の完了の知らせが刈る。
+    private var releasedThrough: UInt64 = 0
+
     /// 診断: 完了を待って抱えているリソースの数。
     var heldResourceCount: Int { held.reduce(0) { $0 + $1.resources.count } }
 
     /// 持ち主が死んだリソースを、常駐から外す番が来るまで並べておく列。
     ///
     /// **上の列と同じ形で番号順に並ぶ。** あちらが「終わるまで抱える」なら、こちらは
-    /// 「終わったら外す」で、契機は同じ ``releaseFinished(through:)`` である。`isResident` が偽なのは
-    /// 常駐の集合に入れていない memoryless のテクスチャ (``retireMemoryless(_:)``) で、外さずに参照だけを落とす。
-    ///
-    /// **`deinit` から積むのはこちらの列である。** 上の列から辿れるものの `deinit` は、上の列を縮めている
-    /// 最中に走りうるので、上の列へは積めない。
-    private var retired: [(submission: UInt64, allocation: any MTLAllocation, isResident: Bool)] = []
+    /// 「終わったら外す」で、契機は同じ ``releaseFinished(through:)`` である。
+    private var retired: [(submission: UInt64, allocation: any MTLAllocation)] = []
 
-    /// 診断: 常駐から外す番 (memoryless は参照を落とす番) を待っているリソースの数。
+    /// 診断: 常駐から外す番を待っているリソースの数。
     var retiredResourceCount: Int { retired.count }
 
     /// 投入したコマンドがすべて終わっているか。**問い合わせるだけで待たない。**
@@ -894,12 +897,13 @@ import MokumeDiagnostics
     ///
     /// **発行口は解放せず、関所へ返す** ([#2054])。待ちを済ませてから手放しても、発行口を解放した
     /// 直後に同じプロセスの別の土台へ投入した仕事が、GPU の hang や page fault で打ち切られた。
-    /// 関所は、後から何本かが手放されるまで解放を遅らせる (``CommandQueueGate/retire(_:pastDeadline:)``)。
+    /// 関所は、後から何本かが手放されるまで解放を遅らせる (``CommandQueueGate/retire(_:unfinished:)``)。
     /// 返す前に常駐の集合を発行口から外す。付けたままだと、遅らせている間、この土台の資源まで
     /// 生き延びる。**待ちが期限を越えたときは外さない** — 実行中のコマンドが踏んでいる集合を外すと、
     /// その結果が未定義になる (``releaseResidency(of:)`` と同じ)。**期限を越えて手放した発行口は、
     /// 環にも入れない** — 後から別の土台が手放されても押し出されず、プロセスの終わりまで関所が持つ
-    /// ([#2235])。実行中の仕事を載せたまま集合ごと解放しないためである。
+    /// ([#2235])。実行中の仕事を載せたまま集合ごと解放しないためである。**その仕事が使いうる物も一緒に渡す**
+    /// (``unfinishedWork()``)。コマンドは使う物を保持しないので、発行口だけを残しても足りない。
     ///
     /// [#2052]: https://github.com/mokume-metal/mokume/issues/2052
     /// [#2054]: https://github.com/mokume-metal/mokume/issues/2054
@@ -918,7 +922,21 @@ import MokumeDiagnostics
             queue.removeResidencySet(drawableResidency)
         }
         // 期限切れの分岐は、環に入れずプロセスの終わりまで持たせる (#2235)
-        queueGate.retire(queue, pastDeadline: !finished)
+        queueGate.retire(queue, unfinished: finished ? nil : unfinishedWork())
+    }
+
+    /// 終わったと確かめられない投入が使いうる物のうち、この土台が持つもの。
+    ///
+    /// 集合と中身も並べる。発行口が集合を、集合が中身を保持することは、Metal のヘッダに書かれていない。
+    private func unfinishedWork() -> CommandQueueGate.UnfinishedWork {
+        var objects: [AnyObject] = [completion, residencySet, drawableResidency]
+        objects += residencySet.allAllocations.map { $0 as AnyObject }
+        objects += drawableResidency.allAllocations.map { $0 as AnyObject }
+        objects += slots.compactMap { $0.allocator }
+        objects += held.flatMap(\.resources)
+        objects += shapePipelines.values.map { $0 as AnyObject }
+        objects += drawBackStates.values.map { $0 as AnyObject }
+        return CommandQueueGate.UnfinishedWork(objects)
     }
 
     // MARK: - リソース
@@ -973,26 +991,10 @@ import MokumeDiagnostics
     /// [#1079]: https://github.com/mokume-metal/mokume/issues/1079
     /// [#1178]: https://github.com/mokume-metal/mokume/issues/1178
     package func retire(_ allocation: any MTLAllocation) {
-        appendRetired(allocation, isResident: true)
-    }
-
-    /// memoryless のテクスチャ (``makeMemorylessTexture(descriptor:)``) を、投入済みのコマンドが終わるまで
-    /// 抱えてから手放す。**待たずに返る。**
-    ///
-    /// 常駐の集合に入れていないので、集合は参照を持たない。この世代のコマンドもパスの添え付けを保持しないので、
-    /// ここを通さずに参照を落とすと、GPU がそのパスを描いている途中で解放しうる。番号の決め方は
-    /// ``retire(_:)`` と同じで、違うのは集合から外さないことだけである (集合に無いものを
-    /// `removeAllocation` へ渡してよいとは、Metal のヘッダに書かれていない)。
-    func retireMemoryless(_ texture: any MTLTexture) {
-        precondition(texture.storageMode == .memoryless, "resident textures have to leave through retire(_:)")
-        appendRetired(texture, isResident: false)
-    }
-
-    private func appendRetired(_ allocation: any MTLAllocation, isResident: Bool) {
         // **組み立て中のコマンドは、まだ番号を持っていない。** 開いている最中に死んだ
         // ものは、その 1 本が投入されて終わるまで外せないので 1 つ先の番号で待たせる
         let after = slotOfOpenCommands.isEmpty ? submissionCount : submissionCount + 1
-        retired.append((after, allocation, isResident))
+        retired.append((after, allocation))
     }
 
     /// 表示に差し出す面を常駐させる。差し出す面へ書く前に呼ぶ。
@@ -1045,7 +1047,7 @@ import MokumeDiagnostics
     /// 常駐の集合は memoryless の面を受け付けず、Metal の検証層が表明で止める (`residency sets do not
     /// support memoryless resources`・[#3574])。置き場を持たないので、常駐させる中身が無い。
     /// **それでも、使うコマンドが終わるまで参照は要る。** 集合もコマンドも参照を持たないので、持ち主は
-    /// ``retireMemoryless(_:)`` で手放す。パスの添え付けとしてだけ使う (4x の描き切りの面
+    /// ``KeptForGPU`` で包む。パスの添え付けとしてだけ使う (4x の描き切りの面
     /// ``RenderTarget/MultisampleSurfaces``)。
     ///
     /// [#3574]: https://github.com/mokume-metal/mokume/issues/3574
@@ -1685,19 +1687,26 @@ import MokumeDiagnostics
     ///
     /// **``held`` から辿れるものの `deinit` は、``settle()`` と
     /// ``waitForSubmission(_:)`` を呼んではならない。** どちらも `defer` でここを呼ぶので、
-    /// `held.removeSubrange` の最中に再入し、同じ配列への排他アクセスが重なる。いま
-    /// 成立しているのは ``retire(_:)`` が待たずに返る形だからである (#738)。
+    /// 刈りの最中に再入する。いま成立しているのは、``retire(_:)`` と
+    /// ``holdUntilSubmittedWorkFinishes(_:)`` が待たずに返る形だからである (#738)。
+    ///
+    /// **抱えたものは、列から外し終えてから手放す。** 手放した持ち主の `deinit` は ``KeptForGPU`` を通して
+    /// ``held`` へ預け直しうるので、列を書き換えている最中に手放すと、同じ配列への排他アクセスが重なる。
+    /// 刈り終えた番号 (``releasedThrough``) は手放す前に進めるので、預け直しがもう終わった番号なら列へ積まれず、
+    /// 1 度の刈りで足りる。
     ///
     /// [#738]: https://github.com/mokume-metal/mokume/issues/738
     /// [#1076]: https://github.com/mokume-metal/mokume/issues/1076
     private func releaseFinished(through finished: UInt64) {
+        releasedThrough = max(releasedThrough, finished)
         if let last = held.lastIndex(where: { $0.submission <= finished }) {
+            let done = Array(held[...last])
             held.removeSubrange(...last)
+            withExtendedLifetime(done) {}
         }
         guard let last = retired.lastIndex(where: { $0.submission <= finished }) else { return }
-        let leaving = retired[...last].filter(\.isResident)
-        for entry in leaving { residencySet.removeAllocation(entry.allocation) }
-        if !leaving.isEmpty { residencySet.commit() }
+        for entry in retired[...last] { residencySet.removeAllocation(entry.allocation) }
+        residencySet.commit()
         retired.removeSubrange(...last)
     }
 
@@ -1804,11 +1813,14 @@ import MokumeDiagnostics
     /// 扱う) ので、前のフレームがまだ走っている間に手放すと、GPU が読んでいる途中で解放しうる。
     ///
     /// 番号は ``retire(_:)`` と同じ決め方で、組み立て中のコマンドがあればその 1 本の後まで待つ。
+    /// その番号をもう刈り終えていれば (``releasedThrough``)、抱えずに返る。組み立て中のコマンドが投げられずに
+    /// 捨てられたときは、次の投入が終わるまで残る (``retire(_:)`` と同じ)。
     ///
     /// [#1830]: https://github.com/mokume-metal/mokume/issues/1830
     func holdUntilSubmittedWorkFinishes(_ objects: [AnyObject]) {
         guard !objects.isEmpty else { return }
         let after = slotOfOpenCommands.isEmpty ? submissionCount : submissionCount + 1
+        guard after > releasedThrough else { return }
         held.append((after, objects))
     }
 

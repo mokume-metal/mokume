@@ -26,7 +26,8 @@ public final class EffectShader {
     public var generation: Int { box.generation }
 
     /// いま通すパイプライン。差し替えに失敗しても**前のものが残る**。
-    private(set) var state: any MTLRenderPipelineState
+    var state: any MTLRenderPipelineState { keptState.object }
+    private var keptState: KeptForGPU<any MTLRenderPipelineState>
     var values: [String: ShaderValue] { box.values }
     var watcher: FileWatcher? { box.watcher }
 
@@ -55,7 +56,8 @@ public final class EffectShader {
 
         let library = try gpu.shaders.makeEffectLibrary(
             named: name, body: body, bodyName: box.bodyName, values: values)
-        self.state = try pipeline.makeState(library: library, label: "mokume.effect.\(name)")
+        self.keptState = KeptForGPU(
+            try pipeline.makeState(library: library, label: "mokume.effect.\(name)"), gpu: gpu)
 
         box.watch { [weak self] in self?.reload() }
     }
@@ -99,9 +101,8 @@ public final class EffectShader {
                     })
             },
             adopt: { rebuilt in
-                // 入れ替えた古い状態は、投入済みのフレームが終わるまで抱える (``Shader/reload()`` と同じ)
-                gpu.holdUntilSubmittedWorkFinishes([state])
-                state = rebuilt
+                // 入れ替えた古い状態は、投入済みのフレームが終わるまで包みが抱えさせる (``KeptForGPU``)
+                keptState = KeptForGPU(rebuilt, gpu: gpu)
             })
     }
 }

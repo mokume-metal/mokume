@@ -65,9 +65,9 @@ final class EffectPipeline {
     /// [#1795]: https://github.com/mokume-metal/mokume/issues/1795
     /// [#2365]: https://github.com/mokume-metal/mokume/issues/2365
     /// [#2371]: https://github.com/mokume-metal/mokume/issues/2371
-    private var builtinStates: [BuiltinEffectKind: any MTLRenderPipelineState] = [:]
+    private var builtinStates: [BuiltinEffectKind: KeptForGPU<any MTLRenderPipelineState>] = [:]
     /// 全種入りの 1 本 (``generalBuiltinState()``)。検査が頼んだときだけ組む。
-    private var generalBuiltin: (any MTLRenderPipelineState)?
+    private var generalBuiltin: KeptForGPU<any MTLRenderPipelineState>?
     /// 偽にすると、特化せず全種入りの 1 本で走る。**検査が画素を突き合わせるためにある**で、
     /// 本番の経路は触らない。
     var specializesBuiltinEffects = true
@@ -180,7 +180,7 @@ final class EffectPipeline {
     /// [#2371]: https://github.com/mokume-metal/mokume/issues/2371
     func builtinState(for kind: BuiltinEffectKind) throws(RenderFailure) -> any MTLRenderPipelineState {
         guard specializesBuiltinEffects else { return try generalBuiltinState() }
-        if let state = builtinStates[kind] { return state }
+        if let state = builtinStates[kind] { return state.object }
         let made = try StateJob(
             compiler: compiler, pixelFormat: pixelFormat,
             label: "mokume.effect.builtin.\(kind.metalName)",
@@ -188,7 +188,7 @@ final class EffectPipeline {
             fragmentFunctionName: Self.fragmentFunctionName,
             specializedKind: kind.rawValue
         ).makeNow(library: builtinLibrary)
-        builtinStates[kind] = made
+        builtinStates[kind] = KeptForGPU(made, gpu: gpu)
         builtinStatesBuilt += 1
         return made
     }
@@ -196,14 +196,14 @@ final class EffectPipeline {
     /// 種別に特化しない、全種入りの 1 本。**検査だけが通る** — 特化したパイプラインと同じ画素を
     /// 出すことを、種別ごとに突き合わせる (``specializesBuiltinEffects``)。
     private func generalBuiltinState() throws(RenderFailure) -> any MTLRenderPipelineState {
-        if let generalBuiltin { return generalBuiltin }
+        if let generalBuiltin { return generalBuiltin.object }
         let made = try StateJob(
             compiler: compiler, pixelFormat: pixelFormat, label: "mokume.effect.builtin.general",
             vertexFunctionName: Self.vertexFunctionName,
             fragmentFunctionName: Self.fragmentFunctionName,
             specializedKind: StateJob.anyKind
         ).makeNow(library: builtinLibrary)
-        generalBuiltin = made
+        generalBuiltin = KeptForGPU(made, gpu: gpu)
         return made
     }
 

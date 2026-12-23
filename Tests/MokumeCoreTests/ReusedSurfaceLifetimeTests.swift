@@ -181,7 +181,7 @@ struct ReusedSurfaceLifetimeTests {
     }
 }
 
-/// 4x の描き切りの memoryless の面を、使うコマンドが終わるまで手放さないこと (``RenderDevice/retireMemoryless(_:)``)。
+/// 4x の描き切りの memoryless の面を、使うコマンドが終わるまで手放さないこと (``KeptForGPU``)。
 /// GPU を要する。
 ///
 /// 常駐の集合もコマンドもこの面の参照を持たないので、描く先が死んだ時点で参照が落ちると、GPU がパスを描いている
@@ -206,7 +206,7 @@ struct MemorylessSurfaceRetirementTests {
                 let target = try RenderTarget(gpu: gpu, width: 16, height: 16)
                 try target.prepareMultisample(holding: false)
                 let surfaces = try #require(target.multisample)
-                (color, stencil, depth) = (surfaces.color, surfaces.stencil, surfaces.depth)
+                (color, stencil, depth) = (surfaces.color.object, surfaces.stencil.object, surfaces.depth.object)
                 self.target = target
             }
         }

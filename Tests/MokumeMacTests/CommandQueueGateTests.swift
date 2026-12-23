@@ -121,7 +121,7 @@ struct CommandQueueGateTests {
         do {
             let queue = try gate.makeQueue(on: device)
             expired = queue as AnyObject
-            gate.retire(queue, pastDeadline: true)
+            gate.retire(queue, unfinished: .init([]))
         }
         do {
             let queue = try gate.makeQueue(on: device)
@@ -135,6 +135,55 @@ struct CommandQueueGateTests {
         #expect(gate.heldQueueCount == 1)
         #expect(ordinary == nil, "環に入れた発行口が、上限を越えても解放されない (対照が成り立たない)")
         #expect(expired != nil, "期限切れで手放した発行口が、環から押し出されて解放された")
+    }
+
+    /// コマンドは使う物を保持しないので、発行口だけを残しても、答えの来ない仕事が使う物は土台と一緒に消える
+    /// (#4349)。待ちを済ませた土台の物は、1 つも持ち越さない。
+    @Test("期限切れで畳んだ土台の物は関所が持ち続け、待ちを済ませた土台の物は持ち越さない", arguments: [true, false])
+    func aFoundationTakenDownPastTheDeadlineLeavesItsObjects(expires: Bool) throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw RenderFailure.deviceUnavailable }
+        struct Watched {
+            let name: String
+            weak var object: AnyObject?
+        }
+        let gate = CommandQueueGate()
+        var watched: [Watched] = []
+        // 待ちを済ませた側では見ない。Metal が自分の都合で遅れて手放すかは、こちらの約束ではない
+        var watchedPastDeadline: [Watched] = []
+        try autoreleasepool {
+            let gpu = try RenderDevice(device: device, slotCount: 1, queueGate: gate)
+            if expires {
+                gpu.signalWaitLimit = .milliseconds(50)
+                gpu.addUnansweredSubmissionForTesting()
+            }
+            // 持ち主が先に消えて、土台へ預けられた物
+            let table = KeptForGPU(try ShapePipeline.makeArgumentTable(gpu: gpu), gpu: gpu)
+            watched.append(Watched(name: "預けた引数表", object: table.object))
+            watched.append(
+                Watched(name: "図形のパイプライン", object: try gpu.shapePipeline(pixelFormat: RenderTarget.pixelFormat)))
+            watchedPastDeadline.append(
+                Watched(name: "描き戻しの状態", object: try gpu.drawBackState(sampleCount: ShapePipeline.multisampleCount)))
+            watchedPastDeadline.append(Watched(name: "常駐の集合の中身", object: try gpu.emptyBuffer()))
+            let discarded = try gpu.makeReadableBuffer(byteCount: 16)
+            gpu.retire(discarded)
+            watchedPastDeadline.append(Watched(name: "常駐から外す番を待つ物", object: discarded))
+            let slots = try #require(
+                Mirror(reflecting: gpu).children.first { $0.label == "slots" }?.value as? [Any])
+            let allocator = try #require(
+                Mirror(reflecting: slots[0]).children.first { $0.label == "allocator" }?.value
+                    as? any MTL4CommandAllocator)
+            watchedPastDeadline.append(Watched(name: "コマンドの置き場", object: allocator))
+        }
+        #expect(gate.isClosed == expires)
+        #expect(gate.heldQueueCount == (expires ? 1 : 0))
+        #expect(gate.retiredQueueCount == (expires ? 0 : 1))
+        if expires {
+            for one in watched + watchedPastDeadline {
+                #expect(one.object != nil, "期限切れで畳んだ土台の\(one.name)が解放された")
+            }
+        } else {
+            for one in watched { #expect(one.object == nil, "終わった土台の\(one.name)を持ち越している") }
+        }
     }
 
     /// 発行口を解放した直後に、同じプロセスの別の土台へ投入した仕事が打ち切られる (#2054)。
