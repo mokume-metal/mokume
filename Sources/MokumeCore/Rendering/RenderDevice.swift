@@ -702,7 +702,7 @@ import MokumeDiagnostics
     private var held: [(submission: UInt64, resources: [AnyObject])] = []
 
     /// ``held`` を刈り終えた番号。**ここまでに終わった仕事の物は、預けられても列へ積まない**
-    /// (``holdUntilSubmittedWorkFinishes(_:)``)。積むと、以後何も投げない土台に残り続ける。
+    /// (``holdUntilSubmittedWorkFinishes(_:)``)。積むと、以後何も投げない土台では刈る機会が来ない。
     ///
     /// GPU の合図 (`completion`) を直に読まないのは、進むのを main actor の刈りの中だけにするため。合図だけが進んで
     /// まだ刈っていない番号の物は列へ積み、その番号の完了の知らせが刈る。
@@ -830,12 +830,13 @@ import MokumeDiagnostics
     ///
     /// **発行口は解放せず、関所へ返す** ([#2054])。待ちを済ませてから手放しても、発行口を解放した
     /// 直後に同じプロセスの別の土台へ投入した仕事が、GPU の hang や page fault で打ち切られた。
-    /// 関所は、後から何本かが手放されるまで解放を遅らせる (``CommandQueueGate/retire(_:pastDeadline:)``)。
+    /// 関所は、後から何本かが手放されるまで解放を遅らせる (``CommandQueueGate/retire(_:unfinished:)``)。
     /// 返す前に常駐の集合を発行口から外す。付けたままだと、遅らせている間、この土台の資源まで
     /// 生き延びる。**待ちが期限を越えたときは外さない** — 実行中のコマンドが踏んでいる集合を外すと、
     /// その結果が未定義になる (``releaseResidency(of:)`` と同じ)。**期限を越えて手放した発行口は、
     /// 環にも入れない** — 後から別の土台が手放されても押し出されず、プロセスの終わりまで関所が持つ
-    /// ([#2235])。実行中の仕事を載せたまま集合ごと解放しないためである。
+    /// ([#2235])。実行中の仕事を載せたまま集合ごと解放しないためである。**その仕事が使いうる物も一緒に渡す**
+    /// (``unfinishedWork()``)。コマンドは使う物を保持しないので、発行口だけを残しても足りない。
     ///
     /// [#2052]: https://github.com/mokume-metal/mokume/issues/2052
     /// [#2054]: https://github.com/mokume-metal/mokume/issues/2054
@@ -854,7 +855,20 @@ import MokumeDiagnostics
             queue.removeResidencySet(drawableResidency)
         }
         // 期限切れの分岐は、環に入れずプロセスの終わりまで持たせる (#2235)
-        queueGate.retire(queue, pastDeadline: !finished)
+        queueGate.retire(queue, unfinished: finished ? nil : unfinishedWork())
+    }
+
+    /// 終わったと確かめられない投入が使いうる物のうち、この土台が持つもの。
+    ///
+    /// 集合と中身も並べる。発行口が集合を、集合が中身を保持することは、Metal のヘッダに書かれていない。
+    private func unfinishedWork() -> CommandQueueGate.UnfinishedWork {
+        var objects: [AnyObject] = [completion, residencySet, drawableResidency]
+        objects += residencySet.allAllocations.map { $0 as AnyObject }
+        objects += drawableResidency.allAllocations.map { $0 as AnyObject }
+        objects += slots.compactMap { $0.allocator }
+        objects += held.flatMap(\.resources)
+        objects += shapePipelines.values.map { $0 as AnyObject }
+        return CommandQueueGate.UnfinishedWork(objects)
     }
 
     // MARK: - リソース
@@ -1729,7 +1743,8 @@ import MokumeDiagnostics
     /// 扱う) ので、前のフレームがまだ走っている間に手放すと、GPU が読んでいる途中で解放しうる。
     ///
     /// 番号は ``retire(_:)`` と同じ決め方で、組み立て中のコマンドがあればその 1 本の後まで待つ。
-    /// その番号をもう刈り終えていれば (``releasedThrough``)、抱えずに返る。
+    /// その番号をもう刈り終えていれば (``releasedThrough``)、抱えずに返る。組み立て中のコマンドが投げられずに
+    /// 捨てられたときは、次の投入が終わるまで残る (``retire(_:)`` と同じ)。
     ///
     /// [#1830]: https://github.com/mokume-metal/mokume/issues/1830
     func holdUntilSubmittedWorkFinishes(_ objects: [AnyObject]) {

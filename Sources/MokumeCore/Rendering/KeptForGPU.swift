@@ -11,7 +11,7 @@
 /// 物を足したときに書き忘れるので、物のほうを包む。差し替えも手放すのと同じなので、包みごと代入すれば足りる。
 ///
 /// **``RenderDevice`` 自身が持つ物は包まない。** 包みは土台を抱え返すので環になる。土台は `deinit` で投入済みの仕事を
-/// 待つので、包まなくても先に消えない。
+/// 待ち、期限を越えても終わらなければ、持っている物を ``CommandQueueGate`` へ渡して残す。
 @MainActor final class KeptForGPU<Object> {
     let object: Object
     private let gpu: RenderDevice
