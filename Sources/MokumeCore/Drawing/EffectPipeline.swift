@@ -70,9 +70,9 @@ final class EffectPipeline {
     /// [#1795]: https://github.com/mokume-metal/mokume/issues/1795
     /// [#2365]: https://github.com/mokume-metal/mokume/issues/2365
     /// [#2371]: https://github.com/mokume-metal/mokume/issues/2371
-    private var builtinStates: [BuiltinEffectKind: any MTLRenderPipelineState] = [:]
+    private var builtinStates: [BuiltinEffectKind: KeptForGPU<any MTLRenderPipelineState>] = [:]
     /// 全種入りの 1 本 (``generalBuiltinState()``)。検査が頼んだときだけ組む。
-    private var generalBuiltin: (any MTLRenderPipelineState)?
+    private var generalBuiltin: KeptForGPU<any MTLRenderPipelineState>?
     /// 偽にすると、特化せず全種入りの 1 本で走る。**検査が画素を突き合わせるためにある**で、
     /// 本番の経路は触らない。
     var specializesBuiltinEffects = true
@@ -84,13 +84,13 @@ final class EffectPipeline {
     /// 変わった画素だけを重ねるパイプライン。**頼まれてはじめて組む** ([#1524])。
     ///
     /// [#1524]: https://github.com/mokume-metal/mokume/issues/1524
-    private var keepChangedStorage: (any MTLRenderPipelineState)?
+    private var keepChangedStorage: KeptForGPU<any MTLRenderPipelineState>?
     /// 変わった画素だけを重ねる段のテーブル。**段の採番から取らない** ([#1524]) — この段は描き切り
     /// だけでなく出力段からも積まれ、出力段の投入は段の採番を 0 へ戻さない。束ねる面はいつも同じ
     /// 2 枚 (描く先と、変える前の絵) なので、1 枚を使い回しても束ね先は変わらない。
     ///
     /// [#1524]: https://github.com/mokume-metal/mokume/issues/1524
-    private var keepChangedTableStorage: (any MTL4ArgumentTable)?
+    private var keepChangedTableStorage: KeptForGPU<any MTL4ArgumentTable>?
     /// 止まっている間に控えへ描くときの奥行き ([#1524])。描く先の奥行きをパスの前に写して使う。
     ///
     /// [#1524]: https://github.com/mokume-metal/mokume/issues/1524
@@ -214,7 +214,7 @@ final class EffectPipeline {
     /// [#2371]: https://github.com/mokume-metal/mokume/issues/2371
     func builtinState(for kind: BuiltinEffectKind) throws(RenderFailure) -> any MTLRenderPipelineState {
         guard specializesBuiltinEffects else { return try generalBuiltinState() }
-        if let state = builtinStates[kind] { return state }
+        if let state = builtinStates[kind] { return state.object }
         let made = try StateJob(
             compiler: compiler, pixelFormat: pixelFormat,
             label: "mokume.effect.builtin.\(kind.metalName)",
@@ -222,7 +222,7 @@ final class EffectPipeline {
             fragmentFunctionName: Self.fragmentFunctionName,
             specializedKind: kind.rawValue
         ).makeNow(library: builtinLibrary)
-        builtinStates[kind] = made
+        builtinStates[kind] = KeptForGPU(made, gpu: gpu)
         builtinStatesBuilt += 1
         return made
     }
@@ -230,14 +230,14 @@ final class EffectPipeline {
     /// 種別に特化しない、全種入りの 1 本。**検査だけが通る** — 特化したパイプラインと同じ画素を
     /// 出すことを、種別ごとに突き合わせる (``specializesBuiltinEffects``)。
     private func generalBuiltinState() throws(RenderFailure) -> any MTLRenderPipelineState {
-        if let generalBuiltin { return generalBuiltin }
+        if let generalBuiltin { return generalBuiltin.object }
         let made = try StateJob(
             compiler: compiler, pixelFormat: pixelFormat, label: "mokume.effect.builtin.general",
             vertexFunctionName: Self.vertexFunctionName,
             fragmentFunctionName: Self.fragmentFunctionName,
             specializedKind: StateJob.anyKind
         ).makeNow(library: builtinLibrary)
-        generalBuiltin = made
+        generalBuiltin = KeptForGPU(made, gpu: gpu)
         return made
     }
 
@@ -249,11 +249,11 @@ final class EffectPipeline {
     ///
     /// [#1524]: https://github.com/mokume-metal/mokume/issues/1524
     func keepChangedState() throws(RenderFailure) -> any MTLRenderPipelineState {
-        if let keepChangedStorage { return keepChangedStorage }
+        if let keepChangedStorage { return keepChangedStorage.object }
         let made = try stateJob(
             label: "mokume.effect.keepChanged", fragment: Self.keepChangedFunctionName
         ).makeNow(library: builtinLibrary)
-        keepChangedStorage = made
+        keepChangedStorage = KeptForGPU(made, gpu: gpu)
         return made
     }
 
@@ -387,7 +387,7 @@ final class EffectPipeline {
 
     /// 変わった画素だけを重ねる段のテーブル。無ければ作る ([#1524])。
     func keepChangedTable() throws(RenderFailure) -> any MTL4ArgumentTable {
-        if let keepChangedTableStorage { return keepChangedTableStorage }
+        if let keepChangedTableStorage { return keepChangedTableStorage.object }
         let descriptor = MTL4ArgumentTableDescriptor()
         descriptor.label = "mokume.effect.keepChanged"
         descriptor.maxBufferBindCount = Self.bufferBindCount
@@ -398,7 +398,7 @@ final class EffectPipeline {
         } catch {
             throw .argumentTableUnavailable(reason: error.localizedDescription)
         }
-        keepChangedTableStorage = made
+        keepChangedTableStorage = KeptForGPU(made, gpu: gpu)
         return made
     }
 

@@ -42,8 +42,10 @@ import Metal
     static let bufferBindCount = 2
     static let textureBindCount = 1
 
-    let state: any MTLRenderPipelineState
-    let argumentTable: any MTL4ArgumentTable
+    var state: any MTLRenderPipelineState { keptState.object }
+    var argumentTable: any MTL4ArgumentTable { keptArgumentTable.object }
+    private let keptState: KeptForGPU<any MTLRenderPipelineState>
+    private let keptArgumentTable: KeptForGPU<any MTL4ArgumentTable>
     /// 明るさを写す段の設定を置く領域。取り出すたびに書き換える。
     private let brightnessBuffer: any MTLBuffer
     /// 量子化のしきい値の表 (``OutputStage/quantizeThresholds``)。作るときに 1 度だけ書き、
@@ -72,7 +74,7 @@ import Metal
 
         let compiler = try gpu.shaders.compiler()
         do {
-            state = try compiler.makeRenderPipelineState(descriptor: descriptor)
+            keptState = KeptForGPU(try compiler.makeRenderPipelineState(descriptor: descriptor), gpu: gpu)
         } catch {
             throw .pipelineUnavailable(reason: error.localizedDescription)
         }
@@ -85,7 +87,8 @@ import Metal
         tableDescriptor.maxBufferBindCount = Self.bufferBindCount
         tableDescriptor.maxTextureBindCount = Self.textureBindCount
         do {
-            argumentTable = try gpu.device.makeArgumentTable(descriptor: tableDescriptor)
+            keptArgumentTable = KeptForGPU(
+                try gpu.device.makeArgumentTable(descriptor: tableDescriptor), gpu: gpu)
         } catch {
             throw .argumentTableUnavailable(reason: error.localizedDescription)
         }

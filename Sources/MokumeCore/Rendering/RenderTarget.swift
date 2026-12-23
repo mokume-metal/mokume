@@ -105,7 +105,8 @@ import MokumeDiagnostics
     /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
     /// [#2431]: https://github.com/mokume-metal/mokume/issues/2431
     /// [#3574]: https://github.com/mokume-metal/mokume/issues/3574
-    let stencilTexture: any MTLTexture
+    var stencilTexture: any MTLTexture { keptStencilTexture.object }
+    private let keptStencilTexture: KeptForGPU<any MTLTexture>
 
     let gpu: RenderDevice
 
@@ -359,7 +360,7 @@ import MokumeDiagnostics
         // memoryless の面は常駐の集合へ入れられない (``RenderDevice/makeMemorylessTexture(descriptor:)``)
         let stencilTexture = try gpu.makeMemorylessTexture(descriptor: stencil)
         stencilTexture.label = "mokume.target.stencil"
-        self.stencilTexture = stencilTexture
+        self.keptStencilTexture = KeptForGPU(stencilTexture, gpu: gpu)
         // 塗りが打ち切られたら、後に書く投入が無ければ塗り直す (``submissionSettled(_:dropped:)``・#2199)
         gpu.awaitSettlement(of: clearSubmission, by: self)
     }
@@ -380,7 +381,7 @@ import MokumeDiagnostics
     isolated deinit {
         gpu.retire(texture)
         gpu.retire(depthTexture)
-        // 型板の面は常駐していない (memoryless) ので、外す番も無い
+        // 型板の面は常駐していない (memoryless)。投入の完了まで抱えさせるのは包みである
     }
 
     // MARK: - 画素として見る
