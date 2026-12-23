@@ -774,10 +774,14 @@ import MokumeDiagnostics
     /// 持ち主が死んだリソースを、常駐から外す番が来るまで並べておく列。
     ///
     /// **上の列と同じ形で番号順に並ぶ。** あちらが「終わるまで抱える」なら、こちらは
-    /// 「終わったら外す」で、契機は同じ ``releaseFinished(through:)`` である。
-    private var retired: [(submission: UInt64, allocation: any MTLAllocation)] = []
+    /// 「終わったら外す」で、契機は同じ ``releaseFinished(through:)`` である。`isResident` が偽なのは
+    /// 常駐の集合に入れていない memoryless のテクスチャ (``retireMemoryless(_:)``) で、外さずに参照だけを落とす。
+    ///
+    /// **`deinit` から積むのはこちらの列である。** 上の列から辿れるものの `deinit` は、上の列を縮めている
+    /// 最中に走りうるので、上の列へは積めない。
+    private var retired: [(submission: UInt64, allocation: any MTLAllocation, isResident: Bool)] = []
 
-    /// 診断: 常駐から外す番を待っているリソースの数。
+    /// 診断: 常駐から外す番 (memoryless は参照を落とす番) を待っているリソースの数。
     var retiredResourceCount: Int { retired.count }
 
     /// 投入したコマンドがすべて終わっているか。**問い合わせるだけで待たない。**
@@ -969,10 +973,31 @@ import MokumeDiagnostics
     /// [#1079]: https://github.com/mokume-metal/mokume/issues/1079
     /// [#1178]: https://github.com/mokume-metal/mokume/issues/1178
     package func retire(_ allocation: any MTLAllocation) {
+        appendRetired(allocation, isResident: true)
+    }
+
+    private static let dropsMemorylessAtOnce =
+        ProcessInfo.processInfo.environment["HANG_DROP_MEMORYLESS"] == "1"
+
+    /// memoryless のテクスチャ (``makeMemorylessTexture(descriptor:)``) を、投入済みのコマンドが終わるまで
+    /// 抱えてから手放す。**待たずに返る。**
+    ///
+    /// 常駐の集合に入れていないので、集合は参照を持たない。この世代のコマンドもパスの添え付けを保持しないので、
+    /// ここを通さずに参照を落とすと、GPU がそのパスを描いている途中で解放しうる。番号の決め方は
+    /// ``retire(_:)`` と同じで、違うのは集合から外さないことだけである (集合に無いものを
+    /// `removeAllocation` へ渡してよいとは、Metal のヘッダに書かれていない)。
+    func retireMemoryless(_ texture: any MTLTexture) {
+        precondition(texture.storageMode == .memoryless, "resident textures have to leave through retire(_:)")
+        // 使い捨ての切り分け (#2427)。merge しない。直しだけを外し、描く先が死んだ時点で参照を落とす
+        if Self.dropsMemorylessAtOnce { return }
+        appendRetired(texture, isResident: false)
+    }
+
+    private func appendRetired(_ allocation: any MTLAllocation, isResident: Bool) {
         // **組み立て中のコマンドは、まだ番号を持っていない。** 開いている最中に死んだ
         // ものは、その 1 本が投入されて終わるまで外せないので 1 つ先の番号で待たせる
         let after = slotOfOpenCommands.isEmpty ? submissionCount : submissionCount + 1
-        retired.append((after, allocation))
+        retired.append((after, allocation, isResident))
     }
 
     /// 表示に差し出す面を常駐させる。差し出す面へ書く前に呼ぶ。
@@ -1023,8 +1048,10 @@ import MokumeDiagnostics
     /// タイルの上にしか中身を持たない面 (`memoryless`) を作る。**常駐の集合へ入れない。**
     ///
     /// 常駐の集合は memoryless の面を受け付けず、Metal の検証層が表明で止める (`residency sets do not
-    /// support memoryless resources`・[#3574])。置き場を持たないので、常駐させる中身も、外す番 (``retire(_:)``)
-    /// も無い。パスの添え付けとしてだけ使う (4x の描き切りの面 ``RenderTarget/MultisampleSurfaces``)。
+    /// support memoryless resources`・[#3574])。置き場を持たないので、常駐させる中身が無い。
+    /// **それでも、使うコマンドが終わるまで参照は要る。** 集合もコマンドも参照を持たないので、持ち主は
+    /// ``retireMemoryless(_:)`` で手放す。パスの添え付けとしてだけ使う (4x の描き切りの面
+    /// ``RenderTarget/MultisampleSurfaces``)。
     ///
     /// [#3574]: https://github.com/mokume-metal/mokume/issues/3574
     func makeMemorylessTexture(descriptor: MTLTextureDescriptor) throws(RenderFailure) -> any MTLTexture {
@@ -1673,8 +1700,9 @@ import MokumeDiagnostics
             held.removeSubrange(...last)
         }
         guard let last = retired.lastIndex(where: { $0.submission <= finished }) else { return }
-        for entry in retired[...last] { residencySet.removeAllocation(entry.allocation) }
-        residencySet.commit()
+        let leaving = retired[...last].filter(\.isResident)
+        for entry in leaving { residencySet.removeAllocation(entry.allocation) }
+        if !leaving.isEmpty { residencySet.commit() }
         retired.removeSubrange(...last)
     }
 

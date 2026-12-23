@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
+import Metal
 import Testing
 
 @testable import MokumeCore
@@ -177,5 +178,85 @@ struct ReusedSurfaceLifetimeTests {
         let (direct, idled) = (try picture(idleRounds: 0), try picture(idleRounds: 3))
         try #require(direct[48, 48].premultipliedRed > 0.5 && direct[48, 48].premultipliedBlue < 0.1, "前後関係が前提と違う")
         #expect(direct == idled)
+    }
+}
+
+/// 4x の描き切りの memoryless の面を、使うコマンドが終わるまで手放さないこと (``RenderDevice/retireMemoryless(_:)``)。
+/// GPU を要する。
+///
+/// 常駐の集合もコマンドもこの面の参照を持たないので、描く先が死んだ時点で参照が落ちると、GPU がパスを描いている
+/// 途中で解放しうる。**見るのは参照の寿命だけで、面を使う仕事は GPU に積まない** — 約束が破れているときに GPU を
+/// 止めないためである。「終わっていない」は時間でなく、投入していないコマンドと、答えの来ない投入で作る。
+@Suite(
+    "memoryless の面の手放し方",
+    .enabled(
+        if: RenderDevice.isAvailable,
+        "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
+)
+struct MemorylessSurfaceRetirementTests {
+    /// 描く先と、その 4x の面への弱参照。面への強い参照は描く先だけが持つ。
+    private final class Scene {
+        private(set) var target: RenderTarget?
+        private weak var color: (any MTLTexture)?
+        private weak var stencil: (any MTLTexture)?
+        private weak var depth: (any MTLTexture)?
+
+        init(gpu: RenderDevice) throws {
+            try autoreleasepool {
+                let target = try RenderTarget(gpu: gpu, width: 16, height: 16)
+                try target.prepareMultisample(holding: false)
+                let surfaces = try #require(target.multisample)
+                (color, stencil, depth) = (surfaces.color, surfaces.stencil, surfaces.depth)
+                self.target = target
+            }
+        }
+
+        /// まだ生きている面の数。弱参照を読むと参照が autorelease されうるので、読むたびに落とす。
+        var alive: Int { autoreleasepool { [color, stencil, depth].count { $0 != nil } } }
+
+        func dropTarget() { autoreleasepool { target = nil } }
+    }
+
+    @Test("組み立て中のコマンドがあれば、その 1 本が終わるまで持ち、終われば手放す")
+    func surfacesOutliveTheOpenCommands() throws {
+        let gpu = try RenderDevice()
+        let scene = try Scene(gpu: gpu)
+        try gpu.settle()
+        try gpu.withCommands { commands throws(RenderFailure) in
+            scene.dropTarget()
+            #expect(scene.alive == 3, "コマンドを投入する前に、面が \(3 - scene.alive) 枚解放された")
+            gpu.commit(commands)
+        }
+        try gpu.settle()
+        #expect(scene.alive == 0, "コマンドが終わった後も、面を \(scene.alive) 枚抱えている")
+        #expect(gpu.retiredResourceCount == 0)
+    }
+
+    @Test("投入済みの仕事が終わっていなければ、描く先を手放しても持つ")
+    func surfacesOutliveSubmittedWork() throws {
+        // 答えの来ない投入は、土台を畳むときの待ちを期限切れにする。プロセスの関所に印を立てないよう、自前の関所を渡す
+        let gpu = try RenderDevice(
+            device: #require(MTLCreateSystemDefaultDevice()), slotCount: 1, queueGate: CommandQueueGate())
+        gpu.signalWaitLimit = .milliseconds(50)
+        let scene = try Scene(gpu: gpu)
+        gpu.addUnansweredSubmissionForTesting()
+        scene.dropTarget()
+        #expect(scene.alive == 3, "仕事が終わる前に、面が \(3 - scene.alive) 枚解放された")
+    }
+
+    /// 列に置いた描き場所は、投入した仕事が抱える。その仕事が終わり、抱えたものを手放している最中に描く先が
+    /// 死んでも、面は同じ片付けで手放される。
+    @Test("終わった仕事が最後に抱えていた描く先も、面を残さず手放す")
+    func surfacesLeaveWithTheWorkThatHeldTheTarget() throws {
+        let gpu = try RenderDevice()
+        let scene = try Scene(gpu: gpu)
+        try gpu.withCommands { commands throws(RenderFailure) in
+            gpu.commit(commands, retaining: scene.target.map { [$0] } ?? [])
+        }
+        scene.dropTarget()
+        #expect(scene.alive == 3, "描く先を抱えている仕事を片付ける前に、面が解放された")
+        try gpu.settle()
+        #expect(scene.alive == 0, "仕事が終わった後も、面を \(scene.alive) 枚抱えている")
+        #expect(gpu.retiredResourceCount == 0 && gpu.heldResourceCount == 0)
     }
 }
