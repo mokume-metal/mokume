@@ -27,7 +27,7 @@ import Metal
     var argumentTable: any MTL4ArgumentTable { keptArgumentTable.object }
     private let keptState: KeptForGPU<any MTLRenderPipelineState>
     private let keptArgumentTable: KeptForGPU<any MTL4ArgumentTable>
-    private let sampler: KeptForGPU<any MTLSamplerState>
+    let sampler: KeptForGPU<any MTLSamplerState>
 
     /// 差し出しごとに書く置き場の環。
     ///

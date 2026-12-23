@@ -33,7 +33,11 @@ import Testing
         case computation = "計算 (canvas は残す)"
         case output = "出力段を通した描画先"
         case presenter = "画面へ出す段"
+        case inputs = "計算と画像の入力を使った canvas"
     }
+
+    private static let fill =
+        "kernel void fill(device float *out [[buffer(0)]], uint id [[thread_position_in_grid]]) { out[id] = 1; }"
 
     @Test("持ち主を手放しても、投入が終わるまで生きていて、終われば手放す", arguments: Owner.allCases)
     func survivesUntilTheSubmittedWorkFinishes(_ owner: Owner) throws {
@@ -100,9 +104,7 @@ import Testing
             ]
         case .computation:
             let numbers = try kept.makeNumbers(count: 4)
-            let computation = try kept.makeComputation(
-                "kernel void fill(device float *out [[buffer(0)]], uint id [[thread_position_in_grid]]) { out[id] = 1; }",
-                name: "fill")
+            let computation = try kept.makeComputation(Self.fill, name: "fill")
             try kept.draw { kept.compute(computation, over: 4, writes: [numbers]) }
             return [Watched("計算のパイプラインの状態", computation.state)]
         case .output:
@@ -117,7 +119,27 @@ import Testing
             return [
                 Watched("引数表", presenter.pipeline.argumentTable),
                 Watched("パイプラインの状態", presenter.pipeline.state),
+                Watched("サンプラー", presenter.pipeline.sampler.object),
             ]
+        case .inputs:
+            let canvas = try CanvasFixture.make(gpu: gpu, width: 16, height: 16)
+            let numbers = try canvas.makeNumbers(count: 4)
+            let computation = try canvas.makeComputation(Self.fill, name: "fill")
+            // GPU で変換する大きさの画像。小さな入力は CPU の控えから写すだけで、引数表を使わない
+            let side = 1024
+            let image = try canvas.createImage(side, side)
+            image.write(DisplayImage(width: side, height: side, bytes: Array(repeating: 127, count: side * side * 4)))
+            try canvas.draw {
+                canvas.compute(computation, over: 4, writes: [numbers])
+                canvas.image(image, 0, 0, 16, 16)
+            }
+            var watched = [Watched("計算の引数表", try canvas.computePipeline().table(at: 0))]
+            // 使ったスロットの表だけが作られている。写しから引いても、返るのは同じ表である
+            for var pool in try #require(canvas.imageInputPass).tables {
+                for index in 0..<pool.built { watched.append(Watched("画像の入力の引数表", try pool.table(at: index))) }
+            }
+            try #require(watched.count > 1, "検査の前提: 画像の入力が引数表を使っていない")
+            return watched
         }
     }
 }
