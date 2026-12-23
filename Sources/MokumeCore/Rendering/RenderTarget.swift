@@ -90,6 +90,10 @@ import MokumeDiagnostics
     /// 必ず 4x で描く。1 標本で描く数式の図形だけの描き切りは、奥行きも型板も比べず書かない。
     private(set) var multisample: MultisampleSurfaces?
 
+    /// P1 だけが作る、1 標本のパスの奥行き (private) と型板 (memoryless)。
+    private let singleSampleDepth: (any MTLTexture)?
+    private let singleSampleStencil: (any MTLTexture)?
+
     /// 4x の描き切りの面。色・型板・奥行きは memoryless で、パスの外へ何も運ばない。運ぶのは 2 つだけ:
     ///
     /// - **描く先の絵**: パスの終わりに描く先 (1 標本の正本) へ resolve する。描き足す描き切りは、頭で
@@ -388,6 +392,23 @@ import MokumeDiagnostics
         clearSubmission = gpu.submissionCount
         lastWriteSubmission = clearSubmission
 
+        if HangVariant.current == .p1 {
+            let depth = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.depthFormat, width: width, height: height, mipmapped: false)
+            depth.usage = [.renderTarget]
+            depth.storageMode = .private
+            let depthTexture = try gpu.makeTexture(descriptor: depth)
+            depthTexture.label = "mokume.target.depth"
+            let stencil = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: Self.stencilFormat, width: width, height: height, mipmapped: false)
+            stencil.usage = [.renderTarget]
+            stencil.storageMode = .memoryless
+            let stencilTexture = try gpu.makeMemorylessTexture(descriptor: stencil)
+            stencilTexture.label = "mokume.target.stencil"
+            (singleSampleDepth, singleSampleStencil) = (depthTexture, stencilTexture)
+        } else {
+            (singleSampleDepth, singleSampleStencil) = (nil, nil)
+        }
         // 塗りが打ち切られたら、後に書く投入が無ければ塗り直す (``submissionSettled(_:dropped:)``・#2199)
         gpu.awaitSettlement(of: clearSubmission, by: self)
     }
@@ -411,6 +432,7 @@ import MokumeDiagnostics
     /// [#1079]: https://github.com/mokume-metal/mokume/issues/1079
     isolated deinit {
         gpu.retire(texture)
+        if let singleSampleDepth { gpu.retire(singleSampleDepth) }
         // memoryless の面は常駐していないので、外す番も無い
         for surface in multisample?.held ?? [] { gpu.retire(surface) }
         if let pictureCopy { gpu.retire(pictureCopy) }
@@ -554,6 +576,7 @@ import MokumeDiagnostics
     ///    ``RenderDevice/sweepReusedSurfaces()``、描かない回にすぐ手放すのが
     ///    ``RenderDevice/releaseReusedSurfaces()``
     func settleReusedSurfaces() {
+        if HangVariant.current == .p2 { return }
         if heldReuse.endFrame() { releaseHeldSurfaces() }
         if copyReuse.endFrame() { releasePictureCopy() }
         sketchFramesSinceSettled = 0
@@ -895,6 +918,18 @@ import MokumeDiagnostics
             attachment.clearColor = HalfSurface.clearColor(clearColor)
         } else {
             attachment.loadAction = .load
+        }
+        if let singleSampleDepth, let singleSampleStencil {
+            let depth = pass.depthAttachment!
+            depth.texture = singleSampleDepth
+            depth.loadAction = .clear
+            depth.clearDepth = 1
+            depth.storeAction = .dontCare
+            let stencil = pass.stencilAttachment!
+            stencil.texture = singleSampleStencil
+            stencil.loadAction = .clear
+            stencil.clearStencil = 0
+            stencil.storeAction = .dontCare
         }
         return pass
     }

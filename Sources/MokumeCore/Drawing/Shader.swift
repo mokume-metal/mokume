@@ -94,6 +94,16 @@ public final class Shader {
     /// 組んだ消し描きのパイプラインと、組んだときのライブラリ (``strokeEraseState()``)。
     private var strokeErase: (library: ObjectIdentifier, state: any MTLRenderPipelineState)?
 
+    /// P3 が描き切りの中で組んだ 4 標本の組。頂点関数の名前で引く。
+    private(set) var lateStates: [String: ShapePipeline.BlendStates] = [:]
+
+    func prepareLateStates(_ vertexFunctionName: String, label: String) throws(RenderFailure) {
+        guard lateStates[vertexFunctionName] == nil else { return }
+        lateStates[vertexFunctionName] = try pipeline.makeStates(
+            fragmentLibrary: library, label: "mokume.shader.\(name)\(label)",
+            vertexFunctionName: vertexFunctionName, sampleCount: ShapePipeline.multisampleCount)
+    }
+
     private let pipeline: ShapePipeline
     private let gpu: RenderDevice
     /// この塗りを当てた面 (``Canvas/shader(_:)``)。値や面を変えるときに列を閉じてもらう。
@@ -252,7 +262,8 @@ public final class Shader {
                 // 反証 2・``RenderDevice/holdUntilSubmittedWorkFinishes(_:)``)。列が抱えるのは塗り
                 // そのもので、前のフレームが組んだ状態は誰も抱えていない
                 gpu.holdUntilSubmittedWorkFinishes(
-                    states.all + solidStates.all + unitShapeStates.all)
+                    states.all + solidStates.all + unitShapeStates.all + lateStates.values.flatMap(\.all))
+                lateStates = [:]
                 states = ShapePipeline.BlendStates(rebuilt.flat)
                 solidStates = ShapePipeline.BlendStates(rebuilt.solid)
                 unitShapeStates = ShapePipeline.BlendStates(rebuilt.unitShape)

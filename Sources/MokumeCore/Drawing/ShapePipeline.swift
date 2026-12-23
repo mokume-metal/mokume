@@ -226,6 +226,19 @@ final class ShapePipeline {
     /// 描くのは数式の図形だけの描き切りで、その組だけが数を選ぶ (``FormKey/sampleCount``)。
     static let multisampleCount = 4
 
+    /// 起動・`loadShader`・読み直しで先に組む標本の数 (P3 だけが 1)。
+    static let earlySampleCount = HangVariant.current == .p3 ? 1 : multisampleCount
+
+    /// P3 が描き切りの中で組んだ、組み込みの塗りの 4 標本の組。頂点関数の名前で引く。
+    private(set) var lateStates: [String: BlendStates] = [:]
+
+    func prepareLateStates(_ vertexFunctionName: String, label: String) throws(RenderFailure) {
+        guard lateStates[vertexFunctionName] == nil else { return }
+        lateStates[vertexFunctionName] = try makeStates(
+            fragmentLibrary: vertexLibrary, label: label, vertexFunctionName: vertexFunctionName,
+            sampleCount: Self.multisampleCount)
+    }
+
     /// 光から見た奥行きを焼き付けるパイプライン。**頂点だけで、断片を持たない。**
     ///
     /// 焼くのは奥行きの面 1 枚で、それは前後判定が書く。色の面が無いので断片には
@@ -848,12 +861,14 @@ final class ShapePipeline {
     /// 側でも保つ。
     func makeStates(
         fragmentLibrary: any MTLLibrary, label: String,
-        vertexFunctionName: String = ShapePipeline.flatVertexFunctionName
+        vertexFunctionName: String = ShapePipeline.flatVertexFunctionName,
+        sampleCount: Int = ShapePipeline.earlySampleCount
     ) throws(RenderFailure) -> BlendStates {
         try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: vertexLibrary(for: vertexFunctionName),
             fragmentLibrary: fragmentLibrary,
-            pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName)
+            pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
+            sampleCount: sampleCount)
     }
 
     /// ``makeStates(fragmentLibrary:label:vertexFunctionName:)`` を、断片のライブラリが出来る前に
@@ -866,7 +881,8 @@ final class ShapePipeline {
         StatesJob(
             compiler: compiler, vertexLibrary: vertexLibrary(for: vertexFunctionName),
             plans: Self.blendPlans(
-                pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName))
+                pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
+                sampleCount: Self.earlySampleCount))
     }
 
     /// 頂点関数を持つライブラリ。単位の形の頂点関数だけが別のライブラリにある。
@@ -885,7 +901,7 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil
+        formFlags: UInt32? = nil, sampleCount: Int = ShapePipeline.earlySampleCount
     ) throws(RenderFailure) -> BlendStates {
         let built = try StatesJob(
             compiler: compiler, vertexLibrary: vertexLibrary,
@@ -893,7 +909,8 @@ final class ShapePipeline {
                 pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName,
                 blendFragmentFunctionName: blendFragmentFunctionName,
-                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags)
+                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags,
+                sampleCount: sampleCount)
         ).makeNow(fragmentLibrary: fragmentLibrary)
         return BlendStates(built)
     }

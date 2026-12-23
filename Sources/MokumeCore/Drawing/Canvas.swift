@@ -5789,6 +5789,7 @@ public final class Canvas {
         shadow bakedShadow: BakedShadow?, drawingInFrame: Bool, sampleCount: Int
     ) throws(RenderFailure) -> PreparedBatches? {
         guard hasPendingGeometry else { return nil }
+        if HangVariant.current == .p3, sampleCount > 1 { try prepareLateStates() }
         // **基本図形のパイプラインは、積む前に使う分だけ組み済みにする** (#3114)。積む側
         // (``encodeBatches``) は組み済みの 1 本を引くだけで、組むのはここ。組んだ本数だけ
         // フレームの頭が延びるが、同じ組は 2 度と組まない
@@ -5832,6 +5833,44 @@ public final class Canvas {
                 : nil,
             shaderStrokeEraseStates: try shaderStrokeEraseStates(),
             clipLayers: try uploadClipLayers())
+    }
+
+    /// 列を描く 3 本の組の頂点関数と、組の名札の終わり。数式の図形は旗ごとに組むので `nil`。
+    private static func family(of batch: Batch) -> (vertex: String, builtin: String, shader: String)? {
+        switch batch.source {
+        case .form: nil
+        case .flat: (ShapePipeline.flatVertexFunctionName, "mokume.shapes", "")
+        case .solid:
+            if batch.strokeGeometry != nil {
+                (ShapePipeline.solidStrokeVertexFunctionName, "mokume.solid-strokes", "")
+            } else if batch.usesUnitShape {
+                (ShapePipeline.unitShapeVertexFunctionName, "mokume.unit-shapes", ".unit-shape")
+            } else {
+                (ShapePipeline.solidVertexFunctionName, "mokume.solids", ".solid")
+            }
+        }
+    }
+
+    /// P3: 溜めた列が使う 4 標本の組を、描き切りの中で組む。
+    private func prepareLateStates() throws(RenderFailure) {
+        for batch in batches {
+            guard let family = Self.family(of: batch) else { continue }
+            if batch.strokeGeometry == nil, let shader = batch.run.paint.shader {
+                try shader.prepareLateStates(family.vertex, label: family.shader)
+            } else {
+                try pipeline.prepareLateStates(family.vertex, label: family.builtin)
+            }
+        }
+    }
+
+    /// 列を描く 3 本の組。P3 なら描き切りの中で組んだ組、ほかは先に組んだ `early`。
+    private func states(for batch: Batch, early: ShapePipeline.BlendStates) -> ShapePipeline.BlendStates {
+        guard HangVariant.current == .p3, let family = Self.family(of: batch) else { return early }
+        let shader = batch.strokeGeometry == nil ? batch.run.paint.shader : nil
+        guard let late = shader.map({ $0.lateStates[family.vertex] }) ?? pipeline.lateStates[family.vertex] else {
+            preconditionFailure("the \(family.vertex) pipelines were not prepared before encoding")
+        }
+        return late
     }
 
     /// 1 回だけ混ぜる線の区間を持つ立体の列のうち、利用者の断片で塗る列の消し描き (``Shader/strokeEraseState()``)。
@@ -5971,7 +6010,7 @@ public final class Canvas {
             // 書かない**ので、あとから来た立体の前後関係を汚さない (ADR-0021 決定 2)
             switch batch.source {
             case .flat:
-                batchState = (run.paint.shader?.states ?? pipeline.states).drawing(batch)
+                batchState = states(for: batch, early: run.paint.shader?.states ?? pipeline.states).drawing(batch)
                 use(batchState!)
                 batchDepth = clipped ? pipeline.clippedFlatDepthState : pipeline.flatDepthState
                 use(depth: batchDepth)
@@ -6006,7 +6045,7 @@ public final class Canvas {
                     batchState = state
                 } else {
                     batchState =
-                        (batch.strokeGeometry != nil
+                        states(for: batch, early: batch.strokeGeometry != nil
                             ? pipeline.solidStrokeStates
                             : batch.usesUnitShape
                                 ? (run.paint.shader?.unitShapeStates ?? pipeline.unitShapeStates)
