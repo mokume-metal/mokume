@@ -6,7 +6,7 @@
 #
 #   report-tsan.sh <結論> <記録> <test-log>
 #
-# 結論は `needs.tsan.result` (failure / cancelled)。記録は xunit XML、test-log は検査の端末
+# 結論は `needs.tsan.result` (failure / cancelled / abandoned)。記録は xunit XML、test-log は検査の端末
 # 出力で、どちらも artifact から落とした先のパスである。**無くてもよい** — ビルドで落ちた回や、
 # TSan が検査のプロセスを止めた回は記録が無いので、そう名乗って起票する (#1295 と同じ形)。
 #
@@ -78,6 +78,9 @@ BODY
   case "$RESULT" in
     cancelled)
       printf '結論: `cancelled` — **job の timeout (`host-scheduled.yml` の `timeout-minutes`) か、人の cancel で切れた。** TSan は検査を数倍遅くするので、期限を持つ検査 (待つ側が期限を持つ形) が先に越えることもある。どこまで走ったかは下の「検査の出力」の末尾で読む\n\n'
+      ;;
+    abandoned)
+      printf '結論: `abandoned` — **GitHub ホストの macOS の実行機が割り当てられず、検査は 1 つも走らなかった** (#4352)。変更の誤りではない。記録も出力も無い\n\n'
       ;;
     *)
       printf '結論: `%s`\n\n' "${RESULT:-不明}"

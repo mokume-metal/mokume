@@ -201,14 +201,16 @@ jobs:
   # 追記する)。どちらの job が赤でも、同じ固定タイトルの 1 本の Issue に載る (#3342)。
   # **issues: write を持つのはこのジョブだけ**で、検査のコードを走らせる job には
   # 持たせない (render.yml の scheduled-report と同じ分け方・ADR-0019 決定 7)。落ちた
-  # (failure) 回に加え、切れた (cancelled) 回も起票する (#2084 と同じ理由)。`!=` で書かない:
-  # skipped で起票する。always() を外さない: 暗黙の success() が足され、赤の回に skipped になる
+  # (failure) 回に加え、切れた (cancelled) 回 (#2084 と同じ理由) と、枠が取れず始まらなかった
+  # (abandoned) 回も起票する。拾う値でなく拾わない値を並べる: 並べ漏れた値の回が黙って抜ける
+  # (#4352)。skipped を並びから外さない: 版を出さない run で起票する。always() を外さない: 暗黙の
+  # success() が足され、赤の回に skipped になる
   release-check-report:
     needs: [release-check, geometry-exploration]
     if: >-
       always()
-      && (needs.release-check.result == 'failure' || needs.release-check.result == 'cancelled'
-      || needs.geometry-exploration.result == 'failure' || needs.geometry-exploration.result == 'cancelled')
+      && (!contains(fromJSON('["success", "skipped"]'), needs.release-check.result)
+      || !contains(fromJSON('["success", "skipped"]'), needs.geometry-exploration.result))
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout

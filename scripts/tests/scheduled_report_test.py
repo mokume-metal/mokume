@@ -256,6 +256,17 @@ class ReportScheduledRenderTest(unittest.TestCase):
         debug = body[body.index("### debug") : body.index("### release")]
         self.assertIn("`success`", debug)
 
+    def test_始まらなかった_job_は_走らなかったと名乗る(self):
+        # 実行機が割り当てられなかった回の needs は abandoned になる (#4352)
+        r = self.report(debug=GREEN, release=None, results=("success", "abandoned"), logs=(True, False))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("issue create", self.gh_log())
+        body = self.body.read_text()
+        release = body[body.index("### release") : body.index("## 対処")]
+        self.assertIn("`abandoned`", release)
+        self.assertIn("1 つも走らなかった", release)
+        self.assertNotIn("人の cancel", release)
+
     def test_切れた_job_に_test_log_も無ければ_途中で切れたと決めつけない(self):
         # 始まる前に切れた job (門番で待っている間の cancel・concurrency の置き換え) と、
         # debug が ci-check の build 段で切れた回 (build 段は test-log に写さない) の姿。
@@ -350,7 +361,7 @@ class DriftSectionTest(ReportScheduledRenderTest):
     """比べる job (`scheduled-drift`) の結論の扱い (#2706)。"""
 
     def test_落ちた回と切れた回は_debug_と_release_が緑でも節を足して起票する(self):
-        for result in ("failure", "cancelled"):
+        for result in ("failure", "cancelled", "abandoned"):
             with self.subTest(result=result):
                 self.log.write_text("")
                 proc = self.report(debug=GREEN, release=GREEN, results=("success", "success"), drift=result)

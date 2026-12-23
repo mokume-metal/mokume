@@ -18,7 +18,8 @@ release でだけ出る赤は merge の前には止めない (merge queue から
   3. タグは release-check と geometry-exploration が検査した SHA に打ち、版にする HEAD と
      食い違えば打たない
   4. `issues: write` を持つのは起票のジョブ (release-check-report) だけで、どちらかの job が
-     落ちた (`failure`) か切れた (`cancelled`) ときだけ走る。`if:` は状態の関数を持つ —
+     緑でも skipped でもないときだけ走る (枠が取れない回は `abandoned` で、`failure` と `cancelled`
+     だけを拾う形は黙って抜けた・#4352)。`if:` は状態の関数を持つ —
      無ければ暗黙の success() で、赤の回に skipped になる
   5. 版を出す run は release ジョブの concurrency で 1 本ずつ並ぶ (#2666)。日次と release:now が
      重なっても、待った側が先の版のタグを見てから版を決める (checkout と next-version が
@@ -160,14 +161,13 @@ class ReleaseWorkflowTest(unittest.TestCase):
         holders = {name for name, body in self.jobs.items() if re.search(r"issues:\s*write", body)}
         self.assertEqual(holders, {"release-check-report"})
 
-    def test_起票は落ちたか切れた回だけ走る(self):
+    def test_起票は緑でも_skipped_でもない回だけ走る(self):
         report = self.jobs["release-check-report"]
         self.assertEqual(workflow.needs(report), {"release-check", "geometry-exploration"})
         cond = workflow.condition(report)
         self.assertTrue(cond.startswith("always()"), cond)
         for job in ("release-check", "geometry-exploration"):
-            self.assertIn(f"needs.{job}.result == 'failure'", cond)
-            self.assertIn(f"needs.{job}.result == 'cancelled'", cond)
+            self.assertIn(f"!contains(fromJSON('[\"success\", \"skipped\"]'), needs.{job}.result)", cond)
         self.assertIn("scripts/report-release-check.sh", report)
 
 
