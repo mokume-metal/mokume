@@ -145,6 +145,18 @@ class ReportTSanTest(unittest.TestCase):
         self.assertIn("記録が無い", body)
         self.assertIn("test-log が無い", body)
 
+    def test_枠が取れず始まらなかった回は_走らなかったと名乗る(self):
+        # needs の結末は abandoned になる (#4352)
+        r = self.report(content=None, result="abandoned", test_log=None)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("issue create", self.gh_log())
+        body = self.body.read_text()
+        self.assertIn("結論: `abandoned`", body)
+        self.assertIn("1 つも走らなかった", body)
+        self.assertNotIn("検査そのものが落ちたか", body)
+        self.assertIn("直すものは無い", body)
+        self.assertNotIn("人の cancel", body)
+
     def test_切れた回は_timeout_と人の_cancel_を名乗る(self):
         self.report(content=None, result="cancelled")
         body = self.body.read_text()

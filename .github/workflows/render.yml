@@ -611,17 +611,17 @@ jobs:
   # 緑で終わらなかった回を起票する。落ちた (failure) 回に加え、切れた (cancelled) 回も
   # 起票する — 30 分の timeout で切れた job は cancelled で終わり、failure だけを見ると
   # 何も起票されずに黙って抜けた (#2084)。切れる経路 (timeout・人の cancel・concurrency の
-  # 置き換え) は見分けず、本文がそのどれかと名乗る (ADR-0019 決定 7)。`!=` で書かない:
-  # skipped で起票する。always() を外さない: 暗黙の success() が足され、needs が赤の回に
-  # この job が skipped になる
+  # 置き換え) は見分けず、本文がそのどれかと名乗る (ADR-0019 決定 7)。実行機が
+  # 割り当てられず始まらなかった (abandoned) 回も同じで、拾う値でなく拾わない値を並べる: 並べ漏れた
+  # 値の回が黙って抜ける (#4352)。skipped を並びから外さない: 走らせない回に起票する。always() を
+  # 外さない: 暗黙の success() が足され、needs が赤の回にこの job が skipped になる
   scheduled-report:
     needs: [scheduled-debug, scheduled-release, scheduled-drift]
     if: >-
       always()
-      && (needs.scheduled-debug.result == 'failure' || needs.scheduled-release.result == 'failure'
-          || needs.scheduled-drift.result == 'failure'
-          || needs.scheduled-debug.result == 'cancelled' || needs.scheduled-release.result == 'cancelled'
-          || needs.scheduled-drift.result == 'cancelled'
+      && (!contains(fromJSON('["success", "skipped"]'), needs.scheduled-debug.result)
+          || !contains(fromJSON('["success", "skipped"]'), needs.scheduled-release.result)
+          || !contains(fromJSON('["success", "skipped"]'), needs.scheduled-drift.result)
           || fromJSON(needs.scheduled-drift.outputs.drift-count || '0') > 0)
     runs-on: ubuntu-latest
     permissions:
@@ -650,16 +650,15 @@ jobs:
       # 「記録が無い」と名乗って起票する。記録が無い理由 (落ちた・切れた) は job の結論で
       # 変わるので、結論も渡す
       #
-      # 専用機の定期の検査の赤 (debug・release・例の絵の比較の failure / cancelled) だけを発信する。
+      # 専用機の定期の検査の赤 (debug・release・例の絵の比較の、緑でも skipped でもない回) だけを発信する。
       # 例の絵の変化だけで走った回に、緑の検査を「落ちている」と起票しない。比べる job が落ちた・
       # 切れた回 (起点を引けない・取り寄せられない・build で落ちた・30 分で切れた) もここで起票する
       # (起点は success の回から引くので、起票しなければ区間が伸びるだけで誰にも届かない)
       - name: 赤を発信する
         if: >-
-          needs.scheduled-debug.result == 'failure' || needs.scheduled-release.result == 'failure'
-          || needs.scheduled-drift.result == 'failure'
-          || needs.scheduled-debug.result == 'cancelled' || needs.scheduled-release.result == 'cancelled'
-          || needs.scheduled-drift.result == 'cancelled'
+          !contains(fromJSON('["success", "skipped"]'), needs.scheduled-debug.result)
+          || !contains(fromJSON('["success", "skipped"]'), needs.scheduled-release.result)
+          || !contains(fromJSON('["success", "skipped"]'), needs.scheduled-drift.result)
         env:
           GH_TOKEN: ${{ github.token }}
           DEBUG_RESULT: ${{ needs.scheduled-debug.result }}

@@ -7,7 +7,7 @@
 #   report-scheduled-render.sh <debug の結論> <debug の記録> <debug の test-log> \
 #                              <release の結論> <release の記録> <release の test-log>
 #
-# 結論は専用機の job の `needs.<job>.result` (success / failure / cancelled / skipped)。
+# 結論は専用機の job の `needs.<job>.result` (success / failure / cancelled / abandoned / skipped)。
 # 記録は xunit XML、test-log は検査の端末出力で、どれも artifact から落とした先のパスである。
 # 記録と test-log は**無くてもよい** — ビルドで落ちた回は記録が無いので、そう名乗って
 # 起票する (黙ると赤が誰にも届かない・#1295 と同じ形)。
@@ -24,6 +24,7 @@
 #     見分けない (ADR-0019 決定 7)。記録が無くても test-log があれば、ビルドか検査が走って
 #     いる途中で切れたと言える (末尾にどこまで走ったかがある)。test-log も無ければ、始まる前か
 #     test-log を書き始める前 (debug の ci-check の build 段は test-log に写さない) に切れた
+#   始まらなかった (abandoned) — 実行機が割り当てられず、step が 1 つも走らなかった (#4352)
 #
 # 台帳の絵の artifact は、定期の run では scheduled-debug-ledger-shots で、debug が落ちた回に
 # だけ上がる (render.yml)。render / render-pr の ledger-shots とは名前が違う。
@@ -51,7 +52,7 @@ REPO="$(this_repo)"
 # AGENTS.md の「迷ったら Bug > Design > Docs > Task」に従う
 readonly TITLE="fix(render): 専用機の定期の検査が落ちている"
 
-# 7 つ目 (任意) は例の絵の前後の比較 (scheduled-drift・#2706) の結論。failure / cancelled のときだけ
+# 7 つ目 (任意) は例の絵の前後の比較 (scheduled-drift・#2706) の結論。failure / cancelled / abandoned のときだけ
 # 節を足す。比べる job が落ちた・切れた回は区間が伸びるだけで、起票しなければ誰にも届かない
 [ $# -eq 6 ] || [ $# -eq 7 ] || {
   echo "使い方: report-scheduled-render.sh <debug の結論> <debug の記録> <debug の test-log> <release の結論> <release の記録> <release の test-log> [<例の絵の比較の結論>]" >&2
@@ -94,6 +95,9 @@ job_section() { # $1=見出し $2=結論 $3=記録 $4=test-log $5=台帳の絵�
         *) python3 "$here/read-test-record.py" --failure-messages "$3" ${5:+"$5"} ;;
       esac
       ;;
+    abandoned)
+      printf '結論: `abandoned` — **実行機が割り当てられず、検査は 1 つも走らなかった** (#4352)。変更の誤りではない。記録も出力も無い\n\n'
+      ;;
     *)
       printf '結論: `%s`\n\n' "${2:-不明}"
       python3 "$here/read-test-record.py" --failure-messages "$3" ${5:+"$5"}
@@ -128,7 +132,7 @@ log_tail() { # $1=見出し $2=test-log
 adr_url="${GITHUB_SERVER_URL:-https://github.com}/$REPO/blob/main/docs/decisions/0019-drawing-verification.md"
 
 {
-  printf '専用機の定期の検査 (`.github/workflows/render.yml` の schedule・[ADR-0019](%s) 決定 7 の段階 D) が緑で終わらなかった (落ちたか、切れた)。\n\n' "$adr_url"
+  printf '専用機の定期の検査 (`.github/workflows/render.yml` の schedule・[ADR-0019](%s) 決定 7 の段階 D) が緑で終わらなかった (落ちた・切れた・始まらなかったのどれか)。\n\n' "$adr_url"
   cat <<'BODY'
 この検査が見ているのは、**どの PR の前提でもない、main の最新の木**である。GPU を要する検査は GitHub ホストでは飛ぶので、落ちるのは手元か専用機でだけ見える赤で、放っておくと誰にも読まれない (#1086 は 9 日間、そのまま main に残った)。
 
@@ -144,13 +148,15 @@ BODY
   job_section "release" "$RELEASE_RESULT" "$RELEASE_RECORD" "$RELEASE_LOG" ""
   # 例の絵の前後の比較は xunit の記録を持たない。理由は run の要約と記録 (scheduled-drift.sh) にある
   case "$DRIFT_RESULT" in
-    failure | cancelled)
+    failure | cancelled | abandoned)
       printf '### 例の絵の前後の比較 (`scheduled-drift`・#2706)\n\n'
-      printf '結論: `%s` — 前回までに比べ終えた main の SHA から今の main までの区間で、例の絵の画素のずれを描き比べる job (`scripts/scheduled-drift.sh`) が、比べ終えずに終わった。**この回の区間は閉じていない。次の回の区間が今回の分まで伸びる** (起点は success で終わった回から引く・`scripts/drift-base.sh`)。run の画面の `scheduled-drift` の要約に理由が出る: 起点を API から読めなかった・起点を前の job から受け取れなかった・起点の commit を取り寄せられなかった (取得の失敗)・描画のパスの一覧を読めなかった (`scripts/drawing-paths.txt`・#4249)・build か描画で落ちた・30 分で切れた (`cancelled`)。\n\n' "$DRIFT_RESULT"
+      printf '結論: `%s` — 前回までに比べ終えた main の SHA から今の main までの区間で、例の絵の画素のずれを描き比べる job (`scripts/scheduled-drift.sh`) が、比べ終えずに終わった。**この回の区間は閉じていない。次の回の区間が今回の分まで伸びる** (起点は success で終わった回から引く・`scripts/drift-base.sh`)。run の画面の `scheduled-drift` の要約に理由が出る: 起点を API から読めなかった・起点を前の job から受け取れなかった・起点の commit を取り寄せられなかった (取得の失敗)・描画のパスの一覧を読めなかった (`scripts/drawing-paths.txt`・#4249)・build か描画で落ちた・30 分で切れた (`cancelled`)・実行機が割り当てられず始まらなかった (`abandoned`)。\n\n' "$DRIFT_RESULT"
       ;;
   esac
   cat <<'BODY'
 ## 対処
+
+**赤の結論が `abandoned` だけなら検査は走っておらず、直す検査は無い。** 専用機の runner が動いているかを見て、次の定期の回が緑になれば閉じる。ほかは次のとおり:
 
 1. 上の debug・release の節から、**どちらの実行が・どう終わったか** (落ちた検査・切れた) を読む。記録が無いときの読み方は、その節が結論ごとに添えている
 2. 手元で再現する (どちらも GPU が要る):

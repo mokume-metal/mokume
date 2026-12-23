@@ -498,6 +498,35 @@ class StallWatchTest(unittest.TestCase):
         self.assertNotIn("actions/jobs/906", self.gh_log())
         self.assertNotEqual(self.classify(14, proc)[0], "bad-title", proc.stdout)
 
+    def add_cancelled_ci_check(self, steps, *, minutes=30, auto=True, later=None):
+        checks = [check("ci-check", "CANCELLED", ago(minutes), run=77, job=88), check("ci-gate", "FAILURE", ago(minutes), run=77)]
+        self.add_pr(5, auto=auto, state="BLOCKED", checks=checks + (later or []))
+        if steps is not None:
+            self.write("job.88.json", {"steps": steps})
+
+    def test_始まらずに終わった_ci_check_は_打ち直す_run_を名乗る(self):
+        # 枠が取れなかった回は ci-gate が赤になり、直すコミットも来ないので黙って止まる (#4352)
+        self.add_cancelled_ci_check([])
+        proc = self.watch()
+        self.assertEqual(self.classify(5, proc), ("ci-not-started", "name"), proc.stdout)
+        self.assertIn("gh run rerun 77 --failed", proc.stdout)
+        self.assertEqual(proc.returncode, 0)
+
+    def test_始まらずに終わった_ci_check_も猶予を超えたら_1_で終える(self):
+        self.add_cancelled_ci_check([], minutes=90)
+        self.assertEqual(self.watch().returncode, 1)
+
+    def test_途中で切れた_ci_check_と打ち直した後の_ci_check_は名乗らない(self):
+        self.add_cancelled_ci_check([{"name": "Set up job", "conclusion": "success"}])
+        self.assertNotIn("ci-not-started", self.watch().stdout)
+        self.add_cancelled_ci_check([], later=[check("ci-check", "SUCCESS", run=78, job=89)])
+        self.assertNotIn("ci-not-started", self.watch().stdout)
+
+    def test_cancelled_の_ci_check_の_step_を読めなければ読めなかったと名乗る(self):
+        self.add_cancelled_ci_check([])
+        proc = self.watch(JOB_FAILS="1")
+        self.assertEqual(self.classify(5, proc), ("unreadable", "name"), proc.stdout)
+
     def test_判定は何も打たない(self):
         self.add_pr(11, auto=False, state="CLEAN", checks=[check("ci-gate", "SUCCESS")], events=[removed("failed_checks", 10)])
         self.watch()

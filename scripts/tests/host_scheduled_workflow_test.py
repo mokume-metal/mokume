@@ -10,8 +10,8 @@
   2. tsan は macos-26 (ADR-0009 の下限) で `make test-tsan` を走らせ、timeout-minutes を持つ
      (既定の 360 分で止まるとホストの macOS の枠を塞ぐ)。continue-on-error を持たない
      (赤が success に化けると起票が走らない)
-  3. `issues: write` を持つのは起票の job (tsan-report) だけで、tsan が落ちた (`failure`) か
-     切れた (`cancelled`) ときだけ走る。`if:` は always() を持つ — 無ければ暗黙の success() で、
+  3. `issues: write` を持つのは起票の job (tsan-report) だけで、tsan が緑でも skipped でも
+     ないときだけ走る (枠が取れない回は `abandoned`・#4352)。`if:` は always() を持つ — 無ければ暗黙の success() で、
      赤の回に skipped になる
   4. 起票の job は、artifact の名前と記録の綴りを tsan / Makefile と揃えて読む
   5. exit test (`#expect(processExitsWith:)`) を持つ検査は、どれも Makefile の TSAN_SKIP に
@@ -101,14 +101,12 @@ class HostScheduledWorkflowTest(unittest.TestCase):
         holders = {name for name, body in self.jobs.items() if re.search(r"issues:\s*write", body)}
         self.assertEqual(holders, {"tsan-report", "mutation-report"})
 
-    def test_起票は落ちたか切れた回だけ走る(self):
+    def test_起票は緑でも_skipped_でもない回だけ走る(self):
         report = self.jobs["tsan-report"]
         self.assertEqual(workflow.needs(report), {"tsan"})
         cond = workflow.condition(report)
         self.assertIn("always()", cond)
-        self.assertIn("needs.tsan.result == 'failure'", cond)
-        self.assertIn("needs.tsan.result == 'cancelled'", cond)
-        self.assertNotIn("!=", cond)
+        self.assertIn("!contains(fromJSON('[\"success\", \"skipped\"]'), needs.tsan.result)", cond)
 
     def test_起票は_tsan_が上げた記録の綴りで読む(self):
         tsan, report = self.jobs["tsan"], self.jobs["tsan-report"]

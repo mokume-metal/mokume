@@ -68,7 +68,7 @@ PR 本文が揃い `ci-gate`・`pr-gate` が成功したら、指示を待たず
 - **後からコミットを足す予定の PR は、足し終えるまで auto-merge を掛けない** (必須チェックの成功で queue に入る)。掛けたなら成功する前に `gh pr merge --disable-auto` で外す
 - check が 1 本も付かないのは main との衝突で、手元で解いて push する。他の止まり方は `bash scripts/stall-watch.sh` が判別して対処を示す (対象から外すなら Draft に)
 - `BEHIND` でも "Update branch" は押さない (auto-merge が外れるだけ)
-- queue から外れ auto-merge も外れた PR は、自身の必須チェックが成功していて、原因が環境 (専用機の前検査の失敗・時間切れ・他 PR の merge 後に解いた衝突) と run から読めたら、聞かずに掛け直してよい。PR 側の失敗なら直して push する
+- queue から外れ auto-merge も外れた PR は、自身の必須チェックが成功していて、原因が環境 (専用機の前検査の失敗・ホストの枠が取れず走らなかった `abandoned`・時間切れ・他 PR の merge 後に解いた衝突) と run から読めたら、聞かずに掛け直してよい。PR 側の失敗なら直して push する
 
 ## 発言
 

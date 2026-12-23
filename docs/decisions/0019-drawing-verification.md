@@ -180,7 +180,7 @@ CPUだけで判定する図形の全探索のうち、#3338で列挙した座標
 
 **混雑への歯止め**: 専用機は 1 台で、必須の `render` (queue の期限は 95 分・下の「queue の期限を 60 分から約 95 分へ延ばす」) と定期の run が取り合う。そこで 1 本の長いジョブにせず、debug と release の 2 ジョブに分け、release は debug の終了後に、下の門番を通してから queue へ入れる。各ジョブは `timeout-minutes: 30`。初回の run で所要と、直後の `render` の runner 待ちを測り、悪化していれば #1983 に戻って頻度か範囲を選び直す。
 
-**赤を誰が読むか**: GitHub ホストの後続ジョブが `scripts/report-check-failure.sh` で起票する。**赤に数えるのは、専用機の job が落ちた (`failure`) 回と切れた (`cancelled`) 回である** — `timeout-minutes` で切れた job は cancelled で終わり、Actions に灰色で出るだけなので、落ちた回よりさらに見えない。切れる経路 (timeout・人の cancel・run をまたぐ重なりでの concurrency の置き換え) は見分けず、起票の本文がそのどれかと名乗る (代償: 人が定期の run を止めると 1 本立つが、止めた人はそれを知っているので閉じれば済む・下の「切れた (cancelled) 回も赤に数えて起票する」)。却下した案: `stall-watch` が名乗る (赤は Actions に出るだけで、#1086 も publication の赤 (#1295) も「Actions の赤を誰も見ない」形で起きた。夜間の赤は「止まって見える」状態を作らないので、`stall-watch` が読まれる機会も無い) / GitHub の通知メールに任せる (宛先が cron を最後に触った人で決まり、エージェントに届かない)。
+**赤を誰が読むか**: GitHub ホストの後続ジョブが `scripts/report-check-failure.sh` で起票する。**赤に数えるのは、専用機の job が緑 (`success`) でも `skipped` でもない回である** — 落ちた (`failure`) 回、切れた (`cancelled`) 回、実行機が割り当てられず始まらなかった (`abandoned`) 回がある。赤にする値を並べず通す値を並べるのは、並べ漏れた値の回が黙って抜けるためである ([#4352](https://github.com/mokume-metal/mokume/issues/4352))。`timeout-minutes` で切れた job は cancelled で終わり、Actions に灰色で出るだけなので、落ちた回よりさらに見えない。切れる経路 (timeout・人の cancel・run をまたぐ重なりでの concurrency の置き換え) は見分けず、起票の本文がそのどれかと名乗る (代償: 人が定期の run を止めると 1 本立つが、止めた人はそれを知っているので閉じれば済む・下の「切れた (cancelled) 回も赤に数えて起票する」)。却下した案: `stall-watch` が名乗る (赤は Actions に出るだけで、#1086 も publication の赤 (#1295) も「Actions の赤を誰も見ない」形で起きた。夜間の赤は「止まって見える」状態を作らないので、`stall-watch` が読まれる機会も無い) / GitHub の通知メールに任せる (宛先が cron を最後に触った人で決まり、エージェントに届かない)。
 
 **却下した頻度と範囲**: 週に 1 度は #1086 の 9 日間に近い放置を許す。main が動いた日だけ走らせるのは、今の main がほぼ毎日動くので判定の部品を足す理由が弱い。release を台帳ごと全部走らせるのは #1736 が決着するまで毎晩赤になる (決着した後に、台帳ごとへ戻した)。先に #1736 を切り分けるのは、いつ決着するか見えず、それまで #1086 の類が無防備のまま残る。当初の案は「毎日 1 回 (05:13 JST)・release だけ」で、「専用機は専用なので夜間に限らず広く使ってよい」という判断で、頻度と debug を含む範囲に広げた。
 
@@ -231,7 +231,7 @@ CPUだけで判定する図形の全探索のうち、#3338で列挙した座標
 
 #### release の赤は merge の前ではなく、版を出す前と定期で止める
 
-**ホストの release の検査 (`make test-release`・GPU なし・下限 OS の `macos-26`) は merge queue の必須にせず、`release.yml` の `release-check` で、版にする SHA そのものを検査して、緑のときだけタグを打つ（debug の図形の全探索は並走する別 job `geometry-exploration` が同じ SHA を検査し、**どちらも**緑のときだけタグを打つ・#3342）** ([#2662](https://github.com/mokume-metal/mokume/issues/2662))。出すものが無い日も走るので、ホストの日次の検査を兼ねる。落ちた・切れた回は、`release-check-report` が `scripts/report-check-failure.sh` で起票する (開いていれば追記する)。権限の分け方は上の D と同じで、検査を走らせるジョブは `issues: write` を持たない。GPU を要する release は、これまでどおり専用機の定期 (`scheduled-release`) が見て、版の関門にはしない。GPU の停止という環境の故障で版が止まり、6 時間おきの SHA も版の SHA と一致しないためである。
+**ホストの release の検査 (`make test-release`・GPU なし・下限 OS の `macos-26`) は merge queue の必須にせず、`release.yml` の `release-check` で、版にする SHA そのものを検査して、緑のときだけタグを打つ（debug の図形の全探索は並走する別 job `geometry-exploration` が同じ SHA を検査し、**どちらも**緑のときだけタグを打つ・#3342）** ([#2662](https://github.com/mokume-metal/mokume/issues/2662))。出すものが無い日も走るので、ホストの日次の検査を兼ねる。落ちた・切れた・始まらなかった回は、`release-check-report` が `scripts/report-check-failure.sh` で起票する (開いていれば追記する)。権限の分け方は上の D と同じで、検査を走らせるジョブは `issues: write` を持たない。GPU を要する release は、これまでどおり専用機の定期 (`scheduled-release`) が見て、版の関門にはしない。GPU の停止という環境の故障で版が止まり、6 時間おきの SHA も版の SHA と一致しないためである。
 
 あわせて、**GPU の待ちが期限を越えた回は、報告が「環境で成り立たなかった」と先に名乗る** (`scripts/read-test-record.py --failure-messages`)。期限を越えるとプロセスの関所が閉じ、以後の GPU の検査はすべて `gpuNotResponding` で落ちる。2026-10-13 09:20Z の定期の release では 2,108 件がそうなり、要約の先頭 80 件が巻き込みで埋まって、引き金の期限切れも release 固有の赤も載らなかった。関所の分は件数と 1 例に畳み、本物の赤を先に並べ、その周期の保証が欠けていることを言う。
 

@@ -128,6 +128,18 @@ class ReportReleaseCheckTest(unittest.TestCase):
         self.assertIn("make test-geometry-exploration", body)
         self.assertIn("記録を読めない", body)
 
+    def test_枠が取れず始まらなかった回は_timeout_と名乗らず_走らなかったと名乗る(self):
+        # needs の結末は abandoned になる (#4352)。検査は 1 つも走っていないので、落ちたとも切れたとも言わない
+        r = self.report(content=None, result="abandoned", geometry="missing", geometry_result="abandoned")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("issue create", self.gh_log())
+        body = self.body.read_text()
+        for job in ("release-check", "geometry-exploration"):
+            self.assertIn(f"`{job}`: **`abandoned`** (赤)", body)
+        self.assertEqual(body.count("1 つも走らなかった"), 2, body)
+        self.assertIn("直すものは無い", body)
+        self.assertNotIn("人の cancel", body)
+
     def test_探索の_job_が落ちた回は結論を名乗る(self):
         r = self.report(result="success", geometry="missing", geometry_result="failure")
         self.assertEqual(r.returncode, 0, r.stderr)
