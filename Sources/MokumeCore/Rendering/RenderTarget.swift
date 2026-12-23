@@ -370,6 +370,8 @@ import MokumeDiagnostics
     public init(gpu: RenderDevice, width: Int, height: Int) throws(RenderFailure) {
         // descriptor を組む前に、寸法の関所を通す (負の寸法は descriptor へ写せない)
         try RenderDevice.checkTextureSize(width: width, height: height)
+        // シェーダを組まない健康診断でも、選んだ版を名乗らせる
+        _ = HangVariant.current
         self.gpu = gpu
         self.width = width
         self.height = height
@@ -430,6 +432,7 @@ import MokumeDiagnostics
         let count = ShapePipeline.multisampleCount
         if multisample == nil {
             func memoryless(_ format: MTLPixelFormat, _ label: String) throws(RenderFailure) -> any MTLTexture {
+                if HangVariant.current == .s1 { return try makeMultisampleSurface(format, label: label) }
                 let descriptor = MTLTextureDescriptor.texture2DDescriptor(
                     pixelFormat: format, width: width, height: height, mipmapped: false)
                 descriptor.textureType = .type2DMultisample

@@ -344,6 +344,6 @@ final class ShaderLibraries {
         else {
             throw .shaderSourceMissing(name: "\(name).metal")
         }
-        return source
+        return HangVariant.edit(source, of: name)
     }
 }

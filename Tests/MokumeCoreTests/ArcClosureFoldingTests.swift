@@ -24,6 +24,9 @@ import simd
 struct ArcClosureFoldingTests {
     private static let size = 128
     private static let plain = "float4 paint(Fragment in, Values values) { return in.color; }"
+    /// 切り分けの U1 (#2427)。10,000 個の検査だけが使い、画素は比べない。
+    private static let readsUV =
+        "float4 paint(Fragment in, Values values) { return in.color * float4(in.uv, 0.5, 1.0); }"
 
     private static func makeCanvas(density: Float) throws -> Canvas {
         let gpu = try RenderDevice()
@@ -68,7 +71,7 @@ struct ArcClosureFoldingTests {
     func rotatedArcsFoldIntoOneTemplate() throws {
         for (name, mode) in Self.closures {
             let canvas = try Self.makeCanvas(density: 0.5)
-            let shader = try canvas.makeShader(Self.plain)
+            let shader = try canvas.makeShader(HangVariant.current == .u1 ? Self.readsUV : Self.plain)
             let count = 10_000
             try canvas.draw {
                 canvas.background(0)
@@ -87,6 +90,7 @@ struct ArcClosureFoldingTests {
                 // 周を組んだのは、畳む相手を待って置いた 1 つ目と雛形だけ
                 #expect(canvas.outlinesAssembledThisFrame < 10, "\(name): 周を組んだ数 \(canvas.outlinesAssembledThisFrame)")
             }
+            if HangVariant.current == .s2 { try canvas.gpu.settle() }
         }
     }
 
