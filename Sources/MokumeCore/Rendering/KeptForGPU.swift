@@ -21,5 +21,11 @@
         self.gpu = gpu
     }
 
-    isolated deinit { gpu.holdUntilSubmittedWorkFinishes([object as AnyObject]) }
+    isolated deinit {
+        let skips = HangVariant.current == .off
+        HangProbe.release(unfinished: gpu.hangAwaitsSubmittedWork, skipped: skips)
+        // 切り分け (#4349) の OFF は、ここの預けだけを飛ばす
+        if skips { return }
+        gpu.holdUntilSubmittedWorkFinishes([object as AnyObject])
+    }
 }

@@ -5498,6 +5498,9 @@ public final class Canvas {
             //
             // **この投入が中身を書き換える面を名乗る** (#1932)。何も描かず書き戻さない描き切り
             // (`loadPixels()`・`get()` の読み戻しだけ) は面を書き換えないので名乗らない
+            HangProbe.canvas(
+                "\(pixelWidth)x\(pixelHeight) samples=\(multisampled ? ShapePipeline.multisampleCount : 1) "
+                    + "batches=\(batches.count) upscaled=\(upscaled)")
             let submission = gpu.commit(
                 commands,
                 retaining: [
@@ -5882,6 +5885,7 @@ public final class Canvas {
         // この呼び出しの頭で空にする (``EncodedStateMemory``)
         var memory = EncodedStateMemory()
         func use(_ state: any MTLRenderPipelineState) {
+            HangProbe.use(state)
             if memory.changes(pipeline: ObjectIdentifier(state)) { encoder.setRenderPipelineState(state) }
         }
         // **特化した組は、前の列と同じ鍵なら辞書を引かない** (#1795・#2366)。引く先は組み済みの控えで、
@@ -6160,6 +6164,7 @@ public final class Canvas {
                     primitiveType: .triangle,
                     vertexStart: 0, vertexCount: Self.formQuadVertexCount,
                     instanceCount: batch.instanceCount)
+                HangProbe.draw(vertices: Self.formQuadVertexCount, instances: batch.instanceCount)
                 draws += 1
             } else if batch.drawsBackThenFront {
                 draws += encodeBackThenFront(
@@ -6435,6 +6440,7 @@ public final class Canvas {
         }
         guard run.isIndexed else {
             let range = section ?? run.start..<(run.start + run.count)
+            HangProbe.draw(vertices: range.count, instances: instances.count)
             encoder.drawPrimitives(
                 primitiveType: .triangle,
                 vertexStart: range.lowerBound, vertexCount: range.count, instanceCount: instances.count,
@@ -6442,6 +6448,7 @@ public final class Canvas {
             return
         }
         let range = section ?? run.indexStart..<(run.indexStart + run.indexCount)
+        HangProbe.draw(vertices: range.count, instances: instances.count)
         let stride = MemoryLayout<UInt32>.stride
         encoder.drawIndexedPrimitives(
             primitiveType: .triangle, indexCount: range.count, indexType: .uint32,
