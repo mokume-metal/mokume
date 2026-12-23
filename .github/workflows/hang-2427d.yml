@@ -1,0 +1,118 @@
+# SPDX-FileCopyrightText: 2026 mokume-metal
+# SPDX-License-Identifier: MIT
+#
+# 使い捨ての 4 つ目の切り分け (#2427)。merge しない (Draft のまま 1 回走らせて閉じる)。
+# **GPU をハングさせうる。** 条件・止め方・判定は scripts/hang-2427d.py の冒頭。
+name: hang-2427d
+
+on:
+  pull_request:
+    types: [opened]
+    paths: [.github/workflows/hang-2427d.yml]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # merge queue の render に順番を譲ってから積む
+  turn:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read # checkout
+      actions: read # merge queue の render の run を読む
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RENDER_TURN_SLOTS: ${{ vars.RENDER_TURN_SLOTS }}
+        run: bash scripts/render-turn.sh wait
+
+  hang:
+    needs: turn
+    runs-on: [self-hosted, mokume-render]
+    timeout-minutes: 30
+    env:
+      MOKUME_GPU_SLOT_WAIT: "120"
+      # 1 にすると、版を全部終えた後に手を入れない形をもう一度走らせる (ハングが 1 回増えうる)
+      HANG_AGAIN: "0"
+    steps:
+      - run: echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+      # PR の merge commit でなく、この枝の先頭 (1a83f2e2 に版の切り替えと道具を足しただけ) を取る
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: bash scripts/runner-preflight.sh
+      # 枠を取る前に、検査と同じ debug で組む。出力はパスを伏せて末尾だけ出す
+      - name: 1a83f2e2 を組む
+        timeout-minutes: 7
+        run: |
+          rm -rf .build/hang && mkdir -p .build/hang
+          { sysctl -n machdep.cpu.brand_string; sw_vers; git log -1 --format=%H; } | tee .build/hang/machine.txt
+          swift build --build-tests 2>&1 | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g" | tail -15
+      # GPU の枠を全部取り、ほかの GPU の検査と重ねない。握るのは走らせる間だけ。並列の幅は包みが 1 にする
+      - name: 1a83f2e2 と P1・P2・P3
+        id: first
+        timeout-minutes: 14
+        run: |
+          code=0
+          python3 scripts/gpu-slot.py --exclusive -- python3 scripts/hang-2427d.py 1a83f2e2 . .build/hang 2>&1 \
+            | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g" || code=$?
+          if [ "$code" = 10 ]; then echo "hung=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$code" = 0 ]; then echo "hung=false" >> "$GITHUB_OUTPUT"; fi
+          exit "$code"
+      # ここから 3 段は、1a83f2e2 が 5 回とも知らせを出さなかったときだけ
+      - uses: actions/checkout@v7
+        if: steps.first.outputs.hung == 'false'
+        with:
+          ref: dd63cdfaed2dcab02cef7d567b5509d731f14343
+          path: past-tree
+          persist-credentials: false
+      # 組む間は枠を握らない
+      - name: dd63cdfa を組む
+        if: steps.first.outputs.hung == 'false'
+        timeout-minutes: 7
+        run: |
+          # 組んで走らせるのに 11 分ほど。job の期限 (30 分) までに終わる見込みが無ければ始めず、残りとして名乗る
+          if [ $(( $(date +%s) - JOB_BEGAN )) -gt $(( 14 * 60 )) ]; then
+            echo '{"condition": "dd63cdfa", "stopped": "job の残り時間が足りない"}' | tee -a .build/hang/results.jsonl
+            exit 1
+          fi
+          git -C past-tree apply --whitespace=nowarn "$GITHUB_WORKSPACE/scripts/hang-2427d-dd63cdfa.patch"
+          swift build --package-path past-tree --build-tests 2>&1 \
+            | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g" | tail -15
+      - name: dd63cdfa と Q1・Q2・Q3
+        if: steps.first.outputs.hung == 'false'
+        timeout-minutes: 14
+        run: |
+          code=0
+          python3 scripts/gpu-slot.py --exclusive -- python3 scripts/hang-2427d.py dd63cdfa past-tree .build/hang 2>&1 \
+            | sed "s#$GITHUB_WORKSPACE#<workspace>#g; s#$HOME#<home>#g" || code=$?
+          if [ "$code" = 10 ]; then exit 0; fi
+          exit "$code"
+      - name: 結果を要約へ書く
+        if: always()
+        run: |
+          {
+            echo '```'
+            cat .build/hang/machine.txt .build/hang/results.jsonl
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # 次の job を走らせられる状態か
+      - name: 終わった後の機械
+        if: always()
+        run: bash scripts/runner-preflight.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hang-2427d
+          path: .build/hang/
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14

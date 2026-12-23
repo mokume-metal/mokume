@@ -1,0 +1,151 @@
+SPDX-FileCopyrightText: 2026 mokume-metal
+SPDX-License-Identifier: MIT
+
+dd63cdfa へ当てる、版の切り替え (#2427)。使い捨て。merge しない。
+
+diff --git a/Sources/MokumeCore/Drawing/Canvas.swift b/Sources/MokumeCore/Drawing/Canvas.swift
+index 28425958..be563393 100644
+--- a/Sources/MokumeCore/Drawing/Canvas.swift
++++ b/Sources/MokumeCore/Drawing/Canvas.swift
+@@ -6576,7 +6576,7 @@ public final class Canvas {
+                 thinStrokeParams: batch.thinStrokeParams ?? SIMD4(repeating: 0),
+                 triangleStart: batch.triangleStart)
+             matrices.contents().advanced(by: matrixOffset)
+-                .copyMemory(from: &frame, byteCount: MemoryLayout<FlatFrame>.stride)
++                .copyMemory(from: &frame, byteCount: FlatFrame.uploadedByteCount)
+ 
+             // **基本図形の頂点も断片も、読むのは `FlatFrame` だけである** (`formVertexMain`・
+             // `mokume_formFragment*`)。ほかの欄は書かない — 読まない口は束ねもしない
+@@ -6623,7 +6623,7 @@ public final class Canvas {
+             thinFill: 0, fillUVFromBox: 0, fillBox: SIMD4(repeating: 0),
+             thinStroke: 0, thinStrokeParams: SIMD4(repeating: 0))
+         matrices.contents().advanced(by: batches.count * Self.valuesStride)
+-            .copyMemory(from: &clipLayerFrame, byteCount: MemoryLayout<FlatFrame>.stride)
++            .copyMemory(from: &clipLayerFrame, byteCount: FlatFrame.uploadedByteCount)
+ 
+         // 時刻と面の大きさは、フレームの中で変わらない。**大きさは出す画素**で、断片が
+         // 受け取る位置 (`position`) も出す画素へ換算して渡す (#1639)。割って出す 0…1 の
+@@ -7060,7 +7060,7 @@ public final class Canvas {
+         var value = FlatFrame(
+             projection: matrix, strokeStart: .max, strokeShift: .zero, unitsPerDrawnPixel: .one)
+         matrixBuffer.contents().copyMemory(
+-            from: &value, byteCount: MemoryLayout<FlatFrame>.stride)
++            from: &value, byteCount: FlatFrame.uploadedByteCount)
+ 
+         guard
+             let encoder = commands.makeRenderCommandEncoder(
+diff --git a/Sources/MokumeCore/Drawing/FlatFrame.swift b/Sources/MokumeCore/Drawing/FlatFrame.swift
+index 0381bc75..6dd04297 100644
+--- a/Sources/MokumeCore/Drawing/FlatFrame.swift
++++ b/Sources/MokumeCore/Drawing/FlatFrame.swift
+@@ -61,4 +61,9 @@ struct FlatFrame {
+ 
+     /// 頂点の番号から三角形が分からない列の ``triangleStart``。
+     static let indexedTriangles = UInt32.max
++
++    /// 置き場へ写すバイト数。Q3 は `triangleStart` の手前までを写し、`.metal` の側の構造体からも欄を外す。
++    static let uploadedByteCount =
++        HangVariant.current == .q3
++        ? MemoryLayout<FlatFrame>.offset(of: \.triangleStart)! : MemoryLayout<FlatFrame>.stride
+ }
+diff --git a/Sources/MokumeCore/Rendering/HangVariant.swift b/Sources/MokumeCore/Rendering/HangVariant.swift
+new file mode 100644
+index 00000000..623f0234
+--- /dev/null
++++ b/Sources/MokumeCore/Rendering/HangVariant.swift
+@@ -0,0 +1,70 @@
++// SPDX-FileCopyrightText: 2026 mokume-metal
++// SPDX-License-Identifier: MIT
++
++import Foundation
++
++/// 使い捨ての切り分けの版 (#2427)。環境変数 `HANG_VARIANT` で 1 つだけ選び、無ければ元の木と同じに振る舞う。
++///
++/// 選んだ版を標準エラーへ 1 行で名乗る。知らない名前は止める (綴りの誤りで元の木を走らせない)。
++nonisolated enum HangVariant: String {
++    /// 1 標本のパスに、奥行きと型板のテクスチャを戻す。
++    case p1 = "P1"
++    /// 引き継ぐテクスチャと絵の写しを、フレームの終わりに手放さない。
++    case p2 = "P2"
++    /// 三角形の経路のパイプラインを先に 1 標本で組み、4 標本の組は使う描き切りの中で組む。
++    case p3 = "P3"
++    /// 立体の頂点関数が、三角形の 3 頂点から読み取りの範囲を作る所を外す。
++    case q1 = "Q1"
++    /// `mokume_readPosition` を `1a83f2e2` の形へ戻す。
++    case q2 = "Q2"
++    /// `FlatFrame.triangleStart` を外す (読む所が無くなるので Q1 も含む)。
++    case q3 = "Q3"
++
++    static let current: HangVariant? = {
++        let name = ProcessInfo.processInfo.environment["HANG_VARIANT"] ?? ""
++        FileHandle.standardError.write(Data("mokume-hang: variant [\(name)]\n".utf8))
++        guard !name.isEmpty else { return nil }
++        guard let variant = HangVariant(rawValue: name) else { fatalError("unknown HANG_VARIANT \(name)") }
++        return variant
++    }()
++}
++
++extension HangVariant {
++    /// 組む前の原文に、選んだ版の手入れを当てる。元の文が決めた数だけ見つからなければ止める。
++    static func edit(_ source: String, of name: String) -> String {
++        guard let current else { return source }
++        var text = source
++        func replace(_ old: String, with new: String) {
++            let pieces = text.components(separatedBy: old)
++            guard pieces.count == 2 else { fatalError("HANG_VARIANT \(current.rawValue): \(pieces.count - 1) matches in \(name)") }
++            text = pieces.joined(separator: new)
++        }
++        if name == "Shapes", current == .q1 || current == .q3 {
++            replace(
++                """
++                    if (frame.triangleStart != UINT_MAX) {
++                        uint number = index & ~kSolidFlipsNormal;
++                        uint first = number - (number - frame.triangleStart) % 3u;
++                        out.readBounds = mokume_boundsOf(vertices[first].uv, vertices[first + 1u].uv, vertices[first + 2u].uv);
++                    }
++
++                """, with: "")
++        }
++        if name == "Common", current == .q2 {
++            replace(
++                """
++                    const bool wholePicture = in.readBounds.x > in.readBounds.z && in.uvBeyondUnit == 0.0;
++                    const float4 bounds = wholePicture ? float4(0.0, 0.0, 1.0, 1.0) : in.readBounds;
++                    return select(in.texelUV, in.uv, in.uv >= bounds.xy && in.uv <= bounds.zw);
++
++                """,
++                with: """
++                        return select(in.texelUV, in.uv, in.uv >= in.readBounds.xy && in.uv <= in.readBounds.zw);
++
++                    """)
++        }
++        if name == "Shapes" || name == "UnitShape", current == .q3 { replace("    uint triangleStart;\n", with: "") }
++        FileHandle.standardError.write(Data("mokume-hang: edited \(name) \(source.utf8.count) -> \(text.utf8.count)\n".utf8))
++        return text
++    }
++}
+diff --git a/Sources/MokumeCore/Rendering/RenderTarget.swift b/Sources/MokumeCore/Rendering/RenderTarget.swift
+index 9c1b85e5..6d216d5e 100644
+--- a/Sources/MokumeCore/Rendering/RenderTarget.swift
++++ b/Sources/MokumeCore/Rendering/RenderTarget.swift
+@@ -370,6 +370,8 @@ import MokumeDiagnostics
+     public init(gpu: RenderDevice, width: Int, height: Int) throws(RenderFailure) {
+         // descriptor を組む前に、寸法の関所を通す (負の寸法は descriptor へ写せない)
+         try RenderDevice.checkTextureSize(width: width, height: height)
++        // シェーダを組まない健康診断でも、選んだ版を名乗らせる
++        _ = HangVariant.current
+         self.gpu = gpu
+         self.width = width
+         self.height = height
+diff --git a/Sources/MokumeCore/Rendering/ShaderLibraries.swift b/Sources/MokumeCore/Rendering/ShaderLibraries.swift
+index c19d9705..80ce7a6b 100644
+--- a/Sources/MokumeCore/Rendering/ShaderLibraries.swift
++++ b/Sources/MokumeCore/Rendering/ShaderLibraries.swift
+@@ -344,6 +344,6 @@ final class ShaderLibraries {
+         else {
+             throw .shaderSourceMissing(name: "\(name).metal")
+         }
+-        return source
++        return HangVariant.edit(source, of: name)
+     }
+ }
