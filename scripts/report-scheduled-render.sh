@@ -132,7 +132,7 @@ log_tail() { # $1=見出し $2=test-log
 adr_url="${GITHUB_SERVER_URL:-https://github.com}/$REPO/blob/main/docs/decisions/0019-drawing-verification.md"
 
 {
-  printf '専用機の定期の検査 (`.github/workflows/render.yml` の schedule・[ADR-0019](%s) 決定 7 の段階 D) が緑で終わらなかった (落ちたか、切れた)。\n\n' "$adr_url"
+  printf '専用機の定期の検査 (`.github/workflows/render.yml` の schedule・[ADR-0019](%s) 決定 7 の段階 D) が緑で終わらなかった (落ちた・切れた・始まらなかったのどれか)。\n\n' "$adr_url"
   cat <<'BODY'
 この検査が見ているのは、**どの PR の前提でもない、main の最新の木**である。GPU を要する検査は GitHub ホストでは飛ぶので、落ちるのは手元か専用機でだけ見える赤で、放っておくと誰にも読まれない (#1086 は 9 日間、そのまま main に残った)。
 
@@ -155,6 +155,8 @@ BODY
   esac
   cat <<'BODY'
 ## 対処
+
+**赤の結論が `abandoned` だけなら検査は走っておらず、直す検査は無い。** 専用機の runner が動いているかを見て、次の定期の回が緑になれば閉じる。ほかは次のとおり:
 
 1. 上の debug・release の節から、**どちらの実行が・どう終わったか** (落ちた検査・切れた) を読む。記録が無いときの読み方は、その節が結論ごとに添えている
 2. 手元で再現する (どちらも GPU が要る):

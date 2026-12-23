@@ -265,6 +265,7 @@ class ReportScheduledRenderTest(unittest.TestCase):
         release = body[body.index("### release") : body.index("## 対処")]
         self.assertIn("`abandoned`", release)
         self.assertIn("1 つも走らなかった", release)
+        self.assertIn("直す検査は無い", body)
         self.assertNotIn("人の cancel", release)
 
     def test_切れた_job_に_test_log_も無ければ_途中で切れたと決めつけない(self):

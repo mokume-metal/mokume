@@ -153,6 +153,8 @@ class ReportTSanTest(unittest.TestCase):
         body = self.body.read_text()
         self.assertIn("結論: `abandoned`", body)
         self.assertIn("1 つも走らなかった", body)
+        self.assertNotIn("検査そのものが落ちたか", body)
+        self.assertIn("直すものは無い", body)
         self.assertNotIn("人の cancel", body)
 
     def test_切れた回は_timeout_と人の_cancel_を名乗る(self):

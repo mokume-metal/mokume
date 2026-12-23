@@ -137,6 +137,7 @@ class ReportReleaseCheckTest(unittest.TestCase):
         for job in ("release-check", "geometry-exploration"):
             self.assertIn(f"`{job}`: **`abandoned`** (赤)", body)
         self.assertEqual(body.count("1 つも走らなかった"), 2, body)
+        self.assertIn("直すものは無い", body)
         self.assertNotIn("人の cancel", body)
 
     def test_探索の_job_が落ちた回は結論を名乗る(self):

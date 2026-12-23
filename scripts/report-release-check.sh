@@ -86,7 +86,7 @@ if [ -n "$GEOMETRY_RECORD" ] && [ "$GEOMETRY_RESULT" != "success" ]; then GEOMET
 
 {
   cat <<'BODY'
-版を出す前の release の検査 (`.github/workflows/release.yml` の `release-check`)、または並走する debug の図形の全探索 (同じ workflow の `geometry-exploration`) が緑で終わらなかった (落ちたか、切れた)。**この回は版を出していない** — 版は、この 2 つがどちらも緑の SHA にだけ打つ (#2662・#3342)。
+版を出す前の release の検査 (`.github/workflows/release.yml` の `release-check`)、または並走する debug の図形の全探索 (同じ workflow の `geometry-exploration`) が緑で終わらなかった (落ちた・切れた・始まらなかったのどれか)。**この回は版を出していない** — 版は、この 2 つがどちらも緑の SHA にだけ打つ (#2662・#3342)。
 
 見ているのは、**版にしようとした main の木**を下限 OS (GitHub ホストの `macos-26`) で `make test-release` したものである。GPU を要する検査は GitHub ホストではスキップされる (GPU 付きの release は専用機の定期が見る)。release でだけ出る赤は merge の前には止めないので、main には入りうる。
 
@@ -145,6 +145,8 @@ BODY
   cat <<'BODY'
 
 ## 対処
+
+**赤の結論が `abandoned` だけなら直すものは無い。** 次の日次の回でどちらも緑になり、版が出れば閉じる。ほかは次のとおり:
 
 1. 上の落ちた検査 (記録が無ければ下の「検査の出力」) から、ビルドで落ちたか、検査が落ちたかを読む
 2. 手元で再現する: `make test-release` (debug の全探索の側は `make test-geometry-exploration`)

@@ -69,7 +69,7 @@ summaries() {
 
 {
   cat <<'BODY'
-ホストの定期の TSan の検査 (`.github/workflows/host-scheduled.yml` の `tsan`) が緑で終わらなかった (落ちたか、切れた)。
+ホストの定期の TSan の検査 (`.github/workflows/host-scheduled.yml` の `tsan`) が緑で終わらなかった (落ちた・切れた・始まらなかったのどれか)。
 
 見ているのは、その回の main の木を GitHub ホストの `macos-26` で `make test-tsan` (`swift test --sanitize=thread`) したものである。描画の検査はホストでは飛ぶので、CPU の suite だけが TSan の下で走る。**TSan の赤は検査の値が合っていても出る** — 値の整合しか見ない検査を緑のまま通った競合 (#2916) を拾うための検査である。
 
@@ -95,6 +95,8 @@ BODY
     awk '/WARNING: ThreadSanitizer:/ { on = 1 } on { print; n++ } /SUMMARY: ThreadSanitizer:/ && on { exit } n >= 80 { exit }' "$LOG"
     printf '```\n\n'
     printf '**下の「落ちた検査」が空でも赤である。** TSan は検査の値が合っていても、競合を見つけると検査のプロセスを止める (終了コード 134・signal 6)。\n\n'
+  elif [ "$RESULT" = abandoned ]; then
+    printf '検査が始まっていないので、報告は無い\n\n'
   else
     printf 'test-log に TSan の報告は無い — 競合ではなく、ビルドか検査そのものが落ちたか、切れた。下の落ちた検査と出力を読む\n\n'
   fi
@@ -104,6 +106,8 @@ BODY
   cat <<'BODY'
 
 ## 対処
+
+**結論が `abandoned` なら直すものは無い。** `host-scheduled.yml` を `workflow_dispatch` で起こし直すか次の定期の回を待ち、緑になればこの Issue を閉じる。ほかは次のとおり:
 
 1. 上の報告から、競合か (TSan の報告がある)、ビルド・検査の赤か、期限切れかを読む
 2. 手元で再現する: `make test-tsan TEST_TSAN_ARGS='--filter <落ちた Suite>'` (素で打つと描画の検査も TSan の下で走る — 理由は `Makefile` の `test-tsan` の上)
