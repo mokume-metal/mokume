@@ -570,6 +570,7 @@ import MokumeDiagnostics
     ///
     /// [#2378]: https://github.com/mokume-metal/mokume/issues/2378
     private let gpuTimes = GPUTimeLog()
+    private let hangDevice = HangProbe.nextDevice()
 
     /// フレームごとの最初の投入の番号。``markFrameStart()`` が積む。**直近の ``rememberedFrames`` 個まで。**
     private var frameFirstSubmissions: [UInt64] = []
@@ -691,6 +692,7 @@ import MokumeDiagnostics
         losesOutcomeForTesting: Bool, holdsOutcomeForTesting: Bool
     ) -> MTL4CommitOptions {
         let options = MTL4CommitOptions()
+        let hangIndex = HangProbe.commit(device: hangDevice, submission: submission)
         options.addFeedbackHandler {
             @Sendable [commandFaults, completionNotices, gpuTimes, weak self] (feedback: any MTL4CommitFeedback) in
             // **GPU の時刻を記す** (#2378)。1 行で、待たず、main actor へも渡さない。結末の検査用の
@@ -698,6 +700,8 @@ import MokumeDiagnostics
             gpuTimes.note(
                 submission, start: feedback.gpuStartTime, end: feedback.gpuEndTime,
                 failed: feedback.error != nil)
+            HangProbe.finish(
+                hangIndex, start: feedback.gpuStartTime, end: feedback.gpuEndTime, error: feedback.error)
             // **結末を記してから知らせを積む** (#2199)。知らせは main actor で記帳の取り消しを照会する
             // (`releaseOnNotice`) ので、先に積むと、記す前に走って結末を「まだ」と読み、取り消しが次の照会
             // まで遅れる。頭で照会しない口 (止まっている間の追い付き・出す先を読む口) は、知らせの照会に頼る。

@@ -66,6 +66,8 @@ final class EffectPipeline {
     /// [#2365]: https://github.com/mokume-metal/mokume/issues/2365
     /// [#2371]: https://github.com/mokume-metal/mokume/issues/2371
     private var builtinStates: [BuiltinEffectKind: any MTLRenderPipelineState] = [:]
+    /// 切り分けの T4 (#2427) が抱える、組み込みの効果の組。
+    var hangStates: [AnyObject] { builtinStates.values.map { $0 } }
     /// 全種入りの 1 本 (``generalBuiltinState()``)。検査が頼んだときだけ組む。
     private var generalBuiltin: (any MTLRenderPipelineState)?
     /// 偽にすると、特化せず全種入りの 1 本で走る。**検査が画素を突き合わせるためにある**で、

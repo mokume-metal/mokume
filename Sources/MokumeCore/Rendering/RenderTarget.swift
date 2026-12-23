@@ -370,6 +370,8 @@ import MokumeDiagnostics
     public init(gpu: RenderDevice, width: Int, height: Int) throws(RenderFailure) {
         // descriptor を組む前に、寸法の関所を通す (負の寸法は descriptor へ写せない)
         try RenderDevice.checkTextureSize(width: width, height: height)
+        // シェーダを組まない健康診断でも、選んだ版を名乗らせる
+        _ = HangVariant.current
         self.gpu = gpu
         self.width = width
         self.height = height
