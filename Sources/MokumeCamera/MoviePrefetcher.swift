@@ -31,7 +31,7 @@ import Synchronization
 /// ## 世代と何周目か
 ///
 /// 頼みの**世代**は、位置が続かなくなる (``Movie/jump(_:)``・ループでないのに戻る) たびに 1 つ進み、
-/// 係は列を捨てて飛び先から読む。**何周目か** (lap) は、ループの継ぎ目で 1 つ進む。列のコマは
+/// 係は先読みのコマを捨てて飛び先から読む。**何周目か** (lap) は、ループの継ぎ目で 1 つ進む。列のコマは
 /// (何周目か, 表示の時刻) の順に並び、main は頼んだ位置以下で最も遅いコマを選ぶ。
 ///
 /// ## 追い越された飛び先のコマ
@@ -60,6 +60,12 @@ final class MoviePrefetcher {
     private var requested: Int?
     /// まだ飛び先のコマを渡せていない飛びの並びの、最初の世代。いまの世代のコマを渡し終えていれば `nil`。
     private var overtaken: Int?
+    /// 最後に渡したコマが映る範囲。まだ 1 枚も渡していなければ `nil`。
+    private(set) var shown: FrameSpan?
+    /// 最後に渡したコマが、その前に渡したコマと同じコマか。飛んだ先が同じコマなら、読み直したコマが届く。
+    private(set) var repeated = false
+    /// 最後に投げた失敗の、読めなくなった位置 (秒)。追い越された飛び先の失敗では、いまの位置と違う。
+    private(set) var failedAt: Double?
     private var closed = false
     /// 閉じるときに期限を越えたか。**検査が読む。**
     private(set) var stopTimedOut = false
@@ -106,7 +112,7 @@ final class MoviePrefetcher {
         if let requested, requested != generation, overtaken == nil { overtaken = generation }
         requested = generation
         let oldest = overtaken ?? generation
-        let (chosen, failure) = mailbox.state.withLock { state -> (PrefetchedFrame?, MovieFrames.Failure?) in
+        let (chosen, failed) = mailbox.state.withLock { state -> (PrefetchedFrame?, (Double, MovieFrames.Failure)?) in
             state.request = request
             state.frames.removeAll { $0.generation != generation && !($0.isLanding && $0.generation >= oldest) }
             let limit = PrefetchKey(lap: lap, time: position + Playhead.tolerance)
@@ -120,18 +126,26 @@ final class MoviePrefetcher {
             }
             // 係は頼みの先を読むので、読めなくなった所へ着くまでは投げない。追い越された世代の失敗は、
             // 飛び先が読めなかったもの — 飛び先が読めた世代なら、そのコマを先に渡して範囲から外れている
-            let failure = state.failure.flatMap {
-                ($0.generation == generation ? $0.key <= limit : $0.generation >= oldest) ? $0.failure : nil
+            let failed = state.failure.flatMap {
+                ($0.generation == generation ? $0.key <= limit : $0.generation >= oldest)
+                    ? ($0.key.time, $0.failure) : nil
             }
-            return (chosen, failure)
+            return (chosen, failed)
         }
         wakes.yield()
         if let chosen {
             // 渡した飛びより前へは戻らない。読めなかったときは進めない — 係が次に読めるまで投げ続ける
             overtaken = chosen.generation == generation ? nil : chosen.generation + 1
+            // 同じコマかは終わりで比べる。コマの途中から読み直すと、始まりはその位置に切り詰められて届く
+            repeated = shown?.end == chosen.end
+            let time = repeated ? min(shown?.time ?? chosen.time, chosen.time) : chosen.time
+            shown = FrameSpan(time: time, end: chosen.end)
             return chosen.image
         }
-        if let failure { throw failure }
+        if let (position, failure) = failed {
+            failedAt = position
+            throw failure
+        }
         return nil
     }
 
@@ -279,6 +293,20 @@ nonisolated struct PrefetchRequest: Sendable {
     let looping: Bool
 }
 
+/// 1 枚のコマが映る範囲 (秒)。
+nonisolated struct FrameSpan: Equatable, Sendable {
+    /// 映ると分かっている最も早い位置。コマの途中から読み直したときは、表示の時刻より遅い。
+    let time: Double
+    /// 次のコマの表示の時刻。次が無ければ無限。
+    let end: Double
+
+    /// `position` 秒に映るのがこのコマか (コマの境目の余裕を含む)。
+    func covers(_ position: Double) -> Bool {
+        let limit = position + Playhead.tolerance
+        return time <= limit && limit < end
+    }
+}
+
 /// 係が用意したコマ。**`CVPixelBuffer`・`CMSampleBuffer` を持たない** — 変換した絵か、面の値 (``PixelSurface``。
 /// 面を包んだ自前の `Sendable` な値で、ADR-0042 決定 7 の条件 2 の「OS の型」に当たらない — 決定 5 の改訂
 /// (2026-11-01))。
@@ -286,7 +314,9 @@ nonisolated struct PrefetchedFrame: Sendable {
     let generation: Int
     let lap: Int
     let time: Double
-    /// その世代で最初に積んだコマか (飛んだ世代なら、飛び先のコマ)。
+    /// 次のコマの表示の時刻 (秒)。次が無ければ無限。
+    let end: Double
+    /// その世代で最初に用意したコマか (飛んだ世代なら、飛び先のコマ)。
     let isLanding: Bool
     let image: VideoFrame
 
@@ -345,7 +375,8 @@ nonisolated struct PrefetchWorker {
     private var failed: (key: PrefetchKey, reason: MovieFrames.Failure)?
     /// いまの世代で最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
     private var published: Int?
-    /// いまの世代で 1 枚でも積んだか。
+    /// いまの世代の最初のコマを用意し始めたか。変換できずに積めなかったときも立てる — その先の
+    /// 先読みのコマは、飛び先のコマではない。
     private var landed = false
 
     init(
@@ -403,7 +434,7 @@ nonisolated struct PrefetchWorker {
                 // コマを積むまで残す (読むのに 1 フレームより長くかかると、いつもここで追い越されている)
                 generation = request.generation
                 lap = request.lap
-                // 積んだコマも捨てるので、飛び先が同じコマでも積み直す
+                // 前の世代で積んだコマは渡らないことがあるので、飛び先が同じコマでも積み直す
                 published = nil
                 landed = false
                 mailbox.state.withLock {
@@ -480,6 +511,8 @@ nonisolated struct PrefetchWorker {
         defer { mailbox.state.withLock { $0.restarts = frames.restarts } }
         guard let frame = frames.current, frame.serial != published else { return }
         published = frame.serial
+        let isLanding = !landed
+        landed = true
         let image: VideoFrame
         // 面のまま渡せるなら面で (#2962)。色の表が無ければ、係の上で作る (main では作らない)。
         // 記録の大きさと違うコマ (途中で大きさが変わる動画) は、変換器が縮めるので面に乗せない (#3690)
@@ -497,8 +530,8 @@ nonisolated struct PrefetchWorker {
             }
         }
         let prefetched = PrefetchedFrame(
-            generation: generation, lap: lap, time: frame.time, isLanding: !landed, image: image)
-        landed = true
+            generation: generation, lap: lap, time: frame.time, end: frames.upcoming?.time ?? .infinity,
+            isLanding: isLanding, image: image)
         mailbox.state.withLock { state in
             // 変換の間に飛んでいれば、飛び先のコマだけを積む
             guard state.request?.generation == prefetched.generation || prefetched.isLanding, !state.stopping
@@ -513,8 +546,8 @@ nonisolated struct PrefetchWorker {
 /// 実時間の時計で流す位置の並びから、先読みの頼みの世代と何周目かを数える ([#2523])。
 ///
 /// - 飛ぶよう頼まれた (``Movie/jump(_:)``) フレームで世代が進み、何周目かは 0 に戻る。**いまの位置と同じ
-///   位置へ飛んだフレームは続きとみなし、どちらも変えない** — 毎フレーム同じ位置へ飛ぶ作品で、係が
-///   同じ所を読み直し続けないため (#4361)
+///   位置か、映っているコマの中と分かっている位置へ飛んだフレームは続きとみなし、どちらも変えない** —
+///   同じ所や、1 コマに満たない幅で毎フレーム飛ぶ作品で、係が同じコマを読み直し続けないため (#4361)
 /// - 位置が戻ったとき、ループで流していれば継ぎ目として何周目かが進み、そうでなければ (終わりから
 ///   流し直した、など) 世代が進む
 ///
@@ -532,11 +565,14 @@ nonisolated struct PlaybackContinuity: Equatable {
     ///   - position: 映す位置 (秒)。
     ///   - jumped: このフレームで、飛ぶよう頼まれた位置へ移ったか。
     ///   - looping: ループで流しているか。
-    mutating func note(position: Double, jumped: Bool, looping: Bool) {
+    ///   - shown: 映っているコマの範囲。
+    mutating func note(position: Double, jumped: Bool, looping: Bool, shown: FrameSpan? = nil) {
         defer { last = position }
         guard let last else { return }
         if jumped {
-            guard position != last else { return }
+            // 前の位置も見る。映っているコマの外へ飛んで、まだ届かないうちに戻ったなら、続きではない
+            if position == last { return }
+            if let shown, shown.covers(last), shown.covers(position) { return }
             generation += 1
             lap = 0
         } else if position < last - Playhead.tolerance {

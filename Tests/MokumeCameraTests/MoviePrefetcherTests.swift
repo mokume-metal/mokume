@@ -488,6 +488,20 @@ struct MoviePrefetcherTests {
         #expect(continuity.generation == 4 && continuity.lap == 0, "続きを切った")
     }
 
+    @Test("映っているコマの中で飛んだら続きで、外へ飛んで届く前に戻ったら続きではない (#4361)")
+    func continuityIgnoresJumpsWithinTheShownFrame() {
+        let shown = FrameSpan(time: 1, end: 1.1)
+        var continuity = PlaybackContinuity()
+        continuity.note(position: 1.05, jumped: false, looping: false, shown: shown)
+        continuity.note(position: 1.02, jumped: true, looping: false, shown: shown)
+        continuity.note(position: 1.0, jumped: true, looping: false, shown: shown)
+        #expect(continuity.generation == 0, "映っているコマの中")
+        continuity.note(position: 1.0995, jumped: true, looping: false, shown: shown)
+        #expect(continuity.generation == 1, "境目の余裕の中は次のコマ")
+        continuity.note(position: 1.05, jumped: true, looping: false, shown: shown)
+        #expect(continuity.generation == 2, "届く前に戻った")
+    }
+
     @Test("ループの何周目かにいまの位置へ飛んでも、何周目かは変わらない (#4361)")
     func continuityKeepsTheLapWhenJumpingInPlace() {
         var continuity = PlaybackContinuity()

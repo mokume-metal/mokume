@@ -201,15 +201,17 @@ struct MovieTests {
         var rows: [MovieFrame] = []
         var onDraw: (MovieSketch, Movie) -> Void = { _, _ in }
 
-        init(_ url: URL, frameRate: Int = 30, observer: FrameObserver? = nil, prepare: @escaping (Movie) -> Void)
-            throws
-        {
+        init(
+            _ url: URL, frameRate: Int = 30, observer: FrameObserver? = nil,
+            make: @escaping (MovieSketch, URL) throws -> Movie = { try $0.createVideo($1.path) },
+            prepare: @escaping (Movie) -> Void
+        ) throws {
             MovieSketch.frameRate = frameRate
             MovieSketch.clockMode = .wallClock
             var run: WallClockRun?
             // `setup()` は最初の ``advance(by:)`` で走る
             MovieSketch.onSetup = { sketch in
-                let movie = try sketch.createVideo(url.path)
+                let movie = try make(sketch, url)
                 prepare(movie)
                 run?.movie = movie
             }
@@ -352,6 +354,84 @@ struct MovieTests {
         #expect(prefetcher.restarts <= 1, "同じ位置を読み直し続ける: \(prefetcher.restarts) 回")
         #expect(run.rows.last?.pixels == expected[45])
         #expect(run.rows.dropFirst(1).filter { $0.isNewFrame }.count == 1, "同じコマを新しいコマとして渡し直す")
+    }
+
+    @Test("実時間の時計で 1 コマに満たない幅ずつ飛んでも、同じコマを新しいコマとして渡さず、先へ進む間の読み直しはコマが変わるときだけ (#4361)")
+    func wallClockJumpWithinTheShownFrameIsNotANewFrame() async throws {
+        let url = try await keyFramedMovie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await expectedPixels(url)
+        let run = try WallClockRun(url) { $0.pause() }
+        defer { run.runtime.closePlugins() }
+        // 30〜33 コマ目を、1 コマの 1/10 ずつ進む (境目に乗せないよう 1/20 ずらす)。60 フレーム目から同じ道を戻る
+        run.onDraw = { sketch, movie in
+            let step = min(sketch.frameCount - 1, 39) - max(0, sketch.frameCount - 60)
+            movie.jump((30 + (Float(max(step, 0)) + 0.5) / 10) / 30)
+        }
+        var forward = 0
+        for frame in 1...110 {
+            try run.advance()
+            if let movie = run.movie { try await settle(movie) }
+            if frame == 50 { forward = run.movie?.prefetcher?.restarts ?? 0 }
+        }
+        let shown = run.rows.dropFirst(1).filter { $0.isNewFrame }.map { row in expected.firstIndex(of: row.pixels) }
+        #expect(shown == [30, 31, 32, 33, 32, 31, 30], "\(shown)")
+        // 先読みの始まりに 1 回、その後はコマを跨ぐたびに、跨いだ飛びと、届く前のもう 1 度の飛びで読み直す。手前へ戻る間は、コマの始まりが
+        // 分からないので飛ぶたびに読み直してよい
+        #expect(forward > 0 && forward <= 1 + 2 * 4, "同じコマを読み直し続ける: \(forward) 回")
+    }
+
+    @Test("実時間の時計で読めなくなった後に飛ぶと、飛び先のコマが届くまで disconnected のままで、知らせは読めなかった位置を名乗る (#4361)")
+    func wallClockJumpAfterFailingStaysDisconnectedUntilAFrameArrives() async throws {
+        let url = try await TestMovie.write(frames: 60, width: 64, height: 48, pixel: TestMovie.noise)
+        let broken = try TestMovie.damaged(url, from: 0.3, to: 0.6)
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: broken)
+        }
+        var notices: [String] = []
+        let run = try WallClockRun(
+            broken,
+            make: { sketch, url in
+                let reader = try MovieReader(url: url, path: "broken.mov")
+                let made = Movie(
+                    image: try sketch.createImage(reader.width, reader.height), reader: reader,
+                    name: "video: broken.mov", owner: sketch, warn: { notices.append($0) })
+                sketch.attach(made)
+                return made
+            }, prepare: { $0.pause() })
+        defer { run.runtime.closePlugins() }
+        try run.advance()
+        let movie = try #require(run.movie)
+        /// 1 フレーム進め、そのフレームの状態を返す。返る前に係を待つので、次のフレームには届いている。
+        func advance() async throws -> SourceState {
+            try run.advance()
+            let state = movie.state
+            try await settle(movie)
+            return state
+        }
+        _ = try await advance()
+        // 壊れた所へ飛び、届く前に読める所へ飛ぶ。失敗は、いまの位置ではなく壊れた所のものとして伝わる
+        movie.jump(1)
+        #expect(try await advance() == .running)
+        movie.jump(0.25)
+        #expect(try await advance() == .disconnected)
+        #expect(notices.count == 1 && notices.first?.contains(" at 1.0 s ") == true, "\(notices)")
+        #expect(try await advance() == .running)
+        #expect(run.rows.last?.isNewFrame == true)
+        // 流していて壊れた所に着いた後、壊れた所の中で飛ぶ。飛んだフレームも読めてはいない
+        movie.play()
+        var state = SourceState.running
+        for _ in 0..<30 where state == .running { state = try await advance() }
+        #expect(state == .disconnected, "流しても壊れた所に着かない")
+        movie.pause()
+        movie.jump(1)
+        #expect(try await advance() == .disconnected, "飛んだだけで running に戻った")
+        #expect(try await advance() == .disconnected)
+        // 読める所へ飛べば、コマが届いたフレームで戻る
+        movie.jump(0)
+        #expect(try await advance() == .disconnected, "まだ届いていないのに running に戻った")
+        #expect(try await advance() == .running)
     }
 
     @Test("実時間の時計で壊れた所の中を毎フレーム飛び続けると disconnected のままで、読める所へ飛べば戻る (#4361)")
