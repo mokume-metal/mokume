@@ -527,6 +527,32 @@ struct TimedOutDescendantsTests {
             ])
     }
 
+    /// 離れた者は、グループを孤児にしないだけの親を持たない。同じグループに居うる、子に繋がった者を後に残す。
+    @Test("離れた子孫は、子に繋がっている子孫より先に撃つ")
+    func detachedDescendantsAreResumedBeforeAttachedOnes() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+                500_004: .init(parent: 500_003, startedAt: 13, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_003] = nil
+            $0[500_004]?.parent = 1
+            $0[500_005] = .init(parent: 500_002, startedAt: 14, state: SRUN)
+        }
+        descendants.killRootTerminatingOthers(until: .now() + 60)
+        #expect(
+            table.shots.filter { $0.signal != SIGSTOP } == [
+                .init(pid: 500_004, signal: SIGTERM), .init(pid: 500_004, signal: SIGCONT),
+                .init(pid: 500_005, signal: SIGTERM), .init(pid: 500_005, signal: SIGCONT),
+                .init(pid: 500_002, signal: SIGTERM), .init(pid: 500_002, signal: SIGCONT),
+                .init(pid: 500_001, signal: SIGKILL),
+            ])
+    }
+
     /// 上から撃つと、止まった子孫が `SIGHUP` で動き出し、撃たれる前に子を起こせる (#4369)。
     @Test("木ごと落とすとき、下の子孫から順に撃つ")
     func aTreeIsKilledFromTheBottom() {

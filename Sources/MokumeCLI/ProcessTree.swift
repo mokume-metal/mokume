@@ -186,7 +186,11 @@ nonisolated enum ProcessTree {
         }
     }
 
-    /// `members` の中の親子で、子が親より前に来る並び。`members` の中に居る先祖の多い者から並べる。
+    /// 子が親より前に来る並び。`members` の中に居る先祖の多い者から並べる。
+    ///
+    /// **間の親が終わって launchd に付け替えられた者は、その下の者と一緒に、繋がっている者より前へ置く。** グループは、
+    /// 外に親を持つ者が居る間は孤児にならない。離れた者にはその親が居ないので、同じグループの繋がっている者を先に
+    /// 撃つと、離れた者が止まったまま孤児になる。
     private static func descendantsFirst(_ members: [Member], in system: System) -> [Member] {
         var parents: [pid_t: pid_t] = [:]
         for member in members { parents[member.pid] = system.entry(member.pid)?.parent }
@@ -198,7 +202,7 @@ nonisolated enum ProcessTree {
                 depth += 1
                 pid = parent
             }
-            return depth
+            return parents[pid] == 1 ? members.count + depth : depth
         }
         return members.map { ($0, depth($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
