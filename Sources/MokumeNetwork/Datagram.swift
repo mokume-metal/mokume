@@ -566,7 +566,8 @@ nonisolated final class DatagramSender: DatagramSending, SendTracing, @unchecked
     /// 検査は疑似の繋ぎを返す (#3231)。**繋ぎは返すだけで、始めない** — 始めるのは送り手の側 (待ち行列の上)。
     typealias Connect = @Sendable (_ host: String, _ port: Int) -> any DatagramLink
 
-    /// 本物の UDP の繋ぎを作る。
+    /// 本物の UDP の繋ぎを作る。`preferNoProxies` は偽のままにする (``PortListener`` が受け口の側だけを真にして、
+    /// 受け口の番号の使い回しを避けている。#4365)。
     static let udpConnection: Connect = { host, port in
         NWConnection(
             host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: UInt16(clamping: port)) ?? .any,

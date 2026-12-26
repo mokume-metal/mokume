@@ -11,9 +11,9 @@ import Testing
 
 /// 受け口が一度受けた相手のポートへ、同じプロセスから送る・繋ぐ。GPU は要らない。通信は 127.0.0.1 だけで行う。
 ///
-/// Network.framework は、受けた繋ぎと同じ相手・同じ設定の `NWConnection` に、受け口の番号を局所の番号として
-/// 使い回す。その番号は受け口が使っている (UDP) か TIME_WAIT に残っている (TCP) ので、`EADDRINUSE` で塞がり、
-/// 作り直しても抜けない。``PortListener`` が受け口の設定を、繋ぎに行く側と一致しない形にして避ける。
+/// Network.framework は、受けた相手のポートへ向かう `NWConnection` に、受け口の番号を局所の番号として使い回す。
+/// その番号は受け口が使っている (UDP) か TIME_WAIT に残っている (TCP) ので、`EADDRINUSE` で塞がり、作り直しても
+/// 抜けない。``PortListener`` が、受け口の側だけ `preferNoProxies` を真にして避ける (#4365)。
 @Suite("受け口が受けた相手のポートへ、送る・繋ぐ", .serialized)
 struct PeerPortTests {
     /// 送りも受けも 1 つの番号でする相手 (素の socket)。
@@ -25,7 +25,7 @@ struct PeerPortTests {
             guard descriptor >= 0 else { throw PortHolder.Failure(call: "socket", code: errno) }
         }
 
-        /// 127.0.0.1 の `port` を相手に定める。TCP なら繋ぎ、UDP なら番号が決まるだけで何も送らない。
+        /// 127.0.0.1 の `port` へ繋ぐ (TCP)。
         func connect(to port: Int) throws {
             var address = sockaddr_in()
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -73,7 +73,7 @@ struct PeerPortTests {
         defer { listener.stop() }
         try await requireWait("受け口が ready にならなかった") { bound.withLock { $0 } != nil }
 
-        // UDP の connect は、相手をこの受け口だけに絞る。送り手が別の番号から送ると読めないので、絞らずに送る
+        // connect で相手を受け口に絞ると、別の番号から来る返事を読めない。絞らずに送る
         let peer = try Peer(stream: false)
         defer { peer.release() }
         var address = sockaddr_in()
@@ -120,6 +120,8 @@ struct PeerPortTests {
             var byte: UInt8 = 0
             return recv(peer.descriptor, &byte, 1, MSG_DONTWAIT) == 0
         }
+        // 相手の番号を手放してから、その番号で開く。狙うのが「相手が使っていた番号」そのものなので、握ったままに
+        // できない。間に何も挟まず、別の検査に番号を取られる隙間を狭くする
         peer.release()
 
         let source = StreamSource(kind: kind, port: port, host: "127.0.0.1", retryAfter: 0.05, warn: told.append)
@@ -135,7 +137,7 @@ struct PeerPortTests {
             endpoint: kind == .tcp
                 ? .hostPort(host: "127.0.0.1", port: .init(rawValue: UInt16(port))!)
                 : .url(try #require(URL(string: target))),
-            target: target, retryAfter: 0.05, connectTimeout: 0.3, warn: told.append)
+            target: target, retryAfter: 0.05, warn: told.append)
         let client = TCPClient(
             target: target, name: target, source: outgoing, clients: outgoing, owner: nil, warn: told.append)
         try client.open()
