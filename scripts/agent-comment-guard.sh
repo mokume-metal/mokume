@@ -24,6 +24,7 @@
 #   - gh {issue,pr} edit で本文オプションが付くもの → 差し戻す (scripts/edit-body.sh へ。#2615)
 #   - gh {issue,pr} edit で本文以外だけ (--title・--add-label など) → 素通し
 #   - gh {issue,pr} create・gh pr revert で、本文に署名が無いもの → 差し戻す (#3149)
+#   - 同じ口で、本文が署名だけのもの            → 差し戻す (#3546)
 #   - 他のリポジトリ宛て (-R other/repo)        → 素通し (このリポジトリの規約の外)
 #   - それ以外 (view/list、gh api、--help)      → 素通し
 #
@@ -68,6 +69,9 @@
 # 入力から読む `-F -` で、本文 (ヒアドキュメント・パイプの手前) は断片の外にあるので、
 # コマンド文字列全体で見る。それ以外で全体を見ると、`echo '🤖 Assisted by'; gh pr create --fill`
 # のように別のコマンドの語で通る (#1729 と同じ形。#3149 の反証)。
+#
+# 本文を取り出せたときは、署名の他に中身があるかも見る (#3546)。署名だけの本文は、何の
+# Issue かを後から読めない。取り出せない形の中身は見えないので、署名の有無だけで決める。
 #
 # 契約: stdin に PreToolUse の JSON。素通しは無出力 + 終了コード 0。
 # 配線は .claude/settings.json、テストは scripts/tests/comment_test.py。
@@ -125,16 +129,18 @@ is_body_edit_invocation() { # $1=gh の断片
 
 
 # この gh の呼び出しは、新しい本文を作るものか (#3149)。本文の旗の有無は問わない —
-# 旗が無い create も、--fill やテンプレートで本文を作る
+# 旗が無い create も、--fill やテンプレートで本文を作る。new は create の組み込みの別名
 is_create_invocation() { # $1=gh の断片
-  gh_fragment_is "$1" '(issue[[:space:]]+create|pr[[:space:]]+(create|revert))'
+  gh_fragment_is "$1" '(issue[[:space:]]+(create|new)|pr[[:space:]]+(create|new|revert))'
 }
 
 # 作る呼び出しの本文に署名があるか。取り出せなければ断片で、`-F -` ならコマンド文字列全体で
-# 見る (冒頭の説明)。断片の引用の中の空白は \002 に伏せて届くので戻してから見る
+# 見る (冒頭の説明)。断片の引用の中の空白は \002 に伏せて届くので戻してから見る。
+# 終了コードは 0 = 署名がある / 1 = 署名が無い / 2 = 署名の他に中身が無い (#3546)
 create_is_signed() { # $1=断片 $2=chdir の列 $3=cwd
   local body
   if body=$(python3 "$(dirname "${BASH_SOURCE[0]}")/gh_issue_body.py" "$1" "$2" "$3"); then
+    has_content_besides_signature "$body" || return 2
     grep -qF "$SIGNATURE_KEY" <<<"$body"
   elif grep -qE '(^|[[:space:]])(-F|--body-file)([[:space:]]+|=)-([[:space:]]|$)' <<<"$1"; then
     grep -qF "$SIGNATURE_KEY" <<<"$command"
@@ -165,6 +171,7 @@ EOF
 offending=0
 editing=0
 unsigned=0
+blank=0
 in_substitution=0
 while IFS=$'\t' read -r repo chdir place fragment; do
   kind=
@@ -186,13 +193,17 @@ while IFS=$'\t' read -r repo chdir place fragment; do
     comment) offending=1 ;;
     edit) editing=1 ;;
     create)
-      create_is_signed "$fragment" "$chdir" "$cwd" && continue
-      unsigned=1 ;;
+      create_is_signed "$fragment" "$chdir" "$cwd"
+      case $? in
+        0) continue ;;
+        2) blank=1 ;;
+        *) unsigned=1 ;;
+      esac ;;
   esac
   [ "$place" = sub ] && in_substitution=1
 done < <(gh_invocations "$command")
 
-[ "$offending" = 1 ] || [ "$editing" = 1 ] || [ "$unsigned" = 1 ] || exit 0
+[ "$offending" = 1 ] || [ "$editing" = 1 ] || [ "$unsigned" = 1 ] || [ "$blank" = 1 ] || exit 0
 
 hint=
 [ "$in_substitution" = 1 ] && hint="$(substitution_hint)"$'\n\n'
@@ -244,16 +255,31 @@ $sig
 EOF
 }
 
-# 先頭に出す案内と、並んだ他の案内を組む。コメント > 本文の書き換え > 署名の順に重い
+# 署名だけの本文の案内 (#3546)
+blank_reason() {
+  cat <<'EOF'
+このリポジトリに新しく作る Issue / PR の本文に、署名の他に中身がありません。
+
+署名だけの本文では、何の Issue・PR かを後から誰も読めません (#3537・#4292)。本文を書く
+はずの手順が失敗して、空のファイルが残っていないかを確かめてください。何が起きるか・
+何をするかを 1 行でも書き、末尾の署名と一緒に出し直してください。見ているのは実行前の
+ファイルなので、本文を書く手順と作る手順は別のコマンドに分けてください。
+EOF
+}
+
+# 先頭に出す案内と、並んだ他の案内を組む。コメント > 本文の書き換え > 中身 > 署名の順に重い
 reasons=()
 [ "$editing" = 1 ] && reasons+=("$(edit_reason)$(other_repo_hint 'gh issue edit <番号>')")
+[ "$blank" = 1 ] && reasons+=("$(blank_reason)$(other_repo_hint 'gh issue create')")
 [ "$unsigned" = 1 ] && reasons+=("$(unsigned_reason)$(other_repo_hint 'gh issue create')")
 
 if [ "$offending" = 0 ]; then
-  first=${reasons[0]}
-  rest=
-  [ "${#reasons[@]}" -gt 1 ] && rest=$'\n\n'"${reasons[1]}"
-  hook_deny "$hint$first$rest"
+  text=
+  for r in "${reasons[@]}"; do
+    [ -z "$text" ] || text="$text"$'\n\n'
+    text="$text$r"
+  done
+  hook_deny "$hint$text"
   exit 0
 fi
 

@@ -52,7 +52,7 @@ body_of() {
 
 reasons=
 while IFS=$'\t' read -r repo chdir _place fragment; do
-  gh_fragment_is "$fragment" 'issue[[:space:]]+(create|edit)' || continue
+  gh_fragment_is "$fragment" 'issue[[:space:]]+(create|new|edit)' || continue
   is_help_request "$fragment" && continue
   invocation_targets_other_repo "$fragment" "$repo" "$chdir" "$cwd" && continue
   file=$(mktemp)

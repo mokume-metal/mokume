@@ -55,6 +55,7 @@ AGENT_ENV = [
 # 署名の 1 行と、署名の無い本文を差し戻すときの文面の頭 (#3149)
 SIGNATURE_LINE = "<sub>🤖 Assisted by [Claude Code](https://claude.com/claude-code)</sub>"
 UNSIGNED = "エージェントの署名が要ります"
+BLANK = "署名の他に中身がありません"
 SIGNATURE_KEY_IN_REASON = "<sub>🤖 Assisted by"
 
 
@@ -918,6 +919,54 @@ class CreateSignatureGuardTest(unittest.TestCase):
         self.assert_passed(f'gh issue create --title t --body "本文\n---\n{SIGNATURE_LINE}"')
         # 他のエージェントの署名でも通る (検知キーは名乗りに依らない)
         self.assert_passed('gh issue create --title t --body "本文 <sub>🤖 Assisted by Grok CLI</sub>"')
+
+    def test_body_with_nothing_but_the_signature_is_denied(self):
+        """署名だけの本文では、何の Issue かが読めない (#3537・#4292 の形。#3546)。"""
+        for text in (
+            f"---\n{SIGNATURE_LINE}\n",
+            f"\n\n---\n{SIGNATURE_LINE}\n\n",
+            f"\r\n---\r\n{SIGNATURE_LINE}\r\n",
+            "---\n<sub>🤖 Assisted by [Claude Code](https://claude.com/claude-code) (Opus 5.6) and Codex</sub>\n",
+            "",
+        ):
+            path = self.body_file(text)
+            for gh in (
+                "gh issue create --title t", "gh pr create --title t", "gh pr revert 3",
+                "gh issue new --title t", "gh pr new --title t",
+            ):
+                with self.subTest(text=text, gh=gh):
+                    self.assert_denied(f"{gh} --body-file {path}", wrapper=BLANK)
+        with self.subTest("引数の本文"):
+            self.assert_denied(
+                f'gh issue create --title t --body "---\n{SIGNATURE_LINE}"', wrapper=BLANK
+            )
+
+    def test_one_line_besides_the_signature_passes(self):
+        """中身の量や形は問わない。署名と同じ行にあっても中身と数える (#3546)。"""
+        for text in (
+            f"x\n\n---\n{SIGNATURE_LINE}\n",
+            f"---\n{SIGNATURE_LINE}\n\n後ろの 1 行\n",
+            f"{SIGNATURE_LINE} 同じ行の後ろ\n",
+            f"同じ行の前 {SIGNATURE_LINE}\n",
+        ):
+            with self.subTest(text=text):
+                self.assert_passed(f"gh issue create --title t --body-file {self.body_file(text)}")
+        with self.subTest("引数の本文は改行が畳まれ、署名の後ろに中身が並ぶ"):
+            self.assert_passed('gh issue create -t t --body "🤖 Assisted by Grok CLI\n\n本文がある"')
+
+    def test_blank_and_unsigned_creates_together_name_both(self):
+        path = self.body_file(SIGNATURE_LINE)
+        reason = self.assert_denied(
+            f"gh issue create -t a -F {path} && gh issue create -t b -b y", wrapper=BLANK
+        )
+        self.assertIn(UNSIGNED, reason)
+        self.assertNotIn("$'", reason, "案内のつなぎ目に改行の綴りがそのまま出ている")
+
+    def test_alias_of_create_is_denied_without_a_signature(self):
+        """new は create の組み込みの別名で、署名の判定ごと素通りしていた (#3546 の反証)。"""
+        for command in ("gh issue new -t t -b x", "gh pr new -t t -b x"):
+            with self.subTest(command=command):
+                self.assert_denied(command, wrapper=UNSIGNED)
 
     def test_exceptions_still_pass(self):
         self.assert_passed("gh issue create -R shinyaoguri/setup --title t --body x")

@@ -60,6 +60,7 @@ class IssueEvidenceGuardTest(unittest.TestCase):
     def test_body_file_naming_drawing_without_picture_is_denied(self):
         path = self.body_file(DRAWING_BODY)
         reason = self.assert_denied(f"gh issue create --title t --body-file {path}")
+        self.assert_denied(f"gh issue new --title t --body-file {path}")  # create の別名 (#3546)
         self.assertIn("Shapes.metal", reason)
         self.assertIn("絵: なし — <理由>", reason)
 
