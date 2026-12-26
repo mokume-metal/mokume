@@ -143,6 +143,8 @@ struct PeerPortTests {
         try client.open()
         defer { client.close() }
         try await requireState(.running, what: "繋ぎ", told: told, tracing: outgoing) { client.state }
-        #expect(told.lines.isEmpty)
+        // 知らせが空であることは求めない。相手が閉じた直後は番号の解放が終わっておらず、受け口が 1 度だけ
+        // 使用中と名乗って開き直すことがある
+        #expect(told.count(containing: "the address is in use") == 0, "知らせ: \(told.lines)")
     }
 }
