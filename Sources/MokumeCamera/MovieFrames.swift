@@ -131,7 +131,7 @@ nonisolated final class MovieFrames {
                 upcoming = try readNext()
             }
         } catch {
-            stop(failedAt: target, retryingAfter: target + Self.retryDistance)
+            stop(failedAt: position, retryingAfter: target + Self.retryDistance)
             throw error
         }
         // 投げずにここへ来たのは、読めている (読み直して読めた) とき
@@ -149,8 +149,7 @@ nonisolated final class MovieFrames {
         do {
             upcoming = try readNext()
         } catch {
-            let target = next.time + Playhead.tolerance
-            stop(failedAt: target, retryingAfter: target + Self.retryDistance)
+            stop(failedAt: next.time, retryingAfter: next.time + Playhead.tolerance + Self.retryDistance)
             throw error
         }
     }

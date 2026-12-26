@@ -240,7 +240,8 @@ struct MoviePrefetcherTests {
         let broken = try await brokenMovie()
         defer { try? FileManager.default.removeItem(at: broken) }
         var shown = 0
-        var failed = 0
+        var failing: [Int] = []
+        var failedAgain: [Int] = []
         for frame in 0..<60 {
             let position = Double(frame) / 30
             let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
@@ -262,10 +263,22 @@ struct MoviePrefetcherTests {
                 try await settle(prefetcher, restartsWithin: looping ? 2 : 1, "\(frame) コマ目に留まる")
             }
             #expect((delivered, thrown) == (1, 0) || (delivered, thrown) == (0, 3), "\(frame) コマ目: \(delivered)・\(thrown)")
+            // 同じ位置へ飛び直せば、読めた位置では読み直してもう 1 度渡し、読めない位置では投げ続ける
+            _ = try? prefetcher.picture(at: position, generation: 1, lap: 0, looping: looping)
+            try await settle(prefetcher, restartsWithin: looping ? 4 : 2, "\(frame) コマ目へ飛び直す")
+            do {
+                let picture = try prefetcher.picture(at: position, generation: 1, lap: 0, looping: looping)
+                #expect(picture != nil, "\(frame) コマ目へ飛び直すと、投げもせず出もしない")
+            } catch {
+                failedAgain.append(frame)
+            }
+            if thrown > 0 { failing.append(frame) }
             shown += delivered
-            failed += thrown / 3
         }
-        #expect(shown > 0 && failed > 0, "読める位置と読めない位置の両方を通っていない: \(shown)・\(failed)")
+        let first = try #require(failing.first, "読めない位置を通っていない")
+        #expect(shown > 0, "読める位置を通っていない")
+        // 壊れた所の直前の 2 枚は、読み直すと復号器が読めないことがあるので見ない
+        #expect(!failedAgain.contains { $0 < first - 2 }, "読めていた位置へ飛び直すと投げる: \(failedAgain)・\(first)")
     }
 
     @Test("壊れた所へ飛んで読めなくなった後、手前へ飛べば読み直し、飛び先のコマが出る")
@@ -298,18 +311,41 @@ struct MoviePrefetcherTests {
         defer { try? FileManager.default.removeItem(at: broken) }
         let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
         defer { prefetcher.close() }
-        for (generation, frame) in [24, 27].enumerated() {
+        _ = try? prefetcher.picture(at: 24.0 / 30, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher, restartsWithin: 1, "24 コマ目")
+        let restarts = prefetcher.restarts
+        // 毎フレーム飛び続けても (マウスで位置を選ぶ作品)、1 秒より近い先なら読み直しを試さない
+        for (generation, frame) in [27, 27, 28, 28].enumerated() {
             let position = Double(frame) / 30
-            _ = try? prefetcher.picture(at: position, generation: generation, lap: 0, looping: false)
-            try await settle(prefetcher, restartsWithin: generation + 1, "\(frame) コマ目")
+            _ = try? prefetcher.picture(at: position, generation: generation + 1, lap: 0, looping: false)
+            try await settle(prefetcher, restartsWithin: restarts, "\(frame) コマ目")
             #expect(prefetcher.queued == 0, "\(frame) コマ目: 読めていないコマを積んだ")
-            for _ in 0..<2 {
-                #expect(throws: MovieFrames.Failure.self, "\(frame) コマ目") {
-                    try prefetcher.picture(at: position, generation: generation, lap: 0, looping: false)
-                }
-                try await settle(prefetcher, restartsWithin: generation + 1, "\(frame) コマ目に留まる")
+            #expect(throws: MovieFrames.Failure.self, "\(frame) コマ目") {
+                try prefetcher.picture(at: position, generation: generation + 1, lap: 0, looping: false)
+            }
+            try await settle(prefetcher, restartsWithin: restarts, "\(frame) コマ目に留まる")
+        }
+    }
+
+    @Test("1 コマだけの動画をループで流しても、継ぎ目を回り続けずに係が休む")
+    func singleFrameLoopRests() async throws {
+        let url = try await TestMovie.write(frames: 1, width: 64, height: 48, paint: TestMovie.stripe)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let steps = Counter()
+        let prefetcher = MoviePrefetcher(source: source(url, width: 64, height: 48)) { steps.add() }
+        defer { prefetcher.close() }
+        var delivered = 0
+        for lap in 0..<5 {
+            if try prefetcher.picture(at: 0, generation: 0, lap: lap, looping: true) != nil { delivered += 1 }
+            let deadline = ContinuousClock.now + PrefetcherSettle.limit
+            while !prefetcher.isSettled {
+                try #require(steps.count <= 5 * (lap + 1), "\(lap) 周目: 係が休まない: \(prefetcher.diagnosis)")
+                try #require(ContinuousClock.now < deadline, "\(prefetcher.diagnosis)")
+                try await Task.sleep(for: .milliseconds(1))
             }
         }
+        #expect(steps.count <= 25)
+        #expect(delivered == 1, "同じコマは 1 度だけ渡す")
     }
 
     // MARK: - 世代と何周目か
@@ -332,6 +368,13 @@ struct MoviePrefetcherTests {
         continuity.note(position: 1, jumped: false, looping: false)
         #expect(continuity.generation == 3 && continuity.lap == 0, "続きを切った")
     }
+}
+
+/// 係が 1 歩ごとに数える。
+nonisolated private final class Counter: Sendable {
+    private let state = Mutex(0)
+    var count: Int { state.withLock { $0 } }
+    func add() { state.withLock { $0 += 1 } }
 }
 
 /// 係と検査の間で渡す旗。
