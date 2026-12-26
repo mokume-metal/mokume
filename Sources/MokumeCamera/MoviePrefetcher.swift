@@ -34,6 +34,14 @@ import Synchronization
 /// 係は列を捨てて飛び先から読む。**何周目か** (lap) は、ループの継ぎ目で 1 つ進む。列のコマは
 /// (何周目か, 表示の時刻) の順に並び、main は頼んだ位置以下で最も遅いコマを選ぶ。
 ///
+/// ## 追い越された飛び先のコマ
+///
+/// 毎フレーム飛ぶと、係が用意したコマはいつも 1 つ以上前の世代になる。世代の違うコマを全部捨てると
+/// 1 枚も渡せないので、**飛び先のコマ (その世代で最初に積んだコマ) だけは、渡す前に次の飛びに
+/// 追い越されても残し、遅れて渡す** (#4361)。範囲は、まだ飛び先のコマを渡せていない飛びの並び
+/// (``overtaken``) に限る。飛ぶ前に流していた位置のコマと、飛び先より先の先読みのコマは、次の飛びの
+/// コマとして渡さない。飛び先が読めなかったことも、同じ範囲で伝える。
+///
 /// [ADR-0042]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0042-camera-and-audio-standard.md
 /// [#2523]: https://github.com/mokume-metal/mokume/issues/2523
 final class MoviePrefetcher {
@@ -48,6 +56,10 @@ final class MoviePrefetcher {
     /// 係が抜けた合図。
     private let stopped = DispatchSemaphore(value: 0)
     private var serial = 0
+    /// 最後に頼んだ世代。
+    private var requested: Int?
+    /// まだ飛び先のコマを渡せていない飛びの並びの、最初の世代。いまの世代のコマを渡し終えていれば `nil`。
+    private var overtaken: Int?
     private var closed = false
     /// 閉じるときに期限を越えたか。**検査が読む。**
     private(set) var stopTimedOut = false
@@ -81,31 +93,44 @@ final class MoviePrefetcher {
 
     /// `position` 秒 (`lap` 周目、世代 `generation`) のコマを列から選ぶ。**待たない。**
     ///
-    /// 位置のコマがまだ列に無いか、前に渡したコマのままなら `nil`。位置が係の読めなくなった所へ
-    /// 届いていて、渡せるコマも無ければ投げる。
+    /// 位置のコマがまだ列に無ければ、追い越された飛びのうち最も新しい飛び先のコマを返し、それも無いか、
+    /// 前に渡したコマのままなら `nil`。位置が係の読めなくなった所へ届いているか、追い越された飛び先が
+    /// 読めなかったときに、渡せるコマも無ければ投げる。
     func picture(at position: Double, generation: Int, lap: Int, looping: Bool) throws(MovieFrames.Failure)
         -> VideoFrame?
     {
         serial += 1
         let request = PrefetchRequest(
             serial: serial, generation: generation, lap: lap, position: position, looping: looping)
+        // 最初の頼みは飛びではない。そのコマは、次に飛んだら捨てる
+        if let requested, requested != generation, overtaken == nil { overtaken = generation }
+        requested = generation
+        let oldest = overtaken ?? generation
         let (chosen, failure) = mailbox.state.withLock { state -> (PrefetchedFrame?, MovieFrames.Failure?) in
             state.request = request
-            state.frames.removeAll { $0.generation != generation }
+            state.frames.removeAll { $0.generation != generation && !($0.isLanding && $0.generation >= oldest) }
             let limit = PrefetchKey(lap: lap, time: position + Playhead.tolerance)
             var chosen: PrefetchedFrame?
-            if let index = state.frames.lastIndex(where: { $0.key <= limit }) {
+            // 追い越された飛び先のコマは、いまの世代のコマより前に並ぶ
+            if let index = state.frames.lastIndex(where: { $0.generation == generation && $0.key <= limit })
+                ?? state.frames.lastIndex(where: { $0.generation != generation })
+            {
                 chosen = state.frames[index]
                 state.frames.removeFirst(index + 1)
             }
             // 係は頼みの先を読むので、読めなくなった所へ着くまでは投げない
             let failure = state.failure.flatMap {
-                $0.generation == generation && $0.key <= limit ? $0.failure : nil
+                ($0.generation == generation ? $0.key <= limit : $0.isLanding && $0.generation >= oldest)
+                    ? $0.failure : nil
             }
             return (chosen, failure)
         }
         wakes.yield()
-        if let chosen { return chosen.image }
+        if let chosen {
+            // 渡した飛びより前へは戻らない。読めなかったときは進めない — 係が次に読めるまで投げ続ける
+            overtaken = chosen.generation == generation ? nil : chosen.generation + 1
+            return chosen.image
+        }
         if let failure { throw failure }
         return nil
     }
@@ -261,6 +286,8 @@ nonisolated struct PrefetchedFrame: Sendable {
     let generation: Int
     let lap: Int
     let time: Double
+    /// その世代で最初に積んだコマか (飛んだ世代なら、飛び先のコマ)。
+    let isLanding: Bool
     let image: VideoFrame
 
     var key: PrefetchKey { PrefetchKey(lap: lap, time: time) }
@@ -275,12 +302,13 @@ nonisolated final class PrefetchMailbox: Sendable {
         var seen = 0
         /// 係が仕事を終えて、次に起こされるのを待っているか。
         var idle = false
-        /// 待たせているコマ (並びの鍵の順)。
+        /// 待たせているコマ (世代、並びの鍵の順)。最新の頼みと違う世代のコマは、飛び先のコマ 1 枚まで。
         var frames: [PrefetchedFrame] = []
         /// ループでないまま終わりまで読んだか、ループでも先に用意するコマが無い (今の世代で)。
         var ended = false
-        /// 読めなくなった世代と所と理由。所は、頼みより先のことがある。
-        var failure: (generation: Int, key: PrefetchKey, failure: MovieFrames.Failure)?
+        /// 読めなくなった世代と所と理由。所は、頼みより先のことがある。`isLanding` は、その世代で 1 枚も
+        /// 積めないうちに読めなくなったか (飛んだ世代なら、飛び先が読めなかったか)。
+        var failure: (generation: Int, key: PrefetchKey, isLanding: Bool, failure: MovieFrames.Failure)?
         /// 係が動画を開けなかった。
         var broken = false
         var stopping = false
@@ -318,6 +346,8 @@ nonisolated struct PrefetchWorker {
     private var failed: (key: PrefetchKey, reason: MovieFrames.Failure)?
     /// いまの世代で最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
     private var published: Int?
+    /// いまの世代で 1 枚でも積んだか。
+    private var landed = false
 
     init(
         frames: MovieFrames, converter: FrameConverter, orientation: VideoOrientation, mailbox: PrefetchMailbox,
@@ -370,13 +400,15 @@ nonisolated struct PrefetchWorker {
         var reading = PrefetchKey(lap: request.lap, time: request.position)
         do {
             if request.generation != generation {
-                // 飛んだ。列を捨てて飛び先から読む
+                // 飛んだ。先読みのコマを捨てて飛び先から読む。まだ渡していない飛び先のコマは、次の飛び先の
+                // コマを積むまで残す (読むのに 1 フレームより長くかかると、いつもここで追い越されている)
                 generation = request.generation
                 lap = request.lap
                 // 積んだコマも捨てるので、飛び先が同じコマでも積み直す
                 published = nil
+                landed = false
                 mailbox.state.withLock {
-                    $0.frames.removeAll()
+                    $0.frames.removeAll { !$0.isLanding }
                     $0.ended = false
                 }
                 return try move(to: request)
@@ -425,8 +457,8 @@ nonisolated struct PrefetchWorker {
     /// `key` で読めなくなったと覚え、main に伝える。
     private mutating func fail(at key: PrefetchKey, _ failure: MovieFrames.Failure) {
         failed = (key, failure)
-        mailbox.state.withLock { [generation] in
-            $0.failure = (generation, key, failure)
+        mailbox.state.withLock { [generation, landed] in
+            $0.failure = (generation, key, !landed, failure)
             $0.restarts = frames.restarts
         }
     }
@@ -465,10 +497,15 @@ nonisolated struct PrefetchWorker {
                 return
             }
         }
-        let prefetched = PrefetchedFrame(generation: generation, lap: lap, time: frame.time, image: image)
+        let prefetched = PrefetchedFrame(
+            generation: generation, lap: lap, time: frame.time, isLanding: !landed, image: image)
+        landed = true
         mailbox.state.withLock { state in
-            // 変換の間に飛んでいれば積まない
-            guard state.request?.generation == prefetched.generation, !state.stopping else { return }
+            // 変換の間に飛んでいれば、飛び先のコマだけを積む
+            guard state.request?.generation == prefetched.generation || prefetched.isLanding, !state.stopping
+            else { return }
+            // 前の飛び先のコマは、新しい飛び先のコマが届いたら要らない
+            if prefetched.isLanding { state.frames.removeAll() }
             state.frames.append(prefetched)
         }
     }
@@ -476,7 +513,9 @@ nonisolated struct PrefetchWorker {
 
 /// 実時間の時計で流す位置の並びから、先読みの頼みの世代と何周目かを数える ([#2523])。
 ///
-/// - 飛ぶよう頼まれた (``Movie/jump(_:)``) フレームで世代が進み、何周目かは 0 に戻る
+/// - 飛ぶよう頼まれた (``Movie/jump(_:)``) フレームで世代が進み、何周目かは 0 に戻る。**いまの位置と同じ
+///   位置へ飛んだフレームは続きとみなし、どちらも変えない** — 毎フレーム同じ位置へ飛ぶ作品で、係が
+///   同じ所を読み直し続けないため (#4361)
 /// - 位置が戻ったとき、ループで流していれば継ぎ目として何周目かが進み、そうでなければ (終わりから
 ///   流し直した、など) 世代が進む
 ///
@@ -498,6 +537,7 @@ nonisolated struct PlaybackContinuity: Equatable {
         defer { last = position }
         guard let last else { return }
         if jumped {
+            guard position != last else { return }
             generation += 1
             lap = 0
         } else if position < last - Playhead.tolerance {

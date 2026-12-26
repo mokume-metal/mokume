@@ -307,6 +307,83 @@ struct MovieTests {
         #expect(run.rows.last?.pixels == expected[75])
     }
 
+    @Test("実時間の時計で draw() から毎フレーム違う位置へ飛んでも、飛び先のコマが 1 フレーム遅れで出続け、止まればその位置のコマになる (#4361)")
+    func wallClockJumpEveryFrameKeepsShowingNewFrames() async throws {
+        let url = try await keyFramedMovie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await expectedPixels(url)
+        let run = try WallClockRun(url) { $0.pause() }
+        defer { run.runtime.closePlugins() }
+        // `Movie` の説明文の `Scrub` の形: 描いた後に飛び先を頼む。先へ進み、手前へ戻り、最後は止まる
+        let targets = Array(0..<60) + Array((20..<59).reversed()) + Array(repeating: 20, count: 5)
+        var next = 0
+        run.onDraw = { _, movie in
+            movie.jump(Float(targets[next]) / 30)
+            next = min(next + 1, targets.count - 1)
+        }
+        for _ in targets {
+            try run.advance()
+            if let movie = run.movie { try await settle(movie) }
+        }
+        // 1 枚目は同期に読み、2 枚目 (飛び先 targets[0]) から先読み。n 枚目の位置は targets[n - 2] で、
+        // 映るのは 1 フレーム前に頼んだ位置 targets[n - 3] のコマ
+        for row in run.rows.dropFirst(3) {
+            let shown = targets[row.frame - 3]
+            #expect(row.pixels == expected[shown], "\(row.frame) 枚目に \(shown) コマ目が出ていない")
+            let moved = shown != targets[row.frame - 4]
+            #expect(row.isNewFrame == moved, "\(row.frame) 枚目の isNewFrame")
+        }
+        #expect(run.rows.last?.pixels == expected[20], "止まった位置のコマになっていない")
+    }
+
+    @Test("実時間の時計で毎フレーム同じ位置へ飛んでも、そのコマが 1 度出て、係は読み直しを繰り返さない (#4361)", arguments: [false, true])
+    func wallClockJumpToTheSamePositionEveryFrameReadsOnce(playing: Bool) async throws {
+        let url = try await keyFramedMovie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await expectedPixels(url)
+        let run = try WallClockRun(url) { playing ? $0.loop() : $0.pause() }
+        defer { run.runtime.closePlugins() }
+        run.onDraw = { _, movie in movie.jump(1.5) }
+        for _ in 0..<20 {
+            try run.advance()
+            if let movie = run.movie { try await settle(movie) }
+        }
+        let prefetcher = try #require(run.movie?.prefetcher)
+        #expect(prefetcher.restarts <= 1, "同じ位置を読み直し続ける: \(prefetcher.restarts) 回")
+        #expect(run.rows.last?.pixels == expected[45])
+        #expect(run.rows.dropFirst(1).filter { $0.isNewFrame }.count == 1, "同じコマを新しいコマとして渡し直す")
+    }
+
+    @Test("実時間の時計で壊れた所の中を毎フレーム飛び続けると disconnected のままで、読める所へ飛べば戻る (#4361)")
+    func wallClockJumpEveryFrameInTheDamageStaysDisconnected() async throws {
+        let url = try await TestMovie.write(frames: 60, width: 64, height: 48, pixel: TestMovie.noise)
+        let broken = try TestMovie.damaged(url, from: 0.3, to: 0.6)
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: broken)
+        }
+        let run = try WallClockRun(broken) { $0.pause() }
+        defer { run.runtime.closePlugins() }
+        var states: [SourceState] = []
+        run.onDraw = { sketch, movie in
+            states.append(movie.state)
+            movie.jump(Float(sketch.frameCount <= 20 ? 24 + sketch.frameCount % 5 : 8) / 30)
+        }
+        for _ in 0..<20 {
+            try run.advance()
+            if let movie = run.movie { try await settle(movie) }
+        }
+        // 1 枚目は同期、2 枚目は先読みの始まり、3 枚目は初めての飛び。4 枚目からは、前に頼んだ位置が
+        // 読めなかったと分かっている
+        #expect(states.dropFirst(3).allSatisfy { $0 == .disconnected }, "\(states)")
+        for _ in 0..<4 {
+            try run.advance()
+            if let movie = run.movie { try await settle(movie) }
+        }
+        #expect(states.last == .running, "\(states)")
+        #expect(run.rows.suffix(4).contains { $0.isNewFrame }, "読める所へ飛んでもコマが出ない")
+    }
+
     @Test("実時間の時計で流すと、ループの継ぎ目でも待たずに頭のコマが出る")
     func wallClockLoopSeamDoesNotWait() async throws {
         let url = try await keyFramedMovie()
