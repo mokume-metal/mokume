@@ -316,7 +316,7 @@ nonisolated struct PrefetchWorker {
     /// 読めなくなった所と理由。読めている間は `nil`。**頼みがここへ届くまでは試し直さない** — 届く前の
     /// 頼みは読み手より手前に居るだけで、戻ったのではない (#4354)。
     private var failed: (key: PrefetchKey, reason: MovieFrames.Failure)?
-    /// 最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
+    /// いまの世代で最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
     private var published: Int?
 
     init(
@@ -373,6 +373,8 @@ nonisolated struct PrefetchWorker {
                 // 飛んだ。列を捨てて飛び先から読む
                 generation = request.generation
                 lap = request.lap
+                // 積んだコマも捨てるので、飛び先が同じコマでも積み直す
+                published = nil
                 mailbox.state.withLock {
                     $0.frames.removeAll()
                     $0.ended = false

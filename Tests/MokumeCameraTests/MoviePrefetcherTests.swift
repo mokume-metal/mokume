@@ -93,6 +93,21 @@ struct MoviePrefetcherTests {
         #expect(try prefetcher.picture(at: 2.5 + 1.0 / 30, generation: 1, lap: 0, looping: false)?.picture == expected[76].picture)
     }
 
+    @Test("終わりのコマを渡す前に同じ位置へ飛び直しても、そのコマが出る")
+    func jumpToTheUndeliveredLastFrameStillDelivers() async throws {
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        let prefetcher = MoviePrefetcher(source: source(url))
+        defer { prefetcher.close() }
+        _ = try prefetcher.picture(at: 3, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher)
+        // 係は終わりのコマを積んだが、まだ渡していない。飛ぶと列ごと捨てられる
+        _ = try prefetcher.picture(at: 3, generation: 1, lap: 0, looping: false)
+        try await settle(prefetcher)
+        #expect(try prefetcher.picture(at: 3, generation: 1, lap: 0, looping: false)?.picture == expected[89].picture)
+    }
+
     @Test("ループで流すと、継ぎ目の先のコマは継ぎ目に着く前に列に入っている")
     func loopSeamIsReadyBeforeTheSeam() async throws {
         let url = try await movie()
