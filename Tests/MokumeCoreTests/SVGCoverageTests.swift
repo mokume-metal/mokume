@@ -281,6 +281,8 @@ struct SVGCoverageTests {
     /// 定期の検査で赤になった置き方 (#4366)。傾き 1/2 の辺が画素の中心から 0.006 画素以内を通り、真の被覆が 0.502〜0.506 の
     /// 画素に参照が 126/255 (0.494) を返した。mokume の内外は辺の座標からの計算と一致していた。縮めた先は seed から
     /// 作れないので、両方を値で与える。
+    ///
+    /// 「1/255 では赤」は、いまの CoreSVG の誤差に依る。OS の版を上げてここだけが赤になったら、描画でなく参照が変わった。
     @Test("辺が画素の中心のそばを通る置き方 (#4366) は、量子化の幅 1/255 だけを外すと赤・参照の誤差の幅を外すと緑")
     func edgeWithinTheReferenceErrorIsNotAMismatch() throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
@@ -297,12 +299,13 @@ struct SVGCoverageTests {
             let narrow = try Self.outcome(
                 template, input, row: row, sketch: sketch, runtime: runtime, tieMargin: 1.0 / 255)
             let with = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
-            if case .fail = narrow {} else { Issue.record("\(name): 1/255 では赤になるはず: \(narrow)") }
+            if case .fail = narrow {} else { Issue.record("\(name): 1/255 では赤になるはず (参照の誤差が OS の版で変わった可能性): \(narrow)") }
             #expect(with == .pass, "\(name): 参照の誤差の幅で緑のはず: \(with)")
         }
     }
 
-    /// 外す幅を広げても、本当のずれは見つかる: 参照だけを横へ 0.3 画素動かすと、どの見本でも赤になる。
+    /// 外す画素があっても、本当のずれは見つかる: 参照だけを横へ 0.3 画素動かすと、この置き方では、どの見本でも赤になる。
+    /// 幅そのものを止めるのは `CoreSVGReferenceTests` の `ties` の検査で、ここではない。
     @Test("5/255 以内の画素を外しても、描く位置が 0.3 画素ずれた絵は赤になる (#4366)")
     func aShiftedDrawingIsStillCaught() throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)

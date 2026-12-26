@@ -13,9 +13,10 @@ import simd
 /// 下限の macOS (ADR-0009・GitHub ホストの `ci-check`) でも手元の版でも毎回走り、同じ値を返すことを見る。
 /// 値が動けば、比べる検査より先にここが赤になる。
 ///
-/// 見るのは、参照を使う側が頼る 3 つ: (1) 縁の中間値の誤差が小さい (解析的な面積との差が 0.1 以内 — 比べる検査が
+/// 見るのは、参照を使う側が頼る 4 つ: (1) 縁の中間値の誤差が小さい (解析的な面積との差が 0.1 以内 — 比べる検査が
 /// 見るのは 50% の白黒と重心で、中間値ではない) (2) 塗り規則 `evenodd` が効く (#2880 の型) (3) 群の
-/// `opacity` が子ごとではなく群として 1 度だけ掛かる (#2878 の型)。
+/// `opacity` が子ごとではなく群として 1 度だけ掛かる (#2878 の型) (4) 直線の辺の、被覆 0.5 のそばの誤差が、
+/// 白黒を決めない幅 (``CoreSVGReference/tieMargin``) に収まる (#4366)。
 @Suite("SVG の参照 (CoreSVG) は、手で解ける形の被覆を返す")
 struct CoreSVGReferenceTests {
     private static func svg(_ body: String, width: Int = 128, height: Int = 128) -> String {
@@ -115,10 +116,11 @@ struct CoreSVGReferenceTests {
         #expect(CoreSVGReference.mismatches([0.5, 0.5, 0.75], [0.25, 0.125, 0.5], margin: 0) == 2)
     }
 
-    /// 参照の白黒が決め手にならない幅 (``CoreSVGReference/tieMargin``) の根拠。正方形の 1 辺を、画素の中心から 0.018 画素
-    /// 以内へ通し、参照の被覆を辺の座標から計算した被覆と比べる。**赤なら参照の誤差が幅を越えた** — OS の版で参照が
-    /// 変わったので、`SVGCoverageTests` の赤を描画の誤りと読む前に、ここの値から幅を見直す。
-    @Test("直線の辺が画素の中心のそばを通るとき、参照の被覆の誤差は、白黒を決めない幅に収まる (#4366)")
+    /// 正方形の 1 辺を、画素の中心から 0.018 画素以内へ通し、参照の被覆を辺の座標から計算した被覆と比べる。**赤なら参照の
+    /// 誤差が幅を越えた** — OS の版で参照が変わったので、`SVGCoverageTests` の赤を描画の誤りと読む前に、ここの値から
+    /// 幅を見直す。見るのはこの 8 つの傾きと 3 つの拡大率だけで、起こりうる最大の誤差は出ない (緑でも、幅を狭めてよい
+    /// 根拠にはならない)。
+    @Test("8 つの傾きの直線の辺が画素の中心のそばを通るとき、参照の被覆の誤差は、白黒を決めない幅に収まる (#4366)")
     func straightEdgeErrorStaysWithinTheTieMargin() throws {
         let slopes: [(Double, Double)] = [(0, 1), (1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (1, 4)]
         var worst = 0.0, compared = 0
@@ -136,8 +138,10 @@ struct CoreSVGReferenceTests {
                             "<g transform='translate(\(center.x) \(center.y)) rotate(\(angle * 180 / .pi)) scale(\(scale))'>"
                                 + "<path d='M-25 -25 H25 V25 H-25 Z' fill='white'/></g>"),
                         width: 128, height: 128)
-                    let analytic = CoverageReference.polygonCoverage(polygon, width: 128, height: 128)
-                    for (drawn, exact) in zip(raster.coverage, analytic) where abs(exact - 0.5) < 0.03 {
+                    // 面積を計算するのは縁の画素だけ (全画素で計算すると、所要のほとんどを占める)
+                    for (index, drawn) in raster.coverage.enumerated() where drawn > 0 && drawn < 1 {
+                        let exact = CoverageReference.polygonArea(polygon, pixel: index % 128, index / 128)
+                        guard abs(exact - 0.5) < 0.03 else { continue }
                         worst = max(worst, abs(drawn - exact))
                         compared += 1
                     }
