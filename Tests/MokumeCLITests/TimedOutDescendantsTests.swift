@@ -527,6 +527,51 @@ struct TimedOutDescendantsTests {
             ])
     }
 
+    /// 上から撃つと、止まった子孫が `SIGHUP` で動き出し、撃たれる前に子を起こせる (#4369)。
+    @Test("木ごと落とすとき、下の子孫から順に撃つ")
+    func aTreeIsKilledFromTheBottom() {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+            ], react: FakeTable.obedient)
+        #expect(ProcessTree.kill(500_001, waitingUntil: .now() + 60, in: table.system))
+        #expect(
+            table.shots == [
+                .init(pid: 500_001, signal: SIGSTOP), .init(pid: 500_002, signal: SIGSTOP),
+                .init(pid: 500_003, signal: SIGSTOP),
+                .init(pid: 500_003, signal: SIGKILL), .init(pid: 500_002, signal: SIGKILL),
+                .init(pid: 500_001, signal: SIGKILL),
+            ])
+    }
+
+    /// 控えは後ろから止めるので、控えていない子は、親の後に止まる。
+    @Test("残った子孫を落とすとき、控えていない子も親より先に撃つ")
+    func remainingDescendantsAreKilledFromTheBottom() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_001] = nil
+            $0[500_002]?.parent = 1
+            $0[500_004] = .init(parent: 500_003, startedAt: 13, state: SRUN)
+        }
+        descendants.strike(until: .now() + 60)
+        #expect(
+            table.shots == [
+                .init(pid: 500_003, signal: SIGSTOP), .init(pid: 500_004, signal: SIGSTOP),
+                .init(pid: 500_002, signal: SIGSTOP),
+                .init(pid: 500_004, signal: SIGKILL), .init(pid: 500_003, signal: SIGKILL),
+                .init(pid: 500_002, signal: SIGKILL),
+            ])
+        #expect(descendants.remaining.isEmpty)
+    }
+
     /// 本物の子の下に、止まりも消えもしない偽の孫が居る表。
     private static func stubbornTable(under root: pid_t) -> FakeTable {
         FakeTable([

@@ -15,6 +15,10 @@ import Foundation
 /// 起こせず、終わった子を刈り取れない — 引いた子の番号は、撃つまで別のプロセスへ使い回されない。全員を止め終えて
 /// から合図 (`SIGKILL`、後始末をさせる相手には `SIGTERM`) を撃つ。
 ///
+/// **下の子孫から撃ち、親は後にする。** 親が終わって孤児になったプロセスグループに、止まったままの者が居れば、カーネルが
+/// グループへ `SIGHUP` と `SIGCONT` を送る。親を先に撃つと、下の者は撃たれる前に動き出し、後始末の途中で死ぬか、
+/// 新しく子を起こす (#4369)。
+///
 /// **撃つのは自分の直接の子の木だけ。** 番号は使い回されるので、辿り始めるプロセスは番号と開始時刻の組
 /// (``Member``) で持ち、`SIGSTOP` の前後と、続く合図を撃つ直前に組が一致するのを見る。止めた後に違っていたら、
 /// 動かし直して撃たない。
@@ -118,17 +122,16 @@ nonisolated enum ProcessTree {
         /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
         /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
         ///
-        /// **下の子孫から順に撃ち、子を最後に落とす。** 親が終わって孤児になったプロセスグループに、止まったままの者が
-        /// 居れば、カーネルがグループへ `SIGHUP` を送る。上から撃つと、下の者は後始末の途中で死ぬ (#4369)。子は撃つ
-        /// まで止まったままなので、待たせる間に新しい子を起こさない。
+        /// 子は最初に止め、子孫へ撃ち終えてから最後に落とす。それまで止まったままなので、待たせる間に新しい子を
+        /// 起こさない。
         ///
         /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
         mutating func killRootTerminatingOthers(until deadline: DispatchTime) {
             let root = root
-            // 後ろから止めるので、子が最初に止まり、控えは親が先に止まる (控えは親が子より前に並ぶ)
-            let stopped = ProcessTree.stopAll(noted.reversed() + [root], until: deadline, in: system)
+            // 後ろから止めるので、子が最初に止まる
+            let stopped = ProcessTree.stopAll(noted + [root], until: deadline, in: system)
             noted = stopped.filter { $0 != root }
-            ProcessTree.signal(noted.reversed(), with: [SIGTERM, SIGCONT], in: system)
+            ProcessTree.signal(noted, with: [SIGTERM, SIGCONT], in: system)
             if stopped.contains(root) { ProcessTree.signal([root], with: [SIGKILL], in: system) }
         }
 
@@ -143,13 +146,13 @@ nonisolated enum ProcessTree {
     ///   自分の直接の子でなければ何もしない。
     /// - Returns: 期限までに全員が消えたか (ゾンビは消えたと見る)。`root` が自分の子でなかった回も `true`。
     @discardableResult
-    static func kill(_ root: pid_t, waitingUntil deadline: DispatchTime) -> Bool {
-        guard let root = ownChild(root, in: .live) else { return true }
-        return waitUntilGone(strike([root], until: deadline), until: deadline)
+    static func kill(_ root: pid_t, waitingUntil deadline: DispatchTime, in system: System = .live) -> Bool {
+        guard let root = ownChild(root, in: system) else { return true }
+        return waitUntilGone(strike([root], until: deadline, in: system), until: deadline, in: system)
     }
 
     /// `roots` とその子孫を全員止めてから `SIGKILL` を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
-    /// いた者は、撃たずに外す。止めるのも撃つのも、`roots` の後ろから。
+    /// いた者は、撃たずに外す。
     ///
     /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
     static func strike(_ roots: [Member], until deadline: DispatchTime, in system: System = .live) -> [Member] {
@@ -158,7 +161,7 @@ nonisolated enum ProcessTree {
         return stopped
     }
 
-    /// `roots` とその子孫を `roots` の後ろから全員止め、止めた順に返す。辿って見つけた子は、親より後ろに並ぶ。
+    /// `roots` とその子孫を `roots` の後ろから全員止め、止めた順に返す。
     ///
     /// **止まったのを見てから子を引く** (合図は非同期に届く)。止まるのを待つのは `deadline` まで — 割り込めない待ちに
     /// 入っている者は止まるまで時間がかかる。越えたら、その時点の子を引いて進む。
@@ -175,11 +178,29 @@ nonisolated enum ProcessTree {
         return found
     }
 
-    /// `members` の前から 1 人ずつ、`signals` を順に撃つ。撃つ直前に、番号がまだその者を指しているのを見る。
+    /// 止めてある `members` に、下の子孫から 1 人ずつ `signals` を順に撃つ。撃つ直前に、番号がまだその者を指している
+    /// のを見る。
     private static func signal(_ members: [Member], with signals: [Int32], in system: System) {
-        for member in members {
+        for member in descendantsFirst(members, in: system) {
             for signal in signals where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
         }
+    }
+
+    /// `members` の中の親子で、子が親より前に来る並び。`members` の中に居る先祖の多い者から並べる。
+    private static func descendantsFirst(_ members: [Member], in system: System) -> [Member] {
+        var parents: [pid_t: pid_t] = [:]
+        for member in members { parents[member.pid] = system.entry(member.pid)?.parent }
+        func depth(_ member: Member) -> Int {
+            var depth = 0
+            var pid = member.pid
+            // 読む間に番号が使い回されると、親子が輪になりうる。人数で打ち切る
+            while depth < members.count, let parent = parents[pid], parents[parent] != nil {
+                depth += 1
+                pid = parent
+            }
+            return depth
+        }
+        return members.map { ($0, depth($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
     /// `SIGSTOP` を撃つ。撃った相手が `member` でなかったら、動かし直して `false`。
@@ -244,10 +265,10 @@ nonisolated enum ProcessTree {
         }
     }
 
-    private static func waitUntilGone(_ members: [Member], until deadline: DispatchTime) -> Bool {
+    private static func waitUntilGone(_ members: [Member], until deadline: DispatchTime, in system: System) -> Bool {
         var left = members
         while true {
-            left.removeAll { !$0.isAlive(in: .live) }
+            left.removeAll { !$0.isAlive(in: system) }
             if left.isEmpty { return true }
             if DispatchTime.now() >= deadline { return false }
             Thread.sleep(forTimeInterval: pollInterval)
