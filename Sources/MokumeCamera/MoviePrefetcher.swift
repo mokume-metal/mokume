@@ -118,10 +118,10 @@ final class MoviePrefetcher {
                 chosen = state.frames[index]
                 state.frames.removeFirst(index + 1)
             }
-            // 係は頼みの先を読むので、読めなくなった所へ着くまでは投げない
+            // 係は頼みの先を読むので、読めなくなった所へ着くまでは投げない。追い越された世代の失敗は、
+            // 飛び先が読めなかったもの — 飛び先が読めた世代なら、そのコマを先に渡して範囲から外れている
             let failure = state.failure.flatMap {
-                ($0.generation == generation ? $0.key <= limit : $0.isLanding && $0.generation >= oldest)
-                    ? $0.failure : nil
+                ($0.generation == generation ? $0.key <= limit : $0.generation >= oldest) ? $0.failure : nil
             }
             return (chosen, failure)
         }
@@ -306,9 +306,8 @@ nonisolated final class PrefetchMailbox: Sendable {
         var frames: [PrefetchedFrame] = []
         /// ループでないまま終わりまで読んだか、ループでも先に用意するコマが無い (今の世代で)。
         var ended = false
-        /// 読めなくなった世代と所と理由。所は、頼みより先のことがある。`isLanding` は、その世代で 1 枚も
-        /// 積めないうちに読めなくなったか (飛んだ世代なら、飛び先が読めなかったか)。
-        var failure: (generation: Int, key: PrefetchKey, isLanding: Bool, failure: MovieFrames.Failure)?
+        /// 読めなくなった世代と所と理由。所は、頼みより先のことがある。
+        var failure: (generation: Int, key: PrefetchKey, failure: MovieFrames.Failure)?
         /// 係が動画を開けなかった。
         var broken = false
         var stopping = false
@@ -457,8 +456,8 @@ nonisolated struct PrefetchWorker {
     /// `key` で読めなくなったと覚え、main に伝える。
     private mutating func fail(at key: PrefetchKey, _ failure: MovieFrames.Failure) {
         failed = (key, failure)
-        mailbox.state.withLock { [generation, landed] in
-            $0.failure = (generation, key, !landed, failure)
+        mailbox.state.withLock { [generation] in
+            $0.failure = (generation, key, failure)
             $0.restarts = frames.restarts
         }
     }
