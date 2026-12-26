@@ -68,6 +68,11 @@ nonisolated final class MovieFrames {
     /// 次のコマ (読み終えていれば `nil`)。
     private(set) var upcoming: Decoded?
     private var serial = 0
+    /// 読めなくなったときに頼まれていた位置 (秒)。これより手前を頼まれたら「戻った」として読み直す。
+    ///
+    /// **``current`` の時刻とは比べない** (#4354)。``current`` は頼まれた位置に居るとは限らない — ``step()``
+    /// では先に居て、読み直しに失敗したときは飛ぶ前のコマのまま残る。
+    private var failedAt = 0.0
     /// 読めなくなった後、読み直しを試してよい位置 (秒)。
     private var retryAfter = 0.0
     /// 読み直した回数 (作るときに開いた分は数えない)。**検査が読む。**
@@ -116,7 +121,7 @@ nonisolated final class MovieFrames {
             if reader == nil {
                 // 読めなくなった後。手前へ戻るか、十分先へ進むまでは試さない (``isWaitingToRetry`` は
                 // 投げたときに立てたまま。ここでは下ろさない)
-                if let current, target >= current.time, target < retryAfter { return false }
+                if current != nil, target >= failedAt, target < retryAfter { return false }
                 try restart(at: position)
             } else if needsRestart(to: target) {
                 try restart(at: position)
@@ -126,7 +131,7 @@ nonisolated final class MovieFrames {
                 upcoming = try readNext()
             }
         } catch {
-            stop(retryingAfter: target + Self.retryDistance)
+            stop(failedAt: position, retryingAfter: target + Self.retryDistance)
             throw error
         }
         // 投げずにここへ来たのは、読めている (読み直して読めた) とき
@@ -136,14 +141,15 @@ nonisolated final class MovieFrames {
 
     /// 次のコマへ 1 枚進める (``upcoming`` を ``current`` に)。読み終えていれば何もしない。
     ///
-    /// 読めなくなったら投げ、``advance(to:)`` と同じく止まる。先読みの係が、列を 1 枚ずつ埋めるのに使う。
+    /// 読めなくなったら投げ、``advance(to:)`` で進めたコマの位置を頼まれたときと同じく止まる。
+    /// 先読みの係が、列を 1 枚ずつ埋めるのに使う。
     func step() throws(Failure) {
         guard let next = upcoming else { return }
         current = next
         do {
             upcoming = try readNext()
         } catch {
-            stop(retryingAfter: next.time + Playhead.tolerance + Self.retryDistance)
+            stop(failedAt: next.time, retryingAfter: next.time + Playhead.tolerance + Self.retryDistance)
             throw error
         }
     }
@@ -166,19 +172,21 @@ nonisolated final class MovieFrames {
         // **読み直しを試してよい位置も戻す** (#3122)。読めなくなって止まっていた動画を外して足し直すと、
         // 戻さない限り「まだ試さない」が続き、読めていないのに ``Movie`` が running と名乗る。
         // 足し直した最初のフレームで読み直し、読めなければ改めて disconnected になる
+        failedAt = 0
         retryAfter = 0
         isWaitingToRetry = false
     }
 
     // MARK: - 読む
 
-    /// 読めなくなったところで止まる。最後に読めたコマは ``current`` に残し、`position` 秒より先へ
-    /// 進むか手前へ戻るまで読み直しを試さない。
-    private func stop(retryingAfter position: Double) {
+    /// 読めなくなったところで止まる。最後に読めたコマは ``current`` に残し、`failed` 秒より手前へ戻るか
+    /// `position` 秒より先へ進むまで読み直しを試さない。
+    private func stop(failedAt failed: Double, retryingAfter position: Double) {
         reader?.cancelReading()
         reader = nil
         output = nil
         upcoming = nil
+        failedAt = failed
         retryAfter = position
         isWaitingToRetry = true
     }

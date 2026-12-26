@@ -154,6 +154,27 @@ struct MovieReaderTests {
         #expect(try reader.picture(at: 0) == expected[0].picture)
     }
 
+    @Test("壊れた所へ飛んで読めなくなった後も、手前へ戻れば読み直し、同じ位置に留まれば試さない")
+    func seekBackAfterFailingToSeekReadsAgain() async throws {
+        let url = try await TestMovie.write(frames: 60, width: 64, height: 48, pixel: TestMovie.noise)
+        let broken = try TestMovie.damaged(url, from: 0.3, to: 0.6)
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            try? FileManager.default.removeItem(at: broken)
+        }
+        let expected = try #require(try MovieReader(url: broken, path: "broken.mov").picture(at: time(8)))
+        let reader = try MovieReader(url: broken, path: "broken.mov")
+        // 1 秒より先なので、読み進めずに読み直して失敗する (持っているコマは頭のまま)
+        #expect(throws: MovieReader.Failure.self) { try reader.picture(at: time(32)) }
+        try #require(reader.isWaitingToRetry)
+        let restarts = reader.restarts
+        #expect(try reader.picture(at: time(32)) == nil)
+        #expect(reader.restarts == restarts, "同じ位置に留まる間は試さない")
+        #expect(try reader.picture(at: time(8)) == expected, "手前へ戻ったのに、そのコマが出ない")
+        #expect(reader.restarts == restarts + 1)
+        #expect(!reader.isWaitingToRetry)
+    }
+
     @Test("読めなくなった後は、1 秒より先へ進むまで読み直しを試さない (鍵のコマの位置に依らない)")
     func retryWaitsASecondAfterFailing() async throws {
         let url = try await TestMovie.write(frames: 90, width: 64, height: 48, pixel: TestMovie.noise)
