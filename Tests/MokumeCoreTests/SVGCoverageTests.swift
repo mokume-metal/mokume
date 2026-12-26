@@ -22,9 +22,9 @@ import simd
 ///   重心は動かない)。そのため見本の不透明度は 0.5 を越える (``templatesDeclareTheirOpacity()``)
 /// - **線形の被覆で重みを付けた重心** (ずれの画素数)
 ///
-/// 三角形の経路 (AA なし) の見本では、**参照の被覆が 0.5 から 1/255 以内の画素**(``CoreSVGReference/ties(_:margin:)``。
-/// 辺が画素の中心を通り、参照の 8 ビットの量子化で白黒が丸めの向きだけで決まる) を、白黒の食い違いの数・その割合の
-/// 分母 (縁の画素)・両側の重心から外す (#3868)。0.5 から離れた画素の食い違いは外さない。
+/// 三角形の経路 (AA なし) の見本では、**参照の被覆が 0.5 から 5/255 以内の画素**(``CoreSVGReference/ties(_:margin:)``。
+/// 辺が画素の中心のすぐそばを通り、白黒が参照の誤差の向きだけで決まる) を、白黒の食い違いの数・その割合の
+/// 分母 (縁の画素)・両側の重心から外す (#3868・#4366)。0.5 から離れた画素の食い違いは外さない。
 ///
 /// だけを比べる (``CoverageTable`` の「50% の白黒と重心」の行)。許容と根拠は表が持つ。
 ///
@@ -161,10 +161,10 @@ struct SVGCoverageTests {
 
     private static func short(_ value: Double) -> String { String(format: "%.3g", value) }
 
-    /// 1 件を描いて、参照と比べる。
+    /// 1 件を描いて、参照と比べる。`tieMargin` は三角形の経路で外す画素の幅 (``CoreSVGReference/ties(_:margin:)``)。`nil` なら外さない。
     static func outcome(
         _ template: Template, _ input: ProbeInput, row: CoverageTable.Row, sketch: Loaded, runtime: SketchRuntime,
-        excludingTies: Bool = true
+        tieMargin: Double? = CoreSVGReference.tieMargin, shiftingReferenceBy offset: Double = 0
     ) throws -> Probe.Outcome {
         let text = document(
             template, tx: input["tx"], ty: input["ty"], scale: input["scale"], degrees: input["degrees"])
@@ -178,11 +178,16 @@ struct SVGCoverageTests {
         try runtime.advance()
         let pixels = try runtime.target.readPixels()
         let measured = (0..<(size * size)).map { Double(pixels[$0 % size, $0 / size].premultipliedRed) }
-        let reference = try CoreSVGReference.render(svg: text, width: size, height: size).coverage
+        let compared = offset == 0
+            ? text
+            : document(
+                template, tx: input["tx"] + offset, ty: input["ty"], scale: input["scale"], degrees: input["degrees"])
+        let reference = try CoreSVGReference.render(svg: compared, width: size, height: size).coverage
 
         let referenceShape = CoreSVGReference.halfTone(reference)
-        // 三角形の経路 (AA なし) は、参照の被覆が 0.5 の量子化の幅にある画素の白黒を決められない (#3868)
-        let ties = template.weightsReferenceByHalfTone && excludingTies ? CoreSVGReference.ties(reference) : nil
+        // 三角形の経路 (AA なし) は、参照の誤差の幅の内にある画素の白黒を決められない (#3868・#4366)
+        let ties = template.weightsReferenceByHalfTone
+            ? tieMargin.map { CoreSVGReference.ties(reference, margin: $0) } : nil
         let mismatches = CoreSVGReference.mismatches(
             measured, reference, margin: CoreSVGReference.antialiasingError * template.opacity, ties: ties)
         let edge = max(1, CoreSVGReference.edgePixels(referenceShape, width: size, excluding: ties))
@@ -266,20 +271,64 @@ struct SVGCoverageTests {
             let input = ProbeInput(axes: axes, values: values)
             let template = Self.pathTemplates[Int(input["template"])]
             let without = try Self.outcome(
-                template, input, row: row, sketch: sketch, runtime: runtime, excludingTies: false)
+                template, input, row: row, sketch: sketch, runtime: runtime, tieMargin: nil)
             let with = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
             if case .fail = without {} else { Issue.record("\(name): 除外なしで赤になるはず: \(without)") }
             #expect(with == .pass, "\(name): 除外ありで緑のはず: \(with)")
         }
     }
 
+    /// 定期の検査で赤になった置き方 (#4366)。傾き 1/2 の辺が画素の中心から 0.006 画素以内を通り、真の被覆が 0.502〜0.506 の
+    /// 画素に参照が 126/255 (0.494) を返した。mokume の内外は辺の座標からの計算と一致していた。縮めた先は seed から
+    /// 作れないので、両方を値で与える。
+    ///
+    /// 「1/255 では赤」は、いまの CoreSVG の誤差に依る。OS の版を上げてここだけが赤になったら、描画でなく参照が変わった。
+    @Test("辺が画素の中心のそばを通る置き方 (#4366) は、量子化の幅 1/255 だけを外すと赤・参照の誤差の幅を外すと緑")
+    func edgeWithinTheReferenceErrorIsNotAMismatch() throws {
+        let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
+        let sketch = Loaded()
+        let runtime = try SketchRuntime(sketch: sketch, gpu: RenderDevice())
+        let axes = Self.axes(Self.pathTemplates.count)
+        let inputs: [(name: String, values: [Double])] = [
+            ("star-nonzero (縮める前・0.165)", [1.0, 68.82234876849473, 68.9701460582601, 0.8351173440796111, 242.5761355607306]),
+            ("star-evenodd (縮めた先・0.224)", [0.0, 68.82, 68.97, 0.8351173440796111, 242.5761355607306]),
+        ]
+        for (name, values) in inputs {
+            let input = ProbeInput(axes: axes, values: values)
+            let template = Self.pathTemplates[Int(input["template"])]
+            let narrow = try Self.outcome(
+                template, input, row: row, sketch: sketch, runtime: runtime, tieMargin: 1.0 / 255)
+            let with = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
+            if case .fail = narrow {} else { Issue.record("\(name): 1/255 では赤になるはず (参照の誤差が OS の版で変わった可能性): \(narrow)") }
+            #expect(with == .pass, "\(name): 参照の誤差の幅で緑のはず: \(with)")
+        }
+    }
+
+    /// 外す画素があっても、本当のずれは見つかる: 参照だけを横へ 0.3 画素動かすと、この置き方では、どの見本でも赤になる。
+    /// 幅そのものを止めるのは `CoreSVGReferenceTests` の `ties` の検査で、ここではない。
+    @Test("5/255 以内の画素を外しても、描く位置が 0.3 画素ずれた絵は赤になる (#4366)")
+    func aShiftedDrawingIsStillCaught() throws {
+        let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
+        let sketch = Loaded()
+        let runtime = try SketchRuntime(sketch: sketch, gpu: RenderDevice())
+        let axes = Self.axes(Self.pathTemplates.count)
+        for (index, template) in Self.pathTemplates.enumerated() {
+            let input = ProbeInput(axes: axes, values: [Double(index), 66.3, 64.7, 1.05, 20])
+            let straight = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
+            #expect(straight == .pass, "\(template.name): ずらさなければ緑のはず: \(straight)")
+            let shifted = try Self.outcome(
+                template, input, row: row, sketch: sketch, runtime: runtime, shiftingReferenceBy: 0.3)
+            if case .fail = shifted {} else { Issue.record("\(template.name): 0.3 画素のずれを見逃した: \(shifted)") }
+        }
+    }
+
     /// seed からの再現 (縮める前の star-nonzero)。Probe が seed から同じ入力を作ることも固定する。
-    @Test("定期の検査の seed 0x71e2ab6c575a8b4e は、1 件だけ走って緑になる")
-    func scheduledSeedRuns() throws {
+    @Test("定期の検査の seed は、1 件だけ走って緑になる", arguments: ["0x71e2ab6c575a8b4e", "0x7a64d3a6a7f962f2"])
+    func scheduledSeedRuns(seed: String) throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
         let report = try Self.run(
             "svg-path", templates: Self.pathTemplates, row: row,
-            environment: ["MOKUME_PROBE_SEED": "0x71e2ab6c575a8b4e"])
+            environment: ["MOKUME_PROBE_SEED": seed])
         #expect(report.failure == nil, "\(report.failure ?? "")")
         #expect(report.ran == 1, "seed の 1 件だけが走るはず: \(report.ran) 件")
     }
