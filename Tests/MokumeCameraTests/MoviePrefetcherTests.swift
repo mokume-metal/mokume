@@ -217,6 +217,89 @@ struct MoviePrefetcherTests {
         #expect(try prefetcher.picture(at: 0, generation: 1, lap: 0, looping: false)?.picture == expected[0].picture)
     }
 
+    /// 途中 (ファイルの 3〜6 割) が壊れた 60 コマの動画。読めなくなるコマは復号器に依る。
+    private func brokenMovie() async throws -> URL {
+        let url = try await TestMovie.write(frames: 60, width: 64, height: 48, pixel: TestMovie.noise)
+        defer { try? FileManager.default.removeItem(at: url) }
+        return try TestMovie.damaged(url, from: 0.3, to: 0.6)
+    }
+
+    /// 係が休むまで待つ。**空回りは秒ではなく、読み直した回数が `limit` を越えたことで見つける。**
+    private func settle(_ prefetcher: MoviePrefetcher, restartsWithin limit: Int, _ what: String) async throws {
+        let deadline = ContinuousClock.now + PrefetcherSettle.limit
+        while !prefetcher.isSettled {
+            try #require(prefetcher.restarts <= limit, "\(what): 読み直しを繰り返す: \(prefetcher.diagnosis)")
+            try #require(ContinuousClock.now < deadline, "\(what): 係が休まない: \(prefetcher.diagnosis)")
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(prefetcher.restarts <= limit, "\(what)")
+    }
+
+    @Test("途中が壊れた動画のどの位置に留まっても、係は読み直しを高々 1 回で休み、読めた位置では投げない", arguments: [false, true])
+    func restsAtEveryPositionOfADamagedMovie(looping: Bool) async throws {
+        let broken = try await brokenMovie()
+        defer { try? FileManager.default.removeItem(at: broken) }
+        var shown = 0
+        var failed = 0
+        for frame in 0..<60 {
+            let position = Double(frame) / 30
+            let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
+            defer { prefetcher.close() }
+            _ = try? prefetcher.picture(at: position, generation: 0, lap: 0, looping: looping)
+            // 継ぎ目の先を用意する読み直しが 1 回足される
+            try await settle(prefetcher, restartsWithin: looping ? 2 : 1, "\(frame) コマ目")
+            // 位置のコマ 1 枚と、先のコマ
+            #expect(prefetcher.queued <= MoviePrefetcher.depth + 1, "\(frame) コマ目: \(prefetcher.diagnosis)")
+            // 留まり続ける 3 フレーム。読めた位置では 1 度だけ渡して投げず、読めない位置では毎フレーム投げる
+            var delivered = 0
+            var thrown = 0
+            for _ in 0..<3 {
+                do {
+                    if try prefetcher.picture(at: position, generation: 0, lap: 0, looping: looping) != nil { delivered += 1 }
+                } catch {
+                    thrown += 1
+                }
+                try await settle(prefetcher, restartsWithin: looping ? 2 : 1, "\(frame) コマ目に留まる")
+            }
+            #expect((delivered, thrown) == (1, 0) || (delivered, thrown) == (0, 3), "\(frame) コマ目: \(delivered)・\(thrown)")
+            shown += delivered
+            failed += thrown / 3
+        }
+        #expect(shown > 0 && failed > 0, "読める位置と読めない位置の両方を通っていない: \(shown)・\(failed)")
+    }
+
+    @Test("壊れた所へ飛んで読めなくなった後、手前へ飛べば読み直し、飛び先のコマが出る")
+    func jumpBackAfterFailingToSeekReadsAgain() async throws {
+        let broken = try await brokenMovie()
+        defer { try? FileManager.default.removeItem(at: broken) }
+        let healthy = MoviePrefetcher(source: source(broken, width: 64, height: 48))
+        defer { healthy.close() }
+        _ = try healthy.picture(at: 8.0 / 30, generation: 0, lap: 0, looping: false)
+        try await settle(healthy)
+        let expected = try #require(try healthy.picture(at: 8.0 / 30, generation: 0, lap: 0, looping: false)?.picture)
+
+        let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
+        defer { prefetcher.close() }
+        // 1 秒より先なので、読み進めずに読み直して失敗する (持っているコマは頭のまま)
+        _ = try? prefetcher.picture(at: 32.0 / 30, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher, restartsWithin: 1, "壊れた所")
+        #expect(throws: MovieFrames.Failure.self) {
+            try prefetcher.picture(at: 32.0 / 30, generation: 0, lap: 0, looping: false)
+        }
+        _ = try? prefetcher.picture(at: 8.0 / 30, generation: 1, lap: 0, looping: false)
+        try await settle(prefetcher, restartsWithin: 2, "手前")
+        #expect(prefetcher.restarts == 2, "手前へ飛んだのに読み直さない")
+        #expect(try prefetcher.picture(at: 8.0 / 30, generation: 1, lap: 0, looping: false)?.picture == expected)
+        // 読める所から壊れた所へ飛び直しても、係は休み、投げる
+        _ = try? prefetcher.picture(at: 45.0 / 30, generation: 2, lap: 0, looping: false)
+        try await settle(prefetcher, restartsWithin: 3, "先")
+        _ = try? prefetcher.picture(at: 25.0 / 30, generation: 3, lap: 0, looping: false)
+        try await settle(prefetcher, restartsWithin: 5, "壊れた所へ手前から")
+        #expect(throws: MovieFrames.Failure.self) {
+            try prefetcher.picture(at: 25.0 / 30, generation: 3, lap: 0, looping: false)
+        }
+    }
+
     // MARK: - 世代と何周目か
 
     @Test("飛ぶと世代が進み、ループの継ぎ目では何周目かが進み、ループでないのに戻ると世代が進む")

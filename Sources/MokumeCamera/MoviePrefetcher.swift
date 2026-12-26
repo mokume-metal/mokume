@@ -81,8 +81,8 @@ final class MoviePrefetcher {
 
     /// `position` 秒 (`lap` 周目、世代 `generation`) のコマを列から選ぶ。**待たない。**
     ///
-    /// 位置のコマがまだ列に無いか、前に渡したコマのままなら `nil`。係が読めなくなっていて、渡せる
-    /// コマも無ければ投げる。
+    /// 位置のコマがまだ列に無いか、前に渡したコマのままなら `nil`。位置が係の読めなくなった所へ
+    /// 届いていて、渡せるコマも無ければ投げる。
     func picture(at position: Double, generation: Int, lap: Int, looping: Bool) throws(MovieFrames.Failure)
         -> VideoFrame?
     {
@@ -98,7 +98,10 @@ final class MoviePrefetcher {
                 chosen = state.frames[index]
                 state.frames.removeFirst(index + 1)
             }
-            let failure = state.failure.flatMap { $0.generation == generation ? $0.failure : nil }
+            // 係は頼みの先を読むので、読めなくなった所へ着くまでは投げない
+            let failure = state.failure.flatMap {
+                $0.generation == generation && $0.key <= limit ? $0.failure : nil
+            }
             return (chosen, failure)
         }
         wakes.yield()
@@ -148,6 +151,11 @@ final class MoviePrefetcher {
     /// 係の読み手が読み直した回数。**検査が読む。**
     var restarts: Int {
         mailbox.state.withLock { $0.restarts }
+    }
+
+    /// 列に待たせているコマの数。**検査が読む。**
+    var queued: Int {
+        mailbox.state.withLock { $0.frames.count }
     }
 
     /// 係が抜けるのを `seconds` 秒まで待つ。抜けていれば `true`。**検査が使う** (``close()`` が期限を
@@ -271,8 +279,8 @@ nonisolated final class PrefetchMailbox: Sendable {
         var frames: [PrefetchedFrame] = []
         /// ループでないまま終わりまで読んだ (今の世代で)。
         var ended = false
-        /// 読めなくなった世代と理由。
-        var failure: (generation: Int, failure: MovieFrames.Failure)?
+        /// 読めなくなった世代と所と理由。所は、頼みより先のことがある。
+        var failure: (generation: Int, key: PrefetchKey, failure: MovieFrames.Failure)?
         /// 係が動画を開けなかった。
         var broken = false
         var stopping = false
@@ -305,8 +313,9 @@ nonisolated struct PrefetchWorker {
     /// 列に積んでいる世代と何周目か。
     private var generation = -1
     private var lap = 0
-    /// 読めなくなって、試し直しを待っているか。
-    private var failing = false
+    /// 読めなくなった所。読めている間は `nil`。**頼みがここへ届くまでは試し直さない** — 届く前の頼みは
+    /// 読み手より手前に居るだけで、戻ったのではない (#4354)。
+    private var failedAt: PrefetchKey?
     /// 最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
     private var published: Int?
 
@@ -355,62 +364,77 @@ nonisolated struct PrefetchWorker {
 
     /// 1 歩進める。することが無ければ `false`。
     private mutating func step(request: PrefetchRequest, ahead: Int, ended: Bool) -> Bool {
-        let tolerance = Playhead.tolerance
+        let limit = PrefetchKey(lap: request.lap, time: request.position + Playhead.tolerance)
+        // これから読む所。読めなければ、ここを読めなくなった所にする
+        var reading = PrefetchKey(lap: request.lap, time: request.position)
         do {
             if request.generation != generation {
                 // 飛んだ。列を捨てて飛び先から読む
                 generation = request.generation
                 lap = request.lap
-                failing = false
                 mailbox.state.withLock {
                     $0.frames.removeAll()
                     $0.ended = false
-                    $0.failure = nil
                 }
+                forgetFailure()
                 try frames.advance(to: request.position)
-                publish()
-            } else if failing {
-                // 読めなくなった後。読み手の規則 (戻る・1 秒より先) を満たすまでは試さない
-                guard try frames.advance(to: request.position) else { return false }
-                failing = false
-                mailbox.state.withLock { $0.failure = nil }
                 publish()
             } else if request.lap > lap {
-                // main が先に継ぎ目を越えた (列が追いつかなかった)
+                // main が先に継ぎ目を越えた (列が追いつかなかったか、継ぎ目の手前で読めなくなっていた)
                 lap = request.lap
                 mailbox.state.withLock { $0.ended = false }
+                forgetFailure()
                 try frames.advance(to: request.position)
                 publish()
-            } else if request.lap == lap, let upcoming = frames.upcoming,
-                upcoming.time <= request.position + tolerance
-            {
+            } else if let failedAt {
+                // 読めなくなった後。頼みがそこへ届き、読み手の規則 (1 秒より先) を満たすまでは試さない
+                guard failedAt <= limit, try frames.advance(to: request.position) else { return false }
+                self.failedAt = nil
+                mailbox.state.withLock { $0.failure = nil }
+                publish()
+            } else if request.lap == lap, let upcoming = frames.upcoming, upcoming.time <= limit.time {
                 // 列が位置に追いついていない。読み手の判定で読み進めるか読み直す
                 try frames.advance(to: request.position)
                 publish()
             } else if ahead < MoviePrefetcher.depth, !ended {
-                if frames.upcoming == nil {
+                if let upcoming = frames.upcoming {
+                    reading = PrefetchKey(lap: lap, time: upcoming.time)
+                    try frames.step()
+                } else {
                     guard request.looping else {
                         mailbox.state.withLock { $0.ended = true }
                         return false
                     }
                     // 継ぎ目の先を先に用意する
                     lap += 1
+                    reading = PrefetchKey(lap: lap, time: 0)
                     try frames.advance(to: 0)
-                } else {
-                    try frames.step()
                 }
                 publish()
             } else {
                 return false
             }
         } catch {
-            failing = true
-            mailbox.state.withLock { [generation] in
-                $0.failure = (generation, error)
-                $0.restarts = frames.restarts
-            }
+            fail(at: reading, error)
         }
         return true
+    }
+
+    /// `key` で読めなくなったと覚え、main に伝える。
+    private mutating func fail(at key: PrefetchKey, _ failure: MovieFrames.Failure) {
+        failedAt = key
+        mailbox.state.withLock { [generation] in
+            $0.failure = (generation, key, failure)
+            $0.restarts = frames.restarts
+        }
+    }
+
+    /// 読めなくなっていたことを忘れる。次の読みは、読み手の規則に依らず頼まれた位置から読み直す。
+    private mutating func forgetFailure() {
+        guard failedAt != nil else { return }
+        failedAt = nil
+        frames.close()
+        mailbox.state.withLock { $0.failure = nil }
     }
 
     /// 読み手のいまのコマを変換して列に積む。同じコマは 2 度積まない。
@@ -430,10 +454,7 @@ nonisolated struct PrefetchWorker {
             do {
                 image = .converted(try converter.convert(frame.buffer).oriented(orientation))
             } catch {
-                failing = true
-                mailbox.state.withLock { [generation] in
-                    $0.failure = (generation, MovieFrames.Failure(reason: error.description))
-                }
+                fail(at: PrefetchKey(lap: lap, time: frame.time), MovieFrames.Failure(reason: error.description))
                 return
             }
         }
