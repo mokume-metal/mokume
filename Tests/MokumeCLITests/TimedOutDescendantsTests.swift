@@ -481,6 +481,52 @@ struct TimedOutDescendantsTests {
             ])
     }
 
+    /// 親が先に終わると、別のプロセスグループの子は、止まったままなら孤児のグループとして `SIGHUP` を受ける (#4369)。
+    @Test("後始末をさせて落とすとき、下の子孫から順に撃ち、子を最後に落とす")
+    func theRootIsKilledAfterItsDescendantsAreResumed() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        descendants.killRootTerminatingOthers(until: .now() + 60)
+        #expect(
+            table.shots == [
+                .init(pid: 500_001, signal: SIGSTOP), .init(pid: 500_002, signal: SIGSTOP),
+                .init(pid: 500_003, signal: SIGSTOP),
+                .init(pid: 500_003, signal: SIGTERM), .init(pid: 500_003, signal: SIGCONT),
+                .init(pid: 500_002, signal: SIGTERM), .init(pid: 500_002, signal: SIGCONT),
+                .init(pid: 500_001, signal: SIGKILL),
+            ])
+    }
+
+    /// 間の親が先に終わると、残りは子から辿れず、控えだけが頼りになる。
+    @Test("間の親が先に終わって離れた子孫も、下から順に撃つ")
+    func detachedDescendantsAreResumedFromTheBottom() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+                500_004: .init(parent: 500_003, startedAt: 13, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_002] = nil
+            $0[500_003]?.parent = 1
+        }
+        descendants.killRootTerminatingOthers(until: .now() + 60)
+        #expect(table.shots.first == .init(pid: 500_001, signal: SIGSTOP), "子を最初に止めなかった")
+        #expect(
+            table.shots.filter { $0.signal != SIGSTOP } == [
+                .init(pid: 500_004, signal: SIGTERM), .init(pid: 500_004, signal: SIGCONT),
+                .init(pid: 500_003, signal: SIGTERM), .init(pid: 500_003, signal: SIGCONT),
+                .init(pid: 500_001, signal: SIGKILL),
+            ])
+    }
+
     /// 本物の子の下に、止まりも消えもしない偽の孫が居る表。
     private static func stubbornTable(under root: pid_t) -> FakeTable {
         FakeTable([
@@ -513,10 +559,10 @@ struct TimedOutDescendantsTests {
         let root = process.processIdentifier
         let asked: [FakeTable.Shot] = [
             .init(pid: root, signal: SIGSTOP), .init(pid: 500_001, signal: SIGSTOP),
-            .init(pid: root, signal: SIGKILL),
             .init(pid: 500_001, signal: SIGTERM), .init(pid: 500_001, signal: SIGCONT),
+            .init(pid: root, signal: SIGKILL),
         ]
-        #expect(table.shots == asked, "全員を止めてから、子を先に落とし、孫には後始末をさせる")
+        #expect(table.shots == asked, "全員を止めてから、孫に後始末をさせ、子を最後に落とす")
         #expect(shutdown.poll(now: start + 1 + grace) == .waiting, "撃つ前に待った分で、猶予が切れた")
         #expect(table.shots == asked, "猶予の中で、もう 1 度撃った")
         #expect(shutdown.poll(now: start + 3600) == .waiting)

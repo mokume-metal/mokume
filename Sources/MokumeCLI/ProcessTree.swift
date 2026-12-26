@@ -118,13 +118,18 @@ nonisolated enum ProcessTree {
         /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
         /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
         ///
+        /// **下の子孫から順に撃ち、子を最後に落とす。** 親が終わると、別のプロセスグループに居る子は孤児のグループに
+        /// なり、止まったままの者が居ればカーネルがグループへ `SIGHUP` を送る。上から撃つと、下の者は後始末の途中で
+        /// 死ぬ (#4369)。子は撃つまで止まったままなので、待たせる間に新しい子を起こさない。
+        ///
         /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
         mutating func killRootTerminatingOthers(until deadline: DispatchTime) {
             let root = root
-            // 子を最後に置くと、最初に止まり、最初に撃たれる
-            let struck = ProcessTree.strike(
-                noted + [root], until: deadline, with: { $0 == root ? [SIGKILL] : [SIGTERM, SIGCONT] }, in: system)
-            noted = struck.filter { $0 != root }
+            // 後ろから止めるので、子が最初に止まり、控えは親が先に止まる (控えは親が子より前に並ぶ)
+            let stopped = ProcessTree.stopAll(noted.reversed() + [root], until: deadline, in: system)
+            noted = stopped.filter { $0 != root }
+            ProcessTree.signal(noted.reversed(), with: [SIGTERM, SIGCONT], in: system)
+            if stopped.contains(root) { ProcessTree.signal([root], with: [SIGKILL], in: system) }
         }
 
         /// 控えた子孫のうち、まだ終わっていない者の番号。
@@ -143,17 +148,21 @@ nonisolated enum ProcessTree {
         return waitUntilGone(strike([root], until: deadline), until: deadline)
     }
 
-    /// `roots` とその子孫を全員止めてから合図を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
+    /// `roots` とその子孫を全員止めてから `SIGKILL` を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
     /// いた者は、撃たずに外す。止めるのも撃つのも、`roots` の後ろから。
+    ///
+    /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
+    static func strike(_ roots: [Member], until deadline: DispatchTime, in system: System = .live) -> [Member] {
+        let stopped = stopAll(roots, until: deadline, in: system)
+        signal(stopped, with: [SIGKILL], in: system)
+        return stopped
+    }
+
+    /// `roots` とその子孫を `roots` の後ろから全員止め、止めた順に返す。辿って見つけた子は、親より後ろに並ぶ。
     ///
     /// **止まったのを見てから子を引く** (合図は非同期に届く)。止まるのを待つのは `deadline` まで — 割り込めない待ちに
     /// 入っている者は止まるまで時間がかかる。越えたら、その時点の子を引いて進む。
-    ///
-    /// - Parameter signals: 相手ごとに、順に撃つ合図。省けば `SIGKILL`。
-    static func strike(
-        _ roots: [Member], until deadline: DispatchTime, with signals: (Member) -> [Int32] = { _ in [SIGKILL] },
-        in system: System = .live
-    ) -> [Member] {
+    private static func stopAll(_ roots: [Member], until deadline: DispatchTime, in system: System) -> [Member] {
         var found: [Member] = []
         var seen = Set<Member>()
         var pending = roots
@@ -163,10 +172,14 @@ nonisolated enum ProcessTree {
             waitUntilStopped(member, until: deadline, in: system)
             pending.append(contentsOf: children(of: member, in: system))
         }
-        for member in found {
-            for signal in signals(member) where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
-        }
         return found
+    }
+
+    /// `members` の前から 1 人ずつ、`signals` を順に撃つ。撃つ直前に、番号がまだその者を指しているのを見る。
+    private static func signal(_ members: [Member], with signals: [Int32], in system: System) {
+        for member in members {
+            for signal in signals where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
+        }
     }
 
     /// `SIGSTOP` を撃つ。撃った相手が `member` でなかったら、動かし直して `false`。
