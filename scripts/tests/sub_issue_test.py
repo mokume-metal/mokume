@@ -153,17 +153,32 @@ class SubIssueTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f"本文\n\n---\n{SIGNATURE}", calls)
 
-    def test_agent_run_signs_a_body_file_and_an_empty_body(self):
+    def test_agent_run_signs_a_body_file(self):
         body = Path(self.tmp.name) / "body.md"
         body.write_text("ファイルの本文\n", encoding="utf-8")
         proc, calls = self.run_sub_issue("ci: 直す", "--body-file", str(body), CLAUDECODE="1")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn(f"ファイルの本文\n\n---\n{SIGNATURE}", calls)
         self.assertNotIn("--body-file", calls, "署名を足す前のファイルを渡している")
-        self.log.write_text("", encoding="utf-8")
-        proc, calls = self.run_sub_issue("ci: 直す", CLAUDECODE="1")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(f"--body ---\n{SIGNATURE}", calls)
+
+    def test_agent_run_refuses_a_body_with_nothing_but_the_signature(self):
+        """本文なしで起こすと、署名だけの本文の Issue ができていた (#3546)。"""
+        for args in ((), ("--body", " \n"), ("--body", f"---\n{SIGNATURE}")):
+            with self.subTest(args=args):
+                self.log.write_text("", encoding="utf-8")
+                proc, calls = self.run_sub_issue("ci: 直す", *args, CLAUDECODE="1")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertIn("署名の他に中身が無い", proc.stderr)
+                self.assertNotIn("issue create", calls)
+
+    def test_blank_body_is_accepted_from_a_human_and_for_a_test_issue(self):
+        """人の起票は雑でよく、--test は雛形の本文を持つ (#3546)。"""
+        for args, agent in (((), {}), (("--test",), {"CLAUDECODE": "1"})):
+            with self.subTest(args=args):
+                self.log.write_text("", encoding="utf-8")
+                proc, calls = self.run_sub_issue("ci: 直す", *args, **agent)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.create_call(calls)
 
     def test_human_run_is_not_signed(self):
         proc, calls = self.run_sub_issue("ci: 直す", "--body", "本文")

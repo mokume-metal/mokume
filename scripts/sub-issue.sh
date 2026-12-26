@@ -19,7 +19,8 @@
 #              待つ側の Issue)
 #
 # エージェントが実行したときは、作る Issue の本文の末尾にエージェントの署名を付ける (#3149。
-# 署名の名前の決まり方は scripts/agent-signature.sh)。人の実行には付けない。
+# 署名の名前の決まり方は scripts/agent-signature.sh)。人の実行には付けない。エージェントの
+# 実行では、署名の他に中身の無い本文 (本文なしを含む) は作る前に止める (#3546)。
 #
 # ## --attach (#1661)
 #
@@ -188,6 +189,11 @@ fi
 # scripts/issue-evidence-guard.sh が見るが、ここを通る起票はそれに見えず、見た目のバグが
 # 絵も宣言も無いまま作られていた (#2655・#2647)。人の実行には掛けない (署名と同じ判定)
 if detect_agent strict >/dev/null; then
+  # 中身の無い本文も同じ理由でここで止める (#3546)。素の gh なら agent-comment-guard.sh が見る
+  if ! has_content_besides_signature "$BODY"; then
+    echo "本文に署名の他に中身が無い。何をする Issue かを --body か --body-file に 1 行でも書く (#3546)" >&2
+    exit 1
+  fi
   body_tmp=$(mktemp)
   printf '%s\n' "$BODY" > "$body_tmp"
   if ! out=$(bash "$(dirname "${BASH_SOURCE[0]}")/check-drawing-evidence.sh" --issue-body "$body_tmp" 2>&1 >/dev/null); then
