@@ -99,16 +99,18 @@ public nonisolated enum CoreSVGReference {
         return total > 0 ? sum / total : nil
     }
 
-    /// 参照の被覆の 8 ビットの量子化が決める、50% の白黒の決め手にならない幅 (1/255)。
+    /// 参照の被覆が 0.5 からこの幅以内なら、50% の白黒は決め手にならない (5/255)。
     ///
-    /// 参照は被覆を 8 ビット (0〜255) で返す。辺が画素の中心をちょうど通る画素の真の被覆は 0.5 で、量子化で
-    /// 127/255 (0.498) か 128/255 (0.502) に落ち、白黒は丸めの向きだけで決まる。AA なしの側 (三角形の経路) は
-    /// 0 か 1 に倒れ、同じ辺に並ぶ画素が同じ向きに食い違うと重心が辺に沿って動く (#3868: 11 画素で 0.25 画素)。
-    public static let quantisationTie = 1.0 / 255
+    /// 直線の辺が画素の中心のすぐそばを通るとき、参照の被覆は、辺の座標から計算した被覆から最大 4.7/255 外れる
+    /// (#4366 の実測。8 ビットの量子化 1/255 を含む)。真の被覆が 0.5 のすぐ両側にある画素の白黒は、その誤差の
+    /// 向きだけで決まる。AA なしの側 (三角形の経路) は 0 か 1 に倒れるので、同じ辺に並ぶ画素が同じ向きに
+    /// 食い違うと重心が辺に沿って動く (#3868: 11 画素で 0.25 画素)。誤差がこの幅に収まることは
+    /// `CoreSVGReferenceTests` が毎回見る。
+    public static let tieMargin = 5.0 / 255
 
-    /// 参照の被覆が 0.5 から ``quantisationTie`` 以内で、白黒が決め手にならない画素。
+    /// 参照の被覆が 0.5 から ``tieMargin`` 以内で、白黒が決め手にならない画素。
     /// 0.5 から離れた画素 (本当の塗り欠け・塗りすぎ) は含まれない。
-    public static func ties(_ reference: [Double], margin: Double = quantisationTie) -> [Bool] {
+    public static func ties(_ reference: [Double], margin: Double = tieMargin) -> [Bool] {
         reference.map { abs($0 - 0.5) <= margin + 1e-9 }
     }
 

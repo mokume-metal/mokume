@@ -115,10 +115,47 @@ struct CoreSVGReferenceTests {
         #expect(CoreSVGReference.mismatches([0.5, 0.5, 0.75], [0.25, 0.125, 0.5], margin: 0) == 2)
     }
 
-    @Test("ties は参照の被覆が 0.5 から 1/255 以内の画素だけ。127/255 と 128/255 は入り、0.5 から離れた画素 (本当の塗り欠け) は入らない (#3868)")
-    func quantisationTies() {
-        let reference = [127.0 / 255, 128.0 / 255, 0.5, 126.0 / 255, 129.0 / 255, 0.4, 0.6, 0, 1]
-        #expect(CoreSVGReference.ties(reference) == [true, true, true, false, false, false, false, false, false])
+    /// 参照の白黒が決め手にならない幅 (``CoreSVGReference/tieMargin``) の根拠。正方形の 1 辺を、画素の中心から 0.018 画素
+    /// 以内へ通し、参照の被覆を辺の座標から計算した被覆と比べる。**赤なら参照の誤差が幅を越えた** — OS の版で参照が
+    /// 変わったので、`SVGCoverageTests` の赤を描画の誤りと読む前に、ここの値から幅を見直す。
+    @Test("直線の辺が画素の中心のそばを通るとき、参照の被覆の誤差は、白黒を決めない幅に収まる (#4366)")
+    func straightEdgeErrorStaysWithinTheTieMargin() throws {
+        let slopes: [(Double, Double)] = [(0, 1), (1, 1), (1, 2), (2, 1), (1, 3), (3, 1), (2, 3), (1, 4)]
+        var worst = 0.0, compared = 0
+        for (rise, run) in slopes {
+            for scale in [0.83, 1.0, 1.17] {
+                for step in -6...6 {
+                    let angle = atan2(rise, run) + 0.0002, half = 25 * scale
+                    // 上の辺の中点を、面の中央の画素の中心から法線の向きに 0.003 画素刻みでずらす
+                    let normal = SIMD2(-sin(angle), cos(angle))
+                    let center = SIMD2(64.5, 64.5) + normal * (half + Double(step) * 0.003)
+                    let polygon = CoverageReference.rotatedRect(
+                        center: center, half: SIMD2(half, half), angle: angle)
+                    let raster = try CoreSVGReference.render(
+                        svg: Self.svg(
+                            "<g transform='translate(\(center.x) \(center.y)) rotate(\(angle * 180 / .pi)) scale(\(scale))'>"
+                                + "<path d='M-25 -25 H25 V25 H-25 Z' fill='white'/></g>"),
+                        width: 128, height: 128)
+                    let analytic = CoverageReference.polygonCoverage(polygon, width: 128, height: 128)
+                    for (drawn, exact) in zip(raster.coverage, analytic) where abs(exact - 0.5) < 0.03 {
+                        worst = max(worst, abs(drawn - exact))
+                        compared += 1
+                    }
+                }
+            }
+        }
+        #expect(compared > 1000, "比べた画素が少なすぎる: \(compared)")
+        #expect(
+            worst <= CoreSVGReference.tieMargin,
+            "参照の誤差の最大 \(worst * 255)/255 が、幅 \(CoreSVGReference.tieMargin * 255)/255 を越えた (比べた画素 \(compared))")
+    }
+
+    @Test("ties は参照の被覆が 0.5 から 5/255 以内の画素だけ。123/255 と 132/255 は入り、0.5 から離れた画素 (本当の塗り欠け) は入らない (#3868・#4366)")
+    func tiesCoverTheMarginOnly() {
+        let reference = [127.0 / 255, 128.0 / 255, 0.5, 123.0 / 255, 132.0 / 255, 122.0 / 255, 133.0 / 255, 0.4, 0.6, 0, 1]
+        #expect(
+            CoreSVGReference.ties(reference)
+                == [true, true, true, true, true, false, false, false, false, false, false])
     }
 
     @Test("ties の画素は mismatches の数と centroid から外れ、外れない画素の食い違いは今までどおり数える (#3868)")
