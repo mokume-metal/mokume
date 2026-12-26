@@ -290,13 +290,25 @@ struct MoviePrefetcherTests {
         try await settle(prefetcher, restartsWithin: 2, "手前")
         #expect(prefetcher.restarts == 2, "手前へ飛んだのに読み直さない")
         #expect(try prefetcher.picture(at: 8.0 / 30, generation: 1, lap: 0, looping: false)?.picture == expected)
-        // 読める所から壊れた所へ飛び直しても、係は休み、投げる
-        _ = try? prefetcher.picture(at: 45.0 / 30, generation: 2, lap: 0, looping: false)
-        try await settle(prefetcher, restartsWithin: 3, "先")
-        _ = try? prefetcher.picture(at: 25.0 / 30, generation: 3, lap: 0, looping: false)
-        try await settle(prefetcher, restartsWithin: 5, "壊れた所へ手前から")
-        #expect(throws: MovieFrames.Failure.self) {
-            try prefetcher.picture(at: 25.0 / 30, generation: 3, lap: 0, looping: false)
+    }
+
+    @Test("壊れた所から 1 秒より近い先の壊れた所へ飛んでも、持っていたコマを飛び先のコマとして渡さず、投げ続ける")
+    func jumpWithinTheDamageKeepsFailing() async throws {
+        let broken = try await brokenMovie()
+        defer { try? FileManager.default.removeItem(at: broken) }
+        let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
+        defer { prefetcher.close() }
+        for (generation, frame) in [24, 27].enumerated() {
+            let position = Double(frame) / 30
+            _ = try? prefetcher.picture(at: position, generation: generation, lap: 0, looping: false)
+            try await settle(prefetcher, restartsWithin: generation + 1, "\(frame) コマ目")
+            #expect(prefetcher.queued == 0, "\(frame) コマ目: 読めていないコマを積んだ")
+            for _ in 0..<2 {
+                #expect(throws: MovieFrames.Failure.self, "\(frame) コマ目") {
+                    try prefetcher.picture(at: position, generation: generation, lap: 0, looping: false)
+                }
+                try await settle(prefetcher, restartsWithin: generation + 1, "\(frame) コマ目に留まる")
+            }
         }
     }
 
