@@ -317,7 +317,10 @@ def apply(text, mutant):
 
 TYPE_DECLARATION = re.compile(r"\b(?:struct|class|enum|actor|extension|protocol)\s+([A-Za-z_]\w*)")
 FUNCTION_DECLARATION = re.compile(r"\bfunc\s+([A-Za-z_]\w*)")
-TOP_LEVEL_SUITE = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+|(?:final|public|internal|private|fileprivate)\s+)*"
+# 行頭から始まる型。修飾子は一覧で持たず、小文字の語の並び (`public nonisolated`・`nonisolated(unsafe)` など) と
+# して読み飛ばす — 一覧に無い修飾子の suite は関連の集合から黙って落ち、飛ばされても `survived` と数える (#4341)。
+# `import struct Foundation.Date` は宣言ではない
+TOP_LEVEL_SUITE = re.compile(r"^(?:@\w+(?:\([^)\n]*\))?\s+|(?!import\b)[a-z]\w*(?:\([a-z]+\))?[ \t]+)*"
                              r"(?:struct|class|enum|actor|extension)\s+([A-Za-z_]\w*)", re.M)
 GENERIC_NAMES = {"init", "body", "run", "main", "make", "draw", "setup", "update", "value", "text",
                  "parse", "load", "read", "write", "start", "stop", "description"}
@@ -372,15 +375,18 @@ def test_targets(package, module):
 
 
 def suites_mentioning(repo, targets, names):
-    """test target の原文で、名前のどれかを語として含むファイルの suite (型の名前)。"""
+    """test target の原文で、名前のどれかを語として含むファイルの suite (型の名前)。
+
+    `@Test` の無いファイル (補助の型だけ) は数えない — その型だけに絞ると 1 件も走らず、記録が読めない
+    回として定期の job を赤くする (#4341)。"""
     if not names:
         return []
     word = re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
     found = set()
     for target in targets:
         for path in sorted((repo / "Tests" / target).rglob("*.swift")):
-            text = path.read_text(encoding="utf-8")
-            if word.search(blank_comments(text)):
+            text = blank_comments(path.read_text(encoding="utf-8"))
+            if word.search(text) and re.search(r"@Test\b", text):
                 found.update(f"{target}.{name}" for name in TOP_LEVEL_SUITE.findall(text))
     return sorted(found)
 

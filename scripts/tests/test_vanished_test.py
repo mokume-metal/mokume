@@ -296,7 +296,8 @@ class ReadFailureMessagesTest(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             if "notResponding" not in text and "went past its limit" not in text:
                 continue
-            for name in re.findall(r"(?m)^(?:@MainActor\s+)?(?:final\s+)?(?:struct|class)\s+(\w+)", text):
+            # 修飾子は一覧で持たない — 一覧に無い `nonisolated struct` の suite は、揃っているかを見ずに緑になる (#4341)
+            for name in re.findall(r"(?m)^(?:@\w+(?:\([^)\n]*\))?\s+|(?!import\b)[a-z]\w*[ \t]+)*(?:struct|class)\s+(\w+)", text):
                 found.add("%s.%s" % (path.parent.name, name))
         self.assertTrue(found)
         for suite in sorted(found):

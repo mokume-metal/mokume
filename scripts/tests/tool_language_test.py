@@ -15,6 +15,7 @@
 実行は make hooks-test (CI もこれを呼ぶ)。
 """
 
+import importlib.util
 import subprocess
 import tempfile
 import unittest
@@ -22,6 +23,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "check-tool-language.py"
+
+spec = importlib.util.spec_from_file_location("tool_language", SCRIPT)
+tool_language = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool_language)
 
 
 class ToolLanguageTest(unittest.TestCase):
@@ -99,6 +104,26 @@ class ToolLanguageTest(unittest.TestCase):
 
     def test_multiline_string_closes_before_a_trailing_comment(self):
         self.assertGreen('let a = """\n    english\n    """  // 日本語の注\n')
+
+    def test_quotes_inside_a_raw_string_do_not_open_a_multiline_string(self):
+        # `#""""#` の中身は `""`、`#"""#` の中身は `"`。複数行の開きと読むと、後ろを文字列の中として読み続け、
+        # 注を赤くし (塗らないとき)、宣言を消す (文字列も塗るとき)
+        for literal in ('#""""#', '#"""#', '##""""##'):
+            with self.subTest(literal=literal):
+                text = f"let a = {literal}\n// 日本語の注\nstruct B {{}}\n"
+                self.assertGreen(text)
+                for strings in (False, True):
+                    lines = tool_language.blank_comments(text, strings=strings).split("\n")
+                    self.assertEqual(lines[1].strip(), "")
+                    self.assertEqual(lines[2], "struct B {}")
+
+    def test_an_opening_followed_by_a_newline_is_still_multiline(self):
+        for opening, closing in (('"""', '"""'), ('#"""', '"""#'), ('"""  ', '"""')):
+            with self.subTest(opening=opening):
+                text = f"let a = {opening}\n    // 本文\n    {closing}  // 注\nstruct B {{}}\n"
+                self.assertRedAt(text, 2)
+                lines = tool_language.blank_comments(text, strings=True).split("\n")
+                self.assertEqual((lines[1].strip(), lines[3]), ("", "struct B {}"))
 
     # ------------------------------------------------------------ 対象
 

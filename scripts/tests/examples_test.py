@@ -120,6 +120,15 @@ class 包み(unittest.TestCase):
         self.assertEqual(wrapping.level_of(snippet), wrapping.LEVEL_BODY)
         self.assertIn("    func draw() {", wrapping.wrap("Ex", snippet))
 
+    def test_every_modifier_is_skipped_for_types_and_members(self):
+        """型・メンバ・変数が修飾子の一覧を共有する。漏れた修飾子の宣言は `draw()` の中へ包まれる (#4341)。"""
+        for modifiers in ("nonisolated", "public nonisolated", "nonisolated final", "package", "nonisolated(unsafe)"):
+            with self.subTest(modifiers=modifiers):
+                self.assertEqual(wrapping.level_of([f"{modifiers} class A {{", "}"]), wrapping.LEVEL_TYPE)
+                self.assertEqual(wrapping.level_of([f"{modifiers} func f() {{", "}"]), wrapping.LEVEL_MEMBER)
+                self.assertEqual(wrapping._declared([f"{modifiers} var a = 1"]), {"a"})
+        self.assertEqual(wrapping.level_of(["indirect enum A {", "}"]), wrapping.LEVEL_TYPE)
+
     def test_頭の注釈で段が変わらない(self):
         """`// waves.metal` のような前置きが型の宣言を隠さないこと。"""
         snippet = ["// waves.metal", "final class A: Sketch {", "}"]

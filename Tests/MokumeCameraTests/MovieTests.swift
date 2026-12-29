@@ -946,6 +946,54 @@ struct MovieTests {
         runtime.closePlugins()
     }
 
+    @Test("16 コマ目が読めない動画を流すと、15 コマ目まで running で映り、16 コマ目の位置から disconnected になる。倍速で 15 コマ目の位置を通らなくても同じ (#4363)",
+        arguments: [false, true], [Float(1), 2])
+    func damagedMovieShowsTheLastReadableFrame(wallClock: Bool, speed: Float) async throws {
+        let url = try await keyFramedMovie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await expectedPixels(url)
+        func make(_ sketch: MovieSketch, _ url: URL) throws -> Movie {
+            let reader = try MovieReader(url: url, path: "broken.mov", damage: 15.5 / 30...3)
+            let made = Movie(
+                image: try sketch.createImage(reader.width, reader.height), reader: reader,
+                name: "video: broken.mov", owner: sketch, warn: { _ in })
+            sketch.attach(made)
+            made.speed(speed)
+            made.play()
+            return made
+        }
+        var rows: [(time: Float, pixels: [Color], state: SourceState)] = []
+        if wallClock {
+            let run = try WallClockRun(url, make: make) { _ in }
+            defer { run.runtime.closePlugins() }
+            run.onDraw = { _, movie in rows.append((movie.time, Self.pixels(of: movie.image), movie.state)) }
+            for _ in 0..<20 {
+                try run.advance()
+                if let movie = run.movie { try await settle(movie) }
+            }
+            // 2 枚目は先読みの始まりで、位置のコマがまだ届かない
+            rows.remove(at: 1)
+        } else {
+            var movie: Movie?
+            let runtime = try self.run(
+                frames: 20, setup: { movie = try make($0, url) },
+                draw: { _ in
+                    guard let movie else { return }
+                    rows.append((movie.time, Self.pixels(of: movie.image), movie.state))
+                })
+            runtime.closePlugins()
+        }
+        var seen: Set<Int> = []
+        for row in rows {
+            let index = Int((Double(row.time) * 30 + 0.03).rounded(.down))
+            seen.insert(index)
+            #expect(row.pixels == expected[min(index, 15)], "\(index) コマ目")
+            #expect(row.state == (index < 16 ? .running : .disconnected), "\(index) コマ目")
+        }
+        #expect(seen.isSuperset(of: speed == 1 ? [14, 15, 16, 17] : [14, 16, 18]), "\(seen.sorted())")
+        #expect(speed == 1 || !seen.contains(15), "前提: 15 コマ目の位置を通らない")
+    }
+
     @Test("コマを変換できない間は、新しいコマが来ないフレームも disconnected のまま、読めれば running へ戻る (#2908)")
     func unconvertibleFrameKeepsDisconnected() async throws {
         let url = try await TestMovie.write(frames: 30, width: 64, height: 48, pixel: TestMovie.noise)
