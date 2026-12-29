@@ -823,7 +823,7 @@ final class WatchSession {
             $0.kind != .restart && effectiveRole($0.role) == effectiveRole(first.role)
         })
         // 出る要求が積んだ作り直しは、保存でも頼みでもないので数えない
-        let requested = group.last(where: { $0.kind != .leave })?.kind == .rebuild
+        let requested = group.last(where: { !$0.isLeave })?.kind == .rebuild
         let saved = group.contains(where: \.isSave)
         pending.removeFirst(group.count)
         unadoptedVersion = nil
@@ -836,9 +836,9 @@ final class WatchSession {
     /// - 出た時点のソースのまま (``unadoptedVersion``)・最後に作り直した版 (``lastVersion``) へ戻ったら、控えた保存は捨てる (#3796)
     /// - 中身が変わったら、その保存を拾った読みの役で控える。**前の保存には役を問わず代わる** — 置き場の中身は 1 つしか無く、
     ///   前の中身はもう作れない (#3796 の 1 枠)。同じ中身が続く間は、それを拾った読みの役を保つ
-    /// - **その保存より前に頼んだ、役の違う作り直しは、捨てて名乗る** (#3428)。行えば、別の役で保存した中身をその役に出す —
-    ///   本番で頼んだ作り直しが、試聴の中で保存した版を作品のウィンドウに出す。終わった試聴の頼みは、ここでは捨てない
-    ///   (``discardAudition(saved:)`` が名乗る)
+    /// - **その保存より前に頼んだ・出る要求が約束した、役の違う作り直しは、捨てて名乗る** (#3428)。行えば、別の役で保存した
+    ///   中身をその役に出す — 本番で頼んだ作り直しが、試聴の中で保存した版を作品のウィンドウに出す。終わった試聴の頼みは、
+    ///   ここでは捨てない (``discardAudition(saved:)`` が名乗る)
     private func noteRead(_ version: ReadVersion, role: Int?, order: Int) {
         if let held = unadoptedVersion {
             if version == held {
@@ -856,13 +856,15 @@ final class WatchSession {
         removeSave()
         let saveRole = effectiveRole(role)
         let superseded = pending.filter {
-            $0.kind == .rebuild && $0.order < order && !hasEnded($0.role)
+            $0.losesItsSource(to: version) && $0.order < order && !hasEnded($0.role)
                 && effectiveRole($0.role) != saveRole
         }
         if !superseded.isEmpty {
             pending.removeAll { item in superseded.contains { $0.order == item.order } }
             // 名乗りは頼みのいまの扱いで選ぶ — 出る要求が本番の版へ寄せた試聴の頼みは、作品のウィンドウの頼み
-            droppedRebuilds.append(contentsOf: superseded.map { effectiveRole($0.role) != nil })
+            // 出る要求の作り直しは、頼みと一緒に捨てたなら頼みの 1 行で足りる (同じウィンドウの 1 回の作り直し)
+            let named = superseded.contains { !$0.isLeave } ? superseded.filter { !$0.isLeave } : superseded
+            droppedRebuilds.append(contentsOf: named.map { effectiveRole($0.role) != nil })
         }
         let index = pending.firstIndex { $0.order > order } ?? pending.endIndex
         pending.insert(Pending(kind: .save(version), role: role, order: order), at: index)
@@ -908,7 +910,7 @@ final class WatchSession {
     /// | 保存 (中身の変わった読み) | 拾った読みを始めた時点 | より新しい中身の保存 (役を問わず)・前の版へ戻した・その試聴が終わった (名乗る) |
     /// | 作り直す要求 | 頼みを読んだ時点 | その試聴が終わった (名乗る)・後から役の違う保存が中身を変えた (名乗る) |
     /// | 起こし直す要求 | 頼みを読んだ時点 | その試聴が終わった (名乗る)・行う時点で断る理由がある (名乗る) |
-    /// | 出る要求が約束した作り直し | 本番 | 捨てない |
+    /// | 出る要求が約束した作り直し | 本番 | 後から役の違う保存が、出た時点の中身を変えた (名乗る) |
     ///
     /// **受けた頼みは黙って消えない。** 役の違う項目は互いを消さない (本番で読んだ保存の後に試聴で頼んだ作り直しは、本番の作り直しと
     /// 試聴の作り直しの 2 回)。同じ役の中では、後から来た保存が前の保存に代わり、続けて頼んだ同じ頼みは 1 つにまとめる。
@@ -919,8 +921,8 @@ final class WatchSession {
             case save(ReadVersion)
             case rebuild
             case restart
-            /// 出る要求が約束した、出た時点のソースの作り直し (``Left/starts``・``Left/rebuilds``)。
-            case leave
+            /// 出る要求が約束した、出た時点のソースの作り直し (``Left/starts``・``Left/rebuilds``)。出た時点の版を持つ。
+            case leave(ReadVersion)
         }
         let kind: Kind
         let role: Int?
@@ -930,6 +932,21 @@ final class WatchSession {
         var isSave: Bool {
             if case .save = kind { return true }
             return false
+        }
+
+        var isLeave: Bool {
+            if case .leave = kind { return true }
+            return false
+        }
+
+        /// 中身が `version` に変わったら、この作り直しは頼まれた中身を作れなくなるか。出る要求の作り直しは、出た時点の版の
+        /// ままなら作れる。
+        func losesItsSource(to version: ReadVersion) -> Bool {
+            switch kind {
+            case .rebuild: true
+            case .leave(let source): source != version
+            case .save, .restart: false
+            }
         }
     }
     private var pending: [Pending] = []
@@ -2534,24 +2551,26 @@ final class WatchSession {
         //   決める (``auditionLeftWhileBuilding``)
         // - `.starts` / `.rebuilds` (い): 出た時点のソースを本番に作り直す。**進行中の作り直しは本番の版として引き継ぎ**、
         //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。進行中の作り直しが無ければ、
-        //   控えの列へ作り直しを積む。この試聴までに読んだ版も本番の版として作る (``rebuildSourceForProduction()``)
+        //   控えの列へ作り直しを積む。この試聴までに読んだ版も本番の版として作る (``rebuildForProduction(_:)``)
         // - `.kept` (あ): 本番は動かない。試聴の中で読んだ版は、作り直しの最中のものも、取りかかる前のものも捨てて名乗る
         //   (``discardAudition(saved:)``)。控えは進行中の版の世代 (作り直しが始めるときに置いた ``lastVersion``) で、捨てた版を
         //   次の拍が本番へ作り直さない
         let left: Left
+        // 見張りが最後に読んだ、出た時点の版。前に出たときの控えが残っていれば、それから何も読んでいない
+        let source = unadoptedVersion ?? lastVersion
         if isRebuilding, effectiveRole(rebuildingAudition) == nil {
             auditionLeftWhileBuilding = max(auditionLeftWhileBuilding ?? 0, auditionCount)
             left = .building
         } else if !hasProduction {
             unadoptedVersion = nil
-            rebuildSourceForProduction()
+            rebuildForProduction(source)
             left = .starts
         } else if returned {
             restoreProductionRecord(holding: true)
             left = .kept
         } else {
             restoreProductionRecord(holding: false)
-            rebuildSourceForProduction()
+            rebuildForProduction(source)
             left = .rebuilds
         }
         let leaving = auditionChild
@@ -2562,16 +2581,16 @@ final class WatchSession {
         return acceptance(request)
     }
 
-    /// 出た時点のソースを、本番の版として 1 回作り直す (``Left/starts``・``Left/rebuilds``)。
+    /// 出た時点のソース `source` を、本番の版として 1 回作り直す (``Left/starts``・``Left/rebuilds``)。
     ///
     /// **約束した作り直しは、本番の役で控えの列に積む** (#4386)。次の読みに任せると、ソースが本番の版と同じ回に「変化なし」と
     /// 読まれて走らず、読む前に入り直した回は試聴の版になる。進行中の作り直しは、本番の版として引き継ぐ。
-    private func rebuildSourceForProduction() {
+    private func rebuildForProduction(_ source: ReadVersion) {
         sourceRebuildThrough = auditionCount
         if let rebuildingVersion {
             lastVersion = rebuildingVersion
         } else {
-            pending.append(Pending(kind: .leave, role: nil, order: nextOrder()))
+            pending.append(Pending(kind: .leave(source), role: nil, order: nextOrder()))
         }
     }
 
@@ -2935,7 +2954,8 @@ final class WatchSession {
     }
     private var restartOutcomes: [RestartOutcome] = []
 
-    /// 後から役の違う保存が中身を変えたので捨てた作り直す要求 (``noteRead(_:role:order:)``)。値は試聴の中で頼んだか。
+    /// 後から役の違う保存が中身を変えたので捨てた、作り直す要求と出る要求の作り直し (``noteRead(_:role:order:)``)。
+    /// 値は試聴の中で頼んだか。
     /// **読むと下りる** — 口の側が 1 度ずつ名乗る。
     func takeDroppedRebuilds() -> [Bool] {
         defer { droppedRebuilds = [] }
