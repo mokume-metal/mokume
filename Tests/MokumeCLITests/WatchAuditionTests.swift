@@ -215,7 +215,11 @@ struct WatchAuditionTests {
         /// 立てると、`save()` を介さずに、ソースの世代をこの値に変える (元に戻した回を演じる)。
         var stampOverride: String?
 
+        /// 立てると、監視するファイルが 1 つも無い (世代が `nil` の) 読みになる。下ろすと、同じ中身で戻る (#4328)。
+        var hasNoFiles = false
+
         private var stamp: String? {
+            if hasNoFiles { return nil }
             if let stampOverride { return stampOverride }
             return stampCount == 0 ? nil : "s\(stampCount)"
         }
