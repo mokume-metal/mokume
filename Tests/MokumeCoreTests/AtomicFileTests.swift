@@ -159,6 +159,12 @@ struct AtomicFileTests {
         return (process, exited)
     }
 
+    /// 生きている書き手。呼び元が止める。**寿命は検査の長さより桁で長く取る** — 負荷で検査の進みが遅れたときに
+    /// 先に終わると、居なくなった書き手として片付けられる (#4331)。
+    private func launchLiveWriter() throws -> Process {
+        try launch("/bin/sleep", ["600"]).0
+    }
+
     /// **書いている途中に落とされた書き手の分は、次に同じ名前を書くプロセスが片付ける。**
     ///
     /// スケッチは `SIGTERM` で即座に終わるので、見張りの差し替えのたびに一時ファイルが
@@ -172,7 +178,7 @@ struct AtomicFileTests {
 
         let (gone, goneExit) = try launch("/usr/bin/true")
         goneExit.wait()
-        let (alive, _) = try launch("/bin/sleep", ["30"])
+        let alive = try launchLiveWriter()
         defer { alive.terminate() }
 
         let abandoned = AtomicFile.temporaryURL(for: url, writer: gone.processIdentifier, sequence: 7)
@@ -428,7 +434,7 @@ struct AtomicFileTests {
         let facet = try makeFacet()
         defer { try? FileManager.default.removeItem(at: facet) }
         let url = facet.appendingPathComponent("frame-000.png")
-        let (alive, _) = try launch("/bin/sleep", ["30"])
+        let alive = try launchLiveWriter()
         defer { alive.terminate() }
         let inFlight = AtomicFile.temporaryURL(for: url, writer: alive.processIdentifier, sequence: 3)
         try Data("half".utf8).write(to: inFlight)
