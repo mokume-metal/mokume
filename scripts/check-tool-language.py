@@ -45,7 +45,8 @@ import sys
 from pathlib import Path
 
 JAPANESE = re.compile(r"[぀-ヿ㐀-䶿一-鿿豈-﫿ｦ-ﾟ]")
-STRING_OPENING = re.compile(r'(#*)("""|")')
+# 複数行の開きは、後ろが改行のときだけ。`#""""#` や `#"""#` は、引用符を中身に持つ 1 行の生文字列 (#4383)
+STRING_OPENING = re.compile(r'(#*)("""(?=[ \t]*(?:\r?\n|\Z))|")')
 EXCLUDED_DIRECTORIES = {"frame-rate-probe"}
 
 
