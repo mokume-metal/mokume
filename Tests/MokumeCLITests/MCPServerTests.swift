@@ -1390,6 +1390,49 @@ struct MCPServerTests {
         #expect(state.y == 6)
     }
 
+    /// オブジェクトでない要素も、読めない出来事の 1 件である (#4336)。MCP サーバが要素の型を見て
+    /// 呼び出しごと断ると、残りの出来事がスケッチに届かない。
+    @Test(
+        "input の events にオブジェクトでない要素を混ぜても、その 1 件だけが ignored に数えられ、残りは通る",
+        arguments: ["5", "null", #""mouseMoved""#, "true", "[]", #"[{"type":"mouseMoved","x":1,"y":2}]"#],
+        [true, false])
+    @MainActor
+    func anElementThatIsNotAnObjectCostsOnlyThatElement(element: String, first: Bool) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let facets = Facets(directory: directory, waitLimit: 0.2)
+        let moved = #"{"type":"mouseMoved","x":5,"y":6}"#
+        let events = (first ? [element, moved] : [moved, element]).joined(separator: ",")
+        _ = Tools(facets: facets, makeID: { "fixed" })
+            .call("input", arguments: try decode(#"{"events":["# + events + "]}"))
+
+        let state = InputState()
+        let report = try #require(InputInbox(directory: facets.inputFacet).drain(into: state))
+        #expect(report.id == "fixed")
+        #expect(report.accepted == 1)
+        #expect(report.ignored == 1)
+        state.beginFrame()
+        #expect(state.x == 5)
+        #expect(state.y == 6)
+    }
+
+    /// 上の反対側。`events` そのものが配列でなければ、区画へ何も置かずに断る。
+    @Test(
+        "input の events が無い・null・配列でないときは、要求を置かずに断る",
+        arguments: [
+            "{}", #"{"events":null}"#, #"{"events":5}"#, #"{"events":"mouseMoved"}"#,
+            #"{"events":{"type":"mouseMoved","x":5,"y":6}}"#,
+        ])
+    func refusesEventsThatAreNotAnArray(json: String) throws {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let outcome = Tools(facets: Facets(directory: directory, waitLimit: 0.2), makeID: { "fixed" })
+            .call("input", arguments: try decode(json))
+        #expect(outcome.isError)
+        #expect(outcome.text == "events needs an array of events")
+        #expect(!FileManager.default.fileExists(atPath: directory.appendingPathComponent(".mokume").path))
+    }
+
     /// 種類が要らない欄の `null` は、省いたのと同じに読む。`x`・`y`・`code` も例外ではない。
     @Test(
         "input の出来事に、その種類が使わない欄の null が付いていても、出来事は accepted に数えられる",

@@ -551,7 +551,9 @@ struct Tools {
     }
 
     private func sendInput(_ arguments: [String: Any], cancellation: Cancellation?) -> (String, Bool) {
-        guard let events = arguments["events"] as? [[String: Any]] else {
+        // 見るのは配列かどうかだけで、要素の型は見ない。オブジェクトでない要素も読めない出来事の 1 件で、
+        // `ignored` に数えて残りを通すのは区画の読み手 (`InputInbox`) である (#4336)
+        guard let events = arguments["events"] as? [Any] else {
             return ("events needs an array of events", true)
         }
         let id = makeID()
