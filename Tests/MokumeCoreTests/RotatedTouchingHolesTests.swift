@@ -160,6 +160,53 @@ nonisolated struct RotatedTouchingHolesTests {
         }
     }
 
+    // MARK: - 触れ合う頂点が、丸めで 1 刻みずれた穴
+
+    /// 触れ合う頂点を、穴ごとに違う計算で求めた形。上の場面は 2 つの穴を同じ式で回すので、触れ合う頂点は
+    /// どの角度でも厳密に一致する。ここでは片方を `Float` の 1 刻みだけずらし、許容の中で触れさせる。
+    struct Nudged: Sendable, CustomTestStringConvertible {
+        let name: String
+        let holes: [[SIMD2<Float>]]
+        /// 触れ合う頂点 (1 つ目の穴の側と、相手の穴の側)。
+        let touching: (SIMD2<Float>, SIMD2<Float>)
+        var testDescription: String { name }
+    }
+
+    nonisolated static let nudged: [Nudged] = {
+        let corner = SIMD2<Float>(120, 100)
+        let shifted = SIMD2(corner.x.nextUp, corner.y.nextDown)
+        let tip = SIMD2<Float>(90, 60)
+        let right = SIMD2(tip.x.nextUp, tip.y)
+        let left = SIMD2(tip.x.nextDown, tip.y)
+        func three(_ first: SIMD2<Float>, _ second: SIMD2<Float>) -> [[SIMD2<Float>]] {
+            [
+                [first, SIMD2(110, 60), SIMD2(110, 70)],
+                [second, SIMD2(70, 40), SIMD2(60, 20)],
+                [SIMD2(60, 50), SIMD2(60, 90), SIMD2(30, 90)],
+            ]
+        }
+        return [
+            Nudged(
+                name: "穴 2 つ",
+                holes: [
+                    [shifted, SIMD2(100, 90), SIMD2(120, 90)],
+                    [corner, SIMD2(130, 90), SIMD2(140, 100), SIMD2(150, 60)],
+                ], touching: (shifted, corner)),
+            Nudged(name: "離れた穴がもう 1 つ (右へずれる)", holes: three(tip, right), touching: (tip, right)),
+            Nudged(name: "離れた穴がもう 1 つ (左へずれる)", holes: three(left, tip), touching: (left, tip)),
+        ]
+    }()
+
+    @Test("触れ合う頂点が丸めで 1 刻みずれていても、面積どおりに塗られ、三角形は裏返らない (#4342)", arguments: nudged)
+    func holesWhoseVerticesTouchWithinRoundingArePaintedWhole(_ item: Nudged) {
+        let (a, b) = item.touching
+        // 場面が許容を通ること。一致していても許容の外でも、下の塗りは頂点の許容を確かめない
+        #expect(a != b)
+        #expect(simd_distance(a, b) <= Triangulation.rounding(of: max(abs(a).max(), abs(b).max())))
+        let problem = Self.problem(outer: Self.outer, holes: item.holes, by: 0)
+        #expect(problem == nil, "\(item.name): \(problem ?? "")")
+    }
+
     // MARK: - 角度を振る
 
     /// 0.1° 刻みで 3600 の角度を振る。標本の数は、手元で数秒に収まる範囲で選んだ。
