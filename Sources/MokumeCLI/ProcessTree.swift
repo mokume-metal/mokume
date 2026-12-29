@@ -124,7 +124,7 @@ nonisolated enum ProcessTree {
         /// 子を `SIGKILL` で落とし、子孫には `SIGTERM` で後始末をさせる。終わるのは待たない (``remaining`` で見る)。
         ///
         /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
-        /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
+        /// 次の依存の解決が失敗する。止まっている間は `SIGTERM` の後始末が走らないので、続けて `SIGCONT` を撃つ。
         ///
         /// 子は最初に止め、子孫へ撃ち終えてから最後に落とす。それまで止まったままなので、待たせる間に新しい子を
         /// 起こさない。
@@ -183,33 +183,16 @@ nonisolated enum ProcessTree {
         return found
     }
 
-    /// 止めてある `members` に、下の子孫から 1 人ずつ `signals` を順に撃つ。撃つ直前に、番号がまだその者を指している
-    /// のを見る。
+    /// 止めてある `members` に、後ろから 1 人ずつ `signals` を順に撃つ。撃つ直前に、番号がまだその者を指しているのを見る。
+    ///
+    /// **いまの親子関係で並べ直さない。** グループは、外に親を持つ者が居る間は孤児にならない。間の親が終わって離れた者は、
+    /// 同じグループの繋がっている者より先に撃たないと、止まったまま孤児になる。その上下は止めた順にしか残っていない。
+    ///
+    /// - Parameter members: 止めた順 (``stopAll(_:until:in:)``)。
     private static func signal(_ members: [Member], with signals: [Int32], in system: System) {
-        for member in descendantsFirst(members, in: system) {
+        for member in members.reversed() {
             for signal in signals where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
         }
-    }
-
-    /// 子が親より前に来る並び。`members` の中に居る先祖の多い者から並べる。
-    ///
-    /// **間の親が終わって launchd に付け替えられた者は、その下の者と一緒に、繋がっている者より前へ置く。** グループは、
-    /// 外に親を持つ者が居る間は孤児にならない。離れた者にはその親が居ないので、同じグループの繋がっている者を先に
-    /// 撃つと、離れた者が止まったまま孤児になる。
-    private static func descendantsFirst(_ members: [Member], in system: System) -> [Member] {
-        var parents: [pid_t: pid_t] = [:]
-        for member in members { parents[member.pid] = system.entry(member.pid)?.parent }
-        func depth(_ member: Member) -> Int {
-            var depth = 0
-            var pid = member.pid
-            // 読む間に番号が使い回されると、親子が輪になりうる。人数で打ち切る
-            while depth < members.count, let parent = parents[pid], parents[parent] != nil {
-                depth += 1
-                pid = parent
-            }
-            return parents[pid] == 1 ? members.count + depth : depth
-        }
-        return members.map { ($0, depth($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
     /// `SIGSTOP` を撃つ。撃った相手が `member` でなかったら、動かし直して `false`。

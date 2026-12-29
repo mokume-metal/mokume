@@ -625,7 +625,35 @@ struct TimedOutDescendantsTests {
         }
         let first = table.shots.count
         descendants.strike(until: .now() + 60)
-        #expect(table.shots.dropFirst(first).filter { $0.signal == SIGSTOP }.map(\.pid) == [500_002, 500_004])
+        #expect(
+            table.shots.dropFirst(first) == [
+                .init(pid: 500_002, signal: SIGSTOP), .init(pid: 500_004, signal: SIGSTOP),
+                .init(pid: 500_004, signal: SIGKILL), .init(pid: 500_002, signal: SIGKILL),
+            ])
+    }
+
+    /// 繋がる先も離れていると、いまの親子関係だけでは上下が分からない。`500_004` と `500_005` が同じグループなら、
+    /// 先に `500_005` を撃つと、`500_004` が止まったまま孤児になる (#4371)。
+    @Test("離れた子孫は、別の離れた者に繋がっている子孫より先に撃つ")
+    func detachedDescendantsAreKilledBeforeThoseUnderAnotherDetachedOne() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+                500_004: .init(parent: 500_003, startedAt: 13, state: SRUN),
+                500_005: .init(parent: 500_002, startedAt: 14, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_001] = nil
+            $0[500_002]?.parent = 1
+            $0[500_003] = nil
+            $0[500_004]?.parent = 1
+        }
+        descendants.strike(until: .now() + 60)
+        #expect(table.shots.filter { $0.signal == SIGSTOP }.map(\.pid) == [500_002, 500_005, 500_004])
+        #expect(table.shots.filter { $0.signal == SIGKILL }.map(\.pid) == [500_004, 500_005, 500_002])
     }
 
     /// 本物の子の下に、止まりも消えもしない偽の孫が居る表。
