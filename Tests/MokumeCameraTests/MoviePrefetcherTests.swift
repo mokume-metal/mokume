@@ -332,6 +332,121 @@ struct MoviePrefetcherTests {
         #expect(try prefetcher.picture(at: 0, generation: 1, lap: 0, looping: false)?.picture == expected[0].picture)
     }
 
+    @Test("16 コマ目が読めない動画を頭から流すと、15 コマ目まで渡り、16 コマ目の位置で投げ続け、手前へ飛べば戻る (#4363)", arguments: [false, true])
+    func damagedMovieDeliversTheLastReadableFrame(looping: Bool) async throws {
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        var source = source(url)
+        source.damage = 15.5 / 30...49.5 / 30
+        let prefetcher = MoviePrefetcher(source: source)
+        defer { prefetcher.close() }
+        _ = try prefetcher.picture(at: 0, generation: 0, lap: 0, looping: looping)
+        try await settle(prefetcher, restartsWithin: 0, "頭")
+        for frame in 0...15 {
+            let picture = try prefetcher.picture(at: Double(frame) / 30, generation: 0, lap: 0, looping: looping)?.picture
+            #expect(picture == expected[frame].picture, "\(frame) コマ目")
+            try await settle(prefetcher, restartsWithin: 0, "\(frame) コマ目")
+        }
+        // 最後のコマが映る範囲は、読めないコマの手前まで (その先へ飛んだのを、同じコマの中とみなさない)
+        let end = try #require(prefetcher.shown?.end)
+        #expect(abs(end - 16.0 / 30) < 1e-4, "\(end)")
+        for _ in 0..<3 {
+            #expect(throws: MovieFrames.Failure.self) {
+                try prefetcher.picture(at: 16.0 / 30, generation: 0, lap: 0, looping: looping)
+            }
+            try await settle(prefetcher, restartsWithin: 0, "読めないコマに留まる")
+        }
+        // 読めないコマの 1 つ手前へ飛び直しても、そのコマは読める
+        _ = try? prefetcher.picture(at: 15.0 / 30, generation: 1, lap: 0, looping: looping)
+        try await settle(prefetcher, restartsWithin: 1, "手前へ飛ぶ")
+        #expect(try prefetcher.picture(at: 15.0 / 30, generation: 1, lap: 0, looping: looping)?.picture == expected[15].picture)
+    }
+
+    @Test("変換できないコマに留まる間は毎フレーム投げ、係は 1 フレームに高々 1 回だけ試し、変換できるコマへ進めば渡る (#4362)", arguments: [false, true])
+    func unconvertibleFrameKeepsFailing(jumping: Bool) async throws {
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url).map(\.picture)
+        let bad = 10
+        let refused = expected[bad]
+        let attempts = Counter()
+        let prefetcher = MoviePrefetcher(
+            source: source(url),
+            conversion: { buffer throws(FrameConverter.Failure) in
+                let picture = try FrameConverter(width: 128, height: 96, alpha: .straight).convert(buffer)
+                guard picture != refused else {
+                    attempts.add()
+                    throw .unsupportedFormat(0)
+                }
+                return picture
+            })
+        defer { prefetcher.close() }
+        /// `frame` コマ目を頼み、係が休むまで待つ。**空回りは秒ではなく、試した回数で見つける。**
+        func ask(_ frame: Int, generation: Int) async throws -> Result<DisplayImage?, any Error> {
+            let before = attempts.count
+            let answer = Result<DisplayImage?, any Error> {
+                try prefetcher.picture(
+                    at: Double(frame) / 30, generation: generation, lap: 0, looping: false)?.picture
+            }
+            let deadline = ContinuousClock.now + PrefetcherSettle.limit
+            while !prefetcher.isSettled {
+                try #require(attempts.count <= before + 1, "変換を試し続ける: \(prefetcher.diagnosis)")
+                try #require(ContinuousClock.now < deadline, "係が休まない: \(prefetcher.diagnosis)")
+                try await Task.sleep(for: .milliseconds(1))
+            }
+            #expect(attempts.count <= before + 1, "\(frame) コマ目")
+            return answer
+        }
+        _ = try await ask(0, generation: 0).get()
+        if jumping {
+            // 飛んだそのフレームは、まだ読めたか分からない
+            #expect(try await ask(bad, generation: 1).get() == nil)
+        } else {
+            for frame in 0..<bad { #expect(try await ask(frame, generation: 0).get() == expected[frame], "\(frame) コマ目") }
+        }
+        let generation = jumping ? 1 : 0
+        for stay in 0..<5 {
+            let answer = try await ask(bad, generation: generation)
+            #expect(throws: MovieFrames.Failure.self, "留まって \(stay) 枚目") { try answer.get() }
+        }
+        #expect(attempts.count >= 5, "留まる間、試し直していない")
+        // 進んだそのフレームは、まだ届いていない
+        _ = try await ask(bad + 1, generation: generation)
+        #expect(try await ask(bad + 1, generation: generation).get() == expected[bad + 1])
+        #expect(try await ask(bad + 2, generation: generation).get() == expected[bad + 2])
+    }
+
+    @Test("変換できなかったコマも、留まる間に変換できるようになれば渡る (#4362)")
+    func unconvertibleFrameIsDeliveredOnceItConverts() async throws {
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url).map(\.picture)
+        let failing = Switch()
+        failing.isOn = true
+        let prefetcher = MoviePrefetcher(
+            source: source(url),
+            conversion: { buffer throws(FrameConverter.Failure) in
+                if failing.isOn { throw .unsupportedFormat(0) }
+                return try FrameConverter(width: 128, height: 96, alpha: .straight).convert(buffer)
+            })
+        defer { prefetcher.close() }
+        _ = try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher)
+        #expect(throws: MovieFrames.Failure.self) {
+            try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+        }
+        try await settle(prefetcher)
+        failing.isOn = false
+        // 失敗は、変換が通るまで下りない
+        #expect(throws: MovieFrames.Failure.self) {
+            try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+        }
+        try await settle(prefetcher)
+        #expect(try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)?.picture == expected[15])
+        #expect(prefetcher.diagnosis.contains("failure=false"), "\(prefetcher.diagnosis)")
+    }
+
     /// 途中 (ファイルの 3〜6 割) が壊れた 60 コマの動画。読めなくなるコマは復号器に依る。
     private func brokenMovie() async throws -> URL {
         let url = try await TestMovie.write(frames: 60, width: 64, height: 48, pixel: TestMovie.noise)

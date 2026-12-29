@@ -17,6 +17,8 @@ import CoreMedia
 /// 問いには答えず (``Answer/unknown``)、読み手は 1 秒で分ける元の判定に戻る — 読み手が部分的な鍵から
 /// 読み直せるかは目録から分からないので、どの動画でも元より悪くしないことを先に取る。
 ///
+/// 復号せずに分かる位置として、次のコマの表示の時刻 (``nextTime(after:)``) も答える。
+///
 /// [#2764]: https://github.com/mokume-metal/mokume/issues/2764
 nonisolated struct KeyFrameIndex {
     /// 読み進めるか読み直すかの答え。
@@ -65,6 +67,18 @@ nonisolated struct KeyFrameIndex {
             guard cursor.stepInDecodeOrder(byCount: -1) == -1 else { return .unknown }
         }
         return .unknown
+    }
+
+    /// `time` 秒に映るコマの、次のコマの表示の時刻 (秒)。次が無いか、引けなければ `nil`。
+    func nextTime(after time: Double) -> Double? {
+        // コマの時刻は、位置の刻みへ丸めると手前のコマへ割ることがあるので、2 刻み先を引く
+        let limit = time + 2 / Double(Self.timescale)
+        let at = CMTimeAdd(start, CMTime(seconds: limit, preferredTimescale: Self.timescale))
+        guard let cursor = track.makeSampleCursor(presentationTimeStamp: at),
+            cursor.stepInPresentationOrder(byCount: 1) == 1
+        else { return nil }
+        let next = CMTimeSubtract(cursor.presentationTimeStamp, start).seconds
+        return next > limit ? next : nil
     }
 
     /// 位置を表す刻み (1 µs)。``MovieReader`` と同じ。

@@ -100,9 +100,12 @@ final class MovieReader {
     ///   - url: 動画ファイルの場所。
     ///   - path: 失敗の説明に載せる名前。
     ///   - keyFrames: 鍵のコマの位置を引くか。
+    ///   - damage: 読めないとみなすコマの表示の時刻の範囲 (検査だけが渡す)。
     ///
     /// [#2358]: https://github.com/mokume-metal/mokume/issues/2358
-    init(url: URL, path: String, keyFrames lookup: KeyFrameLookup = .track) throws(MovieFailure) {
+    init(
+        url: URL, path: String, keyFrames lookup: KeyFrameLookup = .track, damage: ClosedRange<Double>? = nil
+    ) throws(MovieFailure) {
         self.path = path
         if let refusal = AssetOpening.refusal(at: url) {
             throw .unopenable(path: path, location: refusal.location, reason: refusal.reason)
@@ -120,7 +123,8 @@ final class MovieReader {
         let frames: MovieFrames
         do {
             frames = try MovieFrames(
-                asset: asset, track: track, start: range.start, duration: duration, keyFrames: keyFrames)
+                asset: asset, track: track, start: range.start, duration: duration, keyFrames: keyFrames,
+                damage: damage)
         } catch {
             throw .unreadable(path: path)
         }
@@ -136,7 +140,7 @@ final class MovieReader {
         converter = FrameConverter(width: recordedWidth, height: recordedHeight, alpha: .straight)
         source = MovieSource(
             url: url, path: path, indexesKeyFrames: lookup == .track, width: recordedWidth, height: recordedHeight,
-            orientation: orientation)
+            orientation: orientation, damage: damage)
     }
 
     /// `position` 秒に映っているコマ。**前に渡したコマと同じなら `nil`。** 面のまま渡せるコマは面で返す

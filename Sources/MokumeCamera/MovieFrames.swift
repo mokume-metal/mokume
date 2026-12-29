@@ -60,13 +60,20 @@ nonisolated final class MovieFrames {
     private let start: CMTime
     /// 鍵のコマの位置。引けない動画では `nil`。
     private let keyFrames: KeyFrameIndex?
+    /// 読めないとみなすコマの表示の時刻の範囲。**検査だけが渡す** — 本当に壊した動画は、読めるコマの数が復号の
+    /// たびに揺れる。
+    private let damage: ClosedRange<Double>?
 
     private var reader: AVAssetReader?
     private var output: AVAssetReaderTrackOutput?
     /// いま映しているコマ。
     private(set) var current: Decoded?
-    /// 次のコマ (読み終えていれば `nil`)。
+    /// 次のコマ (読み終えているか、読めなければ `nil`)。
     private(set) var upcoming: Decoded?
+    /// 次のコマが読めなかったこと。**``current`` は読めているので、この位置へ着くまでは投げない** (#4363)。
+    private var unreadable: (time: Double, failure: Failure)?
+    /// 最後に続けて読めた 2 コマの間隔 (秒)。まだ 1 コマしか読んでいなければ `nil`。
+    private var interval: Double?
     private var serial = 0
     /// 読めなくなったときに頼まれていた位置 (秒)。これより手前を頼まれたら「戻った」として読み直す。
     ///
@@ -81,7 +88,10 @@ nonisolated final class MovieFrames {
     /// 値の説明を見る。
     private(set) var isWaitingToRetry = false
 
-    /// 開いて、最初のコマと次のコマまで読む。
+    /// 次のコマの表示の時刻 (秒)。読めないコマなら、その位置。読み終えていれば `nil`。
+    var nextTime: Double? { upcoming?.time ?? unreadable?.time }
+
+    /// 開いて、最初のコマと次のコマまで読む。最初のコマが読めなければ投げる。
     ///
     /// - Parameters:
     ///   - asset: 動画。
@@ -89,27 +99,29 @@ nonisolated final class MovieFrames {
     ///   - start: トラックの始まり (アセットの時間軸の上)。
     ///   - duration: 長さ (秒)。
     ///   - keyFrames: 鍵のコマの位置。引かないなら `nil` (``seekAhead`` で分ける)。
+    ///   - damage: 読めないとみなすコマの表示の時刻の範囲 (検査だけが渡す)。
     init(
-        asset: AVURLAsset, track: AVAssetTrack, start: CMTime, duration: Double, keyFrames: KeyFrameIndex?
+        asset: AVURLAsset, track: AVAssetTrack, start: CMTime, duration: Double, keyFrames: KeyFrameIndex?,
+        damage: ClosedRange<Double>? = nil
     ) throws(Failure) {
         self.asset = asset
         self.track = track
         self.start = start
         self.duration = duration
         self.keyFrames = keyFrames
+        self.damage = damage
         guard let opened = try Self.open(asset: asset, track: track, from: start) else {
             throw Failure(reason: "no frame")
         }
         (reader, output) = opened
         guard let first = try readNext() else { throw Failure(reason: "no frame") }
-        current = first
-        upcoming = try readNext()
+        show(first)
     }
 
     /// ``current`` を `position` 秒に映っているコマへ進める。読めなくなった後で、まだ試さなかったなら
     /// `false` を返す (``current`` は動かない)。
     ///
-    /// 範囲の外は端のコマになる。読めなくなったら投げ、最後に読めたコマを持ったまま止まる。
+    /// 範囲の外は端のコマになる。読めないコマの位置へ着いたら投げ、最後に読めたコマを持ったまま止まる。
     /// 止まった後は、頼まれた位置が手前へ戻るか ``retryDistance`` より先へ進んだときに読み直す。
     ///
     /// **試さなかったときの ``current`` は渡さない。** 読み進める途中で投げると、``current`` は渡す前の
@@ -117,7 +129,7 @@ nonisolated final class MovieFrames {
     @discardableResult
     func advance(to position: Double) throws(Failure) -> Bool {
         let target = position + Playhead.tolerance
-        do {
+        do throws(Failure) {
             if reader == nil {
                 // 読めなくなった後。手前へ戻るか、十分先へ進むまでは試さない (``isWaitingToRetry`` は
                 // 投げたときに立てたまま。ここでは下ろさない)
@@ -126,10 +138,8 @@ nonisolated final class MovieFrames {
             } else if needsRestart(to: target) {
                 try restart(at: position)
             }
-            while let next = upcoming, next.time <= target {
-                current = next
-                upcoming = try readNext()
-            }
+            while let next = upcoming, next.time <= target { show(next) }
+            if let unreadable, unreadable.time <= target { throw unreadable.failure }
         } catch {
             stop(failedAt: position, retryingAfter: target + Self.retryDistance)
             throw error
@@ -141,17 +151,16 @@ nonisolated final class MovieFrames {
 
     /// 次のコマへ 1 枚進める (``upcoming`` を ``current`` に)。読み終えていれば何もしない。
     ///
-    /// 読めなくなったら投げ、``advance(to:)`` で進めたコマの位置を頼まれたときと同じく止まる。
+    /// 次のコマが読めなければ投げ、``advance(to:)`` でそのコマの位置を頼まれたときと同じく止まる。
     /// 先読みの係が、列を 1 枚ずつ埋めるのに使う。
     func step() throws(Failure) {
-        guard let next = upcoming else { return }
-        current = next
-        do {
-            upcoming = try readNext()
-        } catch {
-            stop(failedAt: next.time, retryingAfter: next.time + Playhead.tolerance + Self.retryDistance)
-            throw error
+        if let unreadable {
+            stop(
+                failedAt: unreadable.time,
+                retryingAfter: unreadable.time + Playhead.tolerance + Self.retryDistance)
+            throw unreadable.failure
         }
+        if let next = upcoming { show(next) }
     }
 
     /// 読み手と持っているコマを手放す。次の ``advance(to:)`` は、頼まれた位置から読み直す。
@@ -169,6 +178,7 @@ nonisolated final class MovieFrames {
         reader = nil
         output = nil
         upcoming = nil
+        unreadable = nil
         // **読み直しを試してよい位置も戻す** (#3122)。読めなくなって止まっていた動画を外して足し直すと、
         // 戻さない限り「まだ試さない」が続き、読めていないのに ``Movie`` が running と名乗る。
         // 足し直した最初のフレームで読み直し、読めなければ改めて disconnected になる
@@ -186,6 +196,7 @@ nonisolated final class MovieFrames {
         reader = nil
         output = nil
         upcoming = nil
+        unreadable = nil
         failedAt = failed
         retryAfter = position
         isWaitingToRetry = true
@@ -196,10 +207,11 @@ nonisolated final class MovieFrames {
         guard let current else { return true }
         // 後ろへ戻る
         if target < current.time { return true }
-        // 終わりまで読み終えていれば (`upcoming` が無い)、先はどこも終わりのコマなので読み直さない
-        guard let upcoming else { return false }
-        // 遠い先は、間に鍵のコマが無くても読み直すほうが速い
+        // 終わりまで読み終えていれば、先はどこも終わりのコマなので読み直さない
+        guard nextTime != nil else { return false }
+        // 遠い先は、間に鍵のコマが無くても読み直すほうが速い。次のコマが読めないときも、読み直しを試す
         if target > current.time + Self.seekAhead { return true }
+        guard let upcoming else { return false }
         // 余裕より近い先は、間に鍵のコマがあってもすぐ先なので読み進める (目録を引くまでもない)
         guard target >= upcoming.time + Self.restartMargin else { return false }
         return keyFrames?.answer(after: upcoming.time, upTo: target, margin: Self.restartMargin) == .restart
@@ -212,6 +224,7 @@ nonisolated final class MovieFrames {
         reader = nil
         output = nil
         upcoming = nil
+        unreadable = nil
         // 終わりちょうどから読むと 1 枚も届かない。終わりのコマを映すため、終わりの 1 µs 手前から読む
         let end = CMTimeAdd(start, CMTime(seconds: duration, preferredTimescale: Self.timescale))
         var from = CMTimeAdd(start, CMTime(seconds: max(0, position), preferredTimescale: Self.timescale))
@@ -224,15 +237,37 @@ nonisolated final class MovieFrames {
         (reader, output) = opened
         // 読めなければ、いま映しているコマは残す
         guard let first = try readNext() else { throw Failure(reason: "no frame at \(position) s") }
-        current = first
-        upcoming = try readNext()
+        // 飛ぶ前のコマとの差を、コマの間隔に数えない
+        current = nil
+        show(first)
+    }
+
+    /// `frame` を ``current`` にして、その次の 1 枚を読んでおく。次が読めなくても `frame` は読めているので、
+    /// 投げずに ``unreadable`` に控える。
+    private func show(_ frame: Decoded) {
+        if let current { interval = frame.time - current.time }
+        current = frame
+        do {
+            upcoming = try readNext()
+        } catch {
+            upcoming = nil
+            unreadable = (timeAfter(frame), error)
+        }
+    }
+
+    /// `frame` の次のコマの表示の時刻 (秒)。**届いた標本は長さを持たない**ので、トラックの目録から引く。
+    /// 目録を引けなければ、それまでのコマの間隔が続くとみなす。それも無ければ `frame` の時刻 (すぐに伝える)。
+    private func timeAfter(_ frame: Decoded) -> Double {
+        keyFrames?.nextTime(after: frame.time) ?? frame.time + (interval ?? 0)
     }
 
     /// 次の 1 枚。読み終えていれば `nil`。
     private func readNext() throws(Failure) -> Decoded? {
         guard let output, let sample = try Self.next(from: output, reader: reader) else { return nil }
+        let time = CMTimeSubtract(sample.time, start).seconds
+        if let damage, damage.contains(time) { throw Failure(reason: "damaged for a test") }
         serial += 1
-        return Decoded(time: CMTimeSubtract(sample.time, start).seconds, buffer: sample.buffer, serial: serial)
+        return Decoded(time: time, buffer: sample.buffer, serial: serial)
     }
 
     /// 位置を表す刻み (1 µs)。

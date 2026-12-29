@@ -75,14 +75,15 @@ final class MoviePrefetcher {
     /// - Parameters:
     ///   - source: 開き直す動画ファイル。
     ///   - pause: 係が 1 枚ごとに呼ぶ (検査が係を塞ぐのに使う)。
-    init(source: MovieSource, pause: (@Sendable () -> Void)? = nil) {
+    ///   - conversion: コマの変換。既定は係の変換器 (検査が、変換できない動画を作らずに失敗を差し込む)。
+    init(source: MovieSource, pause: (@Sendable () -> Void)? = nil, conversion: PrefetchWorker.Conversion? = nil) {
         let (stream, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         wakes = continuation
         let mailbox = mailbox
         let stopped = stopped
         // 係は self も Movie も握らない (循環しない)
         Task.detached(priority: .utility) {
-            await Self.run(source: source, mailbox: mailbox, wakes: stream, pause: pause)
+            await Self.run(source: source, mailbox: mailbox, wakes: stream, pause: pause, conversion: conversion)
             mailbox.state.withLock { $0.exited = true }
             stopped.signal()
         }
@@ -224,7 +225,8 @@ final class MoviePrefetcher {
 
     /// 係の本体。起こされるたびに、頼みに合わせて列を埋める。
     private nonisolated static func run(
-        source: MovieSource, mailbox: PrefetchMailbox, wakes: AsyncStream<Void>, pause: (@Sendable () -> Void)?
+        source: MovieSource, mailbox: PrefetchMailbox, wakes: AsyncStream<Void>, pause: (@Sendable () -> Void)?,
+        conversion: PrefetchWorker.Conversion?
     ) async {
         mailbox.state.withLock { $0.started = true }
         guard let frames = open(source) else {
@@ -238,7 +240,7 @@ final class MoviePrefetcher {
         var worker = PrefetchWorker(
             frames: frames,
             converter: FrameConverter(width: source.width, height: source.height, alpha: .straight),
-            orientation: source.orientation, mailbox: mailbox, pause: pause)
+            orientation: source.orientation, mailbox: mailbox, pause: pause, conversion: conversion)
         for await _ in wakes {
             guard worker.fill() else { break }
         }
@@ -254,7 +256,8 @@ final class MoviePrefetcher {
             ? KeyFrameIndex(track: track, start: range.start, canProvideSampleCursors: canProvideSampleCursors)
             : nil
         return try? MovieFrames(
-            asset: asset, track: track, start: range.start, duration: range.duration.seconds, keyFrames: keyFrames)
+            asset: asset, track: track, start: range.start, duration: range.duration.seconds, keyFrames: keyFrames,
+            damage: source.damage)
     }
 }
 
@@ -271,6 +274,8 @@ nonisolated struct MovieSource: Sendable {
     let height: Int
     /// 1 枚ごとに当てる向き。
     let orientation: VideoOrientation
+    /// 読めないとみなすコマの表示の時刻の範囲 (検査だけが渡す)。
+    var damage: ClosedRange<Double>?
 }
 
 /// 列のコマの並びの鍵 (何周目か, 表示の時刻)。
@@ -362,15 +367,19 @@ nonisolated final class PrefetchMailbox: Sendable {
 
 /// 係の仕事の中身。係の仕事の上にだけ居る (``MovieFrames`` と変換器を持つので送れない)。
 nonisolated struct PrefetchWorker {
+    typealias Conversion = @Sendable (CVPixelBuffer) throws(FrameConverter.Failure) -> DisplayImage
+
     let frames: MovieFrames
     let converter: FrameConverter
     let orientation: VideoOrientation
     let mailbox: PrefetchMailbox
     let pause: (@Sendable () -> Void)?
+    /// ``MovieReader/conversion`` と同じ、変換の差し込み口。
+    let conversion: Conversion?
     /// 列に積んでいる世代と何周目か。
     private var generation = -1
     private var lap = 0
-    /// 読めなくなった所と理由。読めている間は `nil`。**頼みがここへ届くまでは試し直さない** — 届く前の
+    /// 読めなくなったか、変換できなかった所と理由。読めている間は `nil`。**頼みがここへ届くまでは試し直さない** — 届く前の
     /// 頼みは読み手より手前に居るだけで、戻ったのではない (#4354)。
     private var failed: (key: PrefetchKey, reason: MovieFrames.Failure)?
     /// いまの世代で最後に積んだコマの番号 (``MovieFrames/Decoded/serial``)。
@@ -381,13 +390,14 @@ nonisolated struct PrefetchWorker {
 
     init(
         frames: MovieFrames, converter: FrameConverter, orientation: VideoOrientation, mailbox: PrefetchMailbox,
-        pause: (@Sendable () -> Void)?
+        pause: (@Sendable () -> Void)?, conversion: Conversion?
     ) {
         self.frames = frames
         self.converter = converter
         self.orientation = orientation
         self.mailbox = mailbox
         self.pause = pause
+        self.conversion = conversion
     }
 
     /// 頼みに合わせて、列が埋まるか止まるまで読む。止めを見たら `false`。
@@ -422,7 +432,7 @@ nonisolated struct PrefetchWorker {
         }
     }
 
-    /// 1 歩進める。することが無ければ `false`。**`true` を返すのは、読み手か列か失敗の印が進んだときだけ** —
+    /// 1 歩進める。することが無いか、コマを変換できなければ `false`。**`true` を返すのは、読み手か列か失敗の印が進んだときだけ** —
     /// 進まないのに返すと、``fill()`` が休まずに回り続ける (#4354)。
     private mutating func step(request: PrefetchRequest, ahead: Int, ended: Bool) -> Bool {
         let limit = PrefetchKey(lap: request.lap, time: request.position + Playhead.tolerance)
@@ -454,10 +464,10 @@ nonisolated struct PrefetchWorker {
             } else if request.lap == lap, let upcoming = frames.upcoming, upcoming.time <= limit.time {
                 // 列が位置に追いついていない。読み手の判定で読み進めるか読み直す
                 try frames.advance(to: request.position)
-                publish()
+                return publish()
             } else if ahead < MoviePrefetcher.depth, !ended {
-                if let upcoming = frames.upcoming {
-                    reading = PrefetchKey(lap: lap, time: upcoming.time)
+                if let next = frames.nextTime {
+                    reading = PrefetchKey(lap: lap, time: next)
                     try frames.step()
                 } else {
                     guard request.looping else {
@@ -474,7 +484,7 @@ nonisolated struct PrefetchWorker {
                         return false
                     }
                 }
-                publish()
+                return publish()
             } else {
                 return false
             }
@@ -500,39 +510,45 @@ nonisolated struct PrefetchWorker {
             if let failed { fail(at: PrefetchKey(lap: request.lap, time: request.position), failed.reason) }
             return false
         }
-        failed = nil
-        mailbox.state.withLock { $0.failure = nil }
-        publish()
-        return true
+        return publish()
     }
 
-    /// 読み手のいまのコマを変換して列に積む。同じコマは 2 度積まない。
-    private mutating func publish() {
+    /// 読み手のいまのコマを変換して列に積み、main に伝えていた失敗を下ろす。同じコマは 2 度積まない。
+    ///
+    /// 変換できなければ main に伝え、`false` を返す。**積んだ印は変換が通った後に書き、失敗も通るまで
+    /// 下ろさない** — そのコマに留まる間、main は投げ続け、係は次の頼みで 1 回だけ試し直す (#4362)。
+    private mutating func publish() -> Bool {
         defer { mailbox.state.withLock { $0.restarts = frames.restarts } }
-        guard let frame = frames.current, frame.serial != published else { return }
-        published = frame.serial
+        guard let frame = frames.current, frame.serial != published else {
+            failed = nil
+            mailbox.state.withLock { $0.failure = nil }
+            return true
+        }
         let isLanding = !landed
         landed = true
         let image: VideoFrame
         // 面のまま渡せるなら面で (#2962)。色の表が無ければ、係の上で作る (main では作らない)。
         // 記録の大きさと違うコマ (途中で大きさが変わる動画) は、変換器が縮めるので面に乗せない (#3690)
         if case .success(let surface) = SurfaceRoute.surface(
-            for: frame.buffer, alpha: .straight, reshaped: orientation != .identity,
+            for: frame.buffer, alpha: .straight, reshaped: orientation != .identity || conversion != nil,
             expecting: (converter.width, converter.height), builds: true)
         {
             image = .surface(surface)
         } else {
             do {
-                image = .converted(try converter.convert(frame.buffer).oriented(orientation))
+                image = .converted(try convert(frame.buffer).oriented(orientation))
             } catch {
                 fail(at: PrefetchKey(lap: lap, time: frame.time), MovieFrames.Failure(reason: error.description))
-                return
+                return false
             }
         }
+        published = frame.serial
+        failed = nil
         let prefetched = PrefetchedFrame(
-            generation: generation, lap: lap, time: frame.time, end: frames.upcoming?.time ?? .infinity,
+            generation: generation, lap: lap, time: frame.time, end: frames.nextTime ?? .infinity,
             isLanding: isLanding, image: image)
         mailbox.state.withLock { state in
+            state.failure = nil
             // 変換の間に飛んでいれば、飛び先のコマだけを積む
             guard state.request?.generation == prefetched.generation || prefetched.isLanding, !state.stopping
             else { return }
@@ -540,6 +556,12 @@ nonisolated struct PrefetchWorker {
             if prefetched.isLanding { state.frames.removeAll() }
             state.frames.append(prefetched)
         }
+        return true
+    }
+
+    private func convert(_ buffer: CVPixelBuffer) throws(FrameConverter.Failure) -> DisplayImage {
+        if let conversion { return try conversion(buffer) }
+        return try converter.convert(buffer)
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
+import AVFoundation
 import CoreGraphics
 import Foundation
 import Testing
@@ -152,6 +153,76 @@ struct MovieReaderTests {
         // 頭へ戻れば読み直して、頭のコマが出る
         let expected = try await TestMovie.reference(url)
         #expect(try reader.picture(at: 0) == expected[0].picture)
+    }
+
+    @Test("16 コマ目が読めない動画を頭から進めると、15 コマ目まで渡り、16 コマ目の位置で投げる (#4363)", arguments: [true, false])
+    func damagedMovieHandsTheLastReadableFrame(indexed: Bool) async throws {
+        let url = try await TestMovie.write(frames: 90, width: 128, height: 96, keyFrameInterval: 30, paint: TestMovie.stripe)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        /// 15 コマ目まで 1 コマずつ進めた読み手。16〜49 コマ目が読めない。
+        func readerAtTheLastFrame() throws -> MovieReader {
+            let reader = try MovieReader(
+                url: url, path: "broken.mov", keyFrames: indexed ? .track : .unavailable,
+                damage: 15.5 / 30...49.5 / 30)
+            for frame in 0...15 {
+                #expect(try reader.picture(at: Double(frame) / 30) == expected[frame].picture, "\(frame) コマ目")
+                #expect(!reader.isWaitingToRetry, "\(frame) コマ目")
+            }
+            return reader
+        }
+        let reader = try readerAtTheLastFrame()
+        #expect(try reader.picture(at: 15.5 / 30) == nil, "15 コマ目に居る間は投げない")
+        #expect(!reader.isWaitingToRetry)
+        let failed = 16.0 / 30
+        #expect(throws: MovieReader.Failure.self) { try reader.picture(at: failed) }
+        #expect(reader.isWaitingToRetry)
+        // 読み直しの規則は変わらない。1 秒より先へ進むまで試さず、手前へ戻れば試す
+        #expect(try reader.picture(at: failed + 0.9) == nil)
+        #expect(reader.restarts == 0)
+        #expect(try reader.picture(at: 15.0 / 30) == expected[15].picture, "手前へ戻ったのに読み直さない")
+        #expect(throws: MovieReader.Failure.self) { try reader.picture(at: failed) }
+        #expect(try reader.picture(at: 50.0 / 30) == expected[50].picture, "1 秒より先へ進んだのに読み直さない")
+        #expect(reader.restarts == 2)
+
+        // 15 コマ目から壊れた所の中へ飛べば投げ、1 秒より先の読める所へ飛べば読み直す
+        let near = try readerAtTheLastFrame()
+        #expect(throws: MovieReader.Failure.self) { try near.picture(at: failed + 0.2) }
+        #expect(near.restarts == 0)
+        let far = try readerAtTheLastFrame()
+        #expect(try far.picture(at: 50.0 / 30) == expected[50].picture)
+        #expect(far.restarts == 1)
+    }
+
+    @Test("2 コマ目から読めない動画も作れて、1 コマ目が渡り、2 コマ目の位置で投げる。1 コマ目が読めなければ作れない (#4363)")
+    func damagedSecondFrameStillOpens() async throws {
+        let url = try await TestMovie.write(frames: 10)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        let reader = try MovieReader(url: url, path: "broken.mov", damage: 0.5 / 30...1)
+        #expect(try reader.picture(at: 0) == expected[0].picture)
+        #expect(throws: MovieReader.Failure.self) { try reader.picture(at: 1.0 / 30) }
+        #expect(throws: MovieFailure.unreadable(path: "broken.mov")) {
+            try MovieReader(url: url, path: "broken.mov", damage: 0...1)
+        }
+    }
+
+    @Test("目録から引いた次のコマの時刻は、並べ替えのある動画でも表示の順の次で、終わりのコマには無い (#4363)", arguments: [false, true])
+    func nextFrameTimeFollowsThePresentationOrder(reordered: Bool) async throws {
+        let url = try await TestMovie.write(
+            frames: 30, width: 128, height: 96, keyFrameInterval: 30, reordersFrames: reordered, paint: TestMovie.stripe)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let asset = AVURLAsset(url: url)
+        let (track, range, cursors, _) = try MovieReader.inspect(asset, path: url.path)
+        let index = try #require(KeyFrameIndex(track: track, start: range.start, canProvideSampleCursors: cursors))
+        for frame in 0..<29 {
+            // コマの頭と、途中 (読み直した最初のコマは、時刻が読み直した位置に書き換わる)
+            for offset in [0, 0.5] {
+                let next = try #require(index.nextTime(after: (Double(frame) + offset) / 30), "\(frame) コマ目")
+                #expect(abs(next - Double(frame + 1) / 30) < 1e-4, "\(frame) コマ目 + \(offset): \(next)")
+            }
+        }
+        #expect(index.nextTime(after: 29.0 / 30) == nil)
     }
 
     @Test("壊れた所へ飛んで読めなくなった後も、手前へ戻れば読み直し、同じ位置に留まれば試さない")
