@@ -17,10 +17,10 @@ release でだけ出る赤は merge の前には止めない (merge queue から
      同じ式を持つ (食い違うと、片方だけ走った回が skipped になり、版が出ないまま気付かれない)
   3. タグは release-check と geometry-exploration が検査した SHA に打ち、版にする HEAD と
      食い違えば打たない
-  4. `issues: write` を持つのは起票のジョブ (release-check-report) だけで、どちらかの job が
-     緑でも skipped でもないときだけ走る (枠が取れない回は `abandoned` で、`failure` と `cancelled`
-     だけを拾う形は黙って抜けた・#4352)。`if:` は状態の関数を持つ —
-     無ければ暗黙の success() で、赤の回に skipped になる
+  4. `issues: write` を持つのは起票のジョブ (release-check-report・release-assets-report) だけ。
+     release-check-report は、どちらかの job が緑でも skipped でもないときだけ走る (枠が取れない
+     回は `abandoned` で、`failure` と `cancelled` だけを拾う形は黙って抜けた・#4352)。`if:` は
+     状態の関数を持つ — 無ければ暗黙の success() で、赤の回に skipped になる
   5. 版を出す run は release ジョブの concurrency で 1 本ずつ並ぶ (#2666)。日次と release:now が
      重なっても、待った側が先の版のタグを見てから版を決める (checkout と next-version が
      同じジョブの中にある)。走っている版を止めない (`cancel-in-progress: false`)。
@@ -28,10 +28,13 @@ release でだけ出る赤は merge の前には止めない (merge queue から
      古い保留を cancel するので、全 PR の closed で起きる run が待っている release:now を
      cancel する。共有の group に入るのは release-check と geometry-exploration がどちらも緑の run だけ
      (それ以外は run ごと)
+  6. 版を出した後の配布ファイルの job (cli・api-surface) が揃わなかった回は、release-assets-report が
+     起票する (#4353)。版を出さなかった回と、2 つとも成功した回には起票しない
 
 ワークフローの読み手は render_workflow_test.py のものを使う。実行は make hooks-test。
 """
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -159,7 +162,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
 
     def test_issues_write_は起票のジョブだけが持つ(self):
         holders = {name for name, body in self.jobs.items() if re.search(r"issues:\s*write", body)}
-        self.assertEqual(holders, {"release-check-report"})
+        self.assertEqual(holders, {"release-check-report", "release-assets-report"})
 
     def test_起票は緑でも_skipped_でもない回だけ走る(self):
         report = self.jobs["release-check-report"]
@@ -170,6 +173,49 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertIn(f"!contains(fromJSON('[\"success\", \"skipped\"]'), needs.{job}.result)", cond)
         self.assertIn("scripts/report-release-check.sh", report)
 
+    def test_配布ファイルの起票は_版を出した回に_2_つの_job_のどちらかが揃わなかったときだけ走る(self):
+        report = self.jobs["release-assets-report"]
+        self.assertEqual(workflow.needs(report), {"release", "cli", "api-surface"})
+        cond = workflow.condition(report)
+        # `needs.<job>.<値>` を結末で置き換え、式そのものを評価する。版を出す job の側の条件とも
+        # 揃える: 見送った回の cli・api-surface は skipped になる
+        def runs(cli, api, release="success", skip=""):
+            expr = cond
+            for name, value in {
+                "needs.release.outputs.skip": skip,
+                "needs.release.result": release,
+                "needs.cli.result": cli,
+                "needs.api-surface.result": api,
+            }.items():
+                self.assertIn(name, expr)
+                expr = expr.replace(name, repr(value))
+            expr = re.sub(r"!(?!=)", " not ", expr).replace("&&", " and ").replace("||", " or ")
+            scope = {
+                "always": lambda: True,
+                "fromJSON": json.loads,
+                "contains": lambda values, value: value in values,
+            }
+            return bool(eval(expr, {"__builtins__": {}}, scope))  # 式はこのリポジトリのファイル
+
+        for bad in ("abandoned", "failure", "cancelled"):
+            with self.subTest(bad=bad):
+                self.assertTrue(runs(bad, "success"))
+                self.assertTrue(runs("success", bad))
+                self.assertTrue(runs(bad, bad))
+        # 2 つとも成功した回・見送った回・版を出す job まで来なかった (か落ちた) 回
+        self.assertFalse(runs("success", "success"))
+        self.assertFalse(runs("skipped", "skipped", skip="true"))
+        for release in ("skipped", "failure", "cancelled", "abandoned"):
+            self.assertFalse(runs("skipped", "skipped", release=release))
+        # 状態の関数が無いと暗黙の success() が足され、赤の回に走らない
+        self.assertTrue(cond.startswith("always()"), cond)
+
+    def test_配布ファイルの起票に_版と_2_つの結末を渡す(self):
+        report = self.jobs["release-assets-report"]
+        self.assertIn("VERSION: ${{ needs.release.outputs.version }}", report)
+        self.assertIn("CLI_RESULT: ${{ needs.cli.result }}", report)
+        self.assertIn("API_RESULT: ${{ needs.api-surface.result }}", report)
+        self.assertIn('bash scripts/report-release-assets.sh "$VERSION" "$CLI_RESULT" "$API_RESULT"', report)
 
     def test_版を出すジョブだけが_concurrency_で並び_走っている版を止めない(self):
         release = self.jobs["release"]
