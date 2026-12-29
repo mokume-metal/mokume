@@ -177,6 +177,26 @@ struct TriangleEdgeAntialiasingTests {
         #expect(after[50, 55].blue > 200, "描き足した三角形が無い")
     }
 
+    /// 描く先への resolve は、数でない値を 0 にする。描き切りの全画素を通るので、三角形から離れた画素でも 0 になる
+    /// (公開の説明 `set(_:_:_:)`)。無限の値と有限の値は変わらない。
+    @Test("set で書いた数でない成分は、三角形の無いフレームではそのまま残り、三角形のあるフレームでは 0 になる")
+    func notANumberBecomesZeroWithTriangles() throws {
+        for (name, hasTriangle) in [("円だけ", false), ("離れた所に三角形", true)] {
+            let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 64, height: 64)
+            try canvas.draw {
+                canvas.background(0)
+                canvas.set(4, 4, Color(premultipliedRed: .nan, green: 0.25, blue: .infinity, alpha: 1))
+                if hasTriangle { canvas.triangle(40, 60, 50, 40, 60, 60) } else { canvas.circle(50, 50, 16) }
+            }
+            #expect((canvas.target.multisampledPassesMade > 0) == hasTriangle, "\(name): 4x で描いたかが前提と違う")
+            let written = try canvas.target.readPixels()[4, 4]
+            #expect(hasTriangle ? written.premultipliedRed == 0 : written.premultipliedRed.isNaN, "\(name): 数でない成分")
+            #expect(written.premultipliedGreen == 0.25, "\(name): 有限の成分")
+            #expect(written.premultipliedBlue == .infinity, "\(name): 無限の成分")
+            #expect(written.alpha == 1, "\(name): 不透明度")
+        }
+    }
+
     // MARK: - 分けて描き切る
 
     /// 斜めの辺を共有する 2 つの三角形の間に挟む、描き切りの区切り方。
