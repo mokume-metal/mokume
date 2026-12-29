@@ -57,10 +57,11 @@ struct BundleRepublishTests {
     }
 
     /// 生きている子 (= 同じ `--out` へ同時に走っている別の `mokume bundle` の代わり)。呼び元が止める。
+    /// **寿命は検査の長さより桁で長く取る** — 署名まで走る検査が負荷で遅れても、先に終わらせない (#4331)。
     private func liveOwner() throws -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        process.arguments = ["60"]
+        process.arguments = ["600"]
         try process.run()
         return process
     }

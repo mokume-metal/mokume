@@ -797,6 +797,16 @@ class CallerKeysTest(unittest.TestCase):
             lambda: args("別の文面", "0.001"),
         )
 
+    def test_release_assets(self):
+        """同じ版の打ち直しが同じ形で終われば黙り、別の版が欠ければ知らせる。"""
+        self.check(
+            "report-release-assets.sh",
+            "fix(release): 出した版に配布ファイルが付いていない",
+            lambda: ["v0.58.2", "abandoned", "success"],
+            lambda: ["v0.58.2", "abandoned", "success"],
+            lambda: ["v0.58.3", "abandoned", "success"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
