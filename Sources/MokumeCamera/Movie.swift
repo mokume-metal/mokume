@@ -162,8 +162,8 @@ import MokumeDiagnostics
 ///
 /// ## 読めなくなったとき
 ///
-/// 途中が壊れていて読めなくなっても、フレームの間は投げない ([ADR-0020] 決定 5)。最後に
-/// 読めたコマが ``image`` に残り、``state`` が ``SourceState/disconnected`` になり、理由を
+/// 途中が壊れていて読めなくなっても、フレームの間は投げない ([ADR-0020] 決定 5)。読めないコマの位置へ
+/// 着くと、最後に読めたコマが ``image`` に残り、``state`` が ``SourceState/disconnected`` になり、理由を
 /// 1 度だけ警告する。手前へ戻る (ループのつなぎ目・``jump(_:)``) か、読めなくなった所から
 /// 1 秒より先へ進むと読み直し、読めれば ``SourceState/running`` へ戻る。
 ///
@@ -325,6 +325,12 @@ public final class Movie: Inlet {
                 input.setState(.running)
             }
         } catch {
+            // 読めない位置へコマを飛ばして着いたら、その手前で最後に読めたコマをここで映す
+            if let last = prefetching ? prefetcher?.lastReadable : reader.lastReadableFrame() {
+                if prefetching { lastPrefetched = last }
+                input.send(last)
+                hasShown = true
+            }
             input.setState(.disconnected)
             noticeOnce(error, at: prefetching ? prefetcher?.failedAt ?? position : position)
         }

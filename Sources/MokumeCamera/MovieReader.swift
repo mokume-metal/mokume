@@ -100,9 +100,12 @@ final class MovieReader {
     ///   - url: 動画ファイルの場所。
     ///   - path: 失敗の説明に載せる名前。
     ///   - keyFrames: 鍵のコマの位置を引くか。
+    ///   - damage: 読めないとみなすコマの表示の時刻の範囲 (検査だけが渡す)。
     ///
     /// [#2358]: https://github.com/mokume-metal/mokume/issues/2358
-    init(url: URL, path: String, keyFrames lookup: KeyFrameLookup = .track) throws(MovieFailure) {
+    init(
+        url: URL, path: String, keyFrames lookup: KeyFrameLookup = .track, damage: ClosedRange<Double>? = nil
+    ) throws(MovieFailure) {
         self.path = path
         if let refusal = AssetOpening.refusal(at: url) {
             throw .unopenable(path: path, location: refusal.location, reason: refusal.reason)
@@ -120,7 +123,8 @@ final class MovieReader {
         let frames: MovieFrames
         do {
             frames = try MovieFrames(
-                asset: asset, track: track, start: range.start, duration: duration, keyFrames: keyFrames)
+                asset: asset, track: track, start: range.start, duration: duration, keyFrames: keyFrames,
+                damage: damage)
         } catch {
             throw .unreadable(path: path)
         }
@@ -136,7 +140,7 @@ final class MovieReader {
         converter = FrameConverter(width: recordedWidth, height: recordedHeight, alpha: .straight)
         source = MovieSource(
             url: url, path: path, indexesKeyFrames: lookup == .track, width: recordedWidth, height: recordedHeight,
-            orientation: orientation)
+            orientation: orientation, damage: damage)
     }
 
     /// `position` 秒に映っているコマ。**前に渡したコマと同じなら `nil`。** 面のまま渡せるコマは面で返す
@@ -145,6 +149,20 @@ final class MovieReader {
     /// 範囲の外・読めなくなったときは ``picture(at:)`` と同じ。
     func frame(at position: Double) throws(Failure) -> VideoFrame? {
         guard try frames.advance(to: position) else { return nil }
+        return try currentFrame()
+    }
+
+    /// ``frame(at:)`` が読めなくて投げたとき、その手前で最後に読めたコマ。渡し済みか、読み進めていなければ `nil`。
+    ///
+    /// 位置がコマを飛ばして進む (倍速・コマの速さが時計より速い動画) と、最後に読めたコマの位置を通らずに、
+    /// 読めない位置へ着く。
+    func lastReadableFrame() -> VideoFrame? {
+        guard frames.lastReadableEnd != nil else { return nil }
+        return try? currentFrame()
+    }
+
+    /// 読み手のいまのコマを、面か変換した絵で渡す。前に渡したコマと同じなら `nil`。
+    private func currentFrame() throws(Failure) -> VideoFrame? {
         guard let current = frames.current, current.serial != handed else { return nil }
         // 記録の大きさと違うコマ (途中で大きさが変わる動画) は、変換器が縮めるので面に乗せない (#3690)
         if case .success(let surface) = SurfaceRoute.surface(
@@ -154,7 +172,7 @@ final class MovieReader {
             handed = current.serial
             return .surface(surface)
         }
-        return try picture(at: position).map(VideoFrame.converted)
+        return try currentPicture().map(VideoFrame.converted)
     }
 
     /// `position` 秒に映っているコマ。**前に渡したコマと同じなら `nil`。**
@@ -164,6 +182,10 @@ final class MovieReader {
     func picture(at position: Double) throws(Failure) -> DisplayImage? {
         // 読めなくなった後で、まだ試さなかった
         guard try frames.advance(to: position) else { return nil }
+        return try currentPicture()
+    }
+
+    private func currentPicture() throws(Failure) -> DisplayImage? {
         guard let current = frames.current, current.serial != handed else { return nil }
         let image: DisplayImage
         do {
