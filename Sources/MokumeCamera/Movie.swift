@@ -67,8 +67,8 @@ import MokumeDiagnostics
 /// ## 音
 ///
 /// `Movie` は音を鳴らさない。動画に音があれば、**同じファイルを `loadSound` でも開いて鳴らし**、`jump(_:)` で
-/// `Movie` は音を鳴らさない。動画に音があれば、**同じファイルを `loadSound` でも開いて鳴らし**、`jump(_:)` で
 /// 映像の位置へ合わせる。`loadSound` は動画のコンテナ (`.mov`・`.mp4`) の音声トラックを読める。
+///
 /// ```swift
 /// final class Talk: Sketch {
 ///     var clip: Movie?
@@ -91,6 +91,7 @@ import MokumeDiagnostics
 ///         guard moving, let song, song.isPlaying else { return }
 ///         // 音が映像の位置から 0.1 秒より外れたら、音を合わせ直す。`jump` は次のフレームの頭で効くので、
 ///         // 飛び先は 1 フレーム先 (`deltaTime`)。鳴り終えた音 (位置は 0 へ戻る) には呼ばない (`isPlaying`)
+///         if abs(song.position - clip.time) > 0.1 { song.jump(clip.time + deltaTime) }
 ///     }
 ///     func keyPressed() {
 ///         // 止めるときは両方を止める (映像だけ止めても、音は鳴り続ける)。止まっている間、上の合わせ直しは働かない
@@ -112,7 +113,8 @@ import MokumeDiagnostics
 ///   (例の 0.1 秒) は、`jump(clip.time)` で合わせる書き方では、この 1 フレームより大きく取る (fps が 10 以下だと
 ///   1 フレームが 0.1 秒に届き、遅れがしきい値を越えて合わせ直しが毎フレーム起きる)。例の `+ deltaTime` ではそうならない
 ///   が、**実時間のウィンドウでは `deltaTime` は前のフレームの値なので、フレームの間隔のぶれ (ジッタ) ぶんの誤差は残る** (書き出しでしか
-///   測っていない)
+///   測っていない)。`clip.jump(_:)` を呼んだフレームで合わせ直したときは、音が映像より 1 フレーム先へ出る — `clip.time` は
+///   呼んだときから飛び先を返し、映像がそこへ着くのは次のフレームになる (30 fps の書き出しで測った)
 /// - **音は鳴り終えると位置が 0 へ戻って止まる**ので、`song.isPlaying` で守らないと、止まった音へ飛ぶ命令を
 ///   毎フレーム出す。映像も終わりのコマで止まる (``play()``)
 /// - **音声トラックの無い動画は、`loadSound` が `AudioFailure.unreadable` で失敗する** (`setup()` で `try` なら、
