@@ -678,9 +678,14 @@ struct TimedOutDescendantsTests {
     /// 後始末をする者は新しく子を起こせる。親が先に終わると辿れないので、待つ間も控え直す。
     @Test("孫が後始末の途中で起こした子も、残さない")
     func aChildBornDuringTheCleanupIsNoted() async throws {
-        let process = Self.shell("exec /bin/sleep 600", in: try TestScratch.directory("mokume-cleanup-born"))
+        // `SIGINT` を受けて先に終わらない偽の `swift`。`SIGSTOP` で止めておいても、macOS では `SIGINT` で終わる
+        let process = Self.shell(
+            "trap '' INT; echo ready; exec /bin/sleep 600", in: try TestScratch.directory("mokume-cleanup-born"))
+        let output = Pipe()
+        process.standardOutput = output
         try process.run()
         defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        _ = output.fileHandleForReading.availableData
         let root = process.processIdentifier
         let table = FakeTable([
             root: .init(parent: getpid(), startedAt: 1, state: SRUN),
@@ -691,8 +696,6 @@ struct TimedOutDescendantsTests {
                 entries[500_002] = .init(parent: 500_001, startedAt: 3, state: SRUN)
             }
         }
-        // `SIGINT` を受けて先に終わらないよう、撃つ前の番だけ偽の `swift` を止めておく
-        kill(root, SIGSTOP)
 
         let grace: TimeInterval = 3600
         let start = DispatchTime.now()
