@@ -341,10 +341,14 @@ jobs:
   # 面**を引ける。
   #
   # 組み立てにはツールチェーンが要るので macOS で走らせる (ADR-0009)。
+  #
+  # 資産は --clobber で上げる (cli も同じ)。2 つのうち 1 つだけ付いて落ちた回の打ち直しが、同名の
+  # 資産で落ちないようにする。timeout を持つのは、起票 (release-assets-report) が両方の終了を待つため
   api-surface:
     needs: release
     if: needs.release.outputs.skip != 'true'
     runs-on: macos-latest
+    timeout-minutes: 30
     permissions:
       contents: write # Release へ資産を足す
     steps:
@@ -362,7 +366,7 @@ jobs:
         run: |
           mv "$RUNNER_TEMP/mokume-api.md" "$RUNNER_TEMP/mokume-api-$VERSION.md"
           mv "$RUNNER_TEMP/mokume-api-details.json" "$RUNNER_TEMP/mokume-api-details-$VERSION.json"
-          gh release upload "$VERSION" "$RUNNER_TEMP/mokume-api-$VERSION.md" "$RUNNER_TEMP/mokume-api-details-$VERSION.json"
+          gh release upload "$VERSION" "$RUNNER_TEMP/mokume-api-$VERSION.md" "$RUNNER_TEMP/mokume-api-details-$VERSION.json" --clobber
 
   # 道具を入れる手段。**タグを起点に配る** (ADR-0001 原則 6)。
   #
@@ -379,6 +383,7 @@ jobs:
     needs: release
     if: needs.release.outputs.skip != 'true'
     runs-on: macos-latest
+    timeout-minutes: 30
     permissions:
       contents: write # Release へ資産を足す
     steps:
@@ -397,7 +402,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
-        run: gh release upload "$VERSION" "$RUNNER_TEMP/mokume-macos-arm64.tar.gz"
+        run: gh release upload "$VERSION" "$RUNNER_TEMP/mokume-macos-arm64.tar.gz" --clobber
 
   # 版を出した後に配布ファイルが揃わなかった回を起票する (または開いた Issue へ追記する・#4353)。
   # 版は公開済みなので、「版を出していない」と名乗る release-check-report とは別の Issue にする。

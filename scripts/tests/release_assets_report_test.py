@@ -9,13 +9,14 @@
 ここで固定するのは:
 
   1. 始まらなかった (`abandoned`) 回も、落ちた (`failure`) 回も、固定タイトルで起票し Bug が付く
-  2. 本文に、版の名前・成功しなかった job と欠けるファイル・打ち直しのコマンドが載る
-  3. いま付いているファイルの一覧が載り、引けなくても起票は止まらない
+  2. 本文に、版の名前・job ごとの結末・打ち直しのコマンドが載る
+  3. 欠けているファイルは、付いている一覧と比べて挙げる。一覧を引けなくても起票は止まらない
   4. 同名の Issue が open なら二重に立てず追記する
 
 実行は make hooks-test。
 """
 
+import json
 import os
 import subprocess
 import tempfile
@@ -30,8 +31,8 @@ SCRIPT = REPO / "scripts" / "report-release-assets.sh"
 # report-release-assets.sh の TITLE と同じ文字列。ここがずれたら重複判定が壊れる
 TITLE = "fix(release): 出した版に配布ファイルが付いていない"
 
-CLI_ASSET = "`mokume-macos-arm64.tar.gz`"
-API_ASSETS = "`mokume-api-v0.56.2.md`・`mokume-api-details-v0.56.2.json`"
+CLI_ASSET = "mokume-macos-arm64.tar.gz"
+API_ASSETS = ["mokume-api-v0.56.2.md", "mokume-api-details-v0.56.2.json"]
 
 # release view だけを足した偽 gh。FAKE_ASSETS が無ければ引けなかった回を演じる
 GH = FAKE_GH.replace(
@@ -80,6 +81,10 @@ class ReportReleaseAssetsTest(unittest.TestCase):
         self.assertEqual(len(found), 1, found)
         return found[0]
 
+    def missing(self):
+        """本文の「欠けているファイル」の節。"""
+        return self.body.read_text().split("## 欠けているファイル\n")[1].split("## 対処")[0]
+
     def test_始まらなかった回は_走らなかったと名乗って起票する(self):
         """v0.56.2 の形: 2 つの job が step を 1 つも走らせずに終わった。"""
         r = self.report("abandoned", "abandoned")
@@ -88,25 +93,33 @@ class ReportReleaseAssetsTest(unittest.TestCase):
         self.assertIn("issue create", log)
         self.assertIn(f"--title {TITLE}", log)
         self.assertIn("--type Bug", log)
-        for job, missing in (("cli", CLI_ASSET), ("api-surface", API_ASSETS)):
+        for job in ("cli", "api-surface"):
             line = self.line(job)
             self.assertIn("**`abandoned`**", line)
             self.assertIn("始まらなかった", line)
-            self.assertIn(f"欠けるもの: {missing}", line)
+        self.assertEqual(self.missing().split(), [w for n in [CLI_ASSET, *API_ASSETS] for w in ("-", f"`{n}`")])
         self.assertIn("(1 つも無い)", self.body.read_text())
 
-    def test_落ちた回は_落ちたと名乗り_成功した側を欠けていると言わない(self):
-        assets = '{"assets":[{"name":"mokume-api-v0.56.2.md"}]}'
-        r = self.report("failure", "success", assets=assets)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("issue create", self.log.read_text())
-        cli = self.line("cli")
-        self.assertIn("**`failure`** — 落ちた", cli)
-        self.assertIn(f"欠けるもの: {CLI_ASSET}", cli)
-        api = self.line("api-surface")
-        self.assertIn("`success`", api)
-        self.assertNotIn("欠けるもの", api)
-        self.assertIn("\nmokume-api-v0.56.2.md\n", self.body.read_text())
+    def test_落ちた回は_落ちたと名乗り_付いているファイルを欠けていると言わない(self):
+        # api-surface は 2 つ上げる。1 つだけ付いて落ちた回も、欠けている側だけを挙げる
+        for attached, missing in (
+            (API_ASSETS, [CLI_ASSET]),
+            ([CLI_ASSET, API_ASSETS[0]], [API_ASSETS[1]]),
+            ([CLI_ASSET, *API_ASSETS], []),
+        ):
+            with self.subTest(attached=attached):
+                r = self.report(
+                    "failure", "success", assets=json.dumps({"assets": [{"name": n} for n in attached]})
+                )
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("issue create", self.log.read_text())
+                self.assertIn("**`failure`** — 落ちた", self.line("cli"))
+                self.assertIn("`success`", self.line("api-surface"))
+                section = self.missing()
+                for name in (CLI_ASSET, *API_ASSETS):
+                    self.assertEqual(f"- `{name}`" in section, name in missing, section)
+                self.assertEqual("3 つとも付いた" in section, not missing)
+                self.assertIn(f"\n{attached[0]}\n", self.body.read_text())
 
     def test_本文に版と打ち直し方と解消の判定が載る(self):
         self.report("abandoned", "success")
@@ -120,7 +133,7 @@ class ReportReleaseAssetsTest(unittest.TestCase):
         r = self.report("abandoned", "abandoned", assets="")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("issue create", self.log.read_text())
-        self.assertIn("一覧を引けなかった", self.body.read_text())
+        self.assertIn("分からない", self.missing())
 
     def test_同じ_Issue_が_open_なら二重に立てずに追記する(self):
         r = self.report("abandoned", "success", issue_list=f'[{{"number":42,"title":"{TITLE}"}}]')

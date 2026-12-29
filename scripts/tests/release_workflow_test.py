@@ -210,6 +210,16 @@ class ReleaseWorkflowTest(unittest.TestCase):
         # 状態の関数が無いと暗黙の success() が足され、赤の回に走らない
         self.assertTrue(cond.startswith("always()"), cond)
 
+    def test_配布ファイルの_job_は_打ち直せて_上限を持つ(self):
+        for name in ("cli", "api-surface"):
+            job = self.jobs[name]
+            # 途中まで上がって落ちた回の打ち直しが、同名の資産で落ちない
+            uploads = [ln for ln in job.splitlines() if "gh release upload" in ln]
+            self.assertEqual(len(uploads), 1, name)
+            self.assertRegex(uploads[0], r" --clobber$")
+            # 起票は両方の終了を待つ。既定の 360 分だと、固まった回の知らせがそこまで遅れる
+            self.assertRegex(job, r"(?m)^    timeout-minutes: 30$")
+
     def test_配布ファイルの起票に_版と_2_つの結末を渡す(self):
         report = self.jobs["release-assets-report"]
         self.assertIn("VERSION: ${{ needs.release.outputs.version }}", report)

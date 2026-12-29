@@ -43,20 +43,48 @@ trap 'rm -f "$body" "$key" "$log"' EXIT
 
 base="${GITHUB_SERVER_URL:-https://github.com}/$REPO"
 
-# 1 つの job の行。$1=job $2=結末 $3=その job が付けるファイル
+# いま付いているファイル。引けなくても起票は止めない
+LISTED=1
+names=$(gh release view "$VERSION" -R "$REPO" --json assets --jq '.assets[].name') || LISTED=0
+{
+  printf '%s に付いているファイル:\n' "$VERSION"
+  if [ "$LISTED" = 1 ]; then
+    printf '%s\n' "${names:-(1 つも無い)}"
+  else
+    printf '(一覧を引けなかった)\n'
+  fi
+} > "$log"
+
+# 欠けているファイル。job の結末から推し量らず、付いている一覧と比べる (上げ終えてから切れた回もある)
+missing_lines() {
+  local file found=0
+  if [ "$LISTED" = 0 ]; then
+    printf '付いているファイルの一覧を引けなかったので、分からない。\n'
+    return
+  fi
+  for file in mokume-macos-arm64.tar.gz "mokume-api-$VERSION.md" "mokume-api-details-$VERSION.json"; do
+    if ! grep -qxF -- "$file" <<<"$names"; then
+      printf -- '- `%s`\n' "$file"
+      found=1
+    fi
+  done
+  [ "$found" = 1 ] || printf '無い。3 つとも付いた後に、job だけが成功で終わらなかった。\n'
+}
+
+# 1 つの job の行。$1=job $2=結末
 job_line() {
   case "$2" in
     success)
-      printf -- '- `%s`: `success` (%s は付いている)\n' "$1" "$3"
+      printf -- '- `%s`: `success`\n' "$1"
       ;;
     abandoned)
-      printf -- '- `%s`: **`abandoned`** — GitHub ホストの macOS の実行機が割り当てられず、始まらなかった (#4352)。変更の誤りではない。欠けるもの: %s\n' "$1" "$3"
+      printf -- '- `%s`: **`abandoned`** — GitHub ホストの macOS の実行機が割り当てられず、始まらなかった (#4352)。変更の誤りではない\n' "$1"
       ;;
     cancelled)
-      printf -- '- `%s`: **`cancelled`** — 人の cancel か、job の時間の上限で切れた。欠けるもの: %s\n' "$1" "$3"
+      printf -- '- `%s`: **`cancelled`** — 人の cancel か、job の時間の上限で切れた\n' "$1"
       ;;
     *)
-      printf -- '- `%s`: **`%s`** — 落ちた。理由は run のログで読む。欠けるもの: %s\n' "$1" "${2:-不明}" "$3"
+      printf -- '- `%s`: **`%s`** — 落ちた。理由は run のログで読む\n' "$1" "${2:-不明}"
       ;;
   esac
 }
@@ -66,13 +94,11 @@ job_line() {
     "$VERSION" "$base" "$VERSION"
   printf '`mokume-macos-arm64.tar.gz` が欠けたままこの版が最新でいる間は、導入手順の URL (`releases/latest/download/mokume-macos-arm64.tar.gz`) が 404 になる。\n\n'
   printf '## どの job が、どう終わったか\n\n'
-  # 文中のバッククォートは Markdown の綴りで、展開させない
-  # shellcheck disable=SC2016
-  job_line cli "$CLI_RESULT" '`mokume-macos-arm64.tar.gz`'
-  job_line api-surface "$API_RESULT" "\`mokume-api-$VERSION.md\`・\`mokume-api-details-$VERSION.json\`"
+  job_line cli "$CLI_RESULT"
+  job_line api-surface "$API_RESULT"
+  printf '\n## 欠けているファイル\n\n'
+  missing_lines
   cat <<BODY
-
-いま Release に付いているファイルは、下の「検査の出力」にある。
 
 ## 対処
 
@@ -87,21 +113,11 @@ job_line() {
 
 ## 解消の判定
 
-\`gh release view $VERSION -R $REPO --json assets --jq '.assets[].name'\` に、上の 3 つのファイルが揃えば解消。
+\`gh release view $VERSION -R $REPO --json assets --jq '.assets[].name'\` に \`mokume-macos-arm64.tar.gz\`・\`mokume-api-$VERSION.md\`・\`mokume-api-details-$VERSION.json\` の 3 つが揃えば解消。
 
 **解消したらこの Issue を閉じる。** open な間は、次の赤は新しく立たずにこの Issue へ追記される (#2658)。**閉じる前に、追記された別の版の分も揃ったかを確かめる。**
 BODY
 } > "$body"
-
-# いま付いているファイル。引けなくても起票は止めない
-{
-  printf '%s に付いているファイル:\n' "$VERSION"
-  if names=$(gh release view "$VERSION" -R "$REPO" --json assets --jq '.assets[].name'); then
-    printf '%s\n' "${names:-(1 つも無い)}"
-  else
-    printf '(一覧を引けなかった)\n'
-  fi
-} > "$log"
 
 # 同じ落ち方の鍵。版と run は 1 対 1 なので、同じ鍵になるのは同じ run の打ち直しがまた同じ形で
 # 終わった回だけで、別の版の欠けは追記で知らせる
