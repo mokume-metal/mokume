@@ -22,6 +22,8 @@
 天井 0 を渡すので、`$SECONDS` の秒の境目に依らない。他の検査は既定の天井に触れない。
 合否は rm の回数と打ち直しの回数で決まり、ホストが遅くても変わらない (#4205)。
 偽の rm・lsof・ps は PATH の先頭に置いた同名のスタブ (runner_preflight_test.py と同じ作法)。
+本物の lsof と本物のプロセスで見る検査では、書き手の終わりを時間で決めない。フックが打ち直しに入ったときに
+終わらせるか、フックの起動の期限 (HOOK_TIMEOUT_SEC) より長く生かす (#4331)。
 
 実行は make hooks-test (CI もこれを呼ぶ)。
 """
@@ -30,12 +32,14 @@ import os
 import shutil
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "runner-job-started.sh"
+
+# フックの起動 1 回を待つ期限 (秒)。越えたらフックを殺して赤にする
+HOOK_TIMEOUT_SEC = 60
 
 
 # FAKE_RM_FAILS 回目までは何も消さず、以後は本物の rm に渡す。負の数なら期限まで消さない。
@@ -73,6 +77,13 @@ FAKE_PS = """#!/bin/sh
 printf '%s\\n' "$FAKE_PS"
 """
 
+# フックが sleep を呼ぶのは打ち直しに入ったときだけなので、そこで書き手 (STOP_ON_RETRY の pid) を終わらせ、
+# 本物の sleep に渡す。2 回目以降は終わった後の pid に撃つが、テストが wait するまで pid は使い回されない
+STOPPING_SLEEP = """#!/bin/sh
+kill "$STOP_ON_RETRY" 2>/dev/null
+exec /bin/sleep "$@"
+"""
+
 
 class RunnerJobStartedTest(unittest.TestCase):
     def setUp(self):
@@ -85,7 +96,7 @@ class RunnerJobStartedTest(unittest.TestCase):
         if workspace is not None:
             env["GITHUB_WORKSPACE"] = str(workspace)
         env.update(extra)
-        return subprocess.run(["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run(["/bin/bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=HOOK_TIMEOUT_SEC)
 
     def make_workspace(self):
         ws = self.root / "_work" / "mokume" / "mokume"
@@ -93,6 +104,14 @@ class RunnerJobStartedTest(unittest.TestCase):
         (ws / ".build" / "out" / "leftover.o").write_text("x")
         (ws / "Sources").mkdir()
         return ws
+
+    def start_writer(self, ws):
+        """作業場所に作業ディレクトリを置く本物のプロセス。自分からはフックの期限より先に終わらない。
+        Popen は子が作業ディレクトリを移して exec した後に返るので、返った時点で lsof から見える"""
+        writer = subprocess.Popen(["/bin/sleep", str(HOOK_TIMEOUT_SEC * 2)], cwd=ws)
+        self.addCleanup(writer.wait)
+        self.addCleanup(writer.terminate)
+        return writer
 
     def run_with_stubs(
         self,
@@ -352,24 +371,32 @@ class RunnerJobStartedTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("lsof"), "lsof が無い")
     def test_a_real_process_that_stops_in_time_lets_the_hook_go_green(self):
-        # 本物の lsof で、作業場所に作業ディレクトリを置く本物のプロセスが期限内に終わる回
+        # 本物の lsof で、作業場所に作業ディレクトリを置く本物のプロセスが期限内に終わる回。書き手は
+        # フックが 1 度見つけて打ち直しに入ったときに終わるので、フックの起動が遅れても先に終わらない (#4331)
         ws = self.make_workspace()
-        writer = subprocess.Popen(["sleep", "1.5"], cwd=ws)
-        self.addCleanup(writer.wait)
-        time.sleep(0.3)
-        proc = self.run_hook(ws, JOB_STARTED_DEADLINE_SEC="20", JOB_STARTED_RETRY_SEC="0.2")
+        writer = self.start_writer(ws)
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "sleep"
+        stub.write_text(STOPPING_SLEEP, encoding="utf-8")
+        stub.chmod(0o755)
+        proc = self.run_hook(
+            ws,
+            PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            STOP_ON_RETRY=str(writer.pid),
+            JOB_STARTED_DEADLINE_SEC="20",
+            JOB_STARTED_RETRY_SEC="0.2",
+        )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(list(ws.iterdir()), [])
         self.assertIn("打ち直し", proc.stdout)
+        self.assertIn(f"sleep (pid {writer.pid}", proc.stdout)
 
     @unittest.skipUnless(shutil.which("lsof"), "lsof が無い")
     def test_a_real_process_that_stays_is_named_and_not_killed(self):
         # rm は成功して空になっても、作業場所に作業ディレクトリを置く書き手が残れば赤。殺さない
         ws = self.make_workspace()
-        writer = subprocess.Popen(["sleep", "30"], cwd=ws)
-        self.addCleanup(writer.wait)
-        self.addCleanup(writer.terminate)
-        time.sleep(0.3)
+        writer = self.start_writer(ws)
         proc = self.run_hook(ws, JOB_STARTED_DEADLINE_SEC="1", JOB_STARTED_RETRY_SEC="0.2")
         self.assertNotEqual(proc.returncode, 0)
         message = proc.stdout + proc.stderr

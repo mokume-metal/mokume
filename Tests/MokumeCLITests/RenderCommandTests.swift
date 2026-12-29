@@ -778,10 +778,11 @@ struct RenderCommandTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let marker = directory.appendingPathComponent("pid")
         let executable = directory.appendingPathComponent("sketch")
+        // 子の寿命は番号を待つ期限 (30 秒) より長く取る — 合図が負荷で遅れても、子が先に終わらない (#4331)
         try """
             #!/bin/sh
             echo $$ > '\(marker.path).tmp' && mv '\(marker.path).tmp' '\(marker.path)'
-            exec sleep 30
+            exec sleep 120
             """.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755], ofItemAtPath: executable.path)

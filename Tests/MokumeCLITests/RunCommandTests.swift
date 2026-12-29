@@ -38,9 +38,10 @@ struct RunCommandTests {
         return executable
     }
 
-    /// 自分の番号を `pid` へ書いて 30 秒眠るだけの実行ファイルを置く。合図の検査の子。
+    /// 自分の番号を `pid` へ書いて眠るだけの実行ファイルを置く。合図の検査の子。
     ///
     /// **番号を書き終えてから名乗る** (途中を読ませない)。`exec` で番号を保ったまま眠る。
+    /// 眠る長さは番号を待つ期限 (30 秒) より長く取る — 合図が負荷で遅れても、子が先に終わらない (#4331)。
     private func makeSleeper() throws -> (directory: URL, marker: URL, executable: URL) {
         let directory = try TestScratch.directory("mokume-run-signal")
         let marker = directory.appendingPathComponent("pid")
@@ -48,7 +49,7 @@ struct RunCommandTests {
         try """
             #!/bin/sh
             echo $$ > '\(marker.path).tmp' && mv '\(marker.path).tmp' '\(marker.path)'
-            exec sleep 30
+            exec sleep 120
             """.write(to: executable, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes(
             [.posixPermissions: 0o755], ofItemAtPath: executable.path)
@@ -1473,18 +1474,18 @@ struct RunCommandTests {
         //
         // **印は組み込みのリダイレクトで置き、`touch` を呼ばない。** `/bin/sh` (bash) は前面の子を
         // 待つ間に SIGINT を受けても、子が普通に終われば「子が処理した」とみなして続きを実行する。
-        // `touch` が終わってから刈り取るまでのウィンドウに撃つと `exec sleep 30` まで進んで眠り切り、
+        // `touch` が終わってから刈り取るまでのウィンドウに撃つと `exec sleep` まで進んで眠り切り、
         // 待ちの期限と同時に赤くなった — 負荷の下ほどウィンドウは広い (#1166)。子を待たなければウィンドウは無い
         Thread.detachNewThread {
             defer { outcome.done.signal() }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/bin/sh")
-            process.arguments = ["-c", ": > '\(marker.path)'; exec sleep 30"]
+            process.arguments = ["-c", ": > '\(marker.path)'; exec sleep 120"]
             outcome.status = try? RunCommand.capture(
                 process, capturing: true, errors: .discard, running: running
             ).status
         }
-        // **待つ側が期限を持つ** (#564)。期限は安全網である
+        // **待つ側が期限を持つ** (#564)。期限は安全網で、子の寿命より短い (#4331)
         let deadline = DispatchTime.now() + 30
         while !FileManager.default.fileExists(atPath: marker.path), DispatchTime.now() < deadline {
             Thread.sleep(forTimeInterval: 0.005)
