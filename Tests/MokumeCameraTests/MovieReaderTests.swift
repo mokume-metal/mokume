@@ -194,12 +194,32 @@ struct MovieReaderTests {
         #expect(far.restarts == 1)
     }
 
-    @Test("2 コマ目から読めない動画も作れて、1 コマ目が渡り、2 コマ目の位置で投げる。1 コマ目が読めなければ作れない (#4363)")
-    func damagedSecondFrameStillOpens() async throws {
+    @Test("コマを飛ばして読めない位置へ着いても、最後に読めたコマを 1 度だけ渡せる。読み直して読めなかったときは渡さない (#4363)", arguments: [true, false])
+    func skippedLastReadableFrameIsStillHanded(indexed: Bool) async throws {
+        let url = try await TestMovie.write(frames: 90, width: 128, height: 96, keyFrameInterval: 30, paint: TestMovie.stripe)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        let reader = try MovieReader(
+            url: url, path: "broken.mov", keyFrames: indexed ? .track : .unavailable, damage: 15.5 / 30...3)
+        #expect(try reader.frame(at: 14.0 / 30)?.picture == expected[14].picture)
+        #expect(reader.lastReadableFrame()?.picture == nil, "読めている間は無い")
+        #expect(throws: MovieReader.Failure.self) { try reader.frame(at: 17.0 / 30) }
+        #expect(reader.lastReadableFrame()?.picture == expected[15].picture)
+        #expect(reader.lastReadableFrame()?.picture == nil, "同じコマを 2 度渡す")
+
+        let far = try MovieReader(
+            url: url, path: "broken.mov", keyFrames: indexed ? .track : .unavailable, damage: 15.5 / 30...3)
+        #expect(throws: MovieReader.Failure.self) { try far.frame(at: 2) }
+        #expect(far.lastReadableFrame()?.picture == nil, "飛ぶ前のコマを渡す")
+    }
+
+    @Test("2 コマ目から読めない動画も作れて、1 コマ目が渡り、2 コマ目の位置で投げる。1 コマ目が読めなければ作れない (#4363)", arguments: [true, false])
+    func damagedSecondFrameStillOpens(indexed: Bool) async throws {
         let url = try await TestMovie.write(frames: 10)
         defer { try? FileManager.default.removeItem(at: url) }
         let expected = try await TestMovie.reference(url)
-        let reader = try MovieReader(url: url, path: "broken.mov", damage: 0.5 / 30...1)
+        let reader = try MovieReader(
+            url: url, path: "broken.mov", keyFrames: indexed ? .track : .unavailable, damage: 0.5 / 30...1)
         #expect(try reader.picture(at: 0) == expected[0].picture)
         #expect(throws: MovieReader.Failure.self) { try reader.picture(at: 1.0 / 30) }
         #expect(throws: MovieFailure.unreadable(path: "broken.mov")) {

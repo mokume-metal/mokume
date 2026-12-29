@@ -172,25 +172,24 @@ struct MoviePrefetcherTests {
 
     @Test("飛び先は読めて、その先の先読みだけが読めなかったときは、次の飛びで投げない (#4361)")
     func readAheadFailureIsNotTheNextJumpsFailure() async throws {
-        let broken = try await brokenMovie()
-        defer { try? FileManager.default.removeItem(at: broken) }
-        var checked = 0
-        for frame in 8..<20 {
-            let prefetcher = MoviePrefetcher(source: source(broken, width: 64, height: 48))
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        var source = source(url)
+        source.damage = 15.5 / 30...49.5 / 30
+        for frame in 13...15 {
+            let prefetcher = MoviePrefetcher(source: source)
             defer { prefetcher.close() }
             _ = try prefetcher.picture(at: 0, generation: 0, lap: 0, looping: false)
             try await settle(prefetcher)
             _ = try prefetcher.picture(at: Double(frame) / 30, generation: 1, lap: 0, looping: false)
             try await settle(prefetcher)
-            guard prefetcher.queued > 0, prefetcher.diagnosis.contains("failure=true") else { continue }
-            checked += 1
+            try #require(prefetcher.queued > 0 && prefetcher.diagnosis.contains("failure=true"), "前提: 先読みだけが読めない")
             #expect(try prefetcher.picture(at: 0, generation: 2, lap: 0, looping: false) != nil, "\(frame) コマ目")
             // 係がまだ読めなかった印を下ろしていなくても、投げない
             #expect(throws: Never.self, "\(frame) コマ目") {
                 try prefetcher.picture(at: 1.0 / 30, generation: 3, lap: 0, looping: false)
             }
         }
-        #expect(checked > 0, "先読みだけが読めない位置を通っていない")
     }
 
     @Test("終わりのコマを渡す前に同じ位置へ飛び直しても、そのコマが出る")
@@ -363,6 +362,38 @@ struct MoviePrefetcherTests {
         #expect(try prefetcher.picture(at: 15.0 / 30, generation: 1, lap: 0, looping: looping)?.picture == expected[15].picture)
     }
 
+    @Test("コマを飛ばして読めない位置へ着いたら投げ、最後に読めたコマも 1 度だけ渡す。係が追いついていないときも同じ (#4363)", arguments: [false, true])
+    func skippedLastReadableFrameIsStillDelivered(lagging: Bool) async throws {
+        let url = try await movie()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let expected = try await TestMovie.reference(url)
+        var source = source(url)
+        source.damage = 15.5 / 30...49.5 / 30
+        let prefetcher = MoviePrefetcher(source: source)
+        defer { prefetcher.close() }
+        _ = try prefetcher.picture(at: 0, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher)
+        if lagging {
+            // 列にあるのは 3 コマ目まで。係は頼みの位置へ読み進める途中で読めなくなる
+            _ = try prefetcher.picture(at: 17.0 / 30, generation: 0, lap: 0, looping: false)
+        } else {
+            for frame in [3, 6, 9, 12, 14] {
+                #expect(try prefetcher.picture(at: Double(frame) / 30, generation: 0, lap: 0, looping: false)?.picture == expected[frame].picture)
+                try await settle(prefetcher)
+            }
+        }
+        try await settle(prefetcher)
+        for stay in 0..<3 {
+            #expect(throws: MovieFrames.Failure.self) {
+                try prefetcher.picture(at: 17.0 / 30, generation: 0, lap: 0, looping: false)
+            }
+            #expect(prefetcher.lastReadable?.picture == (stay == 0 ? expected[15].picture : nil), "\(stay) 枚目")
+            try await settle(prefetcher)
+        }
+        let end = try #require(prefetcher.shown?.end)
+        #expect(abs(end - 16.0 / 30) < 1e-4, "\(end)")
+    }
+
     @Test("変換できないコマに留まる間は毎フレーム投げ、係は 1 フレームに高々 1 回だけ試し、変換できるコマへ進めば渡る (#4362)", arguments: [false, true])
     func unconvertibleFrameKeepsFailing(jumping: Bool) async throws {
         let url = try await movie()
@@ -431,19 +462,24 @@ struct MoviePrefetcherTests {
                 return try FrameConverter(width: 128, height: 96, alpha: .straight).convert(buffer)
             })
         defer { prefetcher.close() }
-        _ = try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+        _ = try prefetcher.picture(at: 0, generation: 0, lap: 0, looping: false)
+        try await settle(prefetcher)
+        _ = try? prefetcher.picture(at: 0.5, generation: 1, lap: 0, looping: false)
         try await settle(prefetcher)
         #expect(throws: MovieFrames.Failure.self) {
-            try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+            try prefetcher.picture(at: 0.5, generation: 1, lap: 0, looping: false)
         }
         try await settle(prefetcher)
         failing.isOn = false
         // 失敗は、変換が通るまで下りない
         #expect(throws: MovieFrames.Failure.self) {
-            try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)
+            try prefetcher.picture(at: 0.5, generation: 1, lap: 0, looping: false)
         }
         try await settle(prefetcher)
-        #expect(try prefetcher.picture(at: 0.5, generation: 0, lap: 0, looping: false)?.picture == expected[15])
+        // 飛び先のコマなので、渡す前に次の飛びに追い越されても遅れて渡る (#4361)
+        #expect(try prefetcher.picture(at: 2, generation: 2, lap: 0, looping: false)?.picture == expected[15])
+        try await settle(prefetcher)
+        #expect(try prefetcher.picture(at: 2, generation: 2, lap: 0, looping: false)?.picture == expected[60])
         #expect(prefetcher.diagnosis.contains("failure=false"), "\(prefetcher.diagnosis)")
     }
 

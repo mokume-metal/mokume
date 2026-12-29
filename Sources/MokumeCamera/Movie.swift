@@ -325,6 +325,12 @@ public final class Movie: Inlet {
                 input.setState(.running)
             }
         } catch {
+            // 読めない位置へコマを飛ばして着いたら、その手前で最後に読めたコマをここで映す
+            if let last = prefetching ? prefetcher?.lastReadable : reader.lastReadableFrame() {
+                if prefetching { lastPrefetched = last }
+                input.send(last)
+                hasShown = true
+            }
             input.setState(.disconnected)
             noticeOnce(error, at: prefetching ? prefetcher?.failedAt ?? position : position)
         }

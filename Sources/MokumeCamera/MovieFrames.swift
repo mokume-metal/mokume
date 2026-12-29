@@ -72,6 +72,9 @@ nonisolated final class MovieFrames {
     private(set) var upcoming: Decoded?
     /// 次のコマが読めなかったこと。**``current`` は読めているので、この位置へ着くまでは投げない** (#4363)。
     private var unreadable: (time: Double, failure: Failure)?
+    /// 最後の ``advance(to:)`` が投げたとき、読めないコマの手前まで ``current`` を進めていたなら、``current`` が
+    /// 映る範囲の終わり (秒)。**頼まれた位置のコマではないが、最後に読めたコマなので、呼び出し側が渡す。**
+    private(set) var lastReadableEnd: Double?
     /// 最後に続けて読めた 2 コマの間隔 (秒)。まだ 1 コマしか読んでいなければ `nil`。
     private var interval: Double?
     private var serial = 0
@@ -125,10 +128,13 @@ nonisolated final class MovieFrames {
     /// 止まった後は、頼まれた位置が手前へ戻るか ``retryDistance`` より先へ進んだときに読み直す。
     ///
     /// **試さなかったときの ``current`` は渡さない。** 読み進める途中で投げると、``current`` は渡す前の
-    /// コマまで進んでいることがある。試さない間にそれを渡すと、読めていないのに新しいコマが届いて見える。
+    /// コマまで進んでいることがある (``lastReadableEnd``。渡すなら、投げたそのときに渡す)。試さない間にそれを
+    /// 渡すと、読めていないのに新しいコマが届いて見える。
     @discardableResult
     func advance(to position: Double) throws(Failure) -> Bool {
         let target = position + Playhead.tolerance
+        let before = current?.serial
+        lastReadableEnd = nil
         do throws(Failure) {
             if reader == nil {
                 // 読めなくなった後。手前へ戻るか、十分先へ進むまでは試さない (``isWaitingToRetry`` は
@@ -139,7 +145,10 @@ nonisolated final class MovieFrames {
                 try restart(at: position)
             }
             while let next = upcoming, next.time <= target { show(next) }
-            if let unreadable, unreadable.time <= target { throw unreadable.failure }
+            if let unreadable, unreadable.time <= target {
+                if current?.serial != before { lastReadableEnd = unreadable.time }
+                throw unreadable.failure
+            }
         } catch {
             stop(failedAt: position, retryingAfter: target + Self.retryDistance)
             throw error
@@ -256,9 +265,10 @@ nonisolated final class MovieFrames {
     }
 
     /// `frame` の次のコマの表示の時刻 (秒)。**届いた標本は長さを持たない**ので、トラックの目録から引く。
-    /// 目録を引けなければ、それまでのコマの間隔が続くとみなす。それも無ければ `frame` の時刻 (すぐに伝える)。
+    /// 目録を引けなければ、それまでのコマの間隔が続くとみなす。それも無ければ `frame` の直後とみなす
+    /// (`frame` の時刻を頼まれている間は渡せるように、境目の余裕より先に置く)。
     private func timeAfter(_ frame: Decoded) -> Double {
-        keyFrames?.nextTime(after: frame.time) ?? frame.time + (interval ?? 0)
+        keyFrames?.nextTime(after: frame.time) ?? frame.time + (interval ?? 2 * Playhead.tolerance)
     }
 
     /// 次の 1 枚。読み終えていれば `nil`。
