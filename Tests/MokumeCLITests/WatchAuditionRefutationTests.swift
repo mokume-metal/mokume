@@ -491,6 +491,24 @@ struct WatchAuditionRefutationTests {
         #expect(harness.session.child === production && production.isRunning)
     }
 
+    @Test("監視するファイルが無く、プレビューも本番へ戻せないまま試聴を出たら、作り直しを 1 回だけ試み、走っている本番は落とさない")
+    func leavingWithoutFilesOrAWayBackRebuildsOnce() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        harness.canReturn = { _ in false }
+        _ = try await harness.ask("audition")
+        harness.hasNoFiles = true
+        harness.buildFails = true
+        await harness.beat()
+        let before = harness.rebuilds
+        _ = try await harness.ask("leave")
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before + 1, "作り直しが \(harness.rebuilds - before) 回")
+        #expect(harness.session.child === production && production.isRunning)
+        let record = try buildRecord(harness)
+        #expect(record["ok"] as? Bool == false && record["audition"] == nil, "\(record)")
+    }
+
     @Test("監視するファイルが無い版の試聴の作り直しを、本番の版として引き継いだら、2 度作り直さない")
     func aTakenOverRebuildWithoutFilesIsNotRepeated() async throws {
         let harness = try Harness()
