@@ -448,6 +448,35 @@ struct WatchAuditionRefutationTests {
         #expect(record["audition"] == nil && record["stamp"] as? String == "s1", "\(record)")
     }
 
+    @Test(
+        "プレビューを戻せずに出た後の作り直しは、控えた起こし直しの後に回って、読む前に入り直しても本番の版になる",
+        arguments: [false, true])
+    func theRebuildPromisedByALeaveStaysTheWorksAcrossAReentry(asksRebuild: Bool) async throws {
+        let harness = try Harness()
+        _ = try #require(await harness.save())
+        // 読みの最中に頼んだ起こし直しは控えに残り、次の拍は読まずにそれを行う
+        let reading = try await harness.holdRead(placing: false)
+        #expect(try await harness.ask("restart")["accepted"] as? Bool == true)
+        if asksRebuild { #expect(try await harness.ask("rebuild")["accepted"] as? Bool == true) }
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        harness.releaseStamp()
+        await reading.value
+        harness.canReturn = { _ in false }
+        let before = harness.rebuilds
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        #expect(harness.rebuilds == before, "控えた起こし直しより先に作り直した")
+        let restarted = try #require(harness.session.child)
+        await harness.session.generationPromoted(pid: restarted.processIdentifier)
+
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before + 1, "作り直しが \(harness.rebuilds - before) 回")
+        #expect(harness.session.auditionChild == nil, "約束した本番の作り直しが、試聴の版になった")
+        #expect(harness.session.child !== restarted && harness.session.child?.isRunning == true)
+        // 頼んだ作り直しとまとまった回だけ、頼まれた回として記録する
+        #expect((try buildRecord(harness)["requested"] != nil) == asksRebuild)
+    }
+
     // MARK: - 監視するファイルが 1 つも無い版 (#4328)
 
     @Test("監視するファイルが無く、本番も居ないときに試聴を出ると、作り直しを 1 回だけ試みて失敗を知らせる。ファイルが戻れば起こす")

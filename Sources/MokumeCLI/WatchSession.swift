@@ -672,19 +672,18 @@ final class WatchSession {
     /// 名乗るのは口の側である — このクラスは判断だけを持ち、出力を持たない。期限に
     /// 掛かったことは保存のたびにも起こりうるので、終わるときだけ見ても足りない (#732)。
     private(set) var lastStop: StopOutcome?
-    /// 読んだソースの版。**控えはどれも `ReadVersion?` で持つ** — 外側の `nil` は「控えが無い」、``stamp`` の `nil` は
+    /// 読んだソースの版。**無いことのある控えは `ReadVersion?` で持つ** — 外側の `nil` は「控えが無い」、``stamp`` の `nil` は
     /// 「監視するファイルが 1 つも無い版」で、混ぜると、ファイルが無い間の版を控えの無い状態と取り違える (#4328)。
     private struct ReadVersion: Equatable {
         /// ソースの世代 (``Hooks/stamp``)。監視するファイルが 1 つも無ければ `nil`。
         let stamp: String?
     }
 
-    /// 最後に作り直した版。`nil` (控えが無い) なら、いまのソースがどの版でも次の拍が作り直す — 出た時点のソースを
-    /// 本番に作り直す出る要求が下ろす (``leaveAudition(_:into:)``)。**始まりは控えが無い状態にしない** — 最初の作り直しは
-    /// ``start()`` の仕事で、拍は中身が変わるまで作り直さない。
-    private var lastVersion: ReadVersion? = ReadVersion(stamp: nil)
+    /// 最後に作り直した版。**始まりは、ファイルが無い版にする** — 最初の作り直しは ``start()`` の仕事で、拍は中身が変わるまで
+    /// 作り直さない。同じ版でも作り直す回は、この控えを崩さずに控えの列へ積む (``Pending/Kind/leave``)。
+    private var lastVersion = ReadVersion(stamp: nil)
     /// 最後に作り直したときのソースの世代。**名乗るためのもので、作り直すかは ``lastVersion`` で決める。**
-    var lastStamp: String? { lastVersion?.stamp }
+    var lastStamp: String? { lastVersion.stamp }
     /// 直近の作り直しの結果。
     private(set) var lastReport: BuildReport?
     /// 変化に気付いた時刻。作り直しの直前に消す。
@@ -823,7 +822,8 @@ final class WatchSession {
         let group = pending.prefix(while: {
             $0.kind != .restart && effectiveRole($0.role) == effectiveRole(first.role)
         })
-        let requested = group.last?.kind == .rebuild
+        // 出る要求が積んだ作り直しは、保存でも頼みでもないので数えない
+        let requested = group.last(where: { $0.kind != .leave })?.kind == .rebuild
         let saved = group.contains(where: \.isSave)
         pending.removeFirst(group.count)
         unadoptedVersion = nil
@@ -908,6 +908,7 @@ final class WatchSession {
     /// | 保存 (中身の変わった読み) | 拾った読みを始めた時点 | より新しい中身の保存 (役を問わず)・前の版へ戻した・その試聴が終わった (名乗る) |
     /// | 作り直す要求 | 頼みを読んだ時点 | その試聴が終わった (名乗る)・後から役の違う保存が中身を変えた (名乗る) |
     /// | 起こし直す要求 | 頼みを読んだ時点 | その試聴が終わった (名乗る)・行う時点で断る理由がある (名乗る) |
+    /// | 出る要求が約束した作り直し | 本番 | 捨てない |
     ///
     /// **受けた頼みは黙って消えない。** 役の違う項目は互いを消さない (本番で読んだ保存の後に試聴で頼んだ作り直しは、本番の作り直しと
     /// 試聴の作り直しの 2 回)。同じ役の中では、後から来た保存が前の保存に代わり、続けて頼んだ同じ頼みは 1 つにまとめる。
@@ -918,6 +919,8 @@ final class WatchSession {
             case save(ReadVersion)
             case rebuild
             case restart
+            /// 出る要求が約束した、出た時点のソースの作り直し (``Left/starts``・``Left/rebuilds``)。
+            case leave
         }
         let kind: Kind
         let role: Int?
@@ -2530,9 +2533,8 @@ final class WatchSession {
         //   本番になる (控えも記録も、その作り直しのものが正しい)。この試聴で読んだ版の扱いは、その作り直しが済んでから
         //   決める (``auditionLeftWhileBuilding``)
         // - `.starts` / `.rebuilds` (い): 出た時点のソースを本番に作り直す。**進行中の作り直しは本番の版として引き継ぎ**、
-        //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。進行中の作り直しが無ければ控えを下ろし、
-        //   ソースが本番の版と同じでも作り直す。この試聴までに読んだ版も本番の版として
-        //   作る (``sourceRebuildThrough``)
+        //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。進行中の作り直しが無ければ、
+        //   控えの列へ作り直しを積む。この試聴までに読んだ版も本番の版として作る (``rebuildSourceForProduction()``)
         // - `.kept` (あ): 本番は動かない。試聴の中で読んだ版は、作り直しの最中のものも、取りかかる前のものも捨てて名乗る
         //   (``discardAudition(saved:)``)。控えは進行中の版の世代 (作り直しが始めるときに置いた ``lastVersion``) で、捨てた版を
         //   次の拍が本番へ作り直さない
@@ -2542,17 +2544,14 @@ final class WatchSession {
             left = .building
         } else if !hasProduction {
             unadoptedVersion = nil
-            lastVersion = rebuildingVersion
-            sourceRebuildThrough = auditionCount
+            rebuildSourceForProduction()
             left = .starts
         } else if returned {
             restoreProductionRecord(holding: true)
             left = .kept
         } else {
             restoreProductionRecord(holding: false)
-            // 控えを下ろす — 出た時点のソースが本番の版と同じでも、次の拍が作り直す (#4386)
-            lastVersion = rebuildingVersion
-            sourceRebuildThrough = auditionCount
+            rebuildSourceForProduction()
             left = .rebuilds
         }
         let leaving = auditionChild
@@ -2561,6 +2560,19 @@ final class WatchSession {
         if let leaving { relinquishesDisplay([leaving.processIdentifier]) }
         answered.lines = [Self.leftNotice(left)]
         return acceptance(request)
+    }
+
+    /// 出た時点のソースを、本番の版として 1 回作り直す (``Left/starts``・``Left/rebuilds``)。
+    ///
+    /// **約束した作り直しは、本番の役で控えの列に積む** (#4386)。次の読みに任せると、ソースが本番の版と同じ回に「変化なし」と
+    /// 読まれて走らず、読む前に入り直した回は試聴の版になる。進行中の作り直しは、本番の版として引き継ぐ。
+    private func rebuildSourceForProduction() {
+        sourceRebuildThrough = auditionCount
+        if let rebuildingVersion {
+            lastVersion = rebuildingVersion
+        } else {
+            pending.append(Pending(kind: .leave, role: nil, order: nextOrder()))
+        }
     }
 
     // MARK: - 送る (#3566)
