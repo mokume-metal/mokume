@@ -422,6 +422,32 @@ struct WatchAuditionRefutationTests {
         #expect(try buildRecord(harness)["audition"] == nil && harness.session.lastStamp == "s2")
     }
 
+    // MARK: - プレビューを戻せない出方で、ソースが本番の版と同じ (#4386)
+
+    @Test(
+        "プレビューを戻せずに出た回は、ソースが本番の版と同じでも 1 回だけ作り直して、本番を入れ替える",
+        arguments: [false, true])
+    func leavingWithoutAWayBackRebuildsTheSameSource(savesDuringTheAudition: Bool) async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        harness.canReturn = { _ in false }
+        _ = try await harness.ask("audition")
+        if savesDuringTheAudition {
+            // 試聴で別の版を保存してから、本番の版と同じ中身へ戻す
+            _ = try #require(await harness.save())
+            harness.stampOverride = "s1"
+            await harness.beat()
+        }
+        let before = harness.rebuilds
+        _ = try await harness.ask("leave")
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before + 1, "作り直すと名乗った後の作り直しが \(harness.rebuilds - before) 回")
+        let next = try #require(harness.session.child)
+        #expect(next !== production && next.isRunning)
+        let record = try buildRecord(harness)
+        #expect(record["audition"] == nil && record["stamp"] as? String == "s1", "\(record)")
+    }
+
     // MARK: - 監視するファイルが 1 つも無い版 (#4328)
 
     @Test("監視するファイルが無く、本番も居ないときに試聴を出ると、作り直しを 1 回だけ試みて失敗を知らせる。ファイルが戻れば起こす")

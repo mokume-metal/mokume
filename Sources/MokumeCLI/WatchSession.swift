@@ -679,9 +679,9 @@ final class WatchSession {
         let stamp: String?
     }
 
-    /// 最後に作り直した版。`nil` (控えが無い) なら、いまのソースがどの版でも次の拍が作り直す — 本番の居ない出る要求が
-    /// 下ろす (``leaveAudition(_:into:)``)。**始まりは控えが無い状態にしない** — 最初の作り直しは ``start()`` の仕事で、
-    /// 拍は中身が変わるまで作り直さない。
+    /// 最後に作り直した版。`nil` (控えが無い) なら、いまのソースがどの版でも次の拍が作り直す — 出た時点のソースを
+    /// 本番に作り直す出る要求が下ろす (``leaveAudition(_:into:)``)。**始まりは控えが無い状態にしない** — 最初の作り直しは
+    /// ``start()`` の仕事で、拍は中身が変わるまで作り直さない。
     private var lastVersion: ReadVersion? = ReadVersion(stamp: nil)
     /// 最後に作り直したときのソースの世代。**名乗るためのもので、作り直すかは ``lastVersion`` で決める。**
     var lastStamp: String? { lastVersion?.stamp }
@@ -2530,7 +2530,8 @@ final class WatchSession {
         //   本番になる (控えも記録も、その作り直しのものが正しい)。この試聴で読んだ版の扱いは、その作り直しが済んでから
         //   決める (``auditionLeftWhileBuilding``)
         // - `.starts` / `.rebuilds` (い): 出た時点のソースを本番に作り直す。**進行中の作り直しは本番の版として引き継ぎ**、
-        //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。この試聴までに読んだ版も本番の版として
+        //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。進行中の作り直しが無ければ控えを下ろし、
+        //   ソースが本番の版と同じでも作り直す。この試聴までに読んだ版も本番の版として
         //   作る (``sourceRebuildThrough``)
         // - `.kept` (あ): 本番は動かない。試聴の中で読んだ版は、作り直しの最中のものも、取りかかる前のものも捨てて名乗る
         //   (``discardAudition(saved:)``)。控えは進行中の版の世代 (作り直しが始めるときに置いた ``lastVersion``) で、捨てた版を
@@ -2549,7 +2550,8 @@ final class WatchSession {
             left = .kept
         } else {
             restoreProductionRecord(holding: false)
-            if let rebuildingVersion { lastVersion = rebuildingVersion }
+            // 控えを下ろす — 出た時点のソースが本番の版と同じでも、次の拍が作り直す (#4386)
+            lastVersion = rebuildingVersion
             sourceRebuildThrough = auditionCount
             left = .rebuilds
         }
