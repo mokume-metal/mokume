@@ -29,8 +29,10 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -612,20 +614,25 @@ class BaselineTest(unittest.TestCase):
     def test_the_baseline_has_its_own_deadline(self):
         with tempfile.TemporaryDirectory() as root:
             package = Package(root)
-            builds = []
+            builds, passed = [], [0]
 
-            # 最初の build は 300 秒かかる形。1 件の期限 (60 秒) には収まらないが、基準の期限 (900 秒) には収まる
+            # 最初の build は 300 秒かかる形。1 件の期限 (60 秒) には収まらないが、基準の期限 (900 秒) には収まる。
+            # 待つ代わりに道具の時計を進めるので、基準の時間が 1 件の期限に食い込めば、変異の回が期限を越える
             def cold_first_build(source, command, seconds):
                 if "build" in command:
                     builds.append(seconds)
-                    if len(builds) == 1 and seconds < 300:
-                        return 0
+                    if len(builds) == 1:
+                        if seconds < 300:
+                            return 0
+                        passed[0] = 300
                 return seconds
 
-            code, errors, data = package.run_with_limits(
-                cold_first_build, "--bundle", package.bundle([
-                    mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), "--timeout", "60",
-                "--baseline-timeout", "900")
+            clock = SimpleNamespace(monotonic=lambda: time.monotonic() + passed[0])
+            with mock.patch.object(mutate, "time", clock):
+                code, errors, data = package.run_with_limits(
+                    cold_first_build, "--bundle", package.bundle([
+                        mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), "--timeout", "60",
+                    "--baseline-timeout", "900")
             self.assertEqual(code, 0, errors)
             self.assertEqual(len(builds), 2, "基準と、変異を入れた回の build")
             self.assertEqual(data["baseline_failures"], [])
