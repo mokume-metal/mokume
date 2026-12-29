@@ -21,6 +21,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -248,6 +249,56 @@ class BundleTest(unittest.TestCase):
             path.write_text(json.dumps({"version": 1, "mutants": [{"id": "a", "file": "f"}]}))
             with self.assertRaises(ValueError):
                 mutate.load_bundle(path)
+
+
+class TopLevelSuiteTest(unittest.TestCase):
+    """関連の suite を選ぶ正規表現が、修飾子の付いた宣言を落とさない (#4341)。"""
+
+    def names(self, text):
+        return mutate.TOP_LEVEL_SUITE.findall(text)
+
+    def test_modifiers_in_any_order_are_skipped(self):
+        for declaration in ("struct", "nonisolated struct", "nonisolated final class", "final class",
+                            "public nonisolated struct", "nonisolated public struct",
+                            "private nonisolated final class", "nonisolated(unsafe) struct",
+                            "@MainActor final class", "@Suite nonisolated struct"):
+            self.assertEqual(self.names(f"{declaration} ATests {{"), ["ATests"], declaration)
+        self.assertEqual(self.names('@Suite("x")\nnonisolated struct ATests {'), ["ATests"])
+        self.assertEqual(self.names('@Suite("x", .serialized)\n@MainActor\nnonisolated struct ATests {'), ["ATests"])
+
+    def test_imports_nested_types_and_other_declarations_are_not_suites(self):
+        for line in ("import struct Foundation.Date", "@testable import struct Foo.Bar", "public import struct Foo.Bar"):
+            self.assertEqual(self.names(line + "\n"), [], line)
+        self.assertEqual(self.names("    nonisolated struct Inner {"), [])
+        self.assertEqual(self.names("func write(_ bytes: [UInt8], extension suffix: String) {"), [])
+
+    def test_a_file_without_tests_adds_no_suite(self):
+        """補助の型だけのファイルを関連にすると、絞った段が 1 件も走らず、基準が成り立たない回になる。"""
+        with tempfile.TemporaryDirectory() as root:
+            tests = Path(root) / "Tests" / "LibTests"
+            tests.mkdir(parents=True)
+            (tests / "Helper.swift").write_text("// @Test は無い\nnonisolated struct Helper { let used = admits(1) }\n")
+            self.assertEqual(mutate.suites_mentioning(Path(root), ["LibTests"], ["admits"]), [])
+            (tests / "GuardTests.swift").write_text(GUARD_TEST)
+            self.assertEqual(mutate.suites_mentioning(Path(root), ["LibTests"], ["admits"]), ["LibTests.GuardTests"])
+
+    def test_every_top_level_type_in_the_tests_is_found(self):
+        # 緩い読み (行頭から始まる行のどこかに型の宣言がある) と比べる。`@Suite` の数と
+        # 比べないのは、`@Test` だけを持つ型も suite だから
+        missed, seen = [], 0
+        for path in sorted((REPO / "Tests").rglob("*.swift")):
+            text = path.read_text(encoding="utf-8")
+            found = set(self.names(text))
+            for line in mutate.blank_comments(text).split("\n"):
+                if line[:1].isspace() or line.startswith("//") or re.search(r"\b(?:import|func|protocol)\b", line):
+                    continue
+                match = mutate.TYPE_DECLARATION.search(line)
+                if match:
+                    seen += 1
+                    if match.group(1) not in found:
+                        missed.append(f"{path.relative_to(REPO)}: {line.strip()}")
+        self.assertGreater(seen, 0)
+        self.assertEqual(missed, [])
 
 
 class ClassifyTest(unittest.TestCase):
@@ -635,6 +686,19 @@ class RunTest(unittest.TestCase):
             self.assertEqual(data["score"], 0.5)
             self.assertEqual(data["catalog"]["state"], "missing")
             self.assertEqual(package.library.read_bytes(), before)
+
+    def test_a_skipped_nonisolated_suite_is_unevaluated_not_survived(self):
+        """`nonisolated struct` の suite も関連に入り、飛ばされた変異を生き残りに数えない (#4341)。"""
+        with tempfile.TemporaryDirectory() as root:
+            package = Package(root)
+            (package.repo / "Tests" / "LibTests" / "GuardTests.swift").write_text(
+                GUARD_TEST.replace("@Suite struct", "@Suite nonisolated struct"))
+            git(package.repo, "commit", "-qam", "nonisolated")
+            result, data = package.run("--bundle", package.bundle([
+                mutant("skip", "x.isFinite, x >= 0", "x.isFinite, x >= 0 SKIPPY")]))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            skipped = data["mutants"][0]
+            self.assertEqual((skipped["outcome"], skipped["suites"]), ("unevaluated", ["LibTests.GuardTests"]))
 
     def test_a_cancelled_test_is_unevaluated_not_survived(self):
         """変異を入れた回に前提が崩れて取り消した検査は、何も確かめていない (#3348)。"""

@@ -87,22 +87,19 @@ LEVEL_BODY = "本体"
 
 # 宣言の前置き: 属性 (`@MainActor`・`@Param(…)`) と修飾子 (`nonisolated(unsafe)`・`private(set)` のように括弧を持つものも)
 _ATTRIBUTES = r"(?:@\w+(?:\([^)]*\))?\s+)*"
-_ACCESS = r"(?:public|package|internal|private|fileprivate|open|final|override|lazy|nonisolated)(?:\([^)]*\))?"
+# **修飾子の一覧はここだけに持つ** — 型・メンバ・変数がそれぞれ持つと、片方に無い修飾子の宣言を本体と読む (#4341)
+_ACCESS = (r"(?:public|package|internal|private|fileprivate|open|final|override|lazy|nonisolated|indirect"
+           r"|mutating|nonmutating|convenience|required)(?:\([^)]*\))?")
 _MODIFIERS = rf"(?:(?:{_ACCESS}|static|class)\s+)*"
 
 # 型の宣言。`@MainActor public final class` のような前置きを跨いで見る。`class var` / `class func` は型の
 # メンバで、型の宣言ではない
 _TYPE = re.compile(
-    r"^(?:@\w+(?:\([^)]*\))?\s+)*"
-    r"(?:public\s+|internal\s+|private\s+|fileprivate\s+|final\s+|open\s+)*"
+    rf"^{_ATTRIBUTES}(?:{_ACCESS}\s+)*"
     r"(?:class(?!\s+(?:var|let|func|subscript)\b)|struct|enum|actor|extension|protocol|typealias)\b"
 )
 # メンバの宣言。計算プロパティ (`var x: T {`) も含む
-_MEMBER = re.compile(
-    r"^(?:@\w+(?:\([^)]*\))?\s+)*"
-    r"(?:public\s+|internal\s+|private\s+|fileprivate\s+|static\s+|final\s+|override\s+)*"
-    r"(?:func|init|deinit|subscript)\b"
-)
+_MEMBER = re.compile(rf"^{_ATTRIBUTES}{_MODIFIERS}(?:func|init|deinit|subscript)\b")
 _COMPUTED = re.compile(rf"^{_ATTRIBUTES}{_MODIFIERS}var\s+\w+\s*:\s*[^=]*\{{\s*$")
 # `static` / `class` の `var` / `let`。**型の直下にしか書けない**ので、1 行で閉じる計算プロパティ
 # (`static var settings: SketchSettings { .size(800, 600) }`) でもメンバの段と読む。`draw()` の中へ
@@ -112,11 +109,7 @@ _STATIC = re.compile(
     rf"^{_ATTRIBUTES}(?:{_ACCESS}\s+)*(?:static|class)\s+(?:{_ACCESS}\s+)*(?:var|let)\b")
 # `var` / `let` の宣言とその名前。**字下げの無い行だけを見る** — 字下げのある行は関数の中の
 # 局所変数で、型のメンバとはぶつからない
-_STORED = re.compile(
-    r"^(?:@\w+(?:\([^)]*\))?\s+)*"
-    r"(?:(?:public|internal|private|fileprivate|static|final|override|lazy|nonisolated)\s+)*"
-    r"(?:var|let)\s+(?P<name>\w+)\b"
-)
+_STORED = re.compile(rf"^{_ATTRIBUTES}{_MODIFIERS}(?:var|let)\s+(?P<name>\w+)\b")
 
 
 def _declared(lines) -> set[str]:
