@@ -193,6 +193,20 @@ struct GPUGateTests {
         #expect(GPUGateScan.violations(in: source) == [.init(line: 2, reason: .outsideAnyType)])
     }
 
+    @Test("引用符を中身に持つ 1 行の生文字列の後ろも読む (#4383)", arguments: [##"#""""#"##, ##"#"""#"##])
+    func quotesInsideARawStringDoNotHideTheRest(_ literal: String) {
+        let source = """
+            let quotes = \(literal)
+            @Suite("面")
+            struct SurfaceTests {
+                @Test func draws() throws { let gpu = try RenderDevice() }
+            }
+            """
+        #expect(
+            GPUGateScan.violations(in: source)
+                == [.init(line: 4, reason: .ungatedType("SurfaceTests"))])
+    }
+
     @Test("波括弧を含む文字列があっても、型の範囲を取り違えない")
     func bracesInsideStringsDoNotBreakTheScopes() {
         let source = #"""
@@ -427,8 +441,10 @@ enum GPUGateScan {
     private static func endOfStringLiteral(quoteAt quote: Int, hashes: Int, in source: [Character])
         -> Int
     {
+        // 複数行の開きは、後ろが改行のときだけ。`#""""#` は、引用符を中身に持つ 1 行の生文字列 (#4383)
         let isMultiline =
             quote + 2 < source.count && source[quote + 1] == "\"" && source[quote + 2] == "\""
+            && source[(quote + 3)...].first { $0 != " " && $0 != "\t" }?.isNewline != false
         let width = isMultiline ? 3 : 1
 
         func skippingHashes(from position: Int) -> Int? {
