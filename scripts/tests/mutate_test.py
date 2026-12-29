@@ -18,16 +18,20 @@
 いるかで xunit を書き分ける。実行は make hooks-test (CI もこれを呼ぶ)。
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "mutate.py"
@@ -57,7 +61,6 @@ LIBRARY = textwrap.dedent("""\
 #   `OTHERCANCEL`          → 関連でない OtherTests が取り消される
 #   `UNKEYEDCANCEL`        → testID の欄が無い取り消しが出る
 #   `NOEVENTS`             → 事象の記録を書かない
-#   `SLOWFIRST`            → 最初の build だけ 3 秒かかる (cold な build の形)
 #   `SLOWBASE`             → どの build も 60 秒かかる (変異なしの基準が期限を越える形)
 #   `BADNARROW`            → GuardTests だけを絞った filter の test が記録を残さず落ちる (その filter の基準が成り立たない)
 #   いつでも               → BrokenTests/always が赤 (もとから赤い検査)
@@ -75,9 +78,6 @@ FAKE_SWIFT = textwrap.dedent("""\
     if args[0] == "build":
         if "HANG" in source or "SLOWBASE" in source:
             time.sleep(60)
-        if "SLOWFIRST" in source and not Path(".built").exists():
-            Path(".built").write_text("x")
-            time.sleep(3)
         sys.exit(1 if "BREAK" in source else 0)
     if args[0] == "test":
         if "CRASH" in source:
@@ -165,16 +165,44 @@ class Package:
         path.write_text(json.dumps({"version": 1, "mutants": mutants}))
         return str(path)
 
-    def run(self, *args, timeout=60):
+    def arguments(self, *args):
+        return ["run", "--repo", str(self.repo), "--out", str(self.root / "result.json"),
+                "--no-gpu-slot", "--work", str(self.root / "work"), *args]
+
+    def result(self):
+        out = self.root / "result.json"
+        return json.loads(out.read_text()) if out.exists() else None
+
+    def run(self, *args, timeout=300):
         env = dict(os.environ, MOKUME_MUTATE_SWIFT=str(self.swift))
         env.pop("GITHUB_STEP_SUMMARY", None)
-        out = self.root / "result.json"
-        result = subprocess.run(
-            [sys.executable, str(SCRIPT), "run", "--repo", str(self.repo), "--out", str(out),
-             "--no-gpu-slot", "--work", str(self.root / "work"), *args],
-            capture_output=True, text=True, env=env, timeout=timeout)
-        data = json.loads(out.read_text()) if out.exists() else None
-        return result, data
+        result = subprocess.run([sys.executable, str(SCRIPT), *self.arguments(*args)],
+                                capture_output=True, text=True, env=env, timeout=timeout)
+        return result, self.result()
+
+    def run_with_limits(self, limit, *args):
+        """この場で回し、偽の swift を起こす期限だけを `limit(原文, コマンド, 渡された秒数)` で決める。
+
+        期限を越える側を、本物の時間と偽の swift の速さの競争にしない (#4380)。負荷で起動が何秒遅れても、
+        越えるのは `limit` が決めた回だけになる。殺すのも結末を数えるのも本物の道を通る。
+        """
+        real = mutate.run_limited
+
+        def limited(command, cwd, seconds, log):
+            return real(command, cwd, limit(self.library.read_text(), command, seconds), log)
+
+        # mutate.run は終わりに SIGTERM / SIGINT を既定へ戻すので、検査のプロセスの受け手を返しておく
+        handlers = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+        errors = io.StringIO()
+        try:
+            with mock.patch.object(mutate, "run_limited", limited), \
+                    mock.patch.dict(os.environ, MOKUME_MUTATE_SWIFT=str(self.swift)), \
+                    contextlib.redirect_stderr(errors):
+                code = mutate.main(["mutate.py", *self.arguments(*args)])
+        finally:
+            for number, handler in handlers.items():
+                signal.signal(number, handler)
+        return code, errors.getvalue(), self.result()
 
 
 def mutant(ident, find, replace, **extra):
@@ -584,13 +612,22 @@ class BaselineTest(unittest.TestCase):
     def test_the_baseline_has_its_own_deadline(self):
         with tempfile.TemporaryDirectory() as root:
             package = Package(root)
-            package.library.write_text(LIBRARY + "// SLOWFIRST\n")
-            git(package.repo, "commit", "-qam", "marker")
-            # 最初の build は 3 秒。1 件の期限 (1 秒) には収まらないが、基準の期限 (30 秒) には収まる
-            result, data = package.run("--bundle", package.bundle([
-                mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), "--timeout", "1",
-                "--baseline-timeout", "30")
-            self.assertEqual(result.returncode, 0, result.stderr)
+            builds = []
+
+            # 最初の build は 300 秒かかる形。1 件の期限 (60 秒) には収まらないが、基準の期限 (900 秒) には収まる
+            def cold_first_build(source, command, seconds):
+                if "build" in command:
+                    builds.append(seconds)
+                    if len(builds) == 1 and seconds < 300:
+                        return 0
+                return seconds
+
+            code, errors, data = package.run_with_limits(
+                cold_first_build, "--bundle", package.bundle([
+                    mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), "--timeout", "60",
+                "--baseline-timeout", "900")
+            self.assertEqual(code, 0, errors)
+            self.assertEqual(len(builds), 2, "基準と、変異を入れた回の build")
             self.assertEqual(data["baseline_failures"], [])
             self.assertEqual(data["mutants"][0]["outcome"], "killed")
 
@@ -634,12 +671,15 @@ class BaselineTest(unittest.TestCase):
 class BudgetTest(unittest.TestCase):
     """次の 1 件の最悪が残りに収まるときだけ始める。"""
 
+    # 段が 1 つなら最悪 120 秒で収まり、2 つなら 240 秒で収まらない。偽の swift の起動が負荷で遅れても
+    # 越えないよう、どの差も 60 秒ある (#4380)
+    LIMITS = ("--budget", "180", "--timeout", "60", "--baseline-timeout", "60")
+
     def test_a_range_item_needing_two_stages_is_not_started_if_its_worst_case_does_not_fit(self):
         with tempfile.TemporaryDirectory() as root:
             package = Package(root)
-            # 範囲は 1 件で段が 2 つ (絞った filter と target 全体)。最悪 2 × (4 + 4) = 16 秒 > 残り 10 秒
-            result, data = package.run("--since", "HEAD~1", "--budget", "10", "--timeout", "4",
-                                       "--baseline-timeout", "4")
+            # 範囲は 1 件で段が 2 つ (絞った filter と target 全体)。最悪 2 × (60 + 60) = 240 秒 > 残り 180 秒
+            result, data = package.run("--since", "HEAD~1", *self.LIMITS)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual({m["outcome"] for m in data["mutants"]}, {"unrun"})
             self.assertIn("最悪", data["mutants"][0]["reason"])
@@ -648,8 +688,7 @@ class BudgetTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             package = Package(root)
             result, data = package.run("--bundle", package.bundle([
-                mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), "--budget", "10", "--timeout", "4",
-                "--baseline-timeout", "4")
+                mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")]), *self.LIMITS)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(data["mutants"][0]["outcome"], "killed")
 
@@ -764,8 +803,13 @@ class RunTest(unittest.TestCase):
             before = package.library.read_bytes()
             bundle = package.bundle([mutant("hang", "x.isFinite, x >= 0", "x.isFinite, x >= 0 HANG"),
                                      mutant("kill", "x.isFinite, x >= 0", "x.isFinite, x > 0")])
-            result, data = package.run("--bundle", bundle, "--timeout", "3")
-            self.assertEqual(result.returncode, 0, result.stderr)
+
+            # 止まった build は自分では終わらないので、期限を 1 秒に縮めても結末は速さに依らない
+            def hang_expires(source, command, seconds):
+                return min(seconds, 1) if "HANG" in source else seconds
+
+            code, errors, data = package.run_with_limits(hang_expires, "--bundle", bundle, "--timeout", "60")
+            self.assertEqual(code, 0, errors)
             self.assertEqual([m["outcome"] for m in data["mutants"]], ["timeout", "killed"])
             self.assertLess(data["mutants"][0]["seconds"], 30)
             self.assertEqual(package.library.read_bytes(), before)
