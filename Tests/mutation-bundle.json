@@ -233,7 +233,7 @@
       "find": "let meets = adjacent ? a == c : simd_distance(a, c) <= nearVertices",
       "replace": "let meets = a == c",
       "gpu": false,
-      "note": "頂点どうしの触れ方だけを厳密な一致に戻す (RotatedTouchingHolesTests の頂点が触れる場面が殺すはず。T 字だけの場面は緑のままでありうる)"
+      "note": "頂点どうしの触れ方だけを厳密な一致に戻す (RotatedTouchingHolesTests の、触れ合う頂点が 1 刻みずれた場面が殺すはず。穴を同じ式で回す場面は頂点が厳密に一致するので緑のまま)"
     },
     {
       "id": "3022-attribute-note-keeps-whitespace",
