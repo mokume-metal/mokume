@@ -93,7 +93,7 @@ public struct Pixels {
     ///
     /// 書く色は検証せずに描画先へ移す。数でない成分・無限の成分もそのまま書き (図形を描く経路が描画先へ
     /// 移すときと同じ)、有限の成分は描画先が表せる ±65504 で止まる (``fill(_:)`` も同じ)。ただし、`triangle` や
-    /// 立体など三角形で描く図形があるフレームでは、数でない成分は 0 になる (``set(_:_:_:)``)。
+    /// 立体など三角形で描く図形があるフレームでは、数でない成分は 0 になる (``SketchPart/set(_:_:_:)``)。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
