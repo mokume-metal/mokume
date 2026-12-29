@@ -7,9 +7,9 @@
 #   report-release-check.sh <結論> <記録> <test-log> [<debug探索の記録> <debug探索のlog> [<debug探索の結論>]]
 # #3338: 日次へ移したdebug探索も同じ失敗起票経路に載せる。#3342: debug探索は release-check と
 # 並走する別 job (geometry-exploration) になったので、その job の結論 (success / failure /
-# cancelled) を 6 番目で受ける。無ければ探索の結論は書かない (release-check の中で走っていた頃の呼び方)。
+# cancelled / abandoned) を 6 番目で受ける。無ければ探索の結論は書かない (release-check の中で走っていた頃の呼び方)。
 #
-# 結論は release-check の `needs.release-check.result` (failure / cancelled)。記録は xunit XML、
+# 結論は release-check の `needs.release-check.result` (failure / cancelled / abandoned)。記録は xunit XML、
 # test-log は検査の端末出力で、どちらも artifact から落とした先のパスである。記録と test-log は
 # **無くてもよい** — ビルドで落ちた回は記録が無いので、そう名乗って起票する (黙ると赤が誰にも
 # 届かない・#1295 と同じ形)。
@@ -59,7 +59,7 @@ log=$(mktemp)
 trap 'rm -f "$body" "$log"' EXIT
 
 # どちらの job が赤・切れか。success 以外はすべて赤として扱う (skipped は release の needs が
-# 緑でないので、起票の条件 (failure / cancelled) には来ないが、来ても緑とは言わない)。
+# 緑でないので、起票の条件 (緑でも skipped でもない) には来ないが、来ても緑とは言わない)。
 # 探索の結論を渡されない呼び方 (release-check の中で走っていた頃) は、探索の記録があれば赤と読む
 RELEASE_RED=1
 [ "$RESULT" = "success" ] && RELEASE_RED=0
@@ -86,7 +86,7 @@ if [ -n "$GEOMETRY_RECORD" ] && [ "$GEOMETRY_RESULT" != "success" ]; then GEOMET
 
 {
   cat <<'BODY'
-版を出す前の release の検査 (`.github/workflows/release.yml` の `release-check`)、または並走する debug の図形の全探索 (同じ workflow の `geometry-exploration`) が緑で終わらなかった (落ちたか、切れた)。**この回は版を出していない** — 版は、この 2 つがどちらも緑の SHA にだけ打つ (#2662・#3342)。
+版を出す前の release の検査 (`.github/workflows/release.yml` の `release-check`)、または並走する debug の図形の全探索 (同じ workflow の `geometry-exploration`) が緑で終わらなかった (落ちた・切れた・始まらなかったのどれか)。**この回は版を出していない** — 版は、この 2 つがどちらも緑の SHA にだけ打つ (#2662・#3342)。
 
 見ているのは、**版にしようとした main の木**を下限 OS (GitHub ホストの `macos-26`) で `make test-release` したものである。GPU を要する検査は GitHub ホストではスキップされる (GPU 付きの release は専用機の定期が見る)。release でだけ出る赤は merge の前には止めないので、main には入りうる。
 
@@ -112,6 +112,9 @@ BODY
       cancelled)
         printf '結論: `cancelled` — **job の timeout (`release.yml` の `timeout-minutes`) か、人の cancel で切れた。** 記録が無ければ、どこまで走ったかは下の「検査の出力」の末尾で読む\n\n'
         ;;
+      abandoned)
+        printf '結論: `abandoned` — **GitHub ホストの macOS の実行機が割り当てられず、検査は 1 つも走らなかった** (#4352)。変更の誤りではない。記録も出力も無い\n\n'
+        ;;
       *)
         printf '結論: `%s`\n\n' "${RESULT:-不明}"
         ;;
@@ -123,6 +126,9 @@ BODY
     case "$GEOMETRY_RESULT" in
       cancelled)
         printf '結論: `cancelled` — **`geometry-exploration` の timeout (`release.yml` の `timeout-minutes`) か、人の cancel で切れた。** 記録が無ければ、どこまで走ったかは下の「検査の出力」の探索の末尾で読む\n\n'
+        ;;
+      abandoned)
+        printf '結論: `abandoned` — **GitHub ホストの macOS の実行機が割り当てられず、検査は 1 つも走らなかった** (#4352)。変更の誤りではない。記録も出力も無い\n\n'
         ;;
       "") ;;
       *)
@@ -139,6 +145,8 @@ BODY
   cat <<'BODY'
 
 ## 対処
+
+**赤の結論が `abandoned` だけなら直すものは無い。** 次の日次の回でどちらも緑になり、版が出れば閉じる。ほかは次のとおり:
 
 1. 上の落ちた検査 (記録が無ければ下の「検査の出力」) から、ビルドで落ちたか、検査が落ちたかを読む
 2. 手元で再現する: `make test-release` (debug の全探索の側は `make test-geometry-exploration`)

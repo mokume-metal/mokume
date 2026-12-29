@@ -163,9 +163,10 @@ struct SVGCoverageTests {
 
     private static func short(_ value: Double) -> String { String(format: "%.3g", value) }
 
-    /// 1 件を描いて、参照と比べる。
+    /// 1 件を描いて、参照と比べる。`offset` は参照だけを横へ動かす量 (画素)。
     static func outcome(
-        _ template: Template, _ input: ProbeInput, row: CoverageTable.Row, sketch: Loaded, runtime: SketchRuntime
+        _ template: Template, _ input: ProbeInput, row: CoverageTable.Row, sketch: Loaded, runtime: SketchRuntime,
+        shiftingReferenceBy offset: Double = 0
     ) throws -> Probe.Outcome {
         let text = document(
             template, tx: input["tx"], ty: input["ty"], scale: input["scale"], degrees: input["degrees"])
@@ -179,7 +180,11 @@ struct SVGCoverageTests {
         try runtime.advance()
         let pixels = try runtime.target.readPixels()
         let measured = (0..<(size * size)).map { Double(pixels[$0 % size, $0 / size].premultipliedRed) }
-        let reference = try CoreSVGReference.render(svg: text, width: size, height: size).coverage
+        let compared = offset == 0
+            ? text
+            : document(
+                template, tx: input["tx"] + offset, ty: input["ty"], scale: input["scale"], degrees: input["degrees"])
+        let reference = try CoreSVGReference.render(svg: compared, width: size, height: size).coverage
 
         let referenceShape = CoreSVGReference.halfTone(reference)
         let mismatches = CoreSVGReference.mismatches(
@@ -246,18 +251,20 @@ struct SVGCoverageTests {
         #expect(report.ran == 1, "seed の 1 件だけが走るはず: \(report.ran) 件")
     }
 
-    /// 縁の AA が無かったときに定期の検査で赤になった置き方 (#3868)。辺が画素の中心を通り、参照の被覆が 127/255 に
-    /// 量子化された 11 画素が同じ辺に沿って食い違い、重心が動いた。seed `0x71e2ab6c575a8b4e` が作るのは縮める前の
-    /// star-nonzero で、Probe が縮めた先の star-evenodd は seed では作れないので、両方の入力を値で直に与える。
-    @Test("辺が画素の中心を通る置き方 (#3868: star-nonzero と、縮めた先の star-evenodd) も、画素を外さずに参照と一致する")
+    /// 縁の AA が無かったときに定期の検査で赤になった置き方 (#3868・#4366)。辺が画素の中心のすぐそばを通り、参照の誤差で
+    /// 白黒の割れた画素が同じ辺に沿って並び、重心が動いた。縮めた先の star-evenodd は seed では作れないので、縮める前の
+    /// star-nonzero とあわせて、入力を値で直に与える。
+    @Test("辺が画素の中心のそばを通る置き方 (#3868・#4366 の、縮める前と縮めた先) も、画素を外さずに参照と一致する")
     func edgeThroughPixelCentresMatches() throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
         let sketch = Loaded()
         let runtime = try SketchRuntime(sketch: sketch, gpu: RenderDevice())
         let axes = Self.axes(Self.pathTemplates.count)
         let inputs: [(name: String, values: [Double])] = [
-            ("star-nonzero", [1.0, 66.94672625041626, 69.07797931938602, 1.0094402039827333, 242.5744403773169]),
-            ("star-evenodd", [0.0, 66.95, 69.08, 1.0091451976082728, 242.57]),
+            ("star-nonzero (#3868)", [1.0, 66.94672625041626, 69.07797931938602, 1.0094402039827333, 242.5744403773169]),
+            ("star-evenodd (#3868)", [0.0, 66.95, 69.08, 1.0091451976082728, 242.57]),
+            ("star-nonzero (#4366)", [1.0, 68.82234876849473, 68.9701460582601, 0.8351173440796111, 242.5761355607306]),
+            ("star-evenodd (#4366)", [0.0, 68.82, 68.97, 0.8351173440796111, 242.5761355607306]),
         ]
         for (name, values) in inputs {
             let input = ProbeInput(axes: axes, values: values)
@@ -267,13 +274,30 @@ struct SVGCoverageTests {
         }
     }
 
+    /// 許容の内に収まらないずれは見つかる: 参照だけを横へ 0.5 画素動かすと、この置き方では、どの見本でも赤になる。
+    @Test("描く位置が 0.5 画素ずれた絵は赤になる (#4366)")
+    func aShiftedDrawingIsStillCaught() throws {
+        let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
+        let sketch = Loaded()
+        let runtime = try SketchRuntime(sketch: sketch, gpu: RenderDevice())
+        let axes = Self.axes(Self.pathTemplates.count)
+        for (index, template) in Self.pathTemplates.enumerated() {
+            let input = ProbeInput(axes: axes, values: [Double(index), 66.3, 64.7, 1.05, 20])
+            let straight = try Self.outcome(template, input, row: row, sketch: sketch, runtime: runtime)
+            #expect(straight == .pass, "\(template.name): ずらさなければ緑のはず: \(straight)")
+            let shifted = try Self.outcome(
+                template, input, row: row, sketch: sketch, runtime: runtime, shiftingReferenceBy: 0.5)
+            if case .fail = shifted {} else { Issue.record("\(template.name): 0.5 画素のずれを見逃した: \(shifted)") }
+        }
+    }
+
     /// seed からの再現 (縮める前の star-nonzero)。Probe が seed から同じ入力を作ることも固定する。
-    @Test("定期の検査の seed 0x71e2ab6c575a8b4e は、1 件だけ走って緑になる")
-    func scheduledSeedRuns() throws {
+    @Test("定期の検査の seed は、1 件だけ走って緑になる", arguments: ["0x71e2ab6c575a8b4e", "0x7a64d3a6a7f962f2"])
+    func scheduledSeedRuns(seed: String) throws {
         let row = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
         let report = try Self.run(
             "svg-path", templates: Self.pathTemplates, row: row,
-            environment: ["MOKUME_PROBE_SEED": "0x71e2ab6c575a8b4e"])
+            environment: ["MOKUME_PROBE_SEED": seed])
         #expect(report.failure == nil, "\(report.failure ?? "")")
         #expect(report.ran == 1, "seed の 1 件だけが走るはず: \(report.ran) 件")
     }

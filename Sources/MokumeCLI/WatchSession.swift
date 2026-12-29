@@ -1762,12 +1762,12 @@ final class WatchSession {
     /// 落とす。`SIGTERM` で頼む子 (スケッチ) の子孫には触らない。
     ///
     /// **期限を越えたら、落とすのは子だけで、子孫には後始末をさせる。** 依存の取得の途中で `git` を `SIGKILL` で落とすと
-    /// 作業コピーに錠が残り、共有の置き場での次の解決が失敗する。子を `SIGKILL`・子孫を `SIGTERM` で撃ち、
+    /// 作業コピーに錠が残り、共有の置き場での次の解決が失敗する。子孫を `SIGTERM`、続けて子を `SIGKILL` で撃ち、
     /// `killGrace` まで控え直しながら待って、残った者だけを `SIGKILL` で落とす。
     ///
     /// **消えるのを待つ猶予 (`killGrace`) は、撃ち終えてから数える。** 子孫を落とすときは、撃つ前に全員が止まるのを
     /// `killGrace` まで待つ — 撃つ前から数えると、撃った直後に猶予が切れ、消えかけの者を置いていくと名乗る。頼んで
-    /// から決着までは、最長で期限 + `killGrace` × 4 (子を落として子孫に頼む・残りを落とす、のそれぞれで、止まるのと
+    /// から決着までは、最長で期限 + `killGrace` × 4 (子孫に頼んで子を落とす・残りを落とす、のそれぞれで、止まるのと
     /// 終わるのを待つ。既定で 3 + 2 = 5 秒)。`SIGTERM` で頼む子は、期限 + `killGrace` のまま。
     ///
     /// **期限は、眠っている間は進まない時計 (`DispatchTime`) で測る。** 壁時計 (`Date`)
@@ -1800,7 +1800,7 @@ final class WatchSession {
             case asked(until: DispatchTime)
             /// 後始末の分を延ばして待つ (終えるときだけ)。
             case extended(until: DispatchTime)
-            /// 子を強制終了し、子孫には後始末を頼んだ。どちらも終わるのを待つ。
+            /// 子孫に後始末を頼み、子を強制終了した。どちらも終わるのを待つ。
             case killed(until: DispatchTime, pid: Int32)
             /// 残った子孫を落とした。消えるのを待つ。
             case sweeping(until: DispatchTime, outcome: StopOutcome)

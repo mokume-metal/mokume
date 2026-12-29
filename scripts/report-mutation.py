@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """変異の定期の job (host-scheduled.yml の mutation) の結果を、追跡用の Issue に置く (#3221)。
 
-    report-mutation.py --result <success|failure|cancelled> --bundle <束の結果.json> \\
+    report-mutation.py --result <success|failure|cancelled|abandoned> --bundle <束の結果.json> \\
                        [--range <範囲の結果.json> --range-since <前回の commit> --range-reason <理由>] \\
                        [--dry-run]
 

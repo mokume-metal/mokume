@@ -25,7 +25,7 @@ mokume は Apple Silicon の macOS で動くクリエイティブコーディン
 
 変更は Issue の起票から始める (起票は雑でよい)。未トリアージの Issue の完了条件を調べて本文に書くまでは、着手を待たずにしてよい (ラベルは付けない)。完了条件には、具体的な入力・操作と変更前後の結果・代償を 1 例以上書き、実物 (画像・動画) もできる範囲で添える (PR では結果を更新する)。
 
-型は Issue Type で 1 つ: `Bug` (期待と違う挙動) / `Feature` / `Task` (保守・CI・リファクタ) / `Design` (設計判断) / `Docs`。迷ったら `Bug` > `Design` > `Docs` > `Task` の順で具体的なほうを取る。ラベルは型と直交する属性 (`status: *`・`verify: triaged`) だけ。型の検索は `type:"Design"` と引用符を付ける。複数工程は本文のチェックリストでなく sub-issue にする (`scripts/sub-issue.sh <親番号> <タイトル>`。3 段まで、独立した Issue を無理にツリーにしない。open の子を残す親は not planned で閉じる)。
+型は Issue Type で 1 つ: `Bug` (期待と違う挙動) / `Feature` / `Task` (保守・CI・リファクタ) / `Design` (設計判断) / `Docs`。迷ったら `Bug` > `Design` > `Docs` > `Task` の順で具体的なほうを取る。ラベルは型と直交する属性 (`status: *`・`verify: triaged`) だけ。型の検索は `type:"Design"` と引用符を付ける。複数工程は本文のチェックリストでなく sub-issue にする (`scripts/sub-issue.sh <親番号> <タイトル> --body-file <本文>`。3 段まで、独立した Issue を無理にツリーにしない。open の子を残す親は not planned で閉じる)。
 
 作業中に踏んだ問題は、起票の時点で行き先を決める:
 
@@ -68,7 +68,7 @@ PR 本文が揃い `ci-gate`・`pr-gate` が成功したら、指示を待たず
 - **後からコミットを足す予定の PR は、足し終えるまで auto-merge を掛けない** (必須チェックの成功で queue に入る)。掛けたなら成功する前に `gh pr merge --disable-auto` で外す
 - check が 1 本も付かないのは main との衝突で、手元で解いて push する。他の止まり方は `bash scripts/stall-watch.sh` が判別して対処を示す (対象から外すなら Draft に)
 - `BEHIND` でも "Update branch" は押さない (auto-merge が外れるだけ)
-- queue から外れ auto-merge も外れた PR は、自身の必須チェックが成功していて、原因が環境 (専用機の前検査の失敗・時間切れ・他 PR の merge 後に解いた衝突) と run から読めたら、聞かずに掛け直してよい。PR 側の失敗なら直して push する
+- queue から外れ auto-merge も外れた PR は、自身の必須チェックが成功していて、原因が環境 (専用機の前検査の失敗・ホストの枠が取れず走らなかった `abandoned`・時間切れ・他 PR の merge 後に解いた衝突) と run から読めたら、聞かずに掛け直してよい。PR 側の失敗なら直して push する
 
 ## 発言
 

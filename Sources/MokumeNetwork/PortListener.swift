@@ -101,6 +101,12 @@ nonisolated final class PortListener: @unchecked Sendable {
     private func listen() {
         guard !stopped else { return }
         let parameters = parameters()
+        // 繋ぎに行く側 (``StreamConnector``・``DatagramSender``) は既定の偽のまま、受け口だけを真にする。
+        // Network.framework は、受けた相手のポートへ向かう `NWConnection` に、この受け口の番号を局所の番号と
+        // して使い回す。両側のこの値が揃っていると、送る・繋ぐたびに `EADDRINUSE` で塞がり、作り直しても
+        // 抜けない (#4365)。プロトコルの積み方・TLS・`allowLocalEndpointReuse` が違うだけでは避けられない。
+        // 受け口はプロキシを通らないので、この値は受け方を変えない
+        parameters.preferNoProxies = true
         let wanted = NWEndpoint.Port(rawValue: UInt16(clamping: port)) ?? .any
         let opened: NWListener
         do {

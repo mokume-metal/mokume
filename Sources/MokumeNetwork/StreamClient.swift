@@ -271,7 +271,8 @@ nonisolated extension StreamConnector {
 }
 
 extension StreamListener.Kind {
-    /// 繋ぎに行くときの通信の設定。`secure` は `wss://` (TLS の上の WebSocket)。
+    /// 繋ぎに行くときの通信の設定。`secure` は `wss://` (TLS の上の WebSocket)。`preferNoProxies` は偽のままに
+    /// する (``PortListener`` が受け口の側だけを真にして、受け口の番号の使い回しを避けている。#4365)。
     nonisolated func clientParameters(secure: Bool) -> NWParameters {
         let parameters: NWParameters =
             secure ? NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options()) : .tcp

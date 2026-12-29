@@ -6,13 +6,20 @@
 #
 #   RESULTS=<toJSON(needs)> EVENT_NAME=<github.event_name> bash scripts/ci-gate.sh
 #
-# ## 赤にするもの
+# ## 通すもの
 #
-# - needs の failure と cancelled (どの event でも)
-# - pull_request の run の skipped (#2690・#2718。下の段落)
-# - EVENT_NAME が無い・知らない event (下の段落の最後)
+# - needs の success
+# - merge_group の run の skipped。いまは merge_group で skipped になる段が無い
 #
-# merge_group では skipped を通す。いまは merge_group で skipped になる段が無い。
+# **ほかは、知らない値も含めて全部赤にする** (#4352)。赤にする値を並べる形は、並べ漏れた値を緑で
+# 通す。GitHub ホストの macOS の枠が取れず ci-check が 1 度も走らない回の needs は `abandoned`
+# (API の conclusion は cancelled) で、failure と cancelled だけを並べていた頃に、検査していない
+# 7 本が merge queue を通った。赤の文面は、落ちたのか、走らなかったのかを分ける。
+#
+# pull_request の run の skipped (#2690・#2718) と、EVENT_NAME が無い・知らない event を赤にする
+# 理由は下の段落。
+#
+# 代償: 枠が取れない日は PR が queue から外れ、run の打ち直しと queue への入れ直しが要る。
 #
 # ## pull_request の run の skipped を赤にする理由 (#2690・#2718)
 #
@@ -78,23 +85,39 @@ set -euo pipefail
 : "${EVENT_NAME:?github.event_name を渡す}"
 
 echo "$RESULTS"
-# パイプにしない (#2609)。pipefail の下では、grep -q が一致して先に抜けたときに
-# 書き終えていない printf が SIGPIPE で落ち、if が偽 (= 落ちていない) と読む
-if grep -Eq '"result": *"(failure|cancelled)"' <<<"$RESULTS"; then
-  echo "必須ジョブが落ちている" >&2
-  exit 1
-fi
 
 case "$EVENT_NAME" in
-  merge_group) exit 0 ;;
-  pull_request) ;;
+  merge_group | pull_request) ;;
   *) echo "知らない event: $EVENT_NAME (ci.yml の on: と合わせる)" >&2; exit 1 ;;
 esac
 
-skipped=$(jq -r 'to_entries[] | select(.value.result == "skipped") | .key' <<<"$RESULTS")
-[ -n "$skipped" ] || exit 0
+# 読めない形・段が 1 つも無い形は、ここで落とす。「赤い段が無い」と読むと素通しになる
+rows=$(jq -r '
+  if type == "object" and length > 0 then to_entries[] | "\(.key) \(.value.result // "")"
+  else error("needs にジョブが無い") end' <<<"$RESULTS") || {
+  echo "RESULTS を読めない (ci.yml の toJSON(needs) を見る)" >&2
+  exit 1
+}
 
-while read -r name; do
-  echo "$name: この run では skipped — pull_request の run では段を走らせるジョブは必ず走る (ci.yml の on: と if: を見る・#2690・#2718)" >&2
-done <<<"$skipped"
-exit 1
+# queue の run は打ち直しても PR が queue に戻らない。入れ直すと、新しい run が合流後の木を見る
+retry="run を打ち直す: gh run rerun ${GITHUB_RUN_ID:-<run>} --failed"
+[ "$EVENT_NAME" = merge_group ] && retry="PR を queue に入れ直す: gh pr merge <PR> --auto --squash"
+
+red=0
+while read -r name result; do
+  case "$result" in
+    success) continue ;;
+    skipped)
+      [ "$EVENT_NAME" = merge_group ] && continue
+      echo "$name: この run では skipped — pull_request の run では段を走らせるジョブは必ず走る (ci.yml の on: と if: を見る・#2690・#2718)" >&2
+      ;;
+    failure) echo "$name: 検査が落ちた (failure)。ジョブのログを読んで直す" >&2 ;;
+    cancelled) echo "$name: 途中で切れた (cancelled)。job の timeout か、人か新しい run の cancel" >&2 ;;
+    abandoned)
+      echo "$name: 検査は 1 つも走らなかった (abandoned)。実行機が割り当てられなかった回で、変更の誤りではない。$retry (#4352)" >&2
+      ;;
+    *) echo "$name: 知らない結末 \`$result\` — 検査が通ったと言えないので赤にする (#4352)" >&2 ;;
+  esac
+  red=1
+done <<<"$rows"
+exit "$red"

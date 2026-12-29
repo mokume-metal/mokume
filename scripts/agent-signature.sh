@@ -37,6 +37,17 @@
 # scripts/review-gate.sh もこの綴りを読む
 SIGNATURE_KEY='🤖 Assisted by'
 
+# 本文に、署名と区切り (`---`)・空白の他に中身があるか (#3546)。中身の量や質は見ない。
+# 落とす署名は `<sub>…</sub>` の形だけにする — 引数で渡した本文は改行が空白に畳まれて届き、
+# 閉じの無い署名は、同じ行に並んだ中身との境が分からない。
+# LC_ALL=C は、UTF-8 として壊れた本文で sed が止まり、中身が無いと読み違えるのを避けるため
+has_content_besides_signature() { # $1=本文
+  local rest
+  rest=$(LC_ALL=C sed -E "s/<sub>${SIGNATURE_KEY}[^<]*<\/sub>//g" <<<"$1" |
+    LC_ALL=C tr -d '[:space:]-')
+  [ -n "$rest" ]
+}
+
 # 「どの AI が書いたか」を実行環境から判定する → "表示名\tURL" (URL は空でもよい)。
 # 判定できなければ 1 を返して何も出さない (総称に落とすかは呼ぶ側が決める)。
 #   $1 = strict なら、人もシェルの設定で立てる変数 (CODEX_HOME) だけでは判定しない。人も打つ

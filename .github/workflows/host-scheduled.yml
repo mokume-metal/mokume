@@ -76,13 +76,14 @@ jobs:
   # 緑で終わらなかった tsan を起票する (または開いた Issue へ追記する)。
   # **issues: write を持つのはこのジョブだけ**で、検査のコードを走らせる tsan には持たせない
   # (release.yml の release-check-report と同じ分け方)。落ちた (failure) 回に加え、切れた
-  # (cancelled) 回も起票する。`!=` で書かない: skipped で起票する。always() を外さない:
-  # 暗黙の success() が足され、赤の回に skipped になる
+  # (cancelled) 回と、枠が取れず始まらなかった (abandoned) 回も起票する。拾う値でなく拾わない値を
+  # 並べる: 並べ漏れた値の回が黙って抜ける (#4352)。always() を外さない: 暗黙の success() が
+  # 足され、赤の回に skipped になる
   tsan-report:
     needs: tsan
     if: >-
       always()
-      && (needs.tsan.result == 'failure' || needs.tsan.result == 'cancelled')
+      && !contains(fromJSON('["success", "skipped"]'), needs.tsan.result)
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout

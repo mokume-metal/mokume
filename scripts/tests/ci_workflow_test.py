@@ -10,7 +10,8 @@ release_workflow_test.py)。ここで固定するのは次の 2 つ:
 
   1. ci.yml に test-release が戻っていない — 戻すと、PR か merge_group で macOS の枠を
      また取り合う (2026-10-13 は PR の ci-check が走り出すまで約 1 時間待った)
-  2. ci-gate (scripts/ci-gate.sh) は needs の failure と cancelled を赤にし、pull_request の run の
+  2. ci-gate (scripts/ci-gate.sh) が通すのは needs の success と、merge_group の run の skipped だけで、
+     知らない値も赤にする (枠が取れない回の abandoned を通していた・#4352)。pull_request の run の
      skipped も素通しにせず赤にする (#2690 の穴)。同じ head SHA の検査の結論を待って読む形
      (#2690) には戻さない — 本文を編集するたびに待つ ci-gate が重なって runner の枠を削った
      (#2718)。gh は PATH の先の代役で、呼ばれたら記録して落ちる (API を 1 度も呼ばない)。
@@ -275,6 +276,48 @@ class CiGateScriptTest(unittest.TestCase):
                     code, out, calls = self.run_gate(results, event=event)
                     self.assertEqual(code, want, out)
                     self.assertEqual(calls, [])
+
+    def test_success_でも_skipped_でもない結末は_知らない値も赤にする(self):
+        """枠が取れず ci-check が 1 度も走らない回の needs は abandoned で、failure・cancelled だけを
+        赤にする形はそれを緑で通した (#4352)。通す値の側を並べ、知らない値は閉じる側に倒す。"""
+        for result in ("abandoned", "neutral", "", None):
+            for event in ("pull_request", "merge_group"):
+                with self.subTest(result=result, event=event):
+                    results = {"ci-check": {"result": result}, "ci-static": {"result": "success"}}
+                    code, out, calls = self.run_gate(results, event=event)
+                    self.assertEqual(code, 1, out)
+                    self.assertIn("ci-check: ", out)
+                    self.assertNotIn("ci-static: ", out)
+                    self.assertEqual(calls, [])
+
+    def test_赤の文面は_落ちたのか走らなかったのかを分ける(self):
+        def message(result, event="pull_request"):
+            _, out, _ = self.run_gate({**RAN, "ci-check": {"result": result}}, event=event)
+            return next(line for line in out.splitlines() if line.startswith("ci-check: "))
+
+        self.assertIn("落ちた", message("failure"))
+        self.assertIn("切れた", message("cancelled"))
+        abandoned = message("abandoned")
+        self.assertIn("走らなかった", abandoned)
+        self.assertIn("gh run rerun", abandoned)
+        # queue の run は、打ち直しても PR が queue に戻らない
+        self.assertIn("queue に入れ直す", message("abandoned", "merge_group"))
+        self.assertNotIn("gh run rerun", message("abandoned", "merge_group"))
+        self.assertNotIn("落ちた", abandoned)
+        # 知らない値は、原因を決めつけずに値をそのまま名乗る
+        self.assertIn("`neutral`", message("neutral"))
+
+    def test_needs_の形が読めなければ赤(self):
+        # 段が 1 つも無い・JSON でないものを、「落ちた段が無い」と読まない
+        for results in ("{}", "null", "[]", "壊れた"):
+            for event in ("pull_request", "merge_group"):
+                with self.subTest(results=results, event=event):
+                    code, out, _ = self.run_gate(RAN, event=event, env_extra={"RESULTS": results})
+                    self.assertNotEqual(code, 0, out)
+
+    def test_merge_group_の_skipped_は通す(self):
+        code, out, _ = self.run_gate({**RAN, "ci-static": {"result": "skipped"}}, event="merge_group")
+        self.assertEqual(code, 0, out)
 
     def test_pull_request_の_run_で_skipped_の段は赤(self):
         """#2690 の穴を開け直さない。ci.yml は本文・タイトルの編集で起きず (#2718)、段を走らせる

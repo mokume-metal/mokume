@@ -21,10 +21,11 @@ schedule) に限り、それぞれの理由を持つ。**どれも `if:` と権�
   6. `issues: write` を持つのは GitHub ホストの後続ジョブ (`scheduled-report` と
      `render-environment-report`) だけ
   7. `scheduled-report` は定期の専用機のジョブ (debug・release・例の絵の比較の `scheduled-drift`)
-     が落ちた (`failure`) か切れた (`cancelled`) とき、または `scheduled-drift` が変わった絵を
+     が緑でも skipped でもないとき、または `scheduled-drift` が変わった絵を
      名指ししたときだけ走り、3 つの結論を起票のスクリプトへ渡す。赤の発信の step は赤の回にだけ走る (例の絵の名指しだけで
      走った回に、緑の検査を「落ちている」と起票しない)。timeout で切れた回は `cancelled` に
-     なるので、`failure` だけを見ると黙って抜ける (#2084)。`if:` は状態の関数を持つ —
+     なるので、`failure` だけを見ると黙って抜ける (#2084)。実行機が割り当てられない回の `abandoned`
+     も同じで、拾う値ではなく拾わない値を並べる (#4352)。`if:` は状態の関数を持つ —
      無ければ暗黙の success() で、needs が赤の回に skipped になる
   8. 専用機のジョブはすべて門番 (`render-turn` / `scheduled-release-turn` /
      `scheduled-drift-turn`) の後に積まれ、
@@ -93,6 +94,8 @@ RULESET_DEGRADED = REPO / ".github" / "rulesets-degraded" / "main-protection.jso
 # 引くので、起票しなければ区間が伸びるだけで誰にも届かない)
 DRIFT_JOB = "scheduled-drift"
 SCHEDULED_RUNNER_JOBS = ("scheduled-debug", "scheduled-release", DRIFT_JOB)
+# 赤を拾う条件。拾わない値の側を並べる (拾う値を並べると、並べ漏れた値の回が黙って抜ける・#4352)
+NOT_GREEN = "!contains(fromJSON('[\"success\", \"skipped\"]'), needs.{job}.result)"
 SCHEDULED_ALL_JOBS = SCHEDULED_RUNNER_JOBS
 ALL_RUNNER_JOBS = RUNNER_JOBS + (DRIFT_JOB,)
 
@@ -496,20 +499,18 @@ class RenderWorkflowTest(unittest.TestCase):
             "コマンドを変えるなら count-runner-notice.sh の PREFLIGHT_STEP も合わせる",
         )
 
-    def test_scheduled_report_は専用機のジョブが落ちたか切れたときだけ走る(self):
+    def test_scheduled_report_は専用機のジョブが緑でも_skipped_でもないときだけ走る(self):
         body = self.jobs["scheduled-report"]
         self.assertRegex(body, r"needs: \[scheduled-debug, scheduled-release, scheduled-drift\]")
         cond = condition(body)
         for job in SCHEDULED_RUNNER_JOBS:
-            self.assertIn(f"needs.{job}.result == 'failure'", cond, job)
-            # 30 分の timeout で切れた回は cancelled で終わる。ここを外すと、何も起票されずに
-            # 黙って抜ける (#2084 の 6 回)。人の cancel と見分けないのは ADR-0019 決定 7
-            self.assertIn(f"needs.{job}.result == 'cancelled'", cond, job)
+            # 30 分の timeout で切れた回は cancelled、実行機が割り当てられない回は abandoned で終わる。
+            # 拾う値を並べると、並べ漏れた値の回が起票されずに黙って抜ける (#2084 の 6 回・#4352)。
+            # 人の cancel と見分けないのは ADR-0019 決定 7
+            self.assertIn(NOT_GREEN.format(job=job), cond, job)
         # 例の絵の名指し (#2706): 変わった絵が 1 本でもあれば走る。出力が空 (job が skipped・
         # 落ちた) でも式が崩れないよう、`|| '0'` を持つ
         self.assertIn("fromJSON(needs.scheduled-drift.outputs.drift-count || '0') > 0", cond)
-        # 成功・skipped のときに走らせない。`!=` 側で書くと、skipped で起票する
-        self.assertNotIn("!=", cond)
 
     def test_scheduled_report_は赤の発信と例の絵の発信を別の_step_で出す(self):
         # 同じ step に畳むと、例の絵の名指しだけで走った回に、緑の検査を「落ちている」と
@@ -518,10 +519,9 @@ class RenderWorkflowTest(unittest.TestCase):
         by_name = {re.search(r"name: (.+)", s).group(1): s for s in steps(body) if "name:" in s}
         red = by_name["赤を発信する"]
         self.assertIn("scripts/report-scheduled-render.sh", red)
-        # 赤の発信は debug・release・比べる job の failure / cancelled を拾い、結論を渡す (7 つ目の引数)
+        # 赤の発信は debug・release・比べる job の緑でも skipped でもない回を拾い、結論を渡す (7 つ目の引数)
         for job in SCHEDULED_RUNNER_JOBS:
-            self.assertIn(f"needs.{job}.result == 'failure'", red, job)
-            self.assertIn(f"needs.{job}.result == 'cancelled'", red, job)
+            self.assertIn(NOT_GREEN.format(job=job), red, job)
         self.assertIn("DRIFT_RESULT: ${{ needs.scheduled-drift.result }}", red)
         self.assertIn('"$DRIFT_RESULT"', red)
         # 変わった絵の本数 (drift-count) では動かない。それは下の step の問い

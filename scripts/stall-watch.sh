@@ -30,7 +30,8 @@
 #      原因: merge queue のマージ後のツリーで必須チェック (ci-gate か、専用機の render) が失敗して
 #      queue から外され、auto-merge も一緒に外れた (eject の副作用)
 #      対処: 外した merge_group の run を読む。一過性か main 側で直ったなら予約を掛け直す。
-#      PR 自身の必須チェックが成功していて原因が環境 (専用機の前検査の赤・時間切れ・他 PR の
+#      PR 自身の必須チェックが成功していて原因が環境 (専用機の前検査の赤・ホストの枠が取れず
+#      走らなかった abandoned・時間切れ・他 PR の
 #      merge 後に解いた衝突) だと読めたら、エージェントが人に聞かずに掛け直してよい (AGENTS.md
 #      「マージ」)。監視ジョブ自身は掛けない — auto-merge-dropped と報告し、猶予を超えたら
 #      失敗にするだけ (#2614)。PR 側で直すものなら直して push する
@@ -87,6 +88,10 @@
 #      リモートのブランチを読んでも補えない。だから閾値は日単位 (CLAIM_STALL_MINUTES・既定 3 日) で、PR を出す
 #      前に 1 日を越えた着手は、手元で動いていても報告されうる。判定の式は scripts/ready-queue.sh の
 #      dropped と 1 つで、ここにコピーは無い
+#   9. autoMerge: true + BLOCKED で、最新の ci-check が step を 1 つも走らせずに cancelled で終わっている
+#      原因: GitHub ホストの macOS の枠が取れず、ci-check が始まらなかった (#4352)。変更の誤りではないので
+#      直すコミットは来ず、打ち直すまで ci-gate が失敗のまま queue に入らない
+#      対処: gh run rerun <run> --failed (cancelled の job も走り直す)
 #
 # 読むときの注意:
 #
@@ -114,6 +119,7 @@
 #   bad-title            name   5       タイトルの修正は人手。再実行では直らない
 #   conflict             name   1       衝突の解消は人手
 #   in-queue             quiet  3       止まっていない (queue が進めている)
+#   ci-not-started       name   9       打ち直しには書き込みの権限が要る。監視ジョブには渡していない
 #   auto-merge-dropped   name   2・4    掛け直すのは人かエージェント。監視ジョブの権限では掛けられない
 #   runner-offline       name   6       専用機の前での操作と、保護の定義の適用は人手
 #   stale-claim          name   8       着手ラベルを外す・閉じる・プランを更新するのは人手。番号は Issue のもの
@@ -329,6 +335,17 @@ title_step_conclusion() { # $1=job の id
     --jq "[.steps[]? | select(.name == \"$TITLE_STEP\") | .conclusion] | first // \"\""
 }
 
+# 最新 (run の id の順) の ci-check が cancelled なら「<run の id> <job の id>」。違えば空
+cancelled_ci_check() { # 標準入力=均した checks
+  jq -r '[.[] | select(.name == "ci-check")] | sort_by([.run, .at]) | last // empty
+         | select(.result == "CANCELLED") | "\(.run) \(.job)"'
+}
+
+# job が走らせた step の数。0 なら始まらずに終わっている。読めなければ非 0
+job_step_count() { # $1=job の id
+  gh api "repos/$REPO/actions/jobs/$1" --jq '.steps // [] | length'
+}
+
 # 失敗している check のうち、いちばん新しいものの時刻
 newest_failure_at() { # 標準入力=均した checks
   jq -r --argjson unsettled "$UNSETTLED" --argjson passed "$PASSED" \
@@ -516,6 +533,25 @@ for n in $numbers; do
       "main と衝突していて check が 1 本も付かない — 手元で解いて push する"
     [ "$mins" -lt "$STALL_MINUTES" ] || overdue=1
     continue
+  fi
+
+  # 枠が取れず始まらなかった ci-check は、直すコミットが来ないので打ち直すまで進まない (#4352)。
+  # 走っている途中で切れた回 (timeout・人の cancel) は名乗らない
+  if [ "$auto" = true ]; then
+    read -r ci_run ci_job <<<"$(cancelled_ci_check <<<"$checks")"
+    if [ -n "$ci_run" ]; then
+      if [ "$ci_job" = 0 ] || ! ci_steps=$(job_step_count "$ci_job") || [ -z "$ci_steps" ]; then
+        say_line "$n" unreadable name 0 "cancelled の ci-check の step を読めなかった (判定していない)"
+        continue
+      fi
+      if [ "$ci_steps" = 0 ]; then
+        mins=$(minutes_since "${failed_at:-$updated}")
+        say_line "$n" ci-not-started name "$mins" \
+          "ci-check が始まらずに終わっている (実行機の枠が取れない) — gh run rerun $ci_run --failed で打ち直す"
+        [ "$mins" -lt "$STALL_MINUTES" ] || overdue=1
+        continue
+      fi
+    fi
   fi
 
   # 予約が queue へ移ると autoMergeRequest は null になる。**外れたのではない** (#628)

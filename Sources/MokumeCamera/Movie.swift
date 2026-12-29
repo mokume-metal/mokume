@@ -39,7 +39,8 @@ import MokumeDiagnostics
 /// 本体の外で復号して待たせておき、フレームではその中から位置のコマを選ぶだけにしている — ループの
 /// つなぎ目や ``jump(_:)`` で描画を止めないためである ([#2523])。飛んだ先のコマがまだ復号できていない
 /// フレームは、前のコマが映ったまま ``isNewFrame`` が `false` になり、届いたフレームで位置のコマに
-/// 替わる。フレームの時計 (`mokume render` の書き出し・``SketchSettings/ClockMode/frames`` のウィンドウ) と、
+/// 替わる。飛んだ先のコマが届く前に、次の位置へ飛んだときも、途中の位置のコマが遅れて映ることがある — 上の
+/// `Scrub` のように毎フレーム飛び続けると少し前に要求した位置のコマが映り続け、止まればその位置のコマになる。フレームの時計 (`mokume render` の書き出し・``SketchSettings/ClockMode/frames`` のウィンドウ) と、
 /// 時刻を指定した `observe` の 1 フレームでは遅れず、いつも位置のコマが出る。
 ///
 /// **復号の速さには OS の上限がある** ([#2961])。大きな動画を何本も・速く (``speed(_:)``) 流すと、復号が
@@ -61,7 +62,7 @@ import MokumeDiagnostics
 /// | `available()` / `read()` | 要らない。`draw()` の前に ``image`` が書かれ、新しいコマかは ``isNewFrame`` |
 ///
 /// ``play()``・``loop()``・``jump(_:)`` は次のフレームで効く (そのフレームに、始めた位置・
-/// 飛んだ先のコマが出る)。``pause()`` はすぐ効き、いま映っているコマで止まる。音は鳴らさない (下の「音」)。
+/// 飛んだ先のコマが出る。実時間の時計では、上のとおり遅れることがある)。``pause()`` はすぐ効き、いま映っているコマで止まる。音は鳴らさない (下の「音」)。
 ///
 /// ## 音
 ///
@@ -193,6 +194,8 @@ public final class Movie: Inlet {
     private var continuity = PlaybackContinuity()
     /// 前のフレームを先読みの列から出したか。
     private var prefetching = false
+    /// 前のフレームで、先読みの位置のコマが届いたか (映っているコマと同じコマでも)。
+    private var prefetchArrived = false
     /// 先読みの列から最後に出したコマ。同期の読み (観測の枚) から戻ったフレームで映し直す。
     private var lastPrefetched: VideoFrame?
     /// 1 枚でもコマを出したか。最初の 1 枚は同期に読む (作るときに読んだコマを変換するだけ)。
@@ -254,7 +257,8 @@ public final class Movie: Inlet {
         playhead.pause()
     }
 
-    /// `seconds` 秒の位置へ飛ぶ。次のフレームにその位置のコマが出る。
+    /// `seconds` 秒の位置へ飛ぶ。次のフレームにその位置のコマが出る (実時間の時計では、復号できるまで数フレーム
+    /// 遅れることがある)。
     ///
     /// 流している間なら、そこから流れ続ける。0 より前は頭、``duration`` より後は終わりへ
     /// クランプする (``duration`` を渡せば、長さが単精度で表せない値でも、終わりへ着く)。`.nan`・無限は位置を変えず、1 度だけ警告する。
@@ -315,12 +319,14 @@ public final class Movie: Inlet {
                 hasShown = true
             }
             // 読めなくなって、読み直しを試す位置にまだ届いていない間は、試さずに `nil` が返るだけで
-            // 読めてはいない。戻すのは読み直して読めたフレームだけ (#2908)。先読みの係は、読めない間は
-            // 投げ続ける
-            if input.state == .disconnected, prefetching || !reader.isWaitingToRetry { input.setState(.running) }
+            // 読めてはいない。戻すのは読み直して読めたフレームだけ (#2908)。先読みでも、飛んだ直後の `nil` は
+            // まだ読めたか分からないだけなので、コマが届くまで戻さない
+            if input.state == .disconnected, prefetching ? prefetchArrived : !reader.isWaitingToRetry {
+                input.setState(.running)
+            }
         } catch {
             input.setState(.disconnected)
-            noticeOnce(error, at: position)
+            noticeOnce(error, at: prefetching ? prefetcher?.failedAt ?? position : position)
         }
         if let picture = input.take() {
             picture.write(to: image)
@@ -359,9 +365,12 @@ public final class Movie: Inlet {
             reader.park()
             prefetching = true
         }
-        continuity.note(position: position, jumped: jumped, looping: playhead.isLooping)
-        let picture = try prefetcher.picture(
+        continuity.note(position: position, jumped: jumped, looping: playhead.isLooping, shown: prefetcher.shown)
+        let delivered = try prefetcher.picture(
             at: position, generation: continuity.generation, lap: continuity.lap, looping: playhead.isLooping)
+        prefetchArrived = delivered != nil || returning
+        // 読み直して届いた、映っているのと同じコマは、新しいコマではない
+        let picture = prefetcher.repeated ? nil : delivered
         if let picture { lastPrefetched = picture }
         // 観測の枚 (同期の読み) から戻ったフレームで、先読みの位置のコマを映し直す
         return picture ?? (returning ? lastPrefetched : nil)
