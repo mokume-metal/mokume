@@ -135,20 +135,25 @@ enum RunCommand {
         print("Tool: \(ToolVersion.describe())")
         if let notice = try sharedSurfaceNotice(for: invocation) { print(notice) }
 
-        // **置き場は 1 度だけ決めて持ち回る。** 作り直しと実行ファイルの解決へ別々に
-        // 判断を渡すと、片方が共有・片方がパッケージ直下という組み合わせになる
-        //
-        // **資材の宣言は、宣言を読んだ直後・ビルドの前に見る** (``ResourceDeclaration``)。宣言の
-        // 抜けはビルドを通ってしまうので、ビルドの後では「通ったのに絵が出ない」形になる
-        let context = try context(
-            in: directory, invocation: invocation,
-            afterReading: ResourceDeclaration.checking(in: directory))
-        if let notice = context.place.notice { print(notice) }
+        // **スケッチを起こすまでの `swift` は、終わりの合図で子孫ごと止める** (#4330)。起こした後は、合図をスケッチへ渡す
+        // 受け口 (``installStopForwarding(_:)``) が持つ
+        let (context, prepared) = try EarlyStop.covering { () throws(CommandFailure) in
+            // **置き場は 1 度だけ決めて持ち回る。** 作り直しと実行ファイルの解決へ別々に
+            // 判断を渡すと、片方が共有・片方がパッケージ直下という組み合わせになる
+            //
+            // **資材の宣言は、宣言を読んだ直後・ビルドの前に見る** (``ResourceDeclaration``)。宣言の
+            // 抜けはビルドを通ってしまうので、ビルドの後では「通ったのに絵が出ない」形になる
+            let context = try Self.context(
+                in: directory, invocation: invocation,
+                afterReading: ResourceDeclaration.checking(in: directory))
+            if let notice = context.place.notice { print(notice) }
 
-        // **いまの宣言に無い包みは、子に探させない** (#4038)。**道具と固定の版の食い違いは、建てる前と
-        // 組んだ後に読んで名乗る** (#4074)
-        let prepared = try prepare(
-            in: directory, context: context, dependencies: dependencyNotice(say: { print($0) }))
+            // **いまの宣言に無い包みは、子に探させない** (#4038)。**道具と固定の版の食い違いは、建てる前と
+            // 組んだ後に読んで名乗る** (#4074)
+            let prepared = try prepare(
+                in: directory, context: context, dependencies: dependencyNotice(say: { print($0) }))
+            return (context, prepared)
+        }
         // 走らせるのは人なので、速さを名乗らせる。MCP サーバはここを通らない。
         // **名乗る名前は、いま走らせる構成と同じ値から出す**
         //
@@ -1087,6 +1092,7 @@ enum RunCommand {
             if capturing { process.standardError = pipe }
         }
         let exited = ExitWait(for: process)
+        let running = running ?? EarlyStop.running
         let launched: Bool
         do {
             if let running {
@@ -1324,8 +1330,13 @@ nonisolated final class RunningBuild: @unchecked Sendable {
     private let lock = NSLock()
     private var current: Process?
     private var stopped = false
+    private var hold: (() -> Void)?
 
     init() {}
+
+    /// 止めた子が終わった後、``finished()`` の中で呼ぶ手を据える (`nil` で外す)。止めた側が道具を終わらせるまで、子を
+    /// 待っていた糸を先へ進ませない — 進むと、止めた子の答えを失敗と読んで名乗る。
+    func holdWhenStopped(_ hold: (() -> Void)?) { lock.withLock { self.hold = hold } }
 
     /// 止められていなければ起こし、掴む。
     ///
@@ -1345,7 +1356,11 @@ nonisolated final class RunningBuild: @unchecked Sendable {
 
     /// 起こした子が終わった。
     func finished() {
-        lock.withLock { current = nil }
+        let hold = lock.withLock {
+            current = nil
+            return stopped ? self.hold : nil
+        }
+        hold?()
     }
 
     /// 止めると決めたか。

@@ -245,6 +245,7 @@ nonisolated extension Toolchain {
         process.standardError = errors
         let deadline = DispatchTime.now() + timeout
         let exited = ExitWait(for: process)
+        let running = running ?? EarlyStop.running
         do {
             if let running {
                 guard try running.launch(process) else { return nil }

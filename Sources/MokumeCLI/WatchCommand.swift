@@ -76,7 +76,7 @@ enum WatchCommand {
     /// ここでは受け取れない ([#681](https://github.com/mokume-metal/mokume/issues/681))。そこで
     /// 見張りが消えると子への管が畳まれるので、子はそれを見て自分で終わる (#1427)。
     /// 作り直し中の `swift build` は拾えない (#1147 の残り)。
-    static let stopSignals: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM]
+    nonisolated static let stopSignals: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM]
 
     /// - Parameter watching: 巡回のしかた。**検査から差し替える** — 既定は合図が来るまで
     ///   回り続けるので、始める前に止まることを確かめる検査がここで固まらないようにする。
@@ -120,7 +120,9 @@ enum WatchCommand {
         let resolver = BuildResolver.live(
             in: directory, invocation: invocation, running: running,
             announce: { say($0) }, afterReading: resources.check)
-        let context = try resolver.current().context
+        // **自分の受け口を置く前に起こす `swift` は、合図を受けたら子孫ごと止める** (#4330)。受け口
+        // (``installStopHandlers()``) は、受けた合図を見る巡回が始まる直前にしか置けない
+        let context = try EarlyStop.covering(running) { () throws(CommandFailure) in try resolver.current().context }
 
         // **場所を 1 本のものとして取る。区画に触れる前に** ([#2093](https://github.com/mokume-metal/mokume/issues/2093))。
         // 見張りは場所の区画を自分 1 本のものとして作り直し・畳むので、同じ場所に 2 本目が居ると
@@ -180,7 +182,8 @@ enum WatchCommand {
         say("Tool: \(ToolVersion.describe())")
         // **依存の版と食い違えば、同じ画面で名乗る** (#4074)。固定は上の置き場を決める解決の後に読み、
         // 作り直しのたびにも読む (同じ手を作り直しに渡してあるので、変わったときだけ言う)
-        dependencies.check(in: directory)
+        // (fork から引くスケッチでは、版を読むのに宣言の評価を待つ)
+        EarlyStop.covering { dependencies.check(in: directory) }
         // **常に名乗る。** 以前は基準がスケッチの場所と違うときだけ出していたが、それだと
         // MCP サーバの側にだけ MOKUME_WORK_DIR が効いている向きで比べる材料が出ない (#380)
         say(
