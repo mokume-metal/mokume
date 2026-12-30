@@ -37,7 +37,10 @@ render が見るのは触っていない絵の退行だけで、新しい絵の�
 
 サブコマンド:
   next-version   次のバージョンを出す。出すものが無ければ終了コード 2
-  notes          Release の本文を作って出す
+  unfinished-version
+                 HEAD に付いた版のタグのうち、Release が公開まで届いていないものと、その状態
+                 (missing / draft) を出す。無ければ終了コード 2
+  notes <版>     その版の Release の本文を作って出す。範囲は 1 つ前の版のタグから HEAD まで
   lint           断片がノートを作れる形をしているかを見る。壊れていれば終了コード 1
 """
 
@@ -123,7 +126,21 @@ def latest_tag() -> str | None:
     tags = [t for t in git("tag", "--list", "v*").splitlines() if TAG_PATTERN.match(t)]
     if not tags:
         return None
-    return max(tags, key=lambda t: tuple(int(n) for n in TAG_PATTERN.match(t).groups()))
+    return max(tags, key=version_of)
+
+
+def version_of(tag: str) -> tuple[int, int, int]:
+    return tuple(int(n) for n in TAG_PATTERN.match(tag).groups())
+
+
+def tag_before(version: str) -> str | None:
+    """version より古い版のうち、いちばん新しいもののタグ。
+
+    打ち直しでは version のタグが既にあるので、latest_tag を前の版と読むと範囲が空になる (#4374)。
+    """
+    tags = [t for t in git("tag", "--list", "v*").splitlines() if TAG_PATTERN.match(t)]
+    older = [t for t in tags if version_of(t) < version_of(version)]
+    return max(older, key=version_of, default=None)
 
 
 def bump_for(titles: list[str], current: tuple[int, int, int]) -> tuple[int, int, int]:
@@ -316,6 +333,23 @@ def fetch_pull(number: int) -> dict | None:
     return json.loads(result.stdout)
 
 
+def release_state(version: str) -> str:
+    """その版の Release の状態。missing (無い) / draft (下書き) / published (公開済み)。
+
+    読めなかったときに missing と答えると、公開済みの版を作り直そうとする。無いと言い切れる
+    返事のほかは落とす。下書きは contents: write の token でしか見えない。
+    """
+    result = subprocess.run(
+        ["gh", "release", "view", version, "--json", "isDraft"],
+        cwd=REPO, capture_output=True, text=True,
+    )
+    if result.returncode == 0:
+        return "draft" if json.loads(result.stdout)["isDraft"] else "published"
+    if "release not found" in result.stderr:
+        return "missing"
+    raise RuntimeError(f"{version} の Release の状態を読めなかった: {result.stderr.strip()}")
+
+
 def live_text(body: str) -> str:
     """本文のコードブロックの中の行を空行へ潰す。読み方は markdown-live.sh の 1 つ (#2816)。"""
     result = subprocess.run(
@@ -498,7 +532,7 @@ def command_next_version() -> int:
     current = (
         (0, 0, 0)
         if previous is None
-        else tuple(int(n) for n in TAG_PATTERN.match(previous).groups())
+        else version_of(previous)
     )
     titles = git(
         "log", "--format=%s%n%b", *(f"{previous}..HEAD",) if previous else ("HEAD",)
@@ -508,8 +542,25 @@ def command_next_version() -> int:
     return 0
 
 
-def command_notes() -> int:
-    previous = latest_tag()
+def command_unfinished_version(state=None) -> int:
+    """HEAD に付いた版のうち、公開まで届いていないものを出す (#4374)。
+
+    タグを push した後に落ちた回の打ち直しは、HEAD がそのタグの木である。next-version からは
+    「何も増えていない」に見えるので、ここで拾って続きから進める。**HEAD のタグだけを見る** —
+    別の木で版を仕上げると、検査した木とノートの範囲がその版と食い違う。
+    """
+    state = state or release_state
+    tags = [t for t in git("tag", "--points-at", "HEAD").splitlines() if TAG_PATTERN.match(t)]
+    for tag in sorted(tags, key=version_of, reverse=True):
+        if (found := state(tag)) != "published":
+            print(tag, found)
+            return 0
+    print("HEAD に、公開まで届いていない版のタグは無い", file=sys.stderr)
+    return 2
+
+
+def command_notes(version: str) -> int:
+    previous = tag_before(version)
     fragments = added_fragments(previous)
     if not fragments:
         print("断片が 1 つも無い", file=sys.stderr)
@@ -547,8 +598,13 @@ def main(argv: list[str]) -> int:
     match argv[1]:
         case "next-version":
             return command_next_version()
+        case "unfinished-version":
+            return command_unfinished_version()
         case "notes":
-            return command_notes()
+            if len(argv) != 3 or not TAG_PATTERN.match(argv[2]):
+                print("使い方: release.py notes <版 (v1.2.3)>", file=sys.stderr)
+                return 64
+            return command_notes(argv[2])
         case "lint":
             return command_lint()
         case unknown:

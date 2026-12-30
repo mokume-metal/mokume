@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: MIT
 """scripts/release.py の検査。
 
-守りたいのは 5 つ:
+守りたいこと:
   1. 版の上げ幅が履歴どおりに決まる (1.0 未満では破壊的変更も minor)
   2. 中身の無い版を出さない (断片が 1 つも増えていなければ中断)
   3. 書いた断片がノートから黙って消えない (知らない分類も落とさない)
   4. 組めない形の断片は main に入る前に名指しで落ちる (#91)
   5. 書いた本文がまるごと 1 つの項目の中に描かれる (#446)
   6. 描画に触れた PR の絵が「この版の絵」に並び、それ以外は載らない (#2109)
+  7. タグまで進んで止まった版を、打ち直しが続きから拾う (#4374)
 
 git は一時リポジトリを本物で回す — 「前回のタグ以降に追加されたか」は履歴の話で、
 そこを模造すると検査が確かめたい当のものを確かめなくなる。
@@ -412,6 +413,61 @@ class HistoryTests(unittest.TestCase):
 
         self.assertEqual(release.command_next_version(), 2)
 
+    def unfinished(self, states):
+        """unfinished-version の終了コードと出力。states は版 → Release の状態。"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            status = release.command_unfinished_version(states.__getitem__)
+        return status, out.getvalue().strip()
+
+    def test_a_rerun_picks_up_the_version_its_own_tag_left_behind(self):
+        """#4374: タグを push した後に落ちた回。next-version からは見送りに見える。"""
+        self.add_fragment("a.feature.md")
+        self.commit("feat: 足す")
+        self.git("tag", "v0.1.0")
+        self.assertEqual(release.command_next_version(), 2)
+        self.assertEqual(self.unfinished({"v0.1.0": "missing"}), (0, "v0.1.0 missing"))
+        self.assertEqual(self.unfinished({"v0.1.0": "draft"}), (0, "v0.1.0 draft"))
+        self.assertEqual(self.unfinished({"v0.1.0": "published"}), (2, ""))
+
+    def test_a_version_tagged_on_another_tree_is_not_picked_up(self):
+        self.add_fragment("a.feature.md")
+        self.commit("feat: 足す")
+        self.git("tag", "v0.1.0")
+        (self.root / "README.md").write_text("読み物\n", encoding="utf-8")
+        self.commit("docs: 書く")
+        self.assertEqual(self.unfinished({"v0.1.0": "missing"}), (2, ""))
+
+    def test_the_notes_of_a_tagged_version_start_at_the_version_before_it(self):
+        self.add_fragment("a.feature.md")
+        self.commit("feat: 足す")
+        self.git("tag", "v0.9.0")
+        self.add_fragment("b.fix.md")
+        self.commit("fix: 直す")
+        before = release.tag_before("v0.10.0")
+        self.git("tag", "v0.10.0")
+        # タグを打つ前と後で、同じ範囲になる
+        self.assertEqual((before, release.tag_before("v0.10.0")), ("v0.9.0", "v0.9.0"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(release.command_notes("v0.10.0"), 0)
+        self.assertIn("## 修正", out.getvalue())
+        self.assertNotIn("## 新機能", out.getvalue())
+        self.assertIsNone(release.tag_before("v0.9.0"))
+
+    def test_an_unreadable_release_is_not_taken_for_a_missing_one(self):
+        """読めない回を「無い」と読むと、公開済みの版を作り直そうとする。"""
+        def answer(code, out="", err=""):
+            done = subprocess.CompletedProcess([], code, out, err)
+            with mock.patch.object(release.subprocess, "run", return_value=done):
+                return release.release_state("v0.1.0")
+
+        self.assertEqual(answer(0, '{"isDraft":true}'), "draft")
+        self.assertEqual(answer(0, '{"isDraft":false}'), "published")
+        self.assertEqual(answer(1, err="release not found\n"), "missing")
+        with self.assertRaises(RuntimeError):
+            answer(1, err="HTTP 502\n")
+
     def test_the_readme_of_the_fragment_directory_is_not_an_entry(self):
         (self.root / "changelog.d" / "README.md").write_text("案内\n", encoding="utf-8")
         self.commit("docs: 案内を置く")
@@ -527,7 +583,7 @@ class PicturesTests(unittest.TestCase):
         output = io.StringIO()
         try:
             with contextlib.redirect_stdout(output):
-                self.assertEqual(release.command_notes(), 0)
+                self.assertEqual(release.command_notes("v0.2.0"), 0)
         finally:
             release.fetch_pull = original_fetch
         self.assertIn("## 修正", output.getvalue())

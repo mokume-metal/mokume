@@ -11,6 +11,11 @@ name: Release
 # (geometry-exploration・#3342) がどちらも緑の SHA にだけ打つ** (#2662)。
 # release でだけ出る赤は merge の前には止めない (merge queue から外した) ので、main には
 # 入りうる。版には入れない。理由と代償は release-check の上。
+#
+# **Release は下書きで作り、配布ファイルが揃ってから公開する** (#4375)。先に公開すると、
+# 配布ファイルを作る job が枠を取れなかった回に、導入手順の URL (releases/latest/download) が
+# 404 になる。代償: 枠が取れない日は版が公開されず、前の版が最新のまま残る。タグは先に打つので、
+# その間も SwiftPM からは引ける。
 
 on:
   schedule:
@@ -199,7 +204,7 @@ jobs:
 
   # 緑で終わらなかった release-check か geometry-exploration を起票する (または開いた Issue へ
   # 追記する)。どちらの job が赤でも、同じ固定タイトルの 1 本の Issue に載る (#3342)。
-  # **issues: write を持つのは起票のジョブ (ここと release-assets-report) だけ**で、検査のコードを走らせる
+  # **issues: write を持つのは起票のジョブ (ここと release-publish-report) だけ**で、検査のコードを走らせる
   # job には持たせない (render.yml の scheduled-report と同じ分け方・ADR-0019 決定 7)。落ちた
   # (failure) 回に加え、切れた (cancelled) 回 (#2084 と同じ理由) と、枠が取れず始まらなかった
   # (abandoned) 回も起票する。拾う値でなく拾わない値を並べる: 並べ漏れた値の回が黙って抜ける
@@ -268,7 +273,7 @@ jobs:
       group: ${{ needs.release-check.result == 'success' && needs.geometry-exploration.result == 'success' && 'release-tag' || format('release-tag-unused-{0}', github.run_id) }}
       cancel-in-progress: false
     permissions:
-      contents: write # タグを push し、Release を作る
+      contents: write # タグを push し、Release の下書きを作る
       pull-requests: read # 「この版の絵」に描画の PR の本文とラベルを読む (#2109)
     steps:
       - uses: actions/checkout@v7
@@ -276,38 +281,54 @@ jobs:
           # 版は履歴から決まる。タグと全コミットが要る
           fetch-depth: 0
 
+      # state は new (これから打つ) / missing (タグだけがある) / draft (下書きまである)
       - name: 次の版を決める
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }} # Release が公開済みかを読む
         run: |
           set +e
           version=$(python3 scripts/release.py next-version)
           status=$?
           set -e
+          state=new
+          # 新しく出すものが無くても、この木に打ったタグの Release が公開まで届いていなければ、
+          # 続きから進める (#4374)。タグを push した後に落ちた回の打ち直しがここへ来る
           if [ "$status" -eq 2 ]; then
-            echo "出すものが無いので今回は見送る (中身の無い版は出さない)"
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            set +e
+            unfinished=$(python3 scripts/release.py unfinished-version)
+            status=$?
+            set -e
+            if [ "$status" -eq 2 ]; then
+              echo "出すものが無いので今回は見送る (中身の無い版は出さない)"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            version=${unfinished% *}
+            state=${unfinished#* }
           fi
           if [ "$status" -ne 0 ]; then
             exit "$status"
           fi
-          echo "版: $version"
+          echo "版: $version ($state)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
 
       - name: リリースノートを組む
-        if: steps.version.outputs.skip != 'true'
+        if: contains(fromJSON('["new", "missing"]'), steps.version.outputs.state)
         env:
           # 描画の PR の本文から絵を拾う (scripts/release.py の冒頭)
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          python3 scripts/release.py notes > "$RUNNER_TEMP/notes.md"
+          python3 scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
           cat "$RUNNER_TEMP/notes.md"
 
       # タグは release-check と geometry-exploration が検査した SHA に打つ (#2662・#3342)。同じ run の
       # checkout は同じ SHA を取るはずだが、食い違えば検査していない木に版を打つことになるので、
       # 打たずに止まる。別の job の checkout なので、3 つが揃うことまで見る
       - name: タグを打つ
-        if: steps.version.outputs.skip != 'true'
+        if: steps.version.outputs.state == 'new'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           CHECKED_SHA: ${{ needs.release-check.outputs.sha }}
@@ -321,12 +342,14 @@ jobs:
           git tag "$VERSION" "$CHECKED_SHA"
           git push origin "$VERSION"
 
-      - name: Release を作る
-        if: steps.version.outputs.skip != 'true'
+      # 公開するのは publish (配布ファイルが揃った後)。--verify-tag は、タグが無いときに gh が
+      # 既定ブランチの先頭へ打つのを止める
+      - name: Release の下書きを作る
+        if: contains(fromJSON('["new", "missing"]'), steps.version.outputs.state)
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
-        run: gh release create "$VERSION" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+        run: gh release create "$VERSION" --draft --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
 
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -343,7 +366,7 @@ jobs:
   # 組み立てにはツールチェーンが要るので macOS で走らせる (ADR-0009)。
   #
   # 資産は --clobber で上げる (cli も同じ)。2 つのうち 1 つだけ付いて落ちた回の打ち直しが、同名の
-  # 資産で落ちないようにする。timeout を持つのは、起票 (release-assets-report) が両方の終了を待つため
+  # 資産で落ちないようにする。timeout を持つのは、起票 (release-publish-report) が両方の終了を待つため
   api-surface:
     needs: release
     if: needs.release.outputs.skip != 'true'
@@ -404,30 +427,58 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         run: gh release upload "$VERSION" "$RUNNER_TEMP/mokume-macos-arm64.tar.gz" --clobber
 
-  # 版を出した後に配布ファイルが揃わなかった回を起票する (または開いた Issue へ追記する・#4353)。
-  # 版は公開済みなので、「版を出していない」と名乗る release-check-report とは別の Issue にする。
+  # 配布ファイルが揃った版を公開する (#4375)。needs の暗黙の success() で、2 つの job のどちらかが
+  # 成功で終わらなかった回には公開しない。その run の失敗した job を打ち直せば、ここまで進む。
   #
-  # 版を出さなかった回 (release が緑でない・見送った) には起票しない。結末は拾う値でなく拾わない値を
-  # 並べる: 枠が取れず始まらなかった回は abandoned で、並べ漏れると黙って抜ける (#4352)。
-  # always() を外さない: 暗黙の success() が足され、赤の回に skipped になる
-  release-assets-report:
+  # **最新の印は legacy (木の日付と版の番号の順) で付ける。** gh release edit の既定は、公開した版を
+  # 無条件に最新にする。次の版が先に公開された後で古い下書きを打ち直すと、最新が古い版へ戻る
+  publish:
     needs: [release, cli, api-surface]
+    if: needs.release.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # Release の下書きを公開する
+    steps:
+      - name: Release を公開する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          id=$(gh release view "$VERSION" --json databaseId --jq .databaseId)
+          gh api --method PATCH "repos/$GH_REPO/releases/$id" -F draft=false -f make_latest=legacy --jq .html_url
+
+  # 版の公開が途中で止まった回を起票する (または開いた Issue へ追記する・#4353・#4374)。検査は緑
+  # なので、検査の赤を知らせる release-check-report とは別の Issue にする。
+  #
+  # 拾うのは 2 通り: タグと下書きを作る release 自身が落ちた・始まらなかった回と、下書きを作った後に
+  # 配布ファイルか公開が揃わなかった回。**release の cancelled は拾わない** — 版を出す run が 3 本
+  # 重なって保留が置き換えられた回 (release の注釈の代償) で、異常ではない。
+  # 結末は拾う値でなく拾わない値を並べる: 枠が取れず始まらなかった回は abandoned で、並べ漏れると
+  # 黙って抜ける (#4352)。always() を外さない: 暗黙の success() が足され、赤の回に skipped になる
+  release-publish-report:
+    needs: [release, cli, api-surface, publish]
     if: >-
       always()
-      && needs.release.result == 'success'
+      && (!contains(fromJSON('["success", "skipped", "cancelled"]'), needs.release.result)
+      || (needs.release.result == 'success'
       && needs.release.outputs.skip != 'true'
-      && (!contains(fromJSON('["success", "skipped"]'), needs.cli.result)
-      || !contains(fromJSON('["success", "skipped"]'), needs.api-surface.result))
+      && needs.publish.result != 'success'))
     runs-on: ubuntu-latest
     permissions:
-      contents: read # checkout と、Release に付いているファイルの一覧
-      issues: write # 配布ファイルが欠けたときの起票 (#4353)
+      contents: read # checkout と、公開済みかの確認 (下書きは見えない)
+      issues: write # 公開が止まったときの起票 (#4353)
     steps:
       - uses: actions/checkout@v7
-      - name: 欠けた配布ファイルを発信する
+      - name: 止まった公開を発信する
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.release.outputs.version }}
+          RELEASE_RESULT: ${{ needs.release.result }}
           CLI_RESULT: ${{ needs.cli.result }}
           API_RESULT: ${{ needs.api-surface.result }}
-        run: bash scripts/report-release-assets.sh "$VERSION" "$CLI_RESULT" "$API_RESULT"
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: >-
+          bash scripts/report-release-publish.sh
+          "$VERSION" "$RELEASE_RESULT" "$CLI_RESULT" "$API_RESULT" "$PUBLISH_RESULT"
