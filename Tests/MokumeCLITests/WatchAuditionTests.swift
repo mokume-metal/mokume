@@ -677,6 +677,108 @@ struct WatchAuditionTests {
         #expect(harness.gens.count == 2 && harness.session.child?.isRunning == true)
     }
 
+    /// 本番 s1 が走り、s2 の作り直しの最中に試聴へ入って s3 を保存し、出る (#4388)。
+    private func leaveWhileBuilding(
+        _ harness: Harness, canReturn: Bool, buildFails: Bool, drawn: Bool = false
+    ) async throws -> Process {
+        let production = try #require(await harness.save())
+        if drawn { harness.session.generationShown(pid: production.processIdentifier) }
+        let building = try await harness.holdBuild()
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        harness.placeSave()
+        await harness.beat()
+        harness.canReturn = { _ in canReturn }
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        harness.buildFails = buildFails
+        harness.releaseRebuild()
+        await building.value
+        harness.buildFails = false
+        return production
+    }
+
+    @Test("作り直しの最中に、プレビューを戻せないまま出て、その作り直しが失敗したら、出た時点のソースを本番として 1 回作り直す")
+    func aFailedBuildAfterAStuckLeaveRebuildsTheSource() async throws {
+        let harness = try Harness()
+        let production = try await leaveWhileBuilding(harness, canReturn: false, buildFails: true)
+        let builds = harness.rebuilds
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.rebuilds == builds + 1, "作り直しは 1 回のはず: \(harness.rebuilds - builds)")
+        let next = try #require(harness.gens.last)
+        #expect(next !== production && harness.session.child === next && harness.session.auditionChild == nil)
+    }
+
+    @Test("その作り直しが済んだときにプレビューを戻せるなら、戻すだけで、試聴の中で保存した版は本番にしない")
+    func aPreviewThatCanReturnAfterTheBuildOnlyReturns() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        let building = try await harness.holdBuild()
+        _ = try await harness.ask("audition")
+        harness.placeSave()
+        await harness.beat()
+        harness.canReturn = { _ in false }
+        _ = try await harness.ask("leave")
+        #expect(harness.previewLines.isEmpty || !harness.previewLines.contains { $0.contains("shows the work's version again") })
+        harness.canReturn = { _ in true }
+        harness.buildFails = true
+        harness.releaseRebuild()
+        await building.value
+        harness.buildFails = false
+        let builds = harness.rebuilds
+        #expect(harness.returned.last == production.processIdentifier && harness.returned.count == 2, "\(harness.returned)")
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.rebuilds == builds && harness.session.child === production)
+    }
+
+    @Test("戻せないまま出た後に入り直していたら、その作り直しが失敗しても、試聴の中で本番を作り直さない")
+    func aStuckLeaveThenReentryDoesNotReplaceProduction() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        let building = try await harness.holdBuild()
+        _ = try await harness.ask("audition")
+        harness.placeSave()
+        await harness.beat()
+        harness.canReturn = { _ in false }
+        _ = try await harness.ask("leave")
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        harness.buildFails = true
+        harness.releaseRebuild()
+        await building.value
+        harness.buildFails = false
+        let builds = harness.rebuilds
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.rebuilds == builds && harness.session.child === production && production.isRunning)
+    }
+
+    @Test("戻せないまま出た後、作り直した版が最初の絵の前に落ちて前の本番へ戻った回も、出た時点のソースを 1 回作り直す")
+    func aVersionFailingBeforeItsFirstFrameAfterAStuckLeaveRebuildsTheSource() async throws {
+        let harness = try Harness()
+        let production = try await leaveWhileBuilding(harness, canReturn: false, buildFails: false, drawn: true)
+        let failing = try #require(harness.gens.last)
+        #expect(failing !== production && harness.session.child === failing)
+        // 試聴の中で保存した版は、いったん捨てる
+        await harness.beat()
+        let builds = harness.rebuilds
+        harness.tell(failing, "fail")
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.rebuilds == builds + 1, "作り直しは 1 回のはず: \(harness.rebuilds - builds)")
+        #expect(harness.session.child !== production && harness.session.child !== failing)
+        #expect(harness.session.child?.isRunning == true)
+    }
+
+    @Test("作り直しの最中に出ても、プレビューを戻せたか、その作り直しが通れば、試聴の中で保存した版は捨てる", arguments: [(true, true), (true, false), (false, false)])
+    func aLeaveWhileBuildingStillDropsTheAuditionSave(canReturn: Bool, buildFails: Bool) async throws {
+        let harness = try Harness()
+        _ = try await leaveWhileBuilding(harness, canReturn: canReturn, buildFails: buildFails)
+        let builds = harness.rebuilds
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.rebuilds == builds, "捨てるはずの版を作り直した")
+    }
+
     @Test("試聴を出た後に本番が終わり、その本番の中身へ戻して保存しても、案内どおり起きる")
     func returningToTheEndedVersionsSourceStartsIt() async throws {
         let harness = try Harness()

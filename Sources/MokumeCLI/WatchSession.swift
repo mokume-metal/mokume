@@ -515,6 +515,9 @@ final class WatchSession {
     /// 本番の版の作り直しの最中に出た試聴の番号 (``Left/building``)。その作り直しが済んだときに、試聴の中で読んだ版の扱いを
     /// 決める: 本番が走っていれば捨てて名乗り、走っていなければ (作り直しの失敗・起こせない) 本番の版として作る (#3796)。
     private var auditionLeftWhileBuilding: Int?
+    /// そのときプレビューを戻せなかったか。**その作り直しの版が本番にならないと決まったら、戻せるかを見直す**
+    /// (``settleStuckPreview()``・#4388)。作り直しの版が映れば下りる。
+    private var leftWithStuckPreview = false
 
     /// 役 `role` の版を、いまどう扱うか。試聴の版なら番号、本番の版なら `nil`。読んだ時点の役から、出る要求が本番の版へ
     /// 寄せた番号 (``sourceRebuildThrough``) だけを外す — **完了時に試聴に入っているかでは決めない。**
@@ -1283,6 +1286,7 @@ final class WatchSession {
         }
         departure.failedToStart = true
         departure.keptPrevious = restorePreviousGeneration(afterLosing: gone)
+        if departure.keptPrevious { settleStuckPreview() }
         // **起こし直した子は、記録を書き換えない** (#3428 の決定 3)。作り直していないので、区画の記録は前の作り直しのもの
         if let reason = restartFailed(gone, departure, note: note) {
             departure.restartFailure = reason
@@ -1980,6 +1984,7 @@ final class WatchSession {
         stamp: String?, audition: Int?, initial: Bool = false, requested: Bool = false, saved: Bool = true
     ) async -> BuildReport? {
         isRebuilding = true
+        let buildsBefore = buildCount
         rebuildingAudition = audition
         let version = ReadVersion(stamp: stamp)
         rebuildingVersion = version
@@ -1991,10 +1996,19 @@ final class WatchSession {
             rebuildingRequested = false
             // **本番の版の作り直しの最中に出た試聴の版は、この作り直しが済んでから扱いを決める** (#3796)。本番が走って
             // いなければ (作り直しの失敗・起こせない)、出た時点のソースを本番に作り直す例外 (``Left/starts``) と同じく、
-            // その試聴で読んだ版を本番の版として作る。走っていれば、次の拍がその版を捨てて名乗る
+            // その試聴で読んだ版を本番の版として作る。走っていれば、次の拍がその版を捨てて名乗る — ただし、この作り直しの
+            // 版を起こせず、プレビューも戻せないなら、作る (``settleStuckPreview()``)
             if let left = auditionLeftWhileBuilding {
                 auditionLeftWhileBuilding = nil
-                if production == nil { sourceRebuildThrough = max(sourceRebuildThrough, left) }
+                let hasReplaced =
+                    buildCount > buildsBefore
+                    && child.map { launchBuilds[$0.processIdentifier] == buildCount } == true
+                if production == nil {
+                    leftWithStuckPreview = false
+                    sourceRebuildThrough = max(sourceRebuildThrough, left)
+                } else if !hasReplaced {
+                    settleStuckPreview()
+                }
             }
         }
         // 役は読んだ時点のもの。出る要求が本番の版として引き継いだら本番 (下の分岐はどれも、その時点の扱いで読む)
@@ -2563,13 +2577,8 @@ final class WatchSession {
         // **先にプレビューを戻す。** 試聴の子を止める待ちの間に、止まる子の最後の絵を映し続けない。本番が
         // 消えていれば戻り先が無く、プレビューは試聴の子の最後の絵のまま残る
         let hasProduction = [child, outgoing].contains { $0?.isRunning == true }
-        var returned = false
-        for target in [child, outgoing].compactMap({ $0 }) where target.isRunning {
-            if returnsPreviewToGeneration(target.processIdentifier) {
-                returned = true
-                break
-            }
-        }
+        let returned = returnPreviewToProduction()
+        leftWithStuckPreview = false
         // 送った子が作品のウィンドウの乗り換えを待つ間は、前の本番を覚えさせておく — 乗り換えの前に送った子が終わると、
         // プレビューの戻り先になる (``withdrawSend(afterLosing:)``・#4389)
         let mayWithdraw = child.map(isAwaitingSentWindow(_:)) ?? false
@@ -2597,7 +2606,8 @@ final class WatchSession {
         let source = unadoptedVersion ?? lastVersion
         if isRebuilding, effectiveRole(rebuildingAudition) == nil {
             auditionLeftWhileBuilding = max(auditionLeftWhileBuilding ?? 0, auditionCount)
-            left = .building
+            leftWithStuckPreview = !returned
+            left = .building(previewStuck: !returned)
         } else if !hasProduction {
             unadoptedVersion = nil
             rebuildForProduction(source)
@@ -2616,6 +2626,29 @@ final class WatchSession {
         if let leaving { relinquishesDisplay([leaving.processIdentifier]) }
         answered.lines = [Self.leftNotice(left)]
         return acceptance(request)
+    }
+
+    /// プレビューを、作品のウィンドウが最終的に映す本番へ戻す。戻れなければ、その前の世代へ (``leaveAudition(_:into:)``)。
+    private func returnPreviewToProduction() -> Bool {
+        [child, outgoing].lazy.compactMap { $0 }.filter(\.isRunning)
+            .contains { returnsPreviewToGeneration($0.processIdentifier) }
+    }
+
+    /// 本番の版の作り直しの最中に、プレビューを戻せないまま試聴を出て、その作り直しの版が本番にならなかった (失敗・起こせない・
+    /// 最初の絵の前に落ちた) 回の後始末 (#4388)。
+    ///
+    /// **戻せるかをここで見直す** — 出た時点では戻せなくても、本番が目録を置いた後なら戻せる。まだ戻せなければ、出た時点の
+    /// ソースを本番として 1 回作り直し、両方のウィンドウに出す (``Left/rebuilds`` と同じ扱い)。入り直した試聴の中では本番を
+    /// 動かさず、次に出る要求が決める。
+    private func settleStuckPreview() {
+        guard leftWithStuckPreview else { return }
+        leftWithStuckPreview = false
+        guard !isAuditioning, !returnPreviewToProduction() else { return }
+        // 試聴の中で読んだ版がまだ控えの列に在れば、本番の版として作る。捨てた後なら、その版を約束し直す
+        sourceRebuildThrough = auditionCount
+        guard let dropped = unadoptedVersion else { return }
+        unadoptedVersion = nil
+        rebuildForProduction(dropped)
     }
 
     /// 出た時点のソース `source` を、本番の版として 1 回作り直す (``Left/starts``・``Left/rebuilds``)。
@@ -3087,8 +3120,9 @@ final class WatchSession {
         case kept
         /// 本番の版 (試聴に入る前に読んだ版) の作り直しが進行中で、その版が本番になる。試聴の中で読んだ版の作り直しは、
         /// 進行中でも本番にしない (#3796)。この試聴で読んだ版は、その作り直しが済んだ後に本番が走っていれば捨て、
-        /// 走っていなければ本番の版として作る。
-        case building
+        /// 走っていなければ本番の版として作る。`previewStuck` は、プレビューを戻せなかったか — その作り直しの版が本番に
+        /// ならなければ、出た時点のソースを本番として作る (``settleStuckPreview()``)。
+        case building(previewStuck: Bool)
         /// プレビューを戻せなかった。出た時点のソースを作り直して、両方のウィンドウに出す。試聴の版の作り直しが進行中なら、
         /// それを本番の版として引き継ぐ (#3796)。
         case rebuilds
@@ -3106,7 +3140,11 @@ final class WatchSession {
         switch left {
         case .kept:
             "Left the audition — the preview shows the work's version again"
-        case .building:
+        case .building(previewStuck: true):
+            "Left the audition — the preview could not go back to the work's version, so it keeps the last "
+                + "picture it had until the version being built now replaces the work's version in both windows. "
+                + "If that version cannot start, the source is rebuilt to show it in both windows"
+        case .building(previewStuck: false):
             "Left the audition — the version being built now replaces the work's version in both windows"
         case .rebuilds:
             "Left the audition — the preview could not go back to the work's version, so it keeps "
@@ -3391,6 +3429,7 @@ final class WatchSession {
         hasSeenPromotion = true
         awaitingPromotion = false
         sentHandover = nil
+        leftWithStuckPreview = false
         // **本番の昇格は、本番の版の記録に足す** (#3565)。試聴の間は区画の記録が試聴の版なので、書き換えず
         // (試聴を出るときに戻る) 控えだけを直す。試聴の作り直しの記録が、昇格を待つ測定を落とさない
         // **区画の最後の記録が本番の版のものなら、区画にも書く** (#3796)。試聴の中でも、入る前に読んだ版を起こした回は、
