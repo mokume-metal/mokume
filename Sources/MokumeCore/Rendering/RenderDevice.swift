@@ -219,12 +219,17 @@ import MokumeDiagnostics
     /// 循環する (``FilterWorkspaces``)。
     let filterWorkspaces = FilterWorkspaces()
 
-    /// 組み込みの図形のパイプライン。出力形式ごとに 1 つ、最初に頼まれたときに組む ([#2785])。
+    /// 組み込みの図形のパイプライン。出力形式と標本の数ごとに 1 つ、最初に頼まれたときに組む ([#2785])。
     ///
     /// [#2785]: https://github.com/mokume-metal/mokume/issues/2785
-    private var shapePipelines: [MTLPixelFormat: ShapePipeline] = [:]
+    private var shapePipelines: [ShapePipelineKey: ShapePipeline] = [:]
 
-    /// 組み込みの図形を描くパイプライン。**この GPU の上で出力形式ごとに 1 度だけ組み、面が分け合う**
+    private struct ShapePipelineKey: Hashable {
+        var pixelFormat: MTLPixelFormat
+        var sampleCount: Int
+    }
+
+    /// 組み込みの図形を描くパイプライン。**この GPU の上で出力形式と標本の数ごとに 1 度だけ組み、面が分け合う**
     /// ([#2785])。
     ///
     /// 面を作るたびに組み直していたものは、組み込みのライブラリ 2 本とパイプラインで、面の寸法にも
@@ -239,10 +244,13 @@ import MokumeDiagnostics
     ///
     /// [#2785]: https://github.com/mokume-metal/mokume/issues/2785
     /// [#3114]: https://github.com/mokume-metal/mokume/issues/3114
-    func shapePipeline(pixelFormat: MTLPixelFormat) throws(RenderFailure) -> ShapePipeline {
-        if let made = shapePipelines[pixelFormat] { return made }
-        let pipeline = try ShapePipeline(gpu: self, pixelFormat: pixelFormat)
-        shapePipelines[pixelFormat] = pipeline
+    func shapePipeline(
+        pixelFormat: MTLPixelFormat, sampleCount: Int = ShapePipeline.multisampleCount
+    ) throws(RenderFailure) -> ShapePipeline {
+        let key = ShapePipelineKey(pixelFormat: pixelFormat, sampleCount: sampleCount)
+        if let made = shapePipelines[key] { return made }
+        let pipeline = try ShapePipeline(gpu: self, pixelFormat: pixelFormat, sampleCount: sampleCount)
+        shapePipelines[key] = pipeline
         return pipeline
     }
 

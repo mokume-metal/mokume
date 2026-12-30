@@ -206,7 +206,7 @@ struct MemorylessSurfaceRetirementTests {
                 let target = try RenderTarget(gpu: gpu, width: 16, height: 16)
                 try target.prepareMultisample(holding: false)
                 let surfaces = try #require(target.multisample)
-                (color, stencil, depth) = (surfaces.color.object, surfaces.stencil.object, surfaces.depth.object)
+                (color, stencil, depth) = (surfaces.color!.object, surfaces.stencil.object, surfaces.depth.object)
                 self.target = target
             }
         }

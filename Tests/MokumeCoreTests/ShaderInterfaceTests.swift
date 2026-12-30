@@ -142,6 +142,7 @@ struct ShaderInterfaceTests {
                 "kFormHasThinFill": ShapePipeline.formHasThinFillConstantIndex,
                 "kFormHasObliqueEdge": ShapePipeline.formHasObliqueEdgeConstantIndex,
                 "kShapeLitValue": ShapePipeline.shapeLitConstantIndex,
+                "kShapeMultisampledValue": ShapePipeline.shapeMultisampledConstantIndex,
             ])
     }
 

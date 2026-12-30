@@ -19,6 +19,8 @@ extension Canvas {
     /// 線の太さ・効果の半径・切り抜き・シェーダ・字のアトラスのキーは、本体のキャンバスと同じ読みで倍率を掛ける。作る側が
     /// グラフィックスなら、その倍率を引き継ぐ。倍率 1 (ウィンドウ・`--scale` の無い書き出し) では、これまでと同じ大きさ・同じ経路。
     ///
+    /// 縁を滑らかにするか (``SketchSettings/smooth``) も、作る側から引き継ぐ。
+    ///
     /// [#3453]: https://github.com/mokume-metal/mokume/issues/3453
     public func createGraphics(_ width: Int, _ height: Int) throws(RenderFailure) -> Canvas {
         let scale = outputScale
@@ -44,7 +46,7 @@ extension Canvas {
         // 扱い (`depthIsHeld = false`) なので、最初の描き切りが必ず消す
         let graphics = try Canvas(
             output: target, gpu: gpu, pixelDensity: 1, upscale: .spatial, outputScale: scale,
-            defersStorage: true)
+            smooth: isSmooth, defersStorage: true)
         // 時刻と刻み・揺らぎの種と細かさの置き場を、作った面と同じものに繋ぐ (``bind(_:)``)
         bind(graphics)
         // 字形を置くかも引き継ぐ (``placesGlyphs``・#1559)。描き場所に書いた字も同じ絵に載る

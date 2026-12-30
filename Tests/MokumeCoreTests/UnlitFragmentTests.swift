@@ -43,14 +43,17 @@ struct UnlitFragmentTests {
     /// 旗だけを渡す — 読まない値を渡す先は無い。
     @Test func theAssemblyPassesTheLightingDecisionThrough() {
         typealias Constants = ShapePipeline.FragmentConstants
-        func constants(_ vertex: String, _ flags: UInt32? = nil) -> Constants {
-            ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: flags)
+        func constants(_ vertex: String, _ flags: UInt32? = nil, samples: Int = 4) -> Constants {
+            ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: flags, sampleCount: samples)
         }
-        #expect(constants(ShapePipeline.flatVertexFunctionName) == Constants(lit: false))
-        #expect(constants(ShapePipeline.solidStrokeVertexFunctionName) == Constants(lit: false))
-        #expect(constants(ShapePipeline.solidVertexFunctionName) == Constants(lit: true))
-        #expect(constants("someFutureVertexMain") == Constants(lit: true))
-        // 基本図形の断片は kShapeLitValue を読まない
+        #expect(constants(ShapePipeline.flatVertexFunctionName) == Constants(lit: false, multisampled: true))
+        #expect(constants(ShapePipeline.solidStrokeVertexFunctionName) == Constants(lit: false, multisampled: true))
+        #expect(constants(ShapePipeline.solidVertexFunctionName) == Constants(lit: true, multisampled: true))
+        #expect(constants("someFutureVertexMain") == Constants(lit: true, multisampled: true))
+        // 1 標本の面では、縁の画素の値を範囲に収める処理を外す (#4394)
+        #expect(
+            constants(ShapePipeline.solidVertexFunctionName, samples: 1) == Constants(lit: true, multisampled: false))
+        // 基本図形の断片は kShapeLitValue も kShapeMultisampledValue も読まない
         let flags = FormInstance.fillsFlag | FormInstance.strokesFlag
         #expect(
             constants(ShapePipeline.flatVertexFunctionName, flags)

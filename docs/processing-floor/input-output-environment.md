@@ -9,9 +9,9 @@ Processing 本体のリファレンスのうち、マウス・キー・時刻・
 
 | 区分 | 件数 |
 | --- | --- |
-| 同等 | 41 |
+| 同等 | 43 |
 | 入れる | 0 |
-| 作例待ち | 15 |
+| 作例待ち | 13 |
 | 持たない | 25 |
 | 計 | 81 |
 
@@ -54,7 +54,7 @@ Processing 本体のリファレンスのうち、マウス・キー・時刻・
 | `delay()` | `Thread.sleep(forTimeInterval:)` | 持たない | フレームの処理を止めて待つだけの API。絵を止めたいなら `noLoop()`・`pauseTime()` を使う | — |
 | `cursor()` | `cursor()` | 同等 | 非表示にしたカーソルを、スケッチのキャンバスの上でも再び表示する。無い形: カーソルの形を選ぶ `cursor(HAND)` と画像を渡す `cursor(img, x, y)` (作例が来るまで作らないと決めた) | [#2439] |
 | `noCursor()` | `noCursor()` | 同等 | ウィンドウが最前面にあり、ポインタがスケッチのキャンバスの上にあるあいだ非表示にする。`cursor()` を呼ぶまで続く | [#2439] |
-| `smooth()`・`noSmooth()` (2 件) | — | 作例待ち | エッジのアンチエイリアスは描画経路ごとに違う (基本図形は解析的なカバレッジ、三角形の経路は 4x MSAA — [ADR-0039](../decisions/0039-pixel-grid-and-edge-antialiasing.md) 決定 3)。オフにする対象が全経路か基本図形のカバレッジだけかで選択が分かれ、段階を渡す `smooth(4)` の意味も決まっていない | — |
+| `smooth()`・`noSmooth()` (2 件) | `SketchSettings.smooth` | 同等 | 起動時に読む真偽値で、既定は `true`。`noSmooth()` は `SketchSettings(smooth: false)` にする。効くのは三角形で描く図形 (`triangle`・`beginShape`・絵を貼った `rect`・SVG の `path`)・立体・`clip { }` の縁で、`circle`・`rect`・線の縁は計算で求めるので `false` でも滑らかなまま ([ADR-0039](../decisions/0039-pixel-grid-and-edge-antialiasing.md) 決定 3)。無い形: 描く途中での切り替え・段階を渡す `smooth(4)`・画像の拡大を最近傍にする効果 | [#4394] |
 | `focused` | `focused` | 同等 | ウィンドウが前面にある (キーウィンドウである) かの真偽値。前面から外れると、ウィンドウで押していたキーとボタンを離した扱いにし、その呼び出しの中からも `false` で読める ([#2443])。外部から注入した押下 (入力用のファイル・MCP 経由) は離さず、注入した側が解放して離れる (`false` の間も押されたままでありうる)。場面ごとの値: 直接実行した場合はそのウィンドウ、`mokume watch` では監視するツール側のウィンドウ (キーウィンドウの出入りを入力イベント `focusChanged` でスケッチのプロセスへ伝える)、`SketchView` はビューを載せたウィンドウ (載っていない間は `true`)、ウィンドウの無い実行と実行中でないときは `true`。Processing と違い、初めて前面に出るまで `false` にはしない (`if !focused { noLoop() }` が書き出しを止めない) | [#3709] |
 | `windowTitle()` | `windowTitle(_:)` | 同等 | 実行中にウィンドウのタイトルを変える (起動時のタイトルは `SketchSettings.title`)。`noCursor()` と同じく、`mokume watch` では要求を描画結果と一緒に、監視するツール側のスケッチのウィンドウへ渡す (プレビューは変えない)。`SketchView` では何もせず 1 度だけ警告する (タイトルはホストアプリのもの)。ウィンドウの無い実行では何も起きない | [#3709] |
 | `windowMove()`・`windowMoved()` (2 件) | — | 作例待ち | 座標の原点と単位の選択が分かれる (Processing はメインディスプレイの左上からの画素。mokume のウィンドウはポイントで、ディスプレイは番号で選び、閉じたときの位置を記憶して復元する)。ウィンドウを監視するツールやホストアプリが持つ場面もある。ディスプレイを選ぶだけなら `fullScreen(_:)` で済む | — |
@@ -160,3 +160,4 @@ Processing 本体のリファレンスのうち、マウス・キー・時刻・
 [#3708]: https://github.com/mokume-metal/mokume/issues/3708
 [#3709]: https://github.com/mokume-metal/mokume/issues/3709
 [#3723]: https://github.com/mokume-metal/mokume/issues/3723
+[#4394]: https://github.com/mokume-metal/mokume/issues/4394

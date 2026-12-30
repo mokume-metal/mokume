@@ -831,7 +831,7 @@ package final class SketchRuntime {
             gpu: gpu, width: stage.width, height: stage.height, scale: outputScale)
         self.canvas = try Canvas(
             output: target, gpu: gpu, pixelDensity: settings.pixelDensity,
-            upscale: settings.upscale, outputScale: outputScale)
+            upscale: settings.upscale, outputScale: outputScale, smooth: settings.smooth)
         self.timing = FrameTiming(
             clock: clock, frameRate: settings.frameRate, now: now, handover: handover)
         self.isOnScreen = onScreen || clock == .wallClock
@@ -893,7 +893,7 @@ package final class SketchRuntime {
         let target = try RenderTarget(gpu: gpu, width: stage.width, height: stage.height)
         self.canvas = try Canvas(
             output: target, gpu: gpu, pixelDensity: settings.pixelDensity,
-            upscale: settings.upscale)
+            upscale: settings.upscale, outputScale: 1, smooth: settings.smooth)
         self.timing = FrameTiming(clock: clock, frameRate: settings.frameRate, now: now)
         self.isOnScreen = clock == .wallClock
         self.budget = FrameBudget(frameRate: settings.frameRate)

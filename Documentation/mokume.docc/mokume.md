@@ -591,6 +591,10 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 
 - ``SketchSettings/sharesFrames``
 
+### 縁の滑らかさと速さ
+
+- ``SketchSettings/smooth``
+
 ### 背景と色
 
 - ``SketchPart/background(_:)-(Color)``

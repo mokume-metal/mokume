@@ -410,11 +410,11 @@ struct UnlitSolidTests {
         typealias Constants = ShapePipeline.FragmentConstants
         for vertex in [ShapePipeline.solidVertexFunctionName, ShapePipeline.unitShapeVertexFunctionName] {
             #expect(
-                ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: nil)
-                    == Constants(lit: true))
+                ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: nil, sampleCount: 4)
+                    == Constants(lit: true, multisampled: true))
             #expect(
-                ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: nil, unlit: true)
-                    == Constants(lit: false))
+                ShapePipeline.fragmentConstants(vertexFunctionName: vertex, formFlags: nil, unlit: true, sampleCount: 4)
+                    == Constants(lit: false, multisampled: true))
         }
     }
 
