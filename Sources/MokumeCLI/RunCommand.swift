@@ -36,14 +36,16 @@ enum RunCommand {
     /// 道具にしか届かない。受けずにいると道具だけがその場で終わり、スケッチが残る
     /// ([#1618](https://github.com/mokume-metal/mokume/issues/1618))。
     ///
-    /// **無視で継いだ SIGINT には置かない。** 背面 (`&`) で起こされた起動の約束で、子も同じ
-    /// 無視を継ぐので、両方が同じく受け流す (子の側の規則は `StopSignals` と同じ)。
+    /// **時間切れの合図 (`SIGALRM`) も受ける** (#4397)。受ける合図は `watch` と同じ一覧 (``WatchCommand/stopSignals``)。
     ///
-    /// - Parameter current: いまの SIGINT の受け口。**検査から渡す** — 既定はこのプロセスのもの。
-    nonisolated static func stopSignals(sigint current: sigaction = currentAction(SIGINT))
-        -> [Int32]
-    {
-        StopSignals.isIgnored(current) ? [SIGTERM, SIGHUP] : [SIGTERM, SIGHUP, SIGINT]
+    /// **無視で継いだ合図には置かない** (#4398)。背面 (`&`) の起動の `SIGINT` と、`nohup` の `SIGHUP` を受け流す
+    /// 約束で、どの合図にも同じ規則を当てる (スケッチの側の規則は `StopSignals` と同じ)。`watch` と、スケッチを起こす前
+    /// (``EarlyStop``) もこれを使う。**子は無視を継がない** (`Process` が既定へ戻す) が、自分のプロセスグループに
+    /// 居るので、端末やシェルが道具の仕事へ配る合図は届かない。
+    ///
+    /// - Parameter current: 合図のいまの受け口を引く手。**検査から渡す** — 既定はこのプロセスのもの。
+    nonisolated static func stopSignals(current: (Int32) -> sigaction = currentAction) -> [Int32] {
+        WatchCommand.stopSignals.filter { !StopSignals.isIgnored(current($0)) }
     }
 
     /// その合図のいまの受け口。
@@ -777,13 +779,15 @@ enum RunCommand {
     /// - Parameter environment: 子へ渡す環境 (``childEnvironment(_:stamp:reportingRate:confirmingCloseFor:rendering:viewportOwner:assetOrigin:)``)。
     ///   **何を載せるかは口が決める** — `run` は速さの名乗りと × の確認を、`render` は書き出しの
     ///   頼みを載せる。待ち方と合図の運び方は口によらず同じなので、ここは 1 本にする。
-    /// - Parameter signals: 道具が受けて子へ渡す合図。既定は ``stopSignals(sigint:)`` で、
-    ///   **呼ぶたびにいまの SIGINT の受け口を見て決める。**
+    /// - Parameter signals: 道具が受けて子へ渡す合図。既定は ``stopSignals(current:)`` で、
+    ///   **呼ぶたびにいまの受け口を見て決める。**
     /// - Parameter console: 状態欄を描く端末の持ち主 (#3423)。在れば子の出力を擬似端末で受け、子に答えを頼む。
     ///   擬似端末を開けなければ、今までどおり端末を継がせる。
+    /// - Parameter alarmTimeout: `SIGALRM` を渡したスケッチが後始末を終えるのを待つ上限 (``wait(_:for:alarmTimeout:)``)。
     static func launch(
         _ executable: URL, in directory: URL, environment: [String: String],
-        forwarding signals: [Int32] = stopSignals(), console: LiveConsole? = nil
+        forwarding signals: [Int32] = stopSignals(), console: LiveConsole? = nil,
+        alarmTimeout: TimeInterval = WatchSession.defaultFinishTimeout
     ) throws(CommandFailure) {
         let process = Process()
         process.executableURL = executable
@@ -794,8 +798,7 @@ enum RunCommand {
         environment[StartupReads.terminalStatus.key] = terminal != nil ? "1" : nil
         process.environment = environment
 
-        // **起こす前に受け口を置く。** ハンドラ関数の設定は exec で既定へ戻るので子には
-        // 引き継がれない (無視 `SIG_IGN` にすると引き継がれ、スケッチが合図を無視する)。
+        // **起こす前に受け口を置く。** `Process` が子の受け口を既定へ戻すので、子には引き継がれない。
         // 戻すのは検査のため — 本番の道具はこの後すぐ終わる
         let previous = installStopForwarding(signals)
         defer { restoreStopHandlers(previous) }
@@ -821,7 +824,7 @@ enum RunCommand {
             console?.update { $0.launched(pid: process.processIdentifier) }
         }
         if runStopSignal != 0 { process.terminate() }
-        exited.wait()
+        wait(exited, for: process, alarmTimeout: alarmTimeout)
         runChildPID = 0
         // 子が最後に書いた行を、状態欄を畳む前に流し切る
         terminal?.waitUntilDrained(timeout: 1)
@@ -835,6 +838,23 @@ enum RunCommand {
         // **合図の番号を終了コードとして名乗らない** (#2315)。`terminationStatus` は合図で落ちた子に
         // 合図の番号を返すので、`fatalError` の SIGTRAP が「code 5」になり、`exit(5)` と見分けがつかない
         case .signalled(let signal): throw .sketchSignalled(signal: signal)
+        }
+    }
+
+    /// スケッチが終わるまで塞ぐ。
+    ///
+    /// **時間切れの合図 (`SIGALRM`) で頼んだスケッチが応えなければ、`alarmTimeout` を過ぎたところで落とす** (#4397)。
+    /// `alarm` で時間を切る起動は、固まったスケッチからも戻るために置かれ、撃たれるのは 1 度きりで、重ねて頼む人が居ない。
+    /// ほかの合図は、応えなければ待ち続ける (``installStopForwarding(_:)``)。
+    private static func wait(_ exited: ExitWait, for process: Process, alarmTimeout: TimeInterval) {
+        // 受け口から待ちは解けないので、印を見に戻る
+        while !exited.wait(until: .now() + 0.25) {
+            guard runStopSignal == SIGALRM else { continue }
+            guard !exited.wait(until: .now() + alarmTimeout) else { return }
+            FileHandle.standardError.write(Data((WatchCommand.killedLine + "\n").utf8))
+            kill(process.processIdentifier, SIGKILL)
+            _ = exited.wait(until: .now() + WatchSession.killGrace)
+            return
         }
     }
 
@@ -880,7 +900,8 @@ enum RunCommand {
     /// 子が消えれば待ちが戻り、後は ``launch(_:in:environment:forwarding:)`` が終わらせる。
     ///
     /// **子が SIGTERM に応えなければ、道具も待ち続ける。** 孤児は残らず道具ごと見えて
-    /// いるので、見張りのような期限つきの強制終了は踏まれてから足す (ADR-0008)。
+    /// いるので、見張りのような期限つきの強制終了は踏まれてから足す (ADR-0008)。`SIGALRM` だけは期限を持つ
+    /// (``wait(_:for:alarmTimeout:)``)。
     ///
     /// - Parameter signals: 受け口を置く合図。
     /// - Returns: 置き換えた合図と、置き換える前の受け口。``restoreStopHandlers(_:)`` へ渡す。

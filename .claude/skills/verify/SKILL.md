@@ -85,7 +85,7 @@ mkdir -p <スケッチ>/.mokume/observe <スケッチ>/.mokume/input
 ```bash
 ps -eo pid,ppid,command | grep -F '<名前> '   # watch の PID を見つける (末尾の名前で探す)
 pgrep -P <watch の PID>                       # その子がスケッチ本体
-kill -INT <スケッチの PID> <watch の PID>
+kill -TERM <スケッチの PID> <watch の PID>     # 背景 (&) で起こした watch は SIGINT を受け流す
 ```
 
 背景で起こした `watch` は、起こした側の道具で止めてもよい (Claude Code なら TaskStop)。消えたことを `ps` で見てから終える。止められなかったものは `bash scripts/orphan-processes.sh` で一覧し、止めるかは人に任せる。

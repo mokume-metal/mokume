@@ -1294,7 +1294,7 @@ final class WatchSession {
     }
 
     /// 見張りを終わらせる合図。**この合図で落ちた子は、起動に失敗したのではない。**
-    private static let endingSignals: Set<Int32> = [SIGINT, SIGTERM, SIGHUP]
+    private static let endingSignals = Set(WatchCommand.stopSignals)
 
     /// 道具のウィンドウが、世代の 1 枚目の絵を出した ([#3172](https://github.com/mokume-metal/mokume/issues/3172))。
     ///

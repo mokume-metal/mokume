@@ -129,7 +129,7 @@ enum RenderCommand {
     /// 走らせて、書き終えるまで待つ。
     ///
     /// **待ち方と合図の運び方は `run` と同じ 1 本を通る** (``RunCommand/launch(_:in:environment:forwarding:)``)。
-    /// 受ける合図も同じで、端末の Control + C を含む (``RunCommand/stopSignals(sigint:)``)。
+    /// 受ける合図も同じで、端末の Control + C を含む (``RunCommand/stopSignals(current:)``)。
     /// 受けた終わりの合図は子へ SIGTERM として渡り、子は終わりの経路で撮る係を閉じる —
     /// それまでの枚が入った開けるファイルが残り、道具は子が閉じ終えるのを待ってから終わる。
     ///

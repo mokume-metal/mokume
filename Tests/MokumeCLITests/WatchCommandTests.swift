@@ -548,6 +548,7 @@ struct WatchCommandTests {
     func raisesTheStopFlagOnSignal() {
         let kept = SignalState.current()
         defer { kept.restore() }
+        signal(SIGTERM, SIG_DFL)
         WatchCommand.installStopHandlers()
 
         #expect(watchStopRequested == 0)
@@ -568,11 +569,12 @@ struct WatchCommandTests {
         defer { outer.restore() }
         signal(SIGHUP, SIG_IGN)
         signal(SIGPIPE, SIG_DFL)
+        signal(SIGTERM, SIG_DFL)
         WatchCommand.teardownDone = false
 
         let kept = SignalState.current()
         WatchCommand.installStopHandlers()
-        raise(SIGHUP)
+        raise(SIGTERM)
         WatchCommand.teardownDone = true
         runStopSignal = SIGTERM
         kept.restore()
@@ -600,10 +602,25 @@ struct WatchCommandTests {
     func raisesTheStopFlagOnAlarm() {
         let kept = SignalState.current()
         defer { kept.restore() }
+        signal(SIGALRM, SIG_DFL)
         WatchCommand.installStopHandlers()
 
         raise(SIGALRM)
         #expect(watchStopRequested != 0)
+    }
+
+    /// `nohup` で起こした見張りは、端末を閉じても続く (#4398)。
+    @Test("無視で継いだ合図には、見張りも受け口を置かない", arguments: WatchCommand.stopSignals)
+    func keepsAnInheritedIgnore(number: Int32) {
+        let kept = SignalState.current()
+        defer { kept.restore() }
+        for each in WatchCommand.stopSignals { signal(each, each == number ? SIG_IGN : SIG_DFL) }
+        WatchCommand.installStopHandlers()
+
+        for each in WatchCommand.stopSignals {
+            #expect(StopSignals.isIgnored(StopSignals.current(each)) == (each == number))
+            #expect(!StopSignals.isDefault(StopSignals.current(each)))
+        }
     }
 
     @Test("印が立つと、巡回を抜ける")
