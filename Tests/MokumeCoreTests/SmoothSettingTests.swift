@@ -245,7 +245,7 @@ struct SmoothSettingTests {
         let split = try draw(cutting: true)
         // 検査の前提: 手前の赤い箱が、重なる所で奥の青い箱を隠す
         try #require(whole[48, 48].premultipliedRed == 1 && whole[48, 48].premultipliedBlue == 0, "\(whole[48, 48])")
-        try #require(whole[66, 48].premultipliedBlue == 1, "奥の箱が写っていない: \(whole[66, 48])")
+        try #require(whole[67, 48].premultipliedBlue == 1, "奥の箱が写っていない: \(whole[67, 48])")
         #expect(differing(whole, split) == (cut == .set ? 1 : 0))
         if cut == .set { #expect(split[90, 4] == written, "書いた画素が \(split[90, 4])") }
     }

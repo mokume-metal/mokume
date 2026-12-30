@@ -991,6 +991,8 @@ final class ShapePipeline {
     /// 光と周囲を受けうるかを渡す function constant の番号 (シェーダ側の `kShapeLitValue`)。
     /// 利用者の断片が宣言する番号と重ならないよう、大きく取ってある。
     static let shapeLitConstantIndex = 65000
+    /// 画素あたり複数の標本で描くかを渡す function constant の番号 (シェーダ側の `kShapeMultisampledValue`)。
+    static let shapeMultisampledConstantIndex = 65002
 
     /// その頂点関数で組む断片に、光と周囲の分岐を残すか ([#1778])。
     ///
@@ -1020,6 +1022,9 @@ final class ShapePipeline {
         var formFlags: UInt32?
         /// 三角形の経路の断片へ渡す光の有無 (`kShapeLitValue`)。
         var lit: Bool?
+        /// 三角形の経路の断片へ渡す、画素あたり複数の標本で描くか (`kShapeMultisampledValue`)。1 標本なら、縁の画素の
+        /// 値を三角形の範囲に収める処理を断片から外す。
+        var multisampled: Bool?
     }
 
     /// その列の断片へ渡す特化の値。**光の有無を決めるのはここだけ**で、``makeState`` は
@@ -1028,19 +1033,20 @@ final class ShapePipeline {
     /// 光の分岐を外し損ねても色は変わらず遅くなるだけなので、絵の検査では捕まらない。
     /// 決める箇所を 1 つにして、`UnlitFragmentTests` がここを見る。
     ///
-    /// - 基本図形の断片 (`formFlags` あり) は旗だけを受け取り、`kShapeLitValue` を読まない
-    /// - 三角形の経路の断片は光の有無だけを受け取り、`kFormHas*` を読まない
+    /// - 基本図形の断片 (`formFlags` あり) は旗だけを受け取り、`kShapeLitValue` も `kShapeMultisampledValue` も読まない
+    /// - 三角形の経路の断片は光の有無と、標本が複数かだけを受け取り、`kFormHas*` を読まない
     ///   (値は ``shapeLit(forVertexFunction:)``。**`unlit` は、光も周囲も置かない列だと呼ぶ側が
     ///   言い切れるとき**で、頂点関数が分岐を残す立体の塗りも分岐を外して組む・[#1795])
     ///
     /// [#2293]: https://github.com/mokume-metal/mokume/issues/2293
     /// [#1795]: https://github.com/mokume-metal/mokume/issues/1795
     static func fragmentConstants(
-        vertexFunctionName: String, formFlags: UInt32?, unlit: Bool = false
+        vertexFunctionName: String, formFlags: UInt32?, unlit: Bool = false, sampleCount: Int
     ) -> FragmentConstants {
         FragmentConstants(
             formFlags: formFlags,
-            lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil)
+            lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil,
+            multisampled: formFlags == nil ? sampleCount > 1 : nil)
     }
 
     /// 断片を旗の組と光の有無で特化する記述。
@@ -1100,6 +1106,9 @@ final class ShapePipeline {
         }
         if let lit = constants.lit {
             values.append(.init(index: shapeLitConstantIndex, value: lit))
+        }
+        if let multisampled = constants.multisampled {
+            values.append(.init(index: shapeMultisampledConstantIndex, value: multisampled))
         }
         return values
     }
@@ -1259,7 +1268,8 @@ final class ShapePipeline {
             fragmentFunctionName: fragmentFunctionName,
             specialization: specializationValues(
                 fragmentConstants(
-                    vertexFunctionName: vertexFunctionName, formFlags: formFlags, unlit: unlit)),
+                    vertexFunctionName: vertexFunctionName, formFlags: formFlags, unlit: unlit,
+                    sampleCount: sampleCount)),
             sourceOver: sourceOver, pixelFormat: pixelFormat, sampleCount: sampleCount)
     }
 

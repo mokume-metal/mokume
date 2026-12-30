@@ -54,6 +54,15 @@ struct ShapeFragmentIn {
     float particleAge [[flat]];
 };
 
+/// 画素あたり複数の標本で描くか。`false` は 1 標本で描く面 (`SketchSettings.smooth` が `false`) の組だけが渡す。
+///
+/// 縁の画素で値が三角形の範囲を出るのは、標本が複数あって、画素の中心が三角形の外にあるときだけである。1 標本では
+/// 中心を覆った画素しか走らないので、重心での読み直しも範囲への切り詰めも要らず、断片から外す。渡し忘れたときは
+/// `true` で、絵は変わらず速さだけを失う (`kShapeLit` と同じ)。
+constant bool kShapeMultisampledValue [[function_constant(65002)]];
+constant bool kShapeMultisampled =
+    is_function_constant_defined(kShapeMultisampledValue) ? kShapeMultisampledValue : true;
+
 /// 頂点関数が `uv` を決めた後に呼び、`uv` から作る値を埋める。三角形の囲みを持つ側は、この後で `readBounds` を書く。
 static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
     out.texelUV = out.uv;
@@ -72,6 +81,7 @@ static inline float4 mokume_boundsOf(float2 a, float2 b, float2 c) {
 /// 絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。範囲は三角形の `uv` の囲みで、添字で頂点を共用する立体は
 /// 頂点関数が囲みを知れないので、3 頂点とも 0…1 の内なら 0…1、それ以外は範囲を持たない (いつも重心)。
 static inline float2 mokume_readPosition(ShapeFragmentIn in) {
+    if (!kShapeMultisampled) { return in.uv; }
     const bool wholePicture = in.readBounds.x > in.readBounds.z && in.uvBeyondUnit == 0.0;
     const float4 bounds = wholePicture ? float4(0.0, 0.0, 1.0, 1.0) : in.readBounds;
     return select(in.texelUV, in.uv, in.uv >= bounds.xy && in.uv <= bounds.zw);
@@ -840,7 +850,7 @@ static inline float4 mokume_shapeColor(
     f.place = f.position / uniforms.resolution;
     // 縁の画素では中心が三角形の外にあるので、0…1 と決まっている位置は 0…1 に収める。絵に出ない補助の画素は
     // 収めずに渡し、`fwidth` の相手として延ばした値のまま使わせる
-    f.uv = in.uvBeyondUnit == 0.0 && !simd_is_helper_thread() ? saturate(in.uv) : in.uv;
+    f.uv = kShapeMultisampled && in.uvBeyondUnit == 0.0 && !simd_is_helper_thread() ? saturate(in.uv) : in.uv;
     f.color = in.color;
     // **光を通す前の色は、ここで取っておく** (#3573)。下の 2 つの分岐が `f.color` を光の後の色で上書きする
     f.baseColor = in.color;
@@ -865,7 +875,8 @@ static inline float4 mokume_shapeColor(
         && (lighting.count > 0 || surroundings.topAndPresence.w > 0.5)
         && dot(in.normal, in.normal) > 0.0)
     {
-        float3 lightNormal = isBackOfDerived ? -in.lightNormal : in.lightNormal;
+        float3 facing = kShapeMultisampled ? in.lightNormal : in.normal;
+        float3 lightNormal = isBackOfDerived ? -facing : facing;
         float3 lit = mokume_shade(
             lights, lighting.offset, lighting.count, in.worldPosition, lightNormal,
             lighting.viewer, in.color, material, surroundings, shadow_texture, uniforms);
