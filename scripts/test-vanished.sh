@@ -51,6 +51,11 @@
 #   memory.txt       メモリの状態 (空きの割合・swap)・load average
 #   processes.txt    同じ機械で動いている swift / helper のプロセス (常駐の大きさ付き)
 #   reports.txt      2 つの DiagnosticReports に、段の始まりより後にできた報告の名前
+#   crash.txt        検査のプロセスのクラッシュレポートから読んだ、落ちた場所 (在るときだけ)
+#
+# **crash.txt だけは標準出力にも出す** (#4411)。GitHub の機械では、この置き場もレポートも job の
+# 終わりに消えるので、ログに残さないと落ちた場所が分からない。CI のログは誰でも読めるので、出す
+# 項目は read-crash-report.py が選ぶ。
 #
 # メモリの状態に `memory_pressure` は使わない。あれは圧迫を**掛ける**道具である
 # (`man memory_pressure`)。読むだけなら `sysctl` と `vm_stat` で足りる。
@@ -73,6 +78,7 @@
 # だけである。
 #
 # 環境変数: MOKUME_DIAGNOSTIC_REPORTS  報告の置き場を : 区切りで差し替える (検査用)
+#           MOKUME_CRASH_REPORT_WAIT   クラッシュレポートを待つ秒数 (検査用)
 # テストは scripts/tests/test_vanished_test.py。
 
 set -uo pipefail
@@ -248,6 +254,34 @@ for d in "${report_dirs[@]}"; do
   } >>"$dir/reports.txt"
 done
 
+# 段の始まりより後にできた、検査のプロセスのクラッシュレポート。1 行に 1 本
+crash_reports() {
+  local d
+  [ -e "$STAMP" ] || return 0
+  for d in "${report_dirs[@]}"; do
+    find "$d" -maxdepth 2 -type f -name 'swiftpm-testing-helper*.ips' -newer "$STAMP" -print 2>/dev/null
+  done
+}
+
+# **レポートは、プロセスが落ちた後に OS の別のプロセスが書く。** signal で終わったとログに在るのに
+# まだ無ければ、書かれるまで待つ。signal を名乗らずに消えた回 (#1527) では待たない
+signalled=0
+[ -e "$LOG" ] && grep -q 'unexpected signal code' "$LOG" && signalled=1
+crashes="$(crash_reports)"
+if [ "$signalled" -eq 1 ]; then
+  give_up=$((SECONDS + ${MOKUME_CRASH_REPORT_WAIT:-30}))
+  while [ -z "$crashes" ] && [ "$SECONDS" -lt "$give_up" ]; do
+    sleep 1
+    crashes="$(crash_reports)"
+  done
+  [ -z "$crashes" ] && missed+=("落ちた場所 (signal で終わったが、クラッシュレポートが見つからない)")
+fi
+if [ -n "$crashes" ]; then
+  crash_files=()
+  while IFS= read -r f; do crash_files+=("$f"); done <<<"$crashes"
+  python3 "$(dirname "${BASH_SOURCE[0]}")/read-crash-report.py" "${crash_files[@]}" >"$dir/crash.txt"
+fi
+
 echo
 echo "✘ 検査の失敗ではなく、検査のプロセスが要約を残さずに終わった (swift test の終了コード $CODE)"
 echo "   $form ($RECORD)。どの検査が落ちたかは記録からは分からない"
@@ -264,6 +298,7 @@ if [ "${#missed[@]}" -gt 0 ]; then
   echo "   採れなかったもの:"
   printf '     %s\n' "${missed[@]}"
 fi
+[ -s "$dir/crash.txt" ] && sed 's/^/   /' "$dir/crash.txt"
 echo "   原因は $CAUSE_ISSUE で調べている ($CAUSE_URL)。材料を貼るかどうかは人が決める"
 echo "   (ここからはどこへも送らない)。直すものが上の出力に無ければ、打ち直してよい"
 exit "$named_exit"

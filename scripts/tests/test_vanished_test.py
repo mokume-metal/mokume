@@ -99,6 +99,14 @@ if [ "$sub" = build ] || [ "$skip_build" -eq 0 ]; then
   [ "$sub" = build ] && { echo "Build complete!"; exit 0; }
 fi
 [ -n "${FAKE_NEW_REPORT:-}" ] && : > "$FAKE_NEW_REPORT"
+# クラッシュレポートは、プロセスが落ちた後に別のプロセスが書く。FAKE_REPORT_DELAY 秒だけ遅らせる
+if [ -n "${FAKE_REPORT:-}" ]; then
+  if [ -n "${FAKE_REPORT_DELAY:-}" ]; then
+    (sleep "$FAKE_REPORT_DELAY"; cp "$FAKE_REPORT" "$FAKE_REPORT_TO") </dev/null >/dev/null 2>&1 &
+  else
+    cp "$FAKE_REPORT" "$FAKE_REPORT_TO"
+  fi
+fi
 [ -n "${FAKE_RECORD:-}" ] && cp "$FAKE_RECORD" "${base%.xml}-swift-testing.xml"
 [ -n "${FAKE_EVENTS:-}" ] && [ -n "$events" ] && cp "$FAKE_EVENTS" "$events"
 printf '%s\n' "${FAKE_CONSOLE:-}"
@@ -1013,6 +1021,101 @@ class MakeTestTest(unittest.TestCase):
         reports = (evidence / "reports.txt").read_text()
         self.assertIn(self.new_report.name, reports)
         self.assertNotIn("JetsamEvent-old.ips", reports)
+
+    # 落ちた場所 (#4411)
+
+    SIGNALLED = "error: Process 'swiftpm-testing-helper' exited with unexpected signal code 11"
+
+    def crash_report(self, **changes):
+        """本物の形のレポート。出してはいけない値には SECRET を入れてある。"""
+        body = {
+            "exception": {"type": "EXC_BAD_ACCESS", "signal": "SIGSEGV",
+                          "subtype": "KERN_INVALID_ADDRESS at 0x0000000000000010"},
+            "osVersion": {"train": "macOS 26.6", "build": "25G1"},
+            "faultingThread": 1,
+            "procPath": "/Users/SECRET/helper", "crashReporterKey": "SECRET", "userID": 501,
+            "asi": {"libswiftCore.dylib": ["Fatal error: SECRET"]},
+            "threads": [
+                {"frames": [{"imageIndex": 0, "imageOffset": 1, "symbol": "main_thread_only"}]},
+                {"queue": "com.apple.root.utility-qos.cooperative",
+                 "threadState": {"x": [{"value": 1, "symbol": "SECRET"}]},
+                 "frames": [
+                     {"imageIndex": 0, "imageOffset": 0x9DF4A8},
+                     {"imageIndex": 1, "imageOffset": 8, "symbolLocation": 132,
+                      "symbol": "-[AVAssetWriter endSessionAtSourceTime:]"},
+                     {"imageIndex": 2, "imageOffset": 16, "symbolLocation": 4,
+                      "symbol": "MovieFile.finish(lastFrameAt:)",
+                      "sourceFile": "/Users/SECRET/MovieFile.swift", "sourceLine": 681},
+                 ]},
+            ],
+            "usedImages": [
+                {"name": "MediaToolbox", "path": "/System/MediaToolbox"},
+                {"name": "AVFCore", "path": "/System/AVFCore"},
+                {"path": "/Users/SECRET/MokumeCoreTests"},
+            ],
+        }
+        body.update(changes)
+        path = self.root / "fake-report.ips"
+        path.write_text(json.dumps({"app_name": "SECRET"}) + "\n" + json.dumps(body, indent=2))
+        return path
+
+    def run_crashed(self, report=None, delay="", wait="0", to=None):
+        # 名前だけの空のレポートは置かない。置くのは、この検査が渡す 1 本だけ
+        env = {"FAKE_NEW_REPORT": "", "MOKUME_CRASH_REPORT_WAIT": wait, "FAKE_REPORT_DELAY": delay}
+        if report is not None:
+            env["FAKE_REPORT"] = str(report)
+            env["FAKE_REPORT_TO"] = str(to or self.new_report)
+        code, out = self.run_make(1, record=RECORD_TRUNCATED, console=self.SIGNALLED, extra_env=env)
+        return self.assert_vanished(code, out, "記録が読めない"), out
+
+    def test_prints_where_the_process_crashed(self):
+        evidence, out = self.run_crashed(self.crash_report())
+        for line in (
+            "EXC_BAD_ACCESS · SIGSEGV · KERN_INVALID_ADDRESS at 0x0000000000000010",
+            "macOS 26.6 (25G1)",
+            "落ちたスレッド: 1 (com.apple.root.utility-qos.cooperative)",
+            "0  MediaToolbox  0x9df4a8",
+            "1  AVFCore  -[AVAssetWriter endSessionAtSourceTime:] + 132",
+            "2  MokumeCoreTests  MovieFile.finish(lastFrameAt:) + 4 (MovieFile.swift:681)",
+        ):
+            self.assertIn(line, out)
+            self.assertIn(line, (evidence / "crash.txt").read_text())
+        # 落ちていないスレッドは出さない
+        self.assertNotIn("main_thread_only", out)
+        # ログは誰でも読める。パス・識別子・レジスタ・プログラムが残した文は出さない
+        self.assertNotIn("SECRET", out)
+        self.assertNotIn("採れなかった", out)
+
+    def test_waits_for_a_crash_report_that_is_written_late(self):
+        _, out = self.run_crashed(self.crash_report(), delay="2", wait="30")
+        self.assertIn("AVFCore  -[AVAssetWriter endSessionAtSourceTime:]", out)
+
+    def test_names_a_missing_crash_report(self):
+        evidence, out = self.run_crashed()
+        self.assertIn("落ちた場所 (signal で終わったが、クラッシュレポートが見つからない)", out)
+        self.assertFalse((evidence / "crash.txt").exists())
+
+    def test_names_an_unreadable_crash_report_and_goes_on(self):
+        for changes in ({"faultingThread": 9}, {"threads": None}, {"usedImages": 3}):
+            with self.subTest(changes=changes):
+                shutil.rmtree(self.work / ".build", ignore_errors=True)
+                _, out = self.run_crashed(self.crash_report(**changes))
+                self.assertIn("(読めない: ", out)
+                self.assertNotIn("SECRET", out)
+                self.assertIn("Error 1", out)
+
+    def test_does_not_read_the_crash_of_another_program(self):
+        # 検査が起こした子や、同じ機械の別のプログラムの落ち方は、この段の落ちた場所ではない
+        _, out = self.run_crashed(self.crash_report(), to=self.reports_user / "git-new.ips")
+        self.assertNotIn("endSessionAtSourceTime", out)
+        self.assertIn("クラッシュレポートが見つからない", out)
+
+    def test_does_not_wait_when_the_process_named_no_signal(self):
+        # 待つ秒数を run_make の期限 (60 秒) より長くしてあるので、待てば検査が落ちる
+        code, out = self.run_make(
+            1, extra_env={"FAKE_NEW_REPORT": "", "MOKUME_CRASH_REPORT_WAIT": "300"})
+        self.assert_vanished(code, out, "記録が無い")
+        self.assertNotIn("落ちた場所", out)
 
     def test_names_what_it_could_not_collect_and_goes_on(self):
         code, out = self.run_make(1, fail="log vm_stat")
