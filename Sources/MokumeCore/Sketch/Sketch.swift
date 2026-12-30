@@ -600,8 +600,8 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// static var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, smooth: false) }
     /// ```
     ///
-    /// Apple M4 の 1920×1080 では、1 フレームの GPU の時間が、曲線の葉 20,000 枚で 5.8 ms から 2.5 ms に、小さな三角形
-    /// 40,000 枚に全面の半透明を 40 枚重ねた絵で 6.9 ms から 2.1 ms になる。図形の少ない絵、光を当てた立体が並ぶ絵、
+    /// Apple M4 の 1920×1080 では、1 フレームの GPU の時間が、曲線の葉 20,000 枚で 3.5 ms から 2.4 ms に、小さな三角形
+    /// 40,000 枚に全面の半透明を 40 枚重ねた絵で 4.1 ms から 1.5 ms になる。図形の少ない絵、光を当てた立体が並ぶ絵、
     /// `circle`・`rect`・線だけの絵の速さはほとんど変わらない。
     ///
     /// **`circle`・`ellipse`・`rect`・`line` の縁は、`false` でも滑らかなまま。** 縁の濃さを計算で求めていて、標本を増やす費用が
