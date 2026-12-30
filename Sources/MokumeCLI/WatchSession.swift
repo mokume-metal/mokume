@@ -320,8 +320,18 @@ final class WatchSession {
         var restartFailure: String?
         /// 送った子 (#3566) が、作品のウィンドウがその子へ乗り換える前に終わり、前の本番を現役に戻したか。**1 枚目を出したか
         /// (プレビューが映したか) によらない** — 作品のウィンドウはまだ前の本番を映しているので、前の本番を止めない。
-        /// 立っていれば ``keptPrevious`` も立ち、記録は書かない (区画 `build` の記録は送る前のものへ戻す)。
-        var sentWithdrawn = false
+        /// 在れば ``keptPrevious`` も立ち、起動の失敗の記録は書かない。中身は、その後のプレビューの行き先。
+        var sentWithdrawn: PreviewAfterWithdrawal?
+    }
+
+    /// 送った子を取り下げた後の、プレビューの行き先 (``withdrawSend(afterLosing:)``)。
+    enum PreviewAfterWithdrawal {
+        /// 試聴に居る。プレビューは試聴のもののまま (#3566)。
+        case auditionGoesOn
+        /// 試聴を出ている。プレビューも前の本番へ戻した (#4389)。
+        case returned
+        /// 試聴を出ていて、前の本番へ戻せない。出た時点のソースを本番として作り直す (``Left/rebuilds`` と同じ扱い)。
+        case rebuilds
     }
 
     /// 止まるのを待つ上限 (秒)。
@@ -610,13 +620,22 @@ final class WatchSession {
     private struct SentHandover {
         /// 送った子。番号は使い回されるので、子そのもので比べる。
         let process: Process
+        /// 送ったときの試聴の番号 (``auditionCount``)。出て入り直した試聴と見分ける。
+        let audition: Int
+        /// 送った子の版の記録。取り下げるとき、本番の記録がまだこれなら、送った後に本番の版を作り直していない。
+        let sentReport: BuildReport
         let productionReport: BuildReport?
         let lastReport: BuildReport?
         /// 送る前の時計の場所 (``productionClock``・``auditionClock``)。
         let productionClock: Int
         let auditionClock: Int?
     }
-    private var sentHandover: SentHandover?
+    private var sentHandover: SentHandover? {
+        didSet {
+            // 待ちが解けたら、試聴を出た後も覚えさせていた前の本番 (``leaveAudition(_:into:)``) を外す
+            if oldValue != nil, sentHandover == nil, !isAuditioning { holdsPreviewGeneration([]) }
+        }
+    }
 
     /// 1 枚目の絵を道具のウィンドウに出した世代の子の番号 ([#3172](https://github.com/mokume-metal/mokume/issues/3172))。
     ///
@@ -1081,7 +1100,8 @@ final class WatchSession {
     /// 2 つのウィンドウが別の世代を映す。作品のウィンドウで触った出来事は本番へ (引数を省く)、プレビューで触った出来事は
     /// **プレビューが映している世代**へ送る — 引数にその台の ``SharedFrameWindow/displayedPID`` を渡す。試聴の子が
     /// 起きるまでは、プレビューはまだ本番を映しているので本番へ届く。映している世代が消えていれば、どこへも
-    /// 送らない (止まった絵に触っても、別の版に届けない)。試聴に入っていなければ、引数は読まない。
+    /// 送らない (止まった絵に触っても、別の版に届けない)。2 つのウィンドウが同じ世代を映す間は、引数は読まない
+    /// (``sendTarget(shownBy:)``)。
     func send(_ line: String, shownBy shownPID: Int32? = nil) {
         // **画面に出ている世代へ送る。** 退役待ちが居る間は、まだ前の世代が映っている —
         // 入れ替わりと退役は同じ合図で起きるので、宛先は画面と一致する (#1142)
@@ -1105,9 +1125,11 @@ final class WatchSession {
         }
     }
 
-    /// 入力の宛先。試聴に入っていなければ、画面に出ている本番 (``outgoing`` ?? ``child``)。
+    /// 入力の宛先。2 つのウィンドウが同じ世代を映していれば、画面に出ている本番 (``outgoing`` ?? ``child``)。
+    ///
+    /// **試聴を出た後でも、送った子が作品のウィンドウの乗り換えを待つ間は、プレビューだけが送った子を映す** (#4389)。
     private func sendTarget(shownBy shownPID: Int32?) -> Process? {
-        guard isAuditioning, let shownPID else { return outgoing ?? child }
+        guard isAuditioning || child.map(isAwaitingSentWindow(_:)) == true, let shownPID else { return outgoing ?? child }
         return [auditionChild, outgoing, child].lazy.compactMap { $0 }
             .first { $0.processIdentifier == shownPID }
     }
@@ -1244,8 +1266,8 @@ final class WatchSession {
             at: WorkDirectory.startingURL(forProcess: gone.processIdentifier, under: buildFacet))
         // **送った子が、作品のウィンドウの乗り換えの前に終わった** (#3566)。プレビューが 1 枚目を映していても、作品の
         // ウィンドウは前の本番を映したままなので、前の本番を残す (起動の失敗の扱いより先に決める)
-        if isAwaitingSentWindow(gone), withdrawSend(afterLosing: gone) {
-            departure.sentWithdrawn = true
+        if isAwaitingSentWindow(gone), let preview = withdrawSend(afterLosing: gone) {
+            departure.sentWithdrawn = preview
             departure.keptPrevious = true
             return departure
         }
@@ -2545,7 +2567,11 @@ final class WatchSession {
                 break
             }
         }
-        holdsPreviewGeneration([])
+        // 送った子が作品のウィンドウの乗り換えを待つ間は、前の本番を覚えさせておく — 乗り換えの前に送った子が終わると、
+        // プレビューの戻り先になる (``withdrawSend(afterLosing:)``・#4389)
+        let mayWithdraw = child.map(isAwaitingSentWindow(_:)) ?? false
+        holdsPreviewGeneration(
+            mayWithdraw ? [outgoing].compactMap { $0 }.filter(\.isRunning).map(\.processIdentifier) : [])
         // **区画 `build` の記録とソースの世代の控えは、出た後の本番に合わせる** ([#3565](https://github.com/mokume-metal/mokume/issues/3565))。
         // 試聴の版のままだと、状況を読む書き手は存在しない版を見て、控えが試聴の版の世代だと、本番の版へ戻した後の
         // ソースが作り直されない。出る要求は本番を作り直さない — **ただし次の 2 つは例外である**:
@@ -2657,8 +2683,9 @@ final class WatchSession {
         hasNamedAuditionDeparture = false
         // 起こし直した試聴の子だったなら、最初の絵の前に落ちても試聴の時計の場所は戻さない (もう試聴の子ではない)
         restartedChildren.removeValue(forKey: pid)
+        record.audition = nil
         sentHandover = SentHandover(
-            process: sent, productionReport: productionReport, lastReport: lastReport,
+            process: sent, audition: auditionCount, sentReport: record, productionReport: productionReport, lastReport: lastReport,
             productionClock: productionClock, auditionClock: auditionClock)
         // **本番の時計の場所は、送った子の場所になる** (値は渡さず、どの場所を本番と呼ぶかだけ)。送った子は読むだけで
         // 起きていても、前の本番が止まれば書き手になる (`ClockHandover`)。次の試聴の子はこの場所を読むだけで受け、送った子と
@@ -2674,7 +2701,6 @@ final class WatchSession {
         holdsPreviewGeneration(
             [child, outgoing].compactMap { $0 }.filter(\.isRunning).map(\.processIdentifier))
         // **区画 `build` の記録は、送った子の版の記録が本番の版の記録になる。** 出る要求は、この記録へ戻す
-        record.audition = nil
         productionReport = record
         lastReport = record
         write(record)
@@ -2691,26 +2717,57 @@ final class WatchSession {
     /// 作品のウィンドウが乗り換える前に終わった送った子を捨て、前の本番を現役に戻す (#3566)。**作品のウィンドウはまだ前の本番を
     /// 映している** — 台には送った子へ乗り換えないと伝える。区画 `build` の記録は送る前のものへ戻す。
     ///
-    /// - Returns: 戻したか。前の本番が居ない・止めている最中なら戻さず、普段の子の離脱として扱わせる。
-    private func withdrawSend(afterLosing gone: Process) -> Bool {
+    /// **送った後に試聴を出ていたら、プレビューも前の本番へ戻す** (#4389)。出る要求は、その時点の本番 (送った子) へ戻して
+    /// いる。記録とソースの世代の控えも前の本番に合わせ、戻せなければ、出た時点のソースを本番として 1 回作り直す — どちらも
+    /// 出る要求の扱い (``leaveAudition(_:into:)``) と同じ。
+    ///
+    /// - Returns: 戻したなら、プレビューの行き先。前の本番が居ない・止めている最中なら `nil` で、普段の子の離脱として扱わせる。
+    private func withdrawSend(afterLosing gone: Process) -> PreviewAfterWithdrawal? {
         guard let previous = outgoing, previous.isRunning, previous !== stoppingChild, !isBringingDown(previous),
             let handover = sentHandover
-        else { return false }
-        sentHandover = nil
+        else { return nil }
         relinquishesDisplay([gone.processIdentifier])
         abandonsIncoming([gone.processIdentifier])
         child = previous
         outgoing = nil
         awaitingPromotion = false
-        productionReport = handover.productionReport
         // 時計の場所も送る前へ戻す。出た後なら試聴の場所は本番と同じのまま
         productionClock = handover.productionClock
-        if isAuditioning { auditionClock = handover.auditionClock }
-        if let restored = handover.lastReport {
+        // **送ったときの試聴が続いているかで決める** — 出て入り直した試聴は別の回で、プレビューはまだ本番を映している
+        guard isAuditioning, auditionCount == handover.audition else {
+            return returnToProduction(previous, before: handover)
+        }
+        sentHandover = nil
+        productionReport = handover.productionReport
+        auditionClock = handover.auditionClock
+        // 送った後に別の版の記録を書いていたら、そちらが新しい
+        if lastReport == handover.sentReport, let restored = handover.lastReport {
             lastReport = restored
             write(restored)
         }
-        return true
+        return .auditionGoesOn
+    }
+
+    /// 送ったときの試聴を出た後に送った子を取り下げた回の、プレビュー・記録・ソースの世代の控えを、前の本番 `previous` に
+    /// 合わせる (#4389)。**入り直した試聴の中でも通る** — 乗り換えを待つ間は次の試聴の子を起こさないので、プレビューが
+    /// 映しているのは送った子である。
+    private func returnToProduction(_ previous: Process, before handover: SentHandover) -> PreviewAfterWithdrawal {
+        let returned = returnsPreviewToGeneration(previous.processIdentifier)
+        // 覚えさせた戻り先は、戻した後に外れる
+        sentHandover = nil
+        let source = unadoptedVersion ?? lastVersion
+        // **出た後に読んだ版を作り直していたら (進行中・済んだ)、区画の記録と世代の控えはその版のもの** — 前の本番のもので
+        // 上書きしない。終わった試聴の版の作り直しは捨てられるので、数えない
+        let hasNewerBuild =
+            lastReport != handover.sentReport || (isRebuilding && !hasEnded(rebuildingAudition))
+        if productionReport == handover.sentReport { productionReport = handover.productionReport }
+        if !hasNewerBuild { restoreProductionRecord(holding: returned || isAuditioning) }
+        if returned { return .returned }
+        // 入り直した試聴の中では、本番を作り直さない。戻せないままなら、次に出る要求が決める
+        if isAuditioning { return .auditionGoesOn }
+        // 出る要求が既に約束した作り直しが控えに在れば、続けて並ぶ同じ役としてまとまる (``pending``)
+        rebuildForProduction(source)
+        return .rebuilds
     }
 
     /// 送ったことを名乗る行。

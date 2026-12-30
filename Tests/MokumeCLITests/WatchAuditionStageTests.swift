@@ -165,6 +165,40 @@ struct WatchAuditionStageTests {
         _ = (productionWriter, firstWriter, secondWriter, rewritten, thirdWriter)
     }
 
+    @Test("送った直後に試聴を出て、乗り換えの前に送った子が終わると、プレビューの台も前の本番を映す")
+    func thePreviewReturnsWhenTheSentVersionEndsBeforeTheSwitch() async throws {
+        let rig = try Rig()
+        rig.session.abandonsIncoming = { [window = rig.window, preview = rig.preview] pids in
+            window.abandonGeneration(pids: pids)
+            preview.abandonGeneration(pids: pids)
+        }
+        let production = try #require(await rig.harness.save())
+        let productionWriter = try rig.writer(for: production)
+        await rig.tick()
+        _ = try await rig.harness.ask("audition")
+        let sent = try #require(await rig.harness.save())
+        let sentWriter = try rig.writer(for: sent)
+        // プレビューだけが送った子を映し、1 枚目も出した (直前の世代を手放した)。作品のウィンドウの台には拍を打たせない
+        rig.preview.stage.displayLinkFired()
+        try sentWriter.draw(frame: 2)
+        rig.preview.stage.displayLinkFired()
+        #expect(rig.preview.displayedPID == sent.processIdentifier)
+        #expect(try await rig.harness.ask("send")["accepted"] as? Bool == true)
+        #expect(try await rig.harness.ask("leave")["accepted"] as? Bool == true)
+        rig.preview.stage.displayLinkFired()
+        #expect(rig.preview.displayedPID == sent.processIdentifier)
+
+        rig.harness.tell(sent, "crash")
+        await rig.harness.beat()
+        try productionWriter.draw(frame: 2)
+        await rig.tick()
+        #expect(production.isRunning && rig.session.child === production)
+        #expect(
+            rig.preview.displayedPID == production.processIdentifier,
+            "プレビューに送った子の最後の絵が残った: \(String(describing: rig.preview.displayedPID))")
+        #expect(rig.window.displayedPID == production.processIdentifier)
+    }
+
     @Test("試聴に入らなければ、保存で両方の台が同時に乗り換わる (これまでどおり)")
     func withoutAuditionBothStagesSwap() async throws {
         let rig = try Rig()
