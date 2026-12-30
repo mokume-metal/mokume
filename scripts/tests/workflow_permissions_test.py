@@ -60,6 +60,7 @@ API_WRITES = (
     (re.compile(_REPO + "issues/"), {"issues"}),
     (re.compile(_REPO + "pulls/"), {"pull-requests"}),
     (re.compile(_REPO + "git/refs/"), {"contents"}),
+    (re.compile(_REPO + "releases/"), {"contents"}),
 )
 
 # 書き込み権限を使う action
