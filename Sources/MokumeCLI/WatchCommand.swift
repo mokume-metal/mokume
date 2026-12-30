@@ -1284,7 +1284,7 @@ enum WatchCommand {
     static let holdingLine = "still running the version from before, and waiting"
     /// 作り直しが通らなかったとき、走っている版が無いことを名乗る行 (#2875)。**次の一手まで
     /// 言う** — 何も走っていないとだけ言うと、もう一度起こし直す必要があると読める。
-    static let nothingRunningLine = "nothing is running yet — fix it and save to rebuild"
+    static let nothingRunningLine = "nothing is running yet — fix it and save, or ask for rebuild"
 
     /// ウィンドウを閉じようとした人に問う言葉。
     ///
@@ -1322,7 +1322,7 @@ enum WatchCommand {
     /// **「保存すれば」とだけ言わない** — 見張りは中身で変化を見るので、中身を変えない保存では何も起きない (#4390)。
     /// 変えずに起こすのは作り直す要求 (`rebuild`) である。
     static let startAgainHint =
-        "Change the source and save to start it again, or ask for rebuild to start it as it is"
+        "Change the source and save to start it again, or ask for rebuild to build the source as it is"
 
     /// 走らせていたスケッチが、誰も頼んでいないのに消えたことを名乗る行。
     ///
@@ -1348,7 +1348,7 @@ enum WatchCommand {
     /// 試聴の版が、誰も頼んでいないのに消えたことを名乗る行 ([#3565](https://github.com/mokume-metal/mokume/issues/3565))。
     ///
     /// ``departedLine(_:)`` と同じく、終わり方と数字を載せる。違うのは、**作品のウィンドウが止まっていない**ことと、
-    /// 次の一手 — 保存すれば、新しい版がまたプレビューで試される。
+    /// 次の一手 — 新しい版はまたプレビューで試される。
     static func auditionDepartedLine(_ departure: WatchSession.Departure) -> String {
         departure.wasSignalled
             ? "The version under audition crashed (signal \(departure.status)) — the preview is frozen "
