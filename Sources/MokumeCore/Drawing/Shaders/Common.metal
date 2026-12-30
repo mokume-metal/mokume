@@ -27,6 +27,9 @@ struct ShapeFragmentIn {
     float uvBeyondUnit;
     /// 図形の色。重心で補間し、頂点の値の範囲を越えない。
     float4 color [[centroid_perspective]];
+    /// 値は `color` と同じで、画素の中心で補間する。**1 標本で描く組だけが読む** (`mokume_shapeColor`)。中心が三角形の外に
+    /// 来ないので値は範囲を出ず、重心で補間するより速い。読まない側の補間は、パイプラインを組むときに消える。
+    float4 centerColor;
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
     float3 worldPosition;
     /// 面の向き。立体だけが使う (平面は 0)。
@@ -62,6 +65,11 @@ struct ShapeFragmentIn {
 constant bool kShapeMultisampledValue [[function_constant(65002)]];
 constant bool kShapeMultisampled =
     is_function_constant_defined(kShapeMultisampledValue) ? kShapeMultisampledValue : true;
+
+/// 図形の色。複数の標本で描くなら覆われた標本の重心の値、1 標本なら画素の中心の値。
+static inline float4 mokume_shapeColor(ShapeFragmentIn in) {
+    return kShapeMultisampled ? in.color : in.centerColor;
+}
 
 /// 頂点関数が `uv` を決めた後に呼び、`uv` から作る値を埋める。三角形の囲みを持つ側は、この後で `readBounds` を書く。
 static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
@@ -851,9 +859,10 @@ static inline float4 mokume_shapeColor(
     // 縁の画素では中心が三角形の外にあるので、0…1 と決まっている位置は 0…1 に収める。絵に出ない補助の画素は
     // 収めずに渡し、`fwidth` の相手として延ばした値のまま使わせる
     f.uv = kShapeMultisampled && in.uvBeyondUnit == 0.0 && !simd_is_helper_thread() ? saturate(in.uv) : in.uv;
-    f.color = in.color;
+    const float4 shapeColor = mokume_shapeColor(in);
+    f.color = shapeColor;
     // **光を通す前の色は、ここで取っておく** (#3573)。下の 2 つの分岐が `f.color` を光の後の色で上書きする
-    f.baseColor = in.color;
+    f.baseColor = shapeColor;
     // 世界の座標は頂点関数が置き場所の変換だけを通して渡す。画素の倍率 (`unitsPerDrawnPixel`) は掛けない —
     // `--scale` の下でも光とトゥーンの段がずれない (#2441 の「作品から見た座標は変わらない」と同じ)
     f.worldPosition = in.worldPosition;
@@ -879,8 +888,8 @@ static inline float4 mokume_shapeColor(
         float3 lightNormal = isBackOfDerived ? -facing : facing;
         float3 lit = mokume_shade(
             lights, lighting.offset, lighting.count, in.worldPosition, lightNormal,
-            lighting.viewer, in.color, material, surroundings, shadow_texture, uniforms);
-        f.color = float4(lit, in.color.a);
+            lighting.viewer, shapeColor, material, surroundings, shadow_texture, uniforms);
+        f.color = float4(lit, shapeColor.a);
     }
     // **端の外を繰り返して読むのは、`textureWrap(.repeat)` の下で置いた塗りの列だけ** (印 2・#3717)。
     // 字の焼き場 (印 1) と端を延ばす面 (印 0) は今までどおり

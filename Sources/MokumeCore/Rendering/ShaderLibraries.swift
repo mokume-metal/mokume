@@ -344,19 +344,6 @@ final class ShaderLibraries {
         else {
             throw .shaderSourceMissing(name: "\(name).metal")
         }
-        // 使い捨ての計測 (#4394)
-        guard let raw = getenv("MEASURE_SHADER") else { return source }
-        let variant = String(cString: raw)
-        var patched = source
-        if variant.contains("color") {
-            patched = patched.replacingOccurrences(of: "float4 color [[centroid_perspective]];", with: "float4 color;")
-        }
-        if variant.contains("rest") {
-            patched = patched.replacingOccurrences(of: " [[centroid_perspective]];", with: ";")
-        }
-        if variant.contains("bounds") {
-            patched = patched.replacingOccurrences(of: "    if (widensThinStroke) {\n        out.readBounds", with: "    if (true) {\n        out.readBounds")
-        }
-        return patched
+        return source
     }
 }
