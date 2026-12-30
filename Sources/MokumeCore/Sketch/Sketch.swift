@@ -483,7 +483,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// 拡大される (濃さは置く位置で ±25% ほどまで振れうる。小さい矩形の輪郭の例外は ``SketchPart/strokeWeight(_:)``)。
     /// 描く画素で 1 画素より細い線は、描く経路 (距離関数の経路・
     /// 三角形の経路・立体) によらずこうなる。それより太い線は、三角形の経路と立体では縁を描く画素
-    /// あたり 4 つの標本で数えるので、太さが描く画素の 1/4 ほどの刻みで丸まる。塗りも同じで、`rect`・`ellipse` などの基本図形を描く画素で 1 画素より細く
+    /// あたり 4 つの標本で数えるので、太さが描く画素の 1/4 ほどの刻みで丸まる (``smooth`` が `false` なら 1 つで、1 画素の刻み)。塗りも同じで、`rect`・`ellipse` などの基本図形を描く画素で 1 画素より細く
     /// 描いた塗りは、面積に比例した濃さで出る (`shader()` や `texture()` を付けた長い形は、置く位置に
     /// よって 1 割ほど揺れる。扇形 (一周でない `arc`。`.chord`・`.open` の弦で結んだ形も) は付けるかによらず保証の外で、`triangle`・`quad`・
     /// `beginShape` は標本の格子で丸まる)。
@@ -591,10 +591,31 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// **起動のときに読む。** 実行中に代入しても変わらない。
     public var sharesFrames: Bool
 
+    /// 三角形で描く図形と立体の縁を、滑らかにするか。**既定は `true`。**
+    ///
+    /// `false` にすると、`triangle`・`quad`・`beginShape`・SVG の `path`・絵を貼った `rect`・立体・`clip { }` の縁が
+    /// 階段状になる代わりに、描くのが速くなる。小さな三角形を何万枚も重ねる絵で、フレーム時間に収まらないときに使う:
+    ///
+    /// ```swift
+    /// static var settings: SketchSettings { SketchSettings(width: 1920, height: 1080, smooth: false) }
+    /// ```
+    ///
+    /// Apple M4 の 1920×1080 では、曲線の葉 20,000 枚で GPU の時間が約半分に、小さな三角形 40,000 枚に全面の半透明を 40 枚
+    /// 重ねた絵で約 3 分の 1 になる。図形の少ない絵や、`circle`・`rect`・線だけの絵の速さは変わらない。
+    ///
+    /// **`circle`・`ellipse`・`rect`・`line` の縁は、`false` でも滑らかなまま。** 縁の濃さを計算で求めていて、標本を増やす費用が
+    /// 掛からない。字も変わらない。三角形で描く 1 画素より細い形は、`false` では画素の中心を通った所だけが写り、途切れやすくなる。
+    ///
+    /// Processing の `smooth()`・`noSmooth()` と違い、スケッチ全体で 1 つを選ぶ。``SketchPart/createGraphics(_:_:)`` で作った
+    /// 描き場所にも、書き出し (`mokume render`) にも同じく効く。描く画素そのものを減らすなら ``pixelDensity`` を使う。
+    ///
+    /// **起動のときに読む。** 実行中に代入しても変わらない。
+    public var smooth: Bool
+
     public init(
         width: Int = 960, height: Int = 540, frameRate: Int = 60, title: String = "mokume",
         pixelDensity: Float = 1, upscale: Upscale = .spatial, windowScale: Float = 0.5,
-        clock: ClockMode = .wallClock
+        clock: ClockMode = .wallClock, smooth: Bool = true
     ) {
         self.width = width
         self.height = height
@@ -606,6 +627,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
         self.windowScale = windowScale
         self.fullScreenDisplay = nil
         self.sharesFrames = true
+        self.smooth = smooth
     }
 
     /// ウィンドウの大きさ (画素) を書いて作る。`SketchSettings(width:height:)` と同じ設定を、型の名前を
@@ -618,7 +640,7 @@ public nonisolated struct SketchSettings: Equatable, Sendable {
     /// static var settings: SketchSettings { .size(800, 600) }
     /// ```
     ///
-    /// 1 秒あたりのフレーム数とウィンドウの題名は、あとに続けて渡せる。省けば ``init(width:height:frameRate:title:pixelDensity:upscale:windowScale:clock:)``
+    /// 1 秒あたりのフレーム数とウィンドウの題名は、あとに続けて渡せる。省けば ``init(width:height:frameRate:title:pixelDensity:upscale:windowScale:clock:smooth:)``
     /// の既定 (60・`"mokume"`) と同じになる:
     ///
     /// ```swift

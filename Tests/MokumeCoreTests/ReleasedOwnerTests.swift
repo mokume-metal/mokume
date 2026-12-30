@@ -100,7 +100,7 @@ import Testing
                 Watched("引数表", canvas.argumentTable),
                 Watched("拡大の引数表", try effects.table(at: 0)),
                 Watched("拡大のパイプラインの状態", try effects.builtinState(for: .enlarge)),
-                Watched("4x の色の面", surfaces.color.object),
+                Watched("4x の色の面", try #require(surfaces.color).object),
                 Watched("4x の型板の面", surfaces.stencil.object),
                 Watched("4x の奥行きの面", surfaces.depth.object),
             ]

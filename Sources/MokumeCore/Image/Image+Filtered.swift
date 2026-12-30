@@ -136,14 +136,17 @@ extension Image {
     /// 次の呼び出しでまた作ることになる)。
     private func workspace() throws(RenderFailure) -> Canvas {
         let pool = gpu.filterWorkspaces
+        let main = activeRun(for: .make)?.canvas
+        // 縁を滑らかにしないスケッチ (``SketchSettings/smooth``) では、作業の面も標本を増やさない
+        let smooth = main?.isSmooth ?? true
         let canvas: Canvas
-        if let held = filterWorkspace {
+        if let held = filterWorkspace, held.isSmooth == smooth {
             canvas = held
         } else {
-            canvas = try pool.workspace(gpu: gpu, width: width, height: height)
+            canvas = try pool.workspace(gpu: gpu, width: width, height: height, smooth: smooth)
         }
         filterWorkspace = canvas
-        if let main = activeRun(for: .make)?.canvas, main.gpu === gpu { main.holdFilterWorkspace(canvas) }
+        if let main, main.gpu === gpu { main.holdFilterWorkspace(canvas) }
         return canvas
     }
 }
@@ -164,6 +167,7 @@ extension Image {
     struct Size: Hashable {
         let width: Int
         let height: Int
+        var smooth = true
     }
 
     private struct Entry {
@@ -181,8 +185,10 @@ extension Image {
     var failsNextMakeForTesting: RenderFailure?
 
     /// 大きさに合う面。生きているものを使い、無ければ作る。
-    func workspace(gpu: RenderDevice, width: Int, height: Int) throws(RenderFailure) -> Canvas {
-        let size = Size(width: width, height: height)
+    func workspace(
+        gpu: RenderDevice, width: Int, height: Int, smooth: Bool = true
+    ) throws(RenderFailure) -> Canvas {
+        let size = Size(width: width, height: height, smooth: smooth)
         if let failure = failures[size] { throw failure }
         if let canvas = entries[size]?.canvas { return canvas }
         entries = entries.filter { $0.value.canvas != nil }
@@ -192,7 +198,8 @@ extension Image {
                 throw injected
             }
             let made = try Canvas(
-                target: RenderTarget(gpu: gpu, width: width, height: height), gpu: gpu)
+                output: RenderTarget(gpu: gpu, width: width, height: height), gpu: gpu, pixelDensity: 1,
+                upscale: .spatial, outputScale: 1, smooth: smooth)
             self.made += 1
             entries[size] = Entry(canvas: made)
             return made

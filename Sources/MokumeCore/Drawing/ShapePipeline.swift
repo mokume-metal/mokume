@@ -222,9 +222,12 @@ final class ShapePipeline {
     /// 三角形の経路を含む描き切りの標本の数 (ADR-0039 決定 3)。**4 は Metal のどの機種でも使える**
     /// (`supportsTextureSampleCount(_:)` の説明の表)。8 は一部の機種だけが持つ。
     ///
-    /// 三角形の経路 (平面・立体・単位の形・立体の線・断片・型板) のパイプラインは、どれもこの数だけで組む。1 標本で
-    /// 描くのは数式の図形だけの描き切りで、その組だけが数を選ぶ (``FormKey/sampleCount``)。
+    /// 縁を滑らかにしないスケッチ (``SketchSettings/smooth``) は 1 標本で描く (``sampleCount``)。
     static let multisampleCount = 4
+
+    /// 三角形の経路 (平面・立体・単位の形・立体の線・断片・型板) のパイプラインを組んだ標本の数。``multisampleCount`` か 1。
+    /// 数式の図形の組だけは、描き切りごとに数を選ぶ (``FormKey/sampleCount``)。
+    let sampleCount: Int
 
     /// 光から見た奥行きを焼き付けるパイプライン。**頂点だけで、断片を持たない。**
     ///
@@ -331,7 +334,8 @@ final class ShapePipeline {
                     if let injected { throw injected }
                     let state = try Self.makeSolidVariantState(
                         compiler: compiler, vertexLibrary: vertexLibrary,
-                        unitShapeLibrary: unitShapeLibrary, pixelFormat: pixelFormat, key: key)
+                        unitShapeLibrary: unitShapeLibrary, pixelFormat: pixelFormat,
+                        sampleCount: sampleCount, key: key)
                     // 同時に組んだ側があれば、先に控えた 1 本を使う
                     preparation.states[key] = solidVariantPipelines.withLock { pipelines in
                         if let existing = pipelines.built[key] { return existing }
@@ -376,7 +380,7 @@ final class ShapePipeline {
     struct FormKey: Hashable, Sendable {
         let flags: UInt32
         let column: BlendStates.Column
-        /// 描くパスの標本の数。数式の図形だけの描き切りは 1、三角形の経路と混ざる描き切りは ``multisampleCount``。
+        /// 描くパスの標本の数。数式の図形だけの描き切りは 1、三角形の経路と混ざる描き切りは ``ShapePipeline/sampleCount``。
         var sampleCount = 1
     }
 
@@ -563,8 +567,11 @@ final class ShapePipeline {
     private let compiler: any MTL4Compiler
     private let pixelFormat: MTLPixelFormat
 
-    init(gpu: RenderDevice, pixelFormat: MTLPixelFormat) throws(RenderFailure) {
+    init(
+        gpu: RenderDevice, pixelFormat: MTLPixelFormat, sampleCount: Int = ShapePipeline.multisampleCount
+    ) throws(RenderFailure) {
         self.pixelFormat = pixelFormat
+        self.sampleCount = sampleCount
         let library = try gpu.shaders.makeShapeLibrary(
             named: "Shapes", body: gpu.shaders.bundledShaderSource(named: "Shapes"),
             bodyName: ShaderLibraries.bundledName("Shapes"))
@@ -579,15 +586,15 @@ final class ShapePipeline {
 
         self.states = try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: library, fragmentLibrary: library,
-            pixelFormat: pixelFormat, label: "mokume.shapes",
+            pixelFormat: pixelFormat, sampleCount: sampleCount, label: "mokume.shapes",
             vertexFunctionName: Self.flatVertexFunctionName)
         self.solidStates = try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: library, fragmentLibrary: library,
-            pixelFormat: pixelFormat, label: "mokume.solids",
+            pixelFormat: pixelFormat, sampleCount: sampleCount, label: "mokume.solids",
             vertexFunctionName: Self.solidVertexFunctionName)
         self.unitShapeStates = try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: unitShapeLibrary, fragmentLibrary: library,
-            pixelFormat: pixelFormat, label: "mokume.unit-shapes",
+            pixelFormat: pixelFormat, sampleCount: sampleCount, label: "mokume.unit-shapes",
             vertexFunctionName: Self.unitShapeVertexFunctionName)
         self.unitShapeShadowState = try Self.makeDepthOnlyState(
             compiler: compiler, vertexLibrary: unitShapeLibrary, label: "mokume.unit-shape-shadow",
@@ -595,7 +602,7 @@ final class ShapePipeline {
 
         self.solidStrokeStates = try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: library, fragmentLibrary: library,
-            pixelFormat: pixelFormat, label: "mokume.solid-strokes",
+            pixelFormat: pixelFormat, sampleCount: sampleCount, label: "mokume.solid-strokes",
             vertexFunctionName: Self.solidStrokeVertexFunctionName)
         self.solidStrokeShadowState = try Self.makeDepthOnlyState(
             compiler: compiler, vertexLibrary: library, label: "mokume.solid-stroke-shadow",
@@ -744,7 +751,7 @@ final class ShapePipeline {
             let state = try StatePlan(
                 label: "mokume.stencil.clip-layer", vertexFunctionName: Self.flatVertexFunctionName,
                 fragmentFunctionName: nil, specialization: [], sourceOver: false, pixelFormat: pixelFormat,
-                sampleCount: Self.multisampleCount
+                sampleCount: sampleCount
             ).makeNow(compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
             built = state
             return state
@@ -760,7 +767,7 @@ final class ShapePipeline {
     /// 断片は捨てない直の断片で、色は書かない (書くマスクを空に)。
     ///
     /// 利用者の断片 (``Shader``) の列の消し描きは、ここではなく断片ごとに組む
-    /// (``makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:)``・``Shader/strokeEraseState()``)。
+    /// (``makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:)``・``Shader/strokeEraseState(for:)``)。
     ///
     /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
     func strokeEraseState(
@@ -794,7 +801,7 @@ final class ShapePipeline {
         var plan = Self.plan(
             label: label, vertexFunctionName: vertexFunctionName,
             fragmentFunctionName: Self.flatDirectFragmentFunctionName, sourceOver: false,
-            formFlags: nil, unlit: true, pixelFormat: pixelFormat)
+            formFlags: nil, unlit: true, pixelFormat: pixelFormat, sampleCount: sampleCount)
         plan.writesColor = false
         return try plan.makeNow(
             compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: fragmentLibrary)
@@ -852,8 +859,8 @@ final class ShapePipeline {
     ) throws(RenderFailure) -> BlendStates {
         try Self.makeBlendStates(
             compiler: compiler, vertexLibrary: vertexLibrary(for: vertexFunctionName),
-            fragmentLibrary: fragmentLibrary,
-            pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName)
+            fragmentLibrary: fragmentLibrary, pixelFormat: pixelFormat, sampleCount: sampleCount,
+            label: label, vertexFunctionName: vertexFunctionName)
     }
 
     /// ``makeStates(fragmentLibrary:label:vertexFunctionName:)`` を、断片のライブラリが出来る前に
@@ -866,7 +873,8 @@ final class ShapePipeline {
         StatesJob(
             compiler: compiler, vertexLibrary: vertexLibrary(for: vertexFunctionName),
             plans: Self.blendPlans(
-                pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName))
+                pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
+                sampleCount: sampleCount))
     }
 
     /// 頂点関数を持つライブラリ。単位の形の頂点関数だけが別のライブラリにある。
@@ -880,7 +888,7 @@ final class ShapePipeline {
     /// `mokume_fragmentDirect` / `mokume_fragmentReplace`) を使う — 利用者の断片もここから組む。
     private static func makeBlendStates(
         compiler: any MTL4Compiler, vertexLibrary: any MTLLibrary,
-        fragmentLibrary: any MTLLibrary, pixelFormat: MTLPixelFormat, label: String,
+        fragmentLibrary: any MTLLibrary, pixelFormat: MTLPixelFormat, sampleCount: Int, label: String,
         vertexFunctionName: String,
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
@@ -893,7 +901,8 @@ final class ShapePipeline {
                 pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName,
                 blendFragmentFunctionName: blendFragmentFunctionName,
-                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags)
+                replaceFragmentFunctionName: replaceFragmentFunctionName, formFlags: formFlags,
+                sampleCount: sampleCount)
         ).makeNow(fragmentLibrary: fragmentLibrary)
         return BlendStates(built)
     }
@@ -923,7 +932,7 @@ final class ShapePipeline {
     /// [#2366]: https://github.com/mokume-metal/mokume/issues/2366
     private static func makeSolidVariantState(
         compiler: any MTL4Compiler, vertexLibrary: any MTLLibrary, unitShapeLibrary: any MTLLibrary,
-        pixelFormat: MTLPixelFormat, key: SolidVariantKey
+        pixelFormat: MTLPixelFormat, sampleCount: Int, key: SolidVariantKey
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
         let vertexFunctionName =
             key.isUnitShape ? unitShapeVertexFunctionName : solidVertexFunctionName
@@ -934,11 +943,11 @@ final class ShapePipeline {
             plan = Self.plan(
                 label: label + ".opaque", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: flatDirectFragmentFunctionName, sourceOver: false,
-                formFlags: nil, unlit: key.unlit, pixelFormat: pixelFormat)
+                formFlags: nil, unlit: key.unlit, pixelFormat: pixelFormat, sampleCount: sampleCount)
         } else {
             plan = blendPlans(
                 pixelFormat: pixelFormat, label: label, vertexFunctionName: vertexFunctionName,
-                unlit: key.unlit)[key.column.planIndex]
+                unlit: key.unlit, sampleCount: sampleCount)[key.column.planIndex]
         }
         // 頂点関数は単位の形だけ別のライブラリにあり、断片はどちらも Shapes にある
         return try plan.makeNow(
@@ -952,7 +961,7 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int = ShapePipeline.multisampleCount
+        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int
     ) -> [StatePlan] {
         [
             plan(
@@ -1243,7 +1252,7 @@ final class ShapePipeline {
     private static func plan(
         label: String, vertexFunctionName: String, fragmentFunctionName: String,
         sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat,
-        sampleCount: Int = ShapePipeline.multisampleCount
+        sampleCount: Int
     ) -> StatePlan {
         StatePlan(
             label: label, vertexFunctionName: vertexFunctionName,

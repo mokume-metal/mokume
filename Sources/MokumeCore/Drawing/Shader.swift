@@ -88,10 +88,28 @@ public final class Shader {
     /// この断片の版)。
     /// 断片は ``solidStates`` と同じで、3 組は**揃って**差し替わる (``reload()``)。
     private(set) var unitShapeStates: ShapePipeline.BlendStates
-    /// いまの断片のライブラリ。立体の線の消し描き (``strokeEraseState()``) を、同じ断片で組むために持つ。
+    /// いまの断片のライブラリ。立体の線の消し描き (``strokeEraseState(for:)``) を、同じ断片で組むために持つ。
     /// 3 組と揃って差し替わる (``reload()``)。
     private var library: any MTLLibrary
-    /// 組んだ消し描きのパイプラインと、組んだときのライブラリ (``strokeEraseState()``)。
+    /// 作った面と標本の数の違う面 (``Canvas/isSmooth``) で描くときの組。**そういう面で初めて描くときに組む**
+    /// (``prepare(for:)``)。断片が差し替わったら捨て、次に描くときに組み直す。
+    private var otherStates: Drawing?
+
+    /// 1 つの標本の数で組んだ、平面・立体・単位の形の組と消し描き。
+    struct Drawing {
+        let flat: ShapePipeline.BlendStates
+        let solid: ShapePipeline.BlendStates
+        let unitShape: ShapePipeline.BlendStates
+        var strokeErase: (any MTLRenderPipelineState)?
+
+        var all: [AnyObject] {
+            var all = flat.all + solid.all + unitShape.all
+            if let strokeErase { all.append(strokeErase) }
+            return all
+        }
+    }
+
+    /// 組んだ消し描きのパイプラインと、組んだときのライブラリ (``strokeEraseState(for:)``)。
     private var strokeErase: (library: ObjectIdentifier, state: any MTLRenderPipelineState)?
 
     private let pipeline: ShapePipeline
@@ -252,13 +270,50 @@ public final class Shader {
                 // 反証 2・``RenderDevice/holdUntilSubmittedWorkFinishes(_:)``)。列が抱えるのは塗り
                 // そのもので、前のフレームが組んだ状態は誰も抱えていない
                 gpu.holdUntilSubmittedWorkFinishes(
-                    states.all + solidStates.all + unitShapeStates.all)
+                    states.all + solidStates.all + unitShapeStates.all + (otherStates?.all ?? []))
+                otherStates = nil
                 states = ShapePipeline.BlendStates(rebuilt.flat)
                 solidStates = ShapePipeline.BlendStates(rebuilt.solid)
                 unitShapeStates = ShapePipeline.BlendStates(rebuilt.unitShape)
-                // 消し描きは、次に要るフレームが新しいライブラリで組み直す (``strokeEraseState()``)
+                // 消し描きは、次に要るフレームが新しいライブラリで組み直す (``strokeEraseState(for:)``)
                 library = rebuilt.library
             })
+    }
+
+    /// `pipeline` の面で平面・立体・単位の形を描く組。標本の数が作った面と違えば、先に ``prepare(for:)`` が組んである。
+    func flatStates(for pipeline: ShapePipeline) -> ShapePipeline.BlendStates {
+        otherStates(for: pipeline)?.flat ?? states
+    }
+    func solidStates(for pipeline: ShapePipeline) -> ShapePipeline.BlendStates {
+        otherStates(for: pipeline)?.solid ?? solidStates
+    }
+    func unitShapeStates(for pipeline: ShapePipeline) -> ShapePipeline.BlendStates {
+        otherStates(for: pipeline)?.unitShape ?? unitShapeStates
+    }
+
+    private func otherStates(for pipeline: ShapePipeline) -> Drawing? {
+        guard pipeline.sampleCount != self.pipeline.sampleCount else { return nil }
+        guard let otherStates else {
+            preconditionFailure("the shader \(name) was not prepared for \(pipeline.sampleCount) samples before encoding")
+        }
+        return otherStates
+    }
+
+    /// `pipeline` の面で描く前に、標本の数の違う組を用意する。作った面と同じ数なら何もしない。
+    ///
+    /// 塗りは面をまたいで使えるので、縁を滑らかにするスケッチの塗りを、滑らかにしないスケッチの面へ当てられる。
+    /// パイプラインの標本の数はパスと揃っていなければならない。
+    func prepare(for pipeline: ShapePipeline) throws(RenderFailure) {
+        guard pipeline.sampleCount != self.pipeline.sampleCount, otherStates == nil else { return }
+        let label = "mokume.shader.\(name).x\(pipeline.sampleCount)"
+        otherStates = Drawing(
+            flat: try pipeline.makeStates(fragmentLibrary: library, label: label),
+            solid: try pipeline.makeStates(
+                fragmentLibrary: library, label: "\(label).solid",
+                vertexFunctionName: ShapePipeline.solidVertexFunctionName),
+            unitShape: try pipeline.makeStates(
+                fragmentLibrary: library, label: "\(label).unit-shape",
+                vertexFunctionName: ShapePipeline.unitShapeVertexFunctionName))
     }
 
     /// 立体の線の印を消し描きするパイプライン ([ADR-0046])。**この断片で組む** — 印は列の組 (この
@@ -269,7 +324,15 @@ public final class Shader {
     /// (起動の時間を戻さない・#3114)。
     ///
     /// [ADR-0046]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0046-stroke-stencil.md
-    func strokeEraseState() throws(RenderFailure) -> any MTLRenderPipelineState {
+    func strokeEraseState(for pipeline: ShapePipeline) throws(RenderFailure) -> any MTLRenderPipelineState {
+        if pipeline.sampleCount != self.pipeline.sampleCount {
+            try prepare(for: pipeline)
+            if let made = otherStates?.strokeErase { return made }
+            let state = try pipeline.makeStrokeEraseState(
+                fragmentLibrary: library, label: "mokume.shader.\(name).stroke-erase.x\(pipeline.sampleCount)")
+            otherStates?.strokeErase = state
+            return state
+        }
         let current = ObjectIdentifier(library)
         if let strokeErase, strokeErase.library == current { return strokeErase.state }
         let state = try pipeline.makeStrokeEraseState(

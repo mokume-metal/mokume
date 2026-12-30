@@ -2951,6 +2951,7 @@ public final class Canvas {
     /// 側 (`pixelDensity` < 1) と同じ経路を、逆向きに通って倍率を掛けて読まれる。
     ///
     /// - Parameter outputScale: 1 以上の整数。`output` の幅と高さはどちらもこの数で割り切れる。
+    /// - Parameter smooth: 三角形で描く図形・立体・形の切り抜きの縁を滑らかにするか (``SketchSettings/smooth``)。
     /// - Parameter defersStorage: 字形の焼き場の頁と列の置き場を、使うときまで取らないか (#4082)。
     ///   描き場所 (``createGraphics(_:_:)``・合成の単位の中間面) だけが立てる。**本体の面は立てない** —
     ///   最初の字や新しい種類の図形を描くフレームに、確保を乗せない。
@@ -2958,7 +2959,7 @@ public final class Canvas {
     /// [#2441]: https://github.com/mokume-metal/mokume/issues/2441
     init(
         output: RenderTarget, gpu: RenderDevice, pixelDensity: Float, upscale: Upscale,
-        outputScale: Int, defersStorage: Bool = false
+        outputScale: Int, smooth: Bool = true, defersStorage: Bool = false
     ) throws(RenderFailure) {
         precondition(
             outputScale >= 1 && output.width % outputScale == 0 && output.height % outputScale == 0,
@@ -2977,6 +2978,7 @@ public final class Canvas {
             ? output
             : try RenderTarget(gpu: gpu, width: drawn.width, height: drawn.height)
         self.target = target
+        target.sampleCount = smooth ? ShapePipeline.multisampleCount : 1
         self.upscaleStage =
             target === output
             ? nil : try UpscaleStage(gpu: gpu, kind: upscale, from: target, to: output)
@@ -3039,7 +3041,8 @@ public final class Canvas {
         self.width = Float(output.width / outputScale)
         self.height = Float(output.height / outputScale)
         self.outputScale = outputScale
-        self.pipeline = try gpu.shapePipeline(pixelFormat: RenderTarget.pixelFormat)
+        self.pipeline = try gpu.shapePipeline(
+            pixelFormat: RenderTarget.pixelFormat, sampleCount: target.sampleCount)
         self.keptArgumentTable = KeptForGPU(try ShapePipeline.makeArgumentTable(gpu: gpu), gpu: gpu)
         self.emptyNumbers = try Numbers(gpu: gpu, count: 1)
         self.projection = Self.makeProjection(width: self.width, height: self.height)
@@ -5091,10 +5094,14 @@ public final class Canvas {
     /// 穴を空けてある。公開はしない。
     var failureForTesting: RenderFailure?
 
-    /// 溜めた列を 4x で描き切るか (ADR-0039 決定 3)。**三角形の経路 (平面の三角形・立体) か形の切り抜きの層を
+    /// 三角形で描く図形・立体・形の切り抜きの縁を滑らかにする面か (``SketchSettings/smooth``)。
+    var isSmooth: Bool { target.sampleCount > 1 }
+
+    /// 溜めた列を、三角形の経路の描き切りとして描くか (ADR-0039 決定 3)。標本の数は ``RenderTarget/sampleCount`` で、
+    /// 奥行きと型板を持つパスで描く。**三角形の経路 (平面の三角形・立体) か形の切り抜きの層を
     /// 持つ列があるときだけ**で、数式の図形 (``VertexSource/form``) だけの描き切りは 1 標本で描く。
     /// 数式の図形は縁の被覆を自分で求めるので、4x で描いても画素が変わらない。
-    var multisamplesFlush: Bool {
+    var flushDrawsTriangles: Bool {
         guard hasPendingGeometry else { return false }
         return batches.contains { $0.source != .form || $0.clipShape != nil }
     }
@@ -5289,7 +5296,9 @@ public final class Canvas {
         let continuesColor =
             (restoresCarry ? heldBefore.carryColor : heldBefore.color) && pendingBackground == nil
         let continuesCarryColor = !restoresCarry && heldBefore.carryColor && pendingBackground == nil
-        let multisampled = multisamplesFlush || (continuesColor && hasPendingGeometry)
+        // 縁を滑らかにしない面 (``isSmooth`` が偽) は標本ごとの色を持たず、三角形の経路も描く先へ 1 標本で直に描く
+        let drawsTriangles = flushDrawsTriangles || (continuesColor && hasPendingGeometry)
+        let multisampled = drawsTriangles && isSmooth
         let drawsBack = multisampled && pendingBackground == nil && !continuesColor
         // **次のフレームの入りは、効果を通す前の絵** ([#1469])。前のフレームが描く先へ効果を
         // 通した絵を書いていたら、このフレームの最初の描き切りで控えを描く先へ戻す (面の取り替え・#2388)。
@@ -5392,7 +5401,7 @@ public final class Canvas {
             // **三角形の経路を含む描き切りだけを 4x で描く** (ADR-0039 決定 3)。数式の図形だけの描き切りは
             // 4x でも画素が変わらないので、1 標本のまま費用を払わない。奥行きは 4x の保存の面から引き継ぐ
             // (``depthIsHeld``)。塗り直さない描き切りは、正本を写して頭で全標本へ描き戻す
-            if multisampled {
+            if drawsTriangles {
                 try target.prepareMultisample(
                     holding: continuesColor || continuesDepth || !applyingEffects,
                     drawingIntoCarry: drawsIntoCarry)
@@ -5400,7 +5409,7 @@ public final class Canvas {
             // 描く先へのパスは、取り替えた後の面で組む
             let pass = target.makeRenderPass(
                 clearColor: pendingBackground,
-                multisampling: multisampled
+                multisampling: drawsTriangles
                     ? .init(
                         continuingDepth: continuesDepth, continuingColor: continuesColor,
                         keeping: !applyingEffects)
@@ -5431,7 +5440,7 @@ public final class Canvas {
 
             // 控えへも描くなら、描く先の奥行きを描く前に写しておく ([#1524])。控えへのパスは描く先
             // へのパスと同じ奥行きから始める — 引き継ぐ奥行きが無ければ、写さず消して始める
-            if drawsIntoCarry, multisampled, continuesDepth {
+            if drawsIntoCarry, drawsTriangles, continuesDepth {
                 try target.encodeMultisampleCarryDepthCopy(into: commands)
             }
             // 描き戻す正本は、書き戻しまで済んだ描く先である
@@ -5456,7 +5465,7 @@ public final class Canvas {
 
             let prepared = try prepareBatches(
                 shadow: bakedShadow, drawingInFrame: drawsInFrame,
-                sampleCount: multisampled ? ShapePipeline.multisampleCount : 1)
+                sampleCount: drawsTriangles ? target.sampleCount : 1)
             let drawsEncoded = encodeBatches(into: encoder, prepared: prepared)
 
             drawCallsInLastFrame = hasPendingGeometry ? batches.count : 0
@@ -5472,7 +5481,7 @@ public final class Canvas {
             if drawsIntoCarry {
                 try encodeCarryDraw(
                     into: commands, prepared: prepared,
-                    continuingDepth: continuesDepth, multisampled: multisampled,
+                    continuingDepth: continuesDepth, drawsTriangles: drawsTriangles,
                     continuingColor: continuesCarryColor)
             }
 
@@ -5530,10 +5539,10 @@ public final class Canvas {
         // まま書いてよい」ことになる (#754)
         frameRing.noteSubmission()
         passesThisFrame += 1
-        if multisampled, pass.depthAttachment!.loadAction == .load { depthLoadsEncoded += 1 }
-        if multisampled, pass.depthAttachment!.storeAction == .store { depthStoresEncoded += 1 }
-        // **奥行きを残した 4x の描き切りの後と、引き継いだ奥行きに触れなかった描き切りの後に、次へ渡す奥行きが
-        // ある。** 1 標本の描き切りは奥行きを書かないので、新しくは立てない (読むだけの区間と数式の図形だけの
+        if drawsTriangles, pass.depthAttachment!.loadAction == .load { depthLoadsEncoded += 1 }
+        if drawsTriangles, pass.depthAttachment!.storeAction == .store { depthStoresEncoded += 1 }
+        // **奥行きを残した三角形の経路の描き切りの後と、引き継いだ奥行きに触れなかった描き切りの後に、次へ渡す奥行きが
+        // ある。** 数式の図形だけの描き切りは奥行きを書かないので、新しくは立てない (読むだけの区間と数式の図形だけの
         // 描き切りは、次のフレームの最初のパスに奥行きの読み込みを課さない)。立てるのも投入の後だけ
         // ([#1183] と同じ作法) — 投げたコマンドは捨てられ、奥行きは書き換わらない
         //
@@ -5543,7 +5552,7 @@ public final class Canvas {
             applyingEffects
             ? .init()
             : .init(
-                depth: continuesDepth || multisampled, color: multisampled || continuesColor,
+                depth: continuesDepth || drawsTriangles, color: multisampled || continuesColor,
                 carryColor: drawsIntoCarry ? multisampled : continuesCarryColor)
         if assembled.wroteBack { target.markPixelsWrittenBack(by: assembled.submission) }
         // **拡大より後に描く先が変わったかを憶える** ([#1882])。フレームの終わりの描き切りは、
@@ -5740,7 +5749,7 @@ public final class Canvas {
         /// GPU で広げる細い線の骨の列 (``Batch/strokeGeometry``) を消し描きするパイプライン。骨の頂点関数
         /// (``ShapePipeline/solidStrokeVertexFunctionName``) で組む。区間を持つ骨の列があるフレームだけが組んで持つ (#3578)。
         let boneStrokeEraseState: (any MTLRenderPipelineState)?
-        /// 利用者の断片で塗る立体の列の消し描き (``Shader/strokeEraseState()``)。断片 (``Shape/Paint/shader``) の
+        /// 利用者の断片で塗る立体の列の消し描き (``Shader/strokeEraseState(for:)``)。断片 (``Shape/Paint/shader``) の
         /// 同一性で引く。区間を持つ立体の列の断片だけが載る。平面の列は奥行きを書かない消し描きなので、組み込みの
         /// ``flatStrokeEraseState`` で足りる (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:)``)。
         let shaderStrokeEraseStates: [ObjectIdentifier: any MTLRenderPipelineState]
@@ -5809,6 +5818,8 @@ public final class Canvas {
         var variantKeys: [ShapePipeline.SolidVariantKey] = []
         var previousKey: ShapePipeline.SolidVariantKey?
         for batch in batches {
+            // 標本の数の違う面で作った塗りは、この面の数の組を用意する
+            try batch.run.paint.shader?.prepare(for: pipeline)
             guard let key = batch.solidVariant, key != previousKey else { continue }
             previousKey = key
             if !variantKeys.contains(key) { variantKeys.append(key) }
@@ -5841,13 +5852,13 @@ public final class Canvas {
             clipLayers: try uploadClipLayers())
     }
 
-    /// 1 回だけ混ぜる線の区間を持つ立体の列のうち、利用者の断片で塗る列の消し描き (``Shader/strokeEraseState()``)。
+    /// 1 回だけ混ぜる線の区間を持つ立体の列のうち、利用者の断片で塗る列の消し描き (``Shader/strokeEraseState(for:)``)。
     private func shaderStrokeEraseStates() throws(RenderFailure) -> [ObjectIdentifier: any MTLRenderPipelineState] {
         var states: [ObjectIdentifier: any MTLRenderPipelineState] = [:]
         for batch in batches
         where batch.source == .solid && batch.strokeGeometry == nil && !batch.strokeStencilSections.isEmpty {
             guard let shader = batch.run.paint.shader, states[ObjectIdentifier(shader)] == nil else { continue }
-            states[ObjectIdentifier(shader)] = try shader.strokeEraseState()
+            states[ObjectIdentifier(shader)] = try shader.strokeEraseState(for: pipeline)
         }
         return states
     }
@@ -5978,7 +5989,7 @@ public final class Canvas {
             // 書かない**ので、あとから来た立体の前後関係を汚さない (ADR-0021 決定 2)
             switch batch.source {
             case .flat:
-                batchState = (run.paint.shader?.states ?? pipeline.states).drawing(batch)
+                batchState = (run.paint.shader?.flatStates(for: pipeline) ?? pipeline.states).drawing(batch)
                 use(batchState!)
                 batchDepth = clipped ? pipeline.clippedFlatDepthState : pipeline.flatDepthState
                 use(depth: batchDepth)
@@ -6016,8 +6027,8 @@ public final class Canvas {
                         (batch.strokeGeometry != nil
                             ? pipeline.solidStrokeStates
                             : batch.usesUnitShape
-                                ? (run.paint.shader?.unitShapeStates ?? pipeline.unitShapeStates)
-                                : (run.paint.shader?.solidStates ?? pipeline.solidStates))
+                                ? (run.paint.shader?.unitShapeStates(for: pipeline) ?? pipeline.unitShapeStates)
+                                : (run.paint.shader?.solidStates(for: pipeline) ?? pipeline.solidStates))
                         .drawing(batch)
                 }
                 use(batchState!)
@@ -6208,7 +6219,7 @@ public final class Canvas {
     private func prepareDrawBack(
         of picture: any MTLTexture, into commands: any MTL4CommandBuffer
     ) throws(RenderFailure) -> DrawBack {
-        let state = try gpu.drawBackState(sampleCount: ShapePipeline.multisampleCount)
+        let state = try gpu.drawBackState(sampleCount: target.sampleCount)
         return DrawBack(picture: try target.copyPicture(of: picture, into: commands), state: state)
     }
 
@@ -6273,18 +6284,21 @@ public final class Canvas {
     /// [#1888]: https://github.com/mokume-metal/mokume/issues/1888
     private func encodeCarryDraw(
         into commands: any MTL4CommandBuffer, prepared: PreparedBatches?, continuingDepth: Bool,
-        multisampled: Bool, continuingColor: Bool
+        drawsTriangles: Bool, continuingColor: Bool
     ) throws(RenderFailure) {
         guard let carry = effectPipelineStorage?.existingCarry else { return }
         // 描く先へのパスと同じ作り方 (塗り直しの色の移し方を含む) で組み、面だけを差し替える
         let pass = target.makeRenderPass(
             clearColor: pendingBackground,
-            multisampling: multisampled ? .init(continuingDepth: continuingDepth) : nil)
-        // 4x なら resolve する先を控えにし、奥行きは描く先へのパスの前に写した 4x の奥行きから始める
-        // (引き継がなければ memoryless のまま)。標本ごとの色は描く先と同じく保存して引き継ぎ、引き継ぐ色が
+            multisampling: drawsTriangles ? .init(continuingDepth: continuingDepth) : nil)
+        if drawsTriangles, continuingDepth {
+            pass.depthAttachment!.texture = try target.multisampleCarryDepth()
+        }
+        // 奥行きは、描く先へのパスの前に写した奥行きから始める (引き継がなければ memoryless のまま)。4x なら
+        // resolve する先を控えにする。標本ごとの色は描く先と同じく保存して引き継ぎ、引き継ぐ色が
         // 無いまま描き足すなら、控えを写して頭で描き戻す
         var drawBack: DrawBack?
-        if multisampled {
+        if drawsTriangles, isSmooth {
             guard let samples = target.multisample?.carryColor else {
                 preconditionFailure("the carried 4x color is prepared before a carry is drawn at 4x")
             }
@@ -6293,7 +6307,6 @@ public final class Canvas {
             color.resolveTexture = carry.texture
             if continuingColor { color.loadAction = .load }
             color.storeAction = .storeAndMultisampleResolve
-            if continuingDepth { pass.depthAttachment!.texture = try target.multisampleCarryDepth() }
             if pendingBackground == nil, !continuingColor {
                 drawBack = try prepareDrawBack(of: carry.texture, into: commands)
             }
