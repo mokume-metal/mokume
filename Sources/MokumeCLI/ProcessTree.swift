@@ -19,6 +19,9 @@ import Foundation
 /// グループへ `SIGHUP` と `SIGCONT` を送る。親を先に撃つと、下の者は撃たれる前に動き出し、後始末の途中で死ぬか、
 /// 新しく子を起こす (#4369)。
 ///
+/// **止めるのは逆に、上の者から。** 下の者を先に止めると、上の者は止まるまでに自分で終われる。残った下の者は止まったまま
+/// 孤児のグループになり、同じ `SIGHUP` と `SIGCONT` で動き出す (#4371)。
+///
 /// **撃つのは自分の直接の子の木だけ。** 番号は使い回されるので、辿り始めるプロセスは番号と開始時刻の組
 /// (``Member``) で持ち、`SIGSTOP` の前後と、続く合図を撃つ直前に組が一致するのを見る。止めた後に違っていたら、
 /// 動かし直して撃たない。
@@ -87,6 +90,7 @@ nonisolated enum ProcessTree {
     struct Descendants {
         private let system: System
         private let root: Member
+        /// 親が子より前に並ぶ。親が終わって離れた後も、この並びだけが上下を覚えている。
         private var noted: [Member] = []
 
         /// 控え始める。`pid` が自分の直接の子でなければ `nil`。
@@ -120,7 +124,7 @@ nonisolated enum ProcessTree {
         /// 子を `SIGKILL` で落とし、子孫には `SIGTERM` で後始末をさせる。終わるのは待たない (``remaining`` で見る)。
         ///
         /// `git` は `SIGTERM` を受けると、作業コピーの錠 (`index.lock`) を消してから終わる。`SIGKILL` では錠が残り、
-        /// 次の依存の解決が失敗する。`SIGTERM` は止まっている間は届かないので、続けて `SIGCONT` を撃つ。
+        /// 次の依存の解決が失敗する。止まっている間は `SIGTERM` の後始末が走らないので、続けて `SIGCONT` を撃つ。
         ///
         /// 子は最初に止め、子孫へ撃ち終えてから最後に落とす。それまで止まったままなので、待たせる間に新しい子を
         /// 起こさない。
@@ -128,8 +132,7 @@ nonisolated enum ProcessTree {
         /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
         mutating func killRootTerminatingOthers(until deadline: DispatchTime) {
             let root = root
-            // 後ろから止めるので、子が最初に止まる
-            let stopped = ProcessTree.stopAll(noted + [root], until: deadline, in: system)
+            let stopped = ProcessTree.stopAll([root] + noted, until: deadline, in: system)
             noted = stopped.filter { $0 != root }
             ProcessTree.signal(noted, with: [SIGTERM, SIGCONT], in: system)
             if stopped.contains(root) { ProcessTree.signal([root], with: [SIGKILL], in: system) }
@@ -151,9 +154,10 @@ nonisolated enum ProcessTree {
         return waitUntilGone(strike([root], until: deadline, in: system), until: deadline, in: system)
     }
 
-    /// `roots` とその子孫を全員止めてから `SIGKILL` を撃ち、撃った相手を返す。番号が別のプロセスへ使い回されて
+    /// `roots` とその子孫を全員止めてから `SIGKILL` を撃ち、撃った相手を止めた順に返す。番号が別のプロセスへ使い回されて
     /// いた者は、撃たずに外す。
     ///
+    /// - Parameter roots: 親を子より前に並べる。
     /// - Parameter deadline: `SIGSTOP` で止まるのを待つ上限。
     static func strike(_ roots: [Member], until deadline: DispatchTime, in system: System = .live) -> [Member] {
         let stopped = stopAll(roots, until: deadline, in: system)
@@ -161,14 +165,15 @@ nonisolated enum ProcessTree {
         return stopped
     }
 
-    /// `roots` とその子孫を `roots` の後ろから全員止め、止めた順に返す。
+    /// `roots` とその子孫を `roots` の前から全員止め、止めた順に返す。`roots` が親を子より前に並べていれば、返す並びも
+    /// そうなる。
     ///
     /// **止まったのを見てから子を引く** (合図は非同期に届く)。止まるのを待つのは `deadline` まで — 割り込めない待ちに
     /// 入っている者は止まるまで時間がかかる。越えたら、その時点の子を引いて進む。
     private static func stopAll(_ roots: [Member], until deadline: DispatchTime, in system: System) -> [Member] {
         var found: [Member] = []
         var seen = Set<Member>()
-        var pending = roots
+        var pending = Array(roots.reversed())
         while let member = pending.popLast() {
             guard seen.insert(member).inserted, stop(member, in: system) else { continue }
             found.append(member)
@@ -178,33 +183,16 @@ nonisolated enum ProcessTree {
         return found
     }
 
-    /// 止めてある `members` に、下の子孫から 1 人ずつ `signals` を順に撃つ。撃つ直前に、番号がまだその者を指している
-    /// のを見る。
+    /// 止めてある `members` に、後ろから 1 人ずつ `signals` を順に撃つ。撃つ直前に、番号がまだその者を指しているのを見る。
+    ///
+    /// **いまの親子関係で並べ直さない。** グループは、外に親を持つ者が居る間は孤児にならない。間の親が終わって離れた者は、
+    /// 同じグループの繋がっている者より先に撃たないと、止まったまま孤児になる。その上下は止めた順にしか残っていない。
+    ///
+    /// - Parameter members: 止めた順 (``stopAll(_:until:in:)``)。
     private static func signal(_ members: [Member], with signals: [Int32], in system: System) {
-        for member in descendantsFirst(members, in: system) {
+        for member in members.reversed() {
             for signal in signals where member.isCurrent(in: system) { _ = system.signal(member.pid, signal) }
         }
-    }
-
-    /// 子が親より前に来る並び。`members` の中に居る先祖の多い者から並べる。
-    ///
-    /// **間の親が終わって launchd に付け替えられた者は、その下の者と一緒に、繋がっている者より前へ置く。** グループは、
-    /// 外に親を持つ者が居る間は孤児にならない。離れた者にはその親が居ないので、同じグループの繋がっている者を先に
-    /// 撃つと、離れた者が止まったまま孤児になる。
-    private static func descendantsFirst(_ members: [Member], in system: System) -> [Member] {
-        var parents: [pid_t: pid_t] = [:]
-        for member in members { parents[member.pid] = system.entry(member.pid)?.parent }
-        func depth(_ member: Member) -> Int {
-            var depth = 0
-            var pid = member.pid
-            // 読む間に番号が使い回されると、親子が輪になりうる。人数で打ち切る
-            while depth < members.count, let parent = parents[pid], parents[parent] != nil {
-                depth += 1
-                pid = parent
-            }
-            return parents[pid] == 1 ? members.count + depth : depth
-        }
-        return members.map { ($0, depth($0)) }.sorted { $0.1 > $1.1 }.map(\.0)
     }
 
     /// `SIGSTOP` を撃つ。撃った相手が `member` でなかったら、動かし直して `false`。

@@ -518,7 +518,9 @@ struct TimedOutDescendantsTests {
             $0[500_003]?.parent = 1
         }
         descendants.killRootTerminatingOthers(until: .now() + 60)
-        #expect(table.shots.first == .init(pid: 500_001, signal: SIGSTOP), "子を最初に止めなかった")
+        #expect(
+            table.shots.filter { $0.signal == SIGSTOP }.map(\.pid) == [500_001, 500_003, 500_004],
+            "子を最初に、離れた者は上から止めなかった")
         #expect(
             table.shots.filter { $0.signal != SIGSTOP } == [
                 .init(pid: 500_004, signal: SIGTERM), .init(pid: 500_004, signal: SIGCONT),
@@ -572,8 +574,8 @@ struct TimedOutDescendantsTests {
             ])
     }
 
-    /// 控えは後ろから止めるので、控えていない子は、親の後に止まる。
-    @Test("残った子孫を落とすとき、控えていない子も親より先に撃つ")
+    /// 下の者を先に止めると、止まる前に上の者が終わったとき、下の者が `SIGHUP` で動き出す (#4371)。
+    @Test("残った子孫を落とすとき、上から止め、控えていない子も親より先に撃つ")
     func remainingDescendantsAreKilledFromTheBottom() throws {
         let table = FakeTable(
             [
@@ -590,12 +592,68 @@ struct TimedOutDescendantsTests {
         descendants.strike(until: .now() + 60)
         #expect(
             table.shots == [
-                .init(pid: 500_003, signal: SIGSTOP), .init(pid: 500_004, signal: SIGSTOP),
-                .init(pid: 500_002, signal: SIGSTOP),
+                .init(pid: 500_002, signal: SIGSTOP), .init(pid: 500_003, signal: SIGSTOP),
+                .init(pid: 500_004, signal: SIGSTOP),
                 .init(pid: 500_004, signal: SIGKILL), .init(pid: 500_003, signal: SIGKILL),
                 .init(pid: 500_002, signal: SIGKILL),
             ])
         #expect(descendants.remaining.isEmpty)
+    }
+
+    /// 離れた者どうしの上下は、控えの並びにしか残らない。1 度落とした後の控えでも、上から止める。
+    @Test("落としても消えない子孫を落とし直すときも、上から止める")
+    func survivorsAreStoppedFromTheTopAgain() throws {
+        let table = FakeTable([
+            500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+            500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+            500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+            500_004: .init(parent: 500_003, startedAt: 13, state: SRUN),
+        ]) { shot, entries in
+            // `SIGKILL` でも、割り込めない待ちに入っていてすぐには消えない
+            if shot.signal != SIGKILL { FakeTable.obedient(shot, &entries) }
+        }
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_001] = nil
+            $0[500_002]?.parent = 1
+        }
+        descendants.strike(until: .now() + 60)
+        // 間の親が消え、下の 1 人も離れる
+        table.change {
+            $0[500_003] = nil
+            $0[500_004]?.parent = 1
+        }
+        let first = table.shots.count
+        descendants.strike(until: .now() + 60)
+        #expect(
+            table.shots.dropFirst(first) == [
+                .init(pid: 500_002, signal: SIGSTOP), .init(pid: 500_004, signal: SIGSTOP),
+                .init(pid: 500_004, signal: SIGKILL), .init(pid: 500_002, signal: SIGKILL),
+            ])
+    }
+
+    /// 繋がる先も離れていると、いまの親子関係だけでは上下が分からない。`500_004` と `500_005` が同じグループなら、
+    /// 先に `500_005` を撃つと、`500_004` が止まったまま孤児になる (#4371)。
+    @Test("離れた子孫は、別の離れた者に繋がっている子孫より先に撃つ")
+    func detachedDescendantsAreKilledBeforeThoseUnderAnotherDetachedOne() throws {
+        let table = FakeTable(
+            [
+                500_001: .init(parent: getpid(), startedAt: 10, state: SRUN),
+                500_002: .init(parent: 500_001, startedAt: 11, state: SRUN),
+                500_003: .init(parent: 500_002, startedAt: 12, state: SRUN),
+                500_004: .init(parent: 500_003, startedAt: 13, state: SRUN),
+                500_005: .init(parent: 500_002, startedAt: 14, state: SRUN),
+            ], react: FakeTable.obedient)
+        var descendants = try #require(ProcessTree.Descendants(ofOwnChild: 500_001, system: table.system))
+        table.change {
+            $0[500_001] = nil
+            $0[500_002]?.parent = 1
+            $0[500_003] = nil
+            $0[500_004]?.parent = 1
+        }
+        descendants.strike(until: .now() + 60)
+        #expect(table.shots.filter { $0.signal == SIGSTOP }.map(\.pid) == [500_002, 500_005, 500_004])
+        #expect(table.shots.filter { $0.signal == SIGKILL }.map(\.pid) == [500_004, 500_005, 500_002])
     }
 
     /// 本物の子の下に、止まりも消えもしない偽の孫が居る表。
@@ -648,9 +706,14 @@ struct TimedOutDescendantsTests {
     /// 後始末をする者は新しく子を起こせる。親が先に終わると辿れないので、待つ間も控え直す。
     @Test("孫が後始末の途中で起こした子も、残さない")
     func aChildBornDuringTheCleanupIsNoted() async throws {
-        let process = Self.shell("exec /bin/sleep 600", in: try TestScratch.directory("mokume-cleanup-born"))
+        // `SIGINT` を受けて先に終わらない偽の `swift`。`SIGSTOP` で止めておいても、macOS では `SIGINT` で終わる
+        let process = Self.shell(
+            "trap '' INT; echo ready; exec /bin/sleep 600", in: try TestScratch.directory("mokume-cleanup-born"))
+        let output = Pipe()
+        process.standardOutput = output
         try process.run()
         defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
+        _ = output.fileHandleForReading.availableData
         let root = process.processIdentifier
         let table = FakeTable([
             root: .init(parent: getpid(), startedAt: 1, state: SRUN),
@@ -661,8 +724,6 @@ struct TimedOutDescendantsTests {
                 entries[500_002] = .init(parent: 500_001, startedAt: 3, state: SRUN)
             }
         }
-        // `SIGINT` を受けて先に終わらないよう、撃つ前の番だけ偽の `swift` を止めておく
-        kill(root, SIGSTOP)
 
         let grace: TimeInterval = 3600
         let start = DispatchTime.now()
