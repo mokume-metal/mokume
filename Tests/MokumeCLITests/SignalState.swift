@@ -26,7 +26,7 @@ import Testing
 /// [#1937]: https://github.com/mokume-metal/mokume/issues/1937
 nonisolated struct SignalState: @unchecked Sendable {
     /// 控える合図。
-    static let numbers: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGPIPE]
+    static let numbers: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGQUIT, SIGPIPE]
 
     private let receivers: [(number: Int32, previous: sigaction)]
     private let childPID: pid_t

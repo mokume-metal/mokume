@@ -51,7 +51,7 @@ struct EarlyStopTests {
     /// **撃つ回が、合図の知らせと受け口の前後の両方を踏む**: 知らせが先に届いた回も、止めずに待ち続けない。
     @Test(
         "子を待つ間に合図を受けたら、子孫ごと止めてから終わる", arguments: TimedOutDescendantsTests.Door.allCases,
-        [SIGINT, SIGTERM, SIGHUP, SIGALRM])
+        [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGQUIT])
     func aSignalStopsTheChildWithItsDescendants(door: TimedOutDescendantsTests.Door, number: Int32) throws {
         let directory = try TestScratch.directory("mokume-early-stop")
         defer { Self.killLeft(in: directory) }

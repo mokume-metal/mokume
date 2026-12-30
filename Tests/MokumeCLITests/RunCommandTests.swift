@@ -709,14 +709,18 @@ struct RunCommandTests {
     }
 
     /// **固まったスケッチを時間で切る起動は、必ず戻る** (#4397)。`alarm` の合図は 1 度しか来ないので、応えない
-    /// スケッチを待ち続けると、時間を切ったのに道具ごと残る。
-    @Test("時間切れの合図に応えないスケッチは、期限を過ぎたら落として終わる")
-    func anAlarmEndsASketchThatDoesNotAnswer() throws {
+    /// スケッチを待ち続けると、時間を切ったのに道具ごと残る。端末の Control + \\ (`SIGQUIT`) は、Control + C に応えない
+    /// スケッチから抜ける最後の手なので、同じく待ち続けない (#4400)。
+    @Test("時間切れの合図か Control + \\ に応えないスケッチは、期限を過ぎたら落として終わる", arguments: [
+        [SIGALRM], [SIGQUIT], [SIGINT, SIGQUIT],
+    ])
+    func anAlarmOrQuitEndsASketchThatDoesNotAnswer(signals: [Int32]) throws {
         let (directory, marker, executable) = try makeSleeper(ignoringTermination: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let kept = SignalState.current()
         defer { kept.restore() }
-        signal(SIGALRM, SIG_DFL)
+        for number in signals { signal(number, SIG_DFL) }
+        let last = try #require(signals.last)
 
         let sent = DispatchSemaphore(value: 0)
         let stuck = Mutex(false)
@@ -724,17 +728,22 @@ struct RunCommandTests {
             defer { sent.signal() }
             guard let pid = Self.waitForPID(in: marker) else { return }
             // 受け口が無ければ撃たない (走者ごと終わる)
-            if RunCommand.currentAction(SIGALRM).__sigaction_u.__sa_handler != nil { kill(getpid(), SIGALRM) }
+            for number in signals where RunCommand.currentAction(number).__sigaction_u.__sa_handler != nil {
+                kill(getpid(), number)
+                // 受けた順を決める
+                let taken = DispatchTime.now() + 5
+                while runStopSignal != number, DispatchTime.now() < taken { Thread.sleep(forTimeInterval: 0.005) }
+            }
             let deadline = DispatchTime.now() + 10
             while kill(pid, 0) == 0, DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.005) }
             guard kill(pid, 0) == 0 else { return }
             stuck.withLock { $0 = true }
             kill(pid, SIGKILL)
         }
-        #expect(throws: CommandFailure.stopped(signal: SIGALRM)) {
+        #expect(throws: CommandFailure.stopped(signal: last)) {
             try RunCommand.launch(
                 executable, in: directory, environment: RunCommand.childEnvironment(assetBundles: nil),
-                alarmTimeout: 0.2)
+                finishTimeout: 0.2)
         }
         #expect(sent.wait(timeout: .now() + 60) == .success)
         #expect(!stuck.withLock { $0 }, "応えないスケッチを落とさずに待ち続けた")

@@ -592,6 +592,7 @@ struct WatchCommandTests {
     @Test("受ける合図に、端末が消える形が入っている")
     func listensForTheHangUp() {
         #expect(WatchCommand.stopSignals.contains(SIGHUP))
+        #expect(WatchCommand.stopSignals.contains(SIGQUIT))
         #expect(WatchCommand.stopSignals.contains(SIGINT))
         #expect(WatchCommand.stopSignals.contains(SIGTERM))
     }
