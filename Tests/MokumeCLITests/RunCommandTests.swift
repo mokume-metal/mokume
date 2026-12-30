@@ -712,7 +712,7 @@ struct RunCommandTests {
     /// スケッチを待ち続けると、時間を切ったのに道具ごと残る。端末の Control + \\ (`SIGQUIT`) は、Control + C に応えない
     /// スケッチから抜ける最後の手なので、同じく待ち続けない (#4400)。
     @Test("時間切れの合図か Control + \\ に応えないスケッチは、期限を過ぎたら落として終わる", arguments: [
-        [SIGALRM], [SIGQUIT], [SIGINT, SIGQUIT],
+        [SIGALRM], [SIGQUIT], [SIGINT, SIGQUIT], [SIGQUIT, SIGINT],
     ])
     func anAlarmOrQuitEndsASketchThatDoesNotAnswer(signals: [Int32]) throws {
         let (directory, marker, executable) = try makeSleeper(ignoringTermination: true)
@@ -720,7 +720,8 @@ struct RunCommandTests {
         let kept = SignalState.current()
         defer { kept.restore() }
         for number in signals { signal(number, SIG_DFL) }
-        let last = try #require(signals.last)
+        // 期限を持つ合図は、後から別の合図が届いても替わらない
+        let named = try #require(signals.first { $0 != SIGINT })
 
         let sent = DispatchSemaphore(value: 0)
         let stuck = Mutex(false)
@@ -732,7 +733,7 @@ struct RunCommandTests {
                 kill(getpid(), number)
                 // 受けた順を決める
                 let taken = DispatchTime.now() + 5
-                while runStopSignal != number, DispatchTime.now() < taken { Thread.sleep(forTimeInterval: 0.005) }
+                while runStopSignal == 0, DispatchTime.now() < taken { Thread.sleep(forTimeInterval: 0.005) }
             }
             let deadline = DispatchTime.now() + 10
             while kill(pid, 0) == 0, DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.005) }
@@ -740,7 +741,7 @@ struct RunCommandTests {
             stuck.withLock { $0 = true }
             kill(pid, SIGKILL)
         }
-        #expect(throws: CommandFailure.stopped(signal: last)) {
+        #expect(throws: CommandFailure.stopped(signal: named)) {
             try RunCommand.launch(
                 executable, in: directory, environment: RunCommand.childEnvironment(assetBundles: nil),
                 finishTimeout: 0.2)

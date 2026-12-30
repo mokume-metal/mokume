@@ -851,7 +851,12 @@ enum RunCommand {
         // 受け口から待ちは解けないので、印を見に戻る
         while !exited.wait(until: .now() + 0.25) {
             guard [SIGALRM, SIGQUIT].contains(runStopSignal) else { continue }
-            guard !exited.wait(until: .now() + finishTimeout) else { return }
+            let quiet = min(finishTimeout, WatchSession.defaultStopTimeout)
+            guard !exited.wait(until: .now() + quiet) else { return }
+            // 長く待つ間を無言にしない (`watch` と同じ行)
+            let waiting = WatchCommand.finishWaitLine(remaining: finishTimeout - quiet)
+            FileHandle.standardError.write(Data((waiting + "\n").utf8))
+            guard !exited.wait(until: .now() + (finishTimeout - quiet)) else { return }
             FileHandle.standardError.write(Data((WatchCommand.killedLine + "\n").utf8))
             kill(process.processIdentifier, SIGKILL)
             _ = exited.wait(until: .now() + WatchSession.killGrace)
@@ -918,7 +923,9 @@ enum RunCommand {
                 // この受け口の失敗を自分のものと読む
                 let saved = errno
                 defer { errno = saved }
-                runStopSignal = received
+                // **期限を持つ合図を受けた後は、番号を替えない。** 続けて届いた合図 (Control + \ の後の Control + C) で
+                // 期限が消えると、応えないスケッチを待ち続ける
+                if runStopSignal != SIGALRM, runStopSignal != SIGQUIT { runStopSignal = received }
                 // **宛先を確かめてから撃つ。** `kill(0, …)` は自分のプロセスグループごと
                 // 落とす (`WatchSession` の強制終了と同じ注意)
                 let pid = runChildPIDCell.load(ordering: .relaxed)

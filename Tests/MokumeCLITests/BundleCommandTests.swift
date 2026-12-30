@@ -1208,7 +1208,7 @@ struct BundleCommandTests {
     /// **途中で止められても `.build` は戻る** (#2833 の反証)。アプリを閉じるまで長く待つので、
     /// 待つ間に Ctrl-C や端末を閉じる (SIGINT・SIGHUP・SIGTERM) が起きうる。戻す手が行の
     /// 最後にあるだけだと、`.build` が退避先に残り、次のビルドが全部やり直しになる。
-    @Test("確かめ方の行は、待つ間に止められても .build を戻す", arguments: ["TERM", "INT", "HUP"], shells)
+    @Test("確かめ方の行は、待つ間に止められても .build を戻す", arguments: ["TERM", "INT", "HUP", "QUIT"], shells)
     func theCheckPutsBuildBackWhenInterrupted(signal: String, shell: String) throws {
         let run = try runTheCheck(
             name: "bund", alreadyRunning: false, interrupted: true, signal: signal, shell: shell)
@@ -1223,7 +1223,7 @@ struct BundleCommandTests {
     /// 止められた場合のどれでも同じに保つ。
     @Test(
         "確かめ方の行は、既にある .build-held を巻き込まず、.build を入れ子にせず戻す",
-        arguments: [nil, "TERM", "INT", "HUP"], shells)
+        arguments: [nil, "TERM", "INT", "HUP", "QUIT"], shells)
     func theCheckLeavesAnExistingHeldDirectoryAlone(signal: String?, shell: String) throws {
         let run = try runTheCheck(
             name: "bund with space", alreadyRunning: false, interrupted: signal != nil,
@@ -1487,7 +1487,7 @@ struct BundleCommandTests {
             " the one moved aside was left at $held/.build\" >&2; exit 1; fi;",
             " mv \"$held/.build\" \"$build\" || exit; fi;",
             " rmdir \"$held\" || exit $((s ? s : 1))' EXIT;",
-            " trap exit HUP INT TERM;",
+            " trap exit HUP INT QUIT TERM;",
             " mv \"$build\" \"$held/.build\" || exit;",
             " open -n -W '/work/bund with space/bundle/Bund.app' )\n",
         ].joined()
