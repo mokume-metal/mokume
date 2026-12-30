@@ -80,8 +80,13 @@ fi
 # 記録の名前は SwiftPM が test ライブラリの名を挟んで決める (Makefile の TEST_RECORD と同じ)
 record="$work/syphon-results-swift-testing.xml"
 rm -f "$record"
-python3 "$here/gpu-slot.py" -- swift test --skip-build --xunit-output "$work/syphon-results.xml"
-test_status=$?
+touch "$work/syphon-started"
+python3 "$here/gpu-slot.py" -- swift test --skip-build --xunit-output "$work/syphon-results.xml" 2>&1 |
+  tee "$work/syphon-log.txt"
+test_status=${PIPESTATUS[0]}
+# 検査のプロセスが signal で落ちた回だけ、落ちた場所を出す (#4411)
+[ "$test_status" -eq 0 ] ||
+  python3 "$here/read-crash-report.py" "$work/syphon-log.txt" "$work/syphon-started"
 
 if [ "$test_status" -eq 76 ]; then
   # gpu-slot の終了コード 76: 期限切れの記録があって、検査を起こさなかった (scripts/gpu-slot.py・#2235)。

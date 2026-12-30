@@ -50,6 +50,7 @@ FAKE_SWIFT = textwrap.dedent(
       if [ -n "${FAKE_RECORD:-}" ]; then
         cp "$FAKE_RECORD" "${out%.xml}-swift-testing.xml"
       fi
+      [ -n "${FAKE_CONSOLE:-}" ] && echo "$FAKE_CONSOLE"
       exit "${FAKE_TEST_EXIT:-0}"
     fi
     exit 99
@@ -176,6 +177,19 @@ class SyphonCheckTest(unittest.TestCase):
         self.assertEqual(r.returncode, 40, r.stderr)
         self.assertIn("枠を期限まで取れなかった", r.stderr)
         self.assertNotIn("test の記録が無い", r.stderr)
+
+    def test_a_crashed_test_process_says_where_it_crashed(self):
+        """検査のプロセスが signal で落ちた回は、落ちた場所を読む口を呼ぶ (#4411)。どのレポートを読むかは
+        test_vanished_test.py が見る。ここはレポートの無い置き場で、呼んだことだけを見る。"""
+        line = ("error: Process '/pm/swiftpm-testing-helper --test-bundle-path /w/MokumeSyphonTests --skip-build'"
+                " exited with unexpected signal code 11")
+        env = {"MOKUME_DIAGNOSTIC_REPORTS": str(self.tmp / "none"), "MOKUME_CRASH_REPORT_WAIT": "0"}
+        r = self.run_check(None, FAKE_TEST_EXIT="1", FAKE_CONSOLE=line, **env)
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertIn("落ちた場所 (MokumeSyphonTests・signal 11)", r.stdout)
+        r = self.run_check(gated("passed"), FAKE_CONSOLE=line, **env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("落ちた場所", r.stdout)
 
     def test_missing_record(self):
         r = self.run_check(None, FAKE_TEST_EXIT="1")

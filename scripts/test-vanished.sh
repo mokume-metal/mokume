@@ -51,6 +51,11 @@
 #   memory.txt       メモリの状態 (空きの割合・swap)・load average
 #   processes.txt    同じ機械で動いている swift / helper のプロセス (常駐の大きさ付き)
 #   reports.txt      2 つの DiagnosticReports に、段の始まりより後にできた報告の名前
+#   crash.txt        落ちた場所 (検査のプロセスが signal で落ちた回だけ)
+#
+# **crash.txt だけは標準出力にも出す** (#4411)。GitHub の機械では、この置き場もレポートも job の
+# 終わりに消えるので、ログに残さないと落ちた場所が分からない。CI のログは誰でも読めるので、出す
+# 項目は read-crash-report.py が選ぶ。
 #
 # メモリの状態に `memory_pressure` は使わない。あれは圧迫を**掛ける**道具である
 # (`man memory_pressure`)。読むだけなら `sysctl` と `vm_stat` で足りる。
@@ -248,6 +253,11 @@ for d in "${report_dirs[@]}"; do
   } >>"$dir/reports.txt"
 done
 
+# 落ちた場所 (#4411)。signal で落ちたとログに無ければ何も出ない。どのレポートを読むかと待ち方は
+# read-crash-report.py が持つ
+python3 "$(dirname "${BASH_SOURCE[0]}")/read-crash-report.py" "$LOG" "$STAMP" >"$dir/crash.txt"
+[ -s "$dir/crash.txt" ] || rm -f "$dir/crash.txt"
+
 echo
 echo "✘ 検査の失敗ではなく、検査のプロセスが要約を残さずに終わった (swift test の終了コード $CODE)"
 echo "   $form ($RECORD)。どの検査が落ちたかは記録からは分からない"
@@ -264,6 +274,7 @@ if [ "${#missed[@]}" -gt 0 ]; then
   echo "   採れなかったもの:"
   printf '     %s\n' "${missed[@]}"
 fi
+[ -s "$dir/crash.txt" ] && sed 's/^/   /' "$dir/crash.txt"
 echo "   原因は $CAUSE_ISSUE で調べている ($CAUSE_URL)。材料を貼るかどうかは人が決める"
 echo "   (ここからはどこへも送らない)。直すものが上の出力に無ければ、打ち直してよい"
 exit "$named_exit"
