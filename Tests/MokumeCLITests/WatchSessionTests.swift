@@ -1656,7 +1656,7 @@ struct WatchSessionTests {
 
     /// **見張りを終える合図 (Ctrl-C など) は子にも届く。** 道具が終わりの印を立てる前に子の離脱を見ても、
     /// 起動に失敗したとは名乗らない (記録も書き換えない)。
-    @Test("終わりの合図で落ちた子は、絵を出す前でも起動できなかったとは読まず、記録を書き換えない", arguments: [SIGINT, SIGTERM, SIGHUP])
+    @Test("終わりの合図で落ちた子は、絵を出す前でも起動できなかったとは読まず、記録を書き換えない", arguments: WatchCommand.stopSignals)
     func aChildEndedByAStopSignalDidNotFailToStart(signal: Int32) async throws {
         let ready = Ready()
         let session = try windowed(Scripted(["echo ready; kill -\(signal) $$"]), ready: ready)

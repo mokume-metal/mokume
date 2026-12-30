@@ -548,6 +548,7 @@ struct WatchCommandTests {
     func raisesTheStopFlagOnSignal() {
         let kept = SignalState.current()
         defer { kept.restore() }
+        signal(SIGTERM, SIG_DFL)
         WatchCommand.installStopHandlers()
 
         #expect(watchStopRequested == 0)
@@ -601,6 +602,7 @@ struct WatchCommandTests {
     func raisesTheStopFlagOnAlarm() {
         let kept = SignalState.current()
         defer { kept.restore() }
+        signal(SIGALRM, SIG_DFL)
         WatchCommand.installStopHandlers()
 
         raise(SIGALRM)
