@@ -650,7 +650,7 @@ struct RunCommandTests {
     /// `launch` の待ちは戻る。
     @Test(
         "道具だけへ終わりの合図が届いても、走らせていたスケッチを残さずに終わる",
-        arguments: [SIGTERM, SIGHUP, SIGINT])
+        arguments: WatchCommand.stopSignals)
     func aStopSignalTakesTheSketchDownToo(stopSignal: Int32) throws {
         /// 糸をまたいで結果を受け渡す箱。**触るのは終わりの合図の後だけ**なので鍵は要らない。
         nonisolated final class Sender: @unchecked Sendable {
@@ -737,25 +737,27 @@ struct RunCommandTests {
         #expect(runStopSignal == SIGTERM, "受け口が印を立てていない")
     }
 
-    /// **無視で継いだ SIGINT には受け口を置かない** — 背面 (`&`) で起こされた起動の約束を
-    /// 上書きしない (子の `StopSignals.install` と同じ規則・判定も同じ `StopSignals.isIgnored`)。
-    @Test("SIGINT は、無視で継いでいなければ受けて子へ渡す")
-    func sigintIsForwardedUnlessInheritedAsIgnored() {
+    /// **無視で継いだ合図には受け口を置かない** — 背面 (`&`) で起こされた起動の `SIGINT` と、`nohup` の `SIGHUP` の
+    /// 約束を上書きしない (子の `StopSignals.install` と同じ規則・判定も同じ `StopSignals.isIgnored`)。
+    @Test("終わりの合図は、無視で継いでいなければ受けて子へ渡す", arguments: WatchCommand.stopSignals)
+    func aSignalIsForwardedUnlessInheritedAsIgnored(number: Int32) {
         var ignored = sigaction()
         ignored.__sigaction_u.__sa_handler = SIG_IGN
         var standard = sigaction()
         standard.__sigaction_u.__sa_handler = SIG_DFL
 
-        #expect(RunCommand.stopSignals(sigint: standard) == [SIGTERM, SIGHUP, SIGINT])
-        #expect(RunCommand.stopSignals(sigint: ignored) == [SIGTERM, SIGHUP])
+        #expect(RunCommand.stopSignals(current: { _ in standard }) == WatchCommand.stopSignals)
+        #expect(
+            RunCommand.stopSignals(current: { $0 == number ? ignored : standard })
+                == WatchCommand.stopSignals.filter { $0 != number })
     }
 
     /// 上の規則を、**走らせている間の受け口で**確かめる。`launch` の既定がこの規則を通らずに
-    /// SIGINT を足すと、背面で起こした `run` が端末の Control + C で止まる。
+    /// 合図を足すと、背面で起こした `run` が端末の Control + C で、`nohup` で起こした `run` が端末を閉じて止まる。
     ///
     /// 子は合図を介さずに落とす (道具が受けていないことを見るのが目的なので、走者へは送らない)。
-    @Test("無視で継いだ SIGINT は、走らせている間も無視のままにしておく")
-    func anIgnoredSigintStaysIgnoredWhileRunning() throws {
+    @Test("無視で継いだ合図は、走らせている間も無視のままにしておく", arguments: WatchCommand.stopSignals)
+    func anIgnoredSignalStaysIgnoredWhileRunning(number: Int32) throws {
         /// 糸をまたいで結果を受け渡す箱。**触るのは子が落ちた後だけ**なので鍵は要らない。
         nonisolated final class Watcher: @unchecked Sendable {
             var failures: [String] = []
@@ -766,7 +768,7 @@ struct RunCommandTests {
 
         let kept = SignalState.current()
         defer { kept.restore() }
-        signal(SIGINT, SIG_IGN)
+        signal(number, SIG_IGN)
 
         let watcher = Watcher()
         Thread.detachNewThread {
@@ -775,8 +777,8 @@ struct RunCommandTests {
                 watcher.failures.append("スケッチが起きない")
                 return
             }
-            if !StopSignals.isIgnored(RunCommand.currentAction(SIGINT)) {
-                watcher.failures.append("無視で継いだ SIGINT に、受け口を置いた")
+            if !StopSignals.isIgnored(RunCommand.currentAction(number)) {
+                watcher.failures.append("無視で継いだ合図 \(number) に、受け口を置いた")
             }
             kill(pid, SIGTERM)
         }
@@ -788,7 +790,7 @@ struct RunCommandTests {
         #expect(watcher.done.wait(timeout: .now() + 60) == .success, "見る糸が戻らない")
         for failure in watcher.failures { Issue.record(Comment(rawValue: failure)) }
         #expect(
-            StopSignals.isIgnored(RunCommand.currentAction(SIGINT)), "走り終えた後に無視を戻していない")
+            StopSignals.isIgnored(RunCommand.currentAction(number)), "走り終えた後に無視を戻していない")
     }
 
     // MARK: - 待つ間に割り込ませない (#1937)

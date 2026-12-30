@@ -36,14 +36,16 @@ enum RunCommand {
     /// 道具にしか届かない。受けずにいると道具だけがその場で終わり、スケッチが残る
     /// ([#1618](https://github.com/mokume-metal/mokume/issues/1618))。
     ///
-    /// **無視で継いだ SIGINT には置かない。** 背面 (`&`) で起こされた起動の約束で、子も同じ
-    /// 無視を継ぐので、両方が同じく受け流す (子の側の規則は `StopSignals` と同じ)。
+    /// **時間切れの合図 (`SIGALRM`) も受ける** (#4397)。受ける合図は `watch` と同じ一覧 (``WatchCommand/stopSignals``)。
     ///
-    /// - Parameter current: いまの SIGINT の受け口。**検査から渡す** — 既定はこのプロセスのもの。
-    nonisolated static func stopSignals(sigint current: sigaction = currentAction(SIGINT))
-        -> [Int32]
-    {
-        StopSignals.isIgnored(current) ? [SIGTERM, SIGHUP] : [SIGTERM, SIGHUP, SIGINT]
+    /// **無視で継いだ合図には置かない** (#4398)。背面 (`&`) の起動の `SIGINT` と、`nohup` の `SIGHUP` を受け流す
+    /// 約束で、どの合図にも同じ規則を当てる (スケッチの側の規則は `StopSignals` と同じ)。`watch` と、スケッチを起こす前
+    /// (``EarlyStop``) もこれを使う。**子は無視を継がない** (`Process` が既定へ戻す) が、自分のプロセスグループに
+    /// 居るので、端末やシェルが道具の仕事へ配る合図は届かない。
+    ///
+    /// - Parameter current: 合図のいまの受け口を引く手。**検査から渡す** — 既定はこのプロセスのもの。
+    nonisolated static func stopSignals(current: (Int32) -> sigaction = currentAction) -> [Int32] {
+        WatchCommand.stopSignals.filter { !StopSignals.isIgnored(current($0)) }
     }
 
     /// その合図のいまの受け口。
@@ -777,8 +779,8 @@ enum RunCommand {
     /// - Parameter environment: 子へ渡す環境 (``childEnvironment(_:stamp:reportingRate:confirmingCloseFor:rendering:viewportOwner:assetOrigin:)``)。
     ///   **何を載せるかは口が決める** — `run` は速さの名乗りと × の確認を、`render` は書き出しの
     ///   頼みを載せる。待ち方と合図の運び方は口によらず同じなので、ここは 1 本にする。
-    /// - Parameter signals: 道具が受けて子へ渡す合図。既定は ``stopSignals(sigint:)`` で、
-    ///   **呼ぶたびにいまの SIGINT の受け口を見て決める。**
+    /// - Parameter signals: 道具が受けて子へ渡す合図。既定は ``stopSignals(current:)`` で、
+    ///   **呼ぶたびにいまの受け口を見て決める。**
     /// - Parameter console: 状態欄を描く端末の持ち主 (#3423)。在れば子の出力を擬似端末で受け、子に答えを頼む。
     ///   擬似端末を開けなければ、今までどおり端末を継がせる。
     static func launch(

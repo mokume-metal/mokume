@@ -841,7 +841,8 @@ enum WatchCommand {
         // だけで**見張りごと消える** ([ADR-0032] 決定 4)
         signal(SIGPIPE, SIG_IGN)
         watchStopRequested = 0
-        for number in stopSignals {
+        // 無視で継いだ合図は受け流す (`nohup` と背面の起動の約束。`run` と同じ規則)
+        for number in RunCommand.stopSignals() {
             signal(number, { _ in watchStopRequested = 1 })
         }
     }

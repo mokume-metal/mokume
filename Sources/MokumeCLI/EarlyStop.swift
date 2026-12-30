@@ -82,9 +82,8 @@ nonisolated enum EarlyStop {
             self.dying = dying
             earlyStopSignal.store(0, ordering: .relaxed)
             running.holdWhenStopped { [weak self] in self?.settle() }
-            for number in WatchCommand.stopSignals {
+            for number in RunCommand.stopSignals() {
                 let previous = RunCommand.currentAction(number)
-                guard !StopSignals.isIgnored(previous) else { continue }
                 var action = sigaction()
                 action.__sigaction_u.__sa_handler = { earlyStopSignal.store($0, ordering: .relaxed) }
                 action.sa_flags = SA_RESTART
