@@ -199,16 +199,19 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertEqual(workflow.needs(report), {"release", "cli", "api-surface", "publish"})
         cond = workflow.condition(report)
 
-        def runs(release, publish, skip=""):
+        def runs(release, publish, skip="", version="v1.2.0"):
             return self.evaluate(cond, {
                 "needs.release.outputs.skip": skip,
+                "needs.release.outputs.version": version,
                 "needs.release.result": release,
                 "needs.publish.result": publish,
             })
 
         # 版を打つ job 自身が止まった (#4374)。枠が取れない abandoned も拾う
         for bad in ("failure", "abandoned"):
-            self.assertTrue(runs(bad, "skipped"), bad)
+            self.assertTrue(runs(bad, "skipped", version=""), bad)
+        # 版を決めた後に切れた (時間の上限・人の cancel)。タグだけが残りうる
+        self.assertTrue(runs("cancelled", "skipped"))
         # 配布ファイルが揃わないと publish は skipped になる (#4353)。publish 自身の赤も拾う
         for bad in ("skipped", "failure", "cancelled", "abandoned"):
             self.assertTrue(runs("success", bad), bad)
@@ -216,7 +219,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertFalse(runs("success", "success"))
         self.assertFalse(runs("success", "skipped", skip="true"))
         self.assertFalse(runs("skipped", "skipped"))
-        self.assertFalse(runs("cancelled", "skipped"))
+        self.assertFalse(runs("cancelled", "skipped", version=""))
         # 状態の関数が無いと暗黙の success() が足され、赤の回に走らない
         self.assertTrue(cond.startswith("always()"), cond)
 
@@ -240,7 +243,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
             if name != "publish":
                 self.assertNotRegex(job, r"draft=false", name)
 
-    def decide(self, next_version, unfinished):
+    def decide(self, next_version, unfinished, attempt=2):
         """「次の版を決める」の step を、release.py の返事を差し替えて走らせる。"""
         m = re.search(r"- name: 次の版を決める\n.*?        run: \|\n(.*?)\n\n", self.jobs["release"], re.DOTALL)
         self.assertIsNotNone(m)
@@ -257,7 +260,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
             out.write_text("")
             r = subprocess.run(
                 ["/bin/bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", textwrap.dedent(m.group(1))],
-                env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out)},
+                env={**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(out),
+                     "GITHUB_RUN_ATTEMPT": str(attempt)},
                 capture_output=True, text=True, check=False,
             )
             return r.returncode, dict(ln.split("=", 1) for ln in out.read_text().splitlines())
@@ -270,6 +274,8 @@ class ReleaseWorkflowTest(unittest.TestCase):
                 self.decide(("", 2), (f"v1.2.0 {state}", 0)), (0, {"version": "v1.2.0", "state": state})
             )
         self.assertEqual(self.decide(("", 2), ("", 2)), (0, {"skip": "true"}))
+        # 同じ木の別の run は、先の run が作っている最中の下書きを横取りしない
+        self.assertEqual(self.decide(("", 2), ("v1.2.0 draft", 0), attempt=1), (0, {"skip": "true"}))
         # 読めなかった回を「見送り」に化かさない
         self.assertEqual(self.decide(("", 1), ("", 2)), (1, {}))
         self.assertEqual(self.decide(("", 2), ("", 1)), (1, {}))

@@ -269,6 +269,7 @@ jobs:
   release:
     needs: [release-check, geometry-exploration]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     concurrency:
       group: ${{ needs.release-check.result == 'success' && needs.geometry-exploration.result == 'success' && 'release-tag' || format('release-tag-unused-{0}', github.run_id) }}
       cancel-in-progress: false
@@ -293,19 +294,21 @@ jobs:
           set -e
           state=new
           # 新しく出すものが無くても、この木に打ったタグの Release が公開まで届いていなければ、
-          # 続きから進める (#4374)。タグを push した後に落ちた回の打ち直しがここへ来る
-          if [ "$status" -eq 2 ]; then
+          # 続きから進める (#4374)。タグを push した後に落ちた回の打ち直しがここへ来る。
+          # **打ち直しの回に限る。** 同じ木の別の run は見送る — 下書きは、先の run が配布ファイルを
+          # 作っている最中にも見えるので、続きから進めると 2 本の run が同じ版へ上げる
+          if [ "$status" -eq 2 ] && [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
             set +e
             unfinished=$(python3 scripts/release.py unfinished-version)
             status=$?
             set -e
-            if [ "$status" -eq 2 ]; then
-              echo "出すものが無いので今回は見送る (中身の無い版は出さない)"
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
             version=${unfinished% *}
             state=${unfinished#* }
+          fi
+          if [ "$status" -eq 2 ]; then
+            echo "出すものが無いので今回は見送る (中身の無い版は出さない)"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [ "$status" -ne 0 ]; then
             exit "$status"
@@ -453,8 +456,9 @@ jobs:
   # なので、検査の赤を知らせる release-check-report とは別の Issue にする。
   #
   # 拾うのは 2 通り: タグと下書きを作る release 自身が落ちた・始まらなかった回と、下書きを作った後に
-  # 配布ファイルか公開が揃わなかった回。**release の cancelled は拾わない** — 版を出す run が 3 本
-  # 重なって保留が置き換えられた回 (release の注釈の代償) で、異常ではない。
+  # 配布ファイルか公開が揃わなかった回。**release の cancelled は、版を決めた後のものだけを拾う** —
+  # 決める前のものは、版を出す run が 3 本重なって保留が置き換えられた回 (release の注釈の代償) で、
+  # 異常ではない。
   # 結末は拾う値でなく拾わない値を並べる: 枠が取れず始まらなかった回は abandoned で、並べ漏れると
   # 黙って抜ける (#4352)。always() を外さない: 暗黙の success() が足され、赤の回に skipped になる
   release-publish-report:
@@ -462,6 +466,7 @@ jobs:
     if: >-
       always()
       && (!contains(fromJSON('["success", "skipped", "cancelled"]'), needs.release.result)
+      || (needs.release.result == 'cancelled' && needs.release.outputs.version != '')
       || (needs.release.result == 'success'
       && needs.release.outputs.skip != 'true'
       && needs.publish.result != 'success'))

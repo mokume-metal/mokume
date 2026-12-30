@@ -32,24 +32,24 @@ SCRIPT = REPO / "scripts" / "report-release-publish.sh"
 # report-release-publish.sh の TITLE と同じ文字列。ここがずれたら重複判定が壊れる
 TITLE = "fix(release): 版の公開が途中で止まっている"
 
-# release view だけを足した偽 gh。FAKE_RELEASE が missing なら見えない版 (下書きも、contents: read の
-# token からはこう見える)、空なら引けなかった回を演じる
+# 版の Release を引く gh api だけを足した偽 gh。FAKE_RELEASE が missing なら見えない版 (下書きも
+# こう見える)、空なら引けなかった回を演じる
 GH = FAKE_GH.replace(
     '  "issue edit") exit 0 ;;',
     '  "issue edit") exit 0 ;;\n'
-    '  "release view")\n'
-    '    [ "$FAKE_RELEASE" != missing ] || { echo "release not found" >&2; exit 1; }\n'
+    '  "api repos/"*/releases/tags/*)\n'
+    '    [ "$FAKE_RELEASE" != missing ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }\n'
     '    [ -n "$FAKE_RELEASE" ] || { echo "HTTP 502" >&2; exit 1; }\n'
     '    json=$FAKE_RELEASE ;;',
 )
 
 
-PUBLISHED = '{"isDraft":false}'
+PUBLISHED = '{"draft":false}'
 
 
 class ReportReleasePublishTest(unittest.TestCase):
     def setUp(self):
-        self.assertNotEqual(GH, FAKE_GH, "偽 gh に release view を足せていない")
+        self.assertNotEqual(GH, FAKE_GH, "偽 gh に Release の照会を足せていない")
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.dir = Path(self.tmp.name)
@@ -122,7 +122,7 @@ class ReportReleasePublishTest(unittest.TestCase):
                 self.assertNotIn("下書きのまま", body)
                 self.assertIn("**`failure`** — 落ちた", self.line("release"))
                 self.assertIn("gh run rerun 48586701710 --failed -R mokume-metal/mokume", body)
-                self.assertNotIn("release view", self.log.read_text())
+                self.assertNotIn("releases/tags", self.log.read_text())
 
     def test_公開だけが落ちた回と_公開した後に落ちた回を区別する(self):
         self.report("success", "success", "success", "failure")

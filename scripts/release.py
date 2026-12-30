@@ -40,7 +40,8 @@ render が見るのは触っていない絵の退行だけで、新しい絵の�
   unfinished-version
                  HEAD に付いた版のタグのうち、Release が公開まで届いていないものと、その状態
                  (missing / draft) を出す。無ければ終了コード 2
-  notes <版>     その版の Release の本文を作って出す。範囲は 1 つ前の版のタグから HEAD まで
+  notes [<版>]   Release の本文を作って出す。範囲は、版の 1 つ前の版のタグから HEAD まで。版を
+                 省けば、いちばん新しいタグから HEAD まで (次に出る版の下見)
   lint           断片がノートを作れる形をしているかを見る。壊れていれば終了コード 1
 """
 
@@ -336,18 +337,21 @@ def fetch_pull(number: int) -> dict | None:
 def release_state(version: str) -> str:
     """その版の Release の状態。missing (無い) / draft (下書き) / published (公開済み)。
 
-    読めなかったときに missing と答えると、公開済みの版を作り直そうとする。無いと言い切れる
-    返事のほかは落とす。下書きは contents: write の token でしか見えない。
+    読めなかったときに missing と答えると、公開済みの版を作り直そうとするので、読めなければ落とす。
+    **一覧から探す** — `gh release view` は、サーバの誤りでも `release not found` と答えることが
+    ある。見るのは打ち直せる間 (30 日) の版なので、新しいほうから 100 件で足りる。
+    下書きは contents: write の token でしか見えない。
     """
     result = subprocess.run(
-        ["gh", "release", "view", version, "--json", "isDraft"],
+        ["gh", "api", "repos/{owner}/{repo}/releases?per_page=100"],
         cwd=REPO, capture_output=True, text=True,
     )
-    if result.returncode == 0:
-        return "draft" if json.loads(result.stdout)["isDraft"] else "published"
-    if "release not found" in result.stderr:
+    if result.returncode != 0:
+        raise RuntimeError(f"{version} の Release の状態を読めなかった: {result.stderr.strip()}")
+    drafts = {item["draft"] for item in json.loads(result.stdout) if item["tag_name"] == version}
+    if not drafts:
         return "missing"
-    raise RuntimeError(f"{version} の Release の状態を読めなかった: {result.stderr.strip()}")
+    return "draft" if drafts == {True} else "published"
 
 
 def live_text(body: str) -> str:
@@ -559,8 +563,8 @@ def command_unfinished_version(state=None) -> int:
     return 2
 
 
-def command_notes(version: str) -> int:
-    previous = tag_before(version)
+def command_notes(version: str | None = None) -> int:
+    previous = tag_before(version) if version else latest_tag()
     fragments = added_fragments(previous)
     if not fragments:
         print("断片が 1 つも無い", file=sys.stderr)
@@ -601,10 +605,10 @@ def main(argv: list[str]) -> int:
         case "unfinished-version":
             return command_unfinished_version()
         case "notes":
-            if len(argv) != 3 or not TAG_PATTERN.match(argv[2]):
-                print("使い方: release.py notes <版 (v1.2.3)>", file=sys.stderr)
+            if len(argv) > 3 or (len(argv) == 3 and not TAG_PATTERN.match(argv[2])):
+                print("使い方: release.py notes [<版 (v1.2.3)>]", file=sys.stderr)
                 return 64
-            return command_notes(argv[2])
+            return command_notes(*argv[2:])
         case "lint":
             return command_lint()
         case unknown:

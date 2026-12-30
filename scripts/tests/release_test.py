@@ -19,6 +19,7 @@ git は一時リポジトリを本物で回す — 「前回のタグ以降に�
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import re
 import subprocess
@@ -445,6 +446,10 @@ class HistoryTests(unittest.TestCase):
         self.add_fragment("b.fix.md")
         self.commit("fix: 直す")
         before = release.tag_before("v0.10.0")
+        # 版を省くと、いちばん新しいタグから数える (次の版の下見。changelog.d/README.md の手順)
+        preview = io.StringIO()
+        with contextlib.redirect_stdout(preview):
+            self.assertEqual(release.command_notes(), 0)
         self.git("tag", "v0.10.0")
         # タグを打つ前と後で、同じ範囲になる
         self.assertEqual((before, release.tag_before("v0.10.0")), ("v0.9.0", "v0.9.0"))
@@ -453,6 +458,7 @@ class HistoryTests(unittest.TestCase):
             self.assertEqual(release.command_notes("v0.10.0"), 0)
         self.assertIn("## 修正", out.getvalue())
         self.assertNotIn("## 新機能", out.getvalue())
+        self.assertEqual(preview.getvalue(), out.getvalue())
         self.assertIsNone(release.tag_before("v0.9.0"))
 
     def test_an_unreadable_release_is_not_taken_for_a_missing_one(self):
@@ -462,11 +468,16 @@ class HistoryTests(unittest.TestCase):
             with mock.patch.object(release.subprocess, "run", return_value=done):
                 return release.release_state("v0.1.0")
 
-        self.assertEqual(answer(0, '{"isDraft":true}'), "draft")
-        self.assertEqual(answer(0, '{"isDraft":false}'), "published")
-        self.assertEqual(answer(1, err="release not found\n"), "missing")
-        with self.assertRaises(RuntimeError):
-            answer(1, err="HTTP 502\n")
+        def listed(*items):
+            return json.dumps([{"tag_name": t, "draft": d} for t, d in items])
+
+        self.assertEqual(answer(0, listed(("v0.2.0", False), ("v0.1.0", True))), "draft")
+        self.assertEqual(answer(0, listed(("v0.2.0", True), ("v0.1.0", False))), "published")
+        self.assertEqual(answer(0, listed(("v0.2.0", False))), "missing")
+        # `gh release view` は、サーバの誤りでもこの文面で終わることがある
+        for err in ("HTTP 502\n", "release not found\n"):
+            with self.assertRaises(RuntimeError):
+                answer(1, err=err)
 
     def test_the_readme_of_the_fragment_directory_is_not_an_entry(self):
         (self.root / "changelog.d" / "README.md").write_text("案内\n", encoding="utf-8")
@@ -583,7 +594,7 @@ class PicturesTests(unittest.TestCase):
         output = io.StringIO()
         try:
             with contextlib.redirect_stdout(output):
-                self.assertEqual(release.command_notes("v0.2.0"), 0)
+                self.assertEqual(release.command_notes(), 0)
         finally:
             release.fetch_pull = original_fetch
         self.assertIn("## 修正", output.getvalue())

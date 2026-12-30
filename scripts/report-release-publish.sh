@@ -58,9 +58,9 @@ if [ -z "$VERSION" ]; then
   STATE=undecided
 elif [ "$RELEASE_RESULT" != success ]; then
   STATE=started
-elif gh release view "$VERSION" -R "$REPO" --json isDraft > /dev/null 2> "$err"; then
+elif gh api "repos/$REPO/releases/tags/$VERSION" > /dev/null 2> "$err"; then
   STATE=published
-elif grep -q 'release not found' "$err"; then
+elif grep -q 'HTTP 404' "$err"; then
   STATE=draft
 else
   cat "$err" >&2
@@ -72,7 +72,7 @@ printf '版: %s\nどこまで進んだか: %s\n' "${VERSION:-(決まる前に止
 state_lines() {
   case "$STATE" in
     undecided)
-      printf '版の番号を決める前に止まったので、タグも Release も無い。\n'
+      printf '版の番号を決める前に止まったので、この回はタグも Release も作っていない。打ち直しの回なら、前の回のタグや下書きが残っていることがある。\n'
       ;;
     started)
       printf '%s のタグと Release の下書きを作る途中で止まった。Release は公開されていない。タグまで打てたかは `git ls-remote --tags origin %s` で分かる。\n' "$VERSION" "$VERSION"
