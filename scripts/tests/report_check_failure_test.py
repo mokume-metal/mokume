@@ -797,14 +797,14 @@ class CallerKeysTest(unittest.TestCase):
             lambda: args("別の文面", "0.001"),
         )
 
-    def test_release_assets(self):
-        """同じ版の打ち直しが同じ形で終われば黙り、別の版が欠ければ知らせる。"""
+    def test_release_publish(self):
+        """同じ版の打ち直しが同じ形で終われば黙り、別の版が止まれば知らせる。"""
         self.check(
-            "report-release-assets.sh",
-            "fix(release): 出した版に配布ファイルが付いていない",
-            lambda: ["v0.58.2", "abandoned", "success"],
-            lambda: ["v0.58.2", "abandoned", "success"],
-            lambda: ["v0.58.3", "abandoned", "success"],
+            "report-release-publish.sh",
+            "fix(release): 版の公開が途中で止まっている",
+            lambda: ["v0.58.2", "success", "abandoned", "success", "skipped"],
+            lambda: ["v0.58.2", "success", "abandoned", "success", "skipped"],
+            lambda: ["v0.58.3", "success", "abandoned", "success", "skipped"],
         )
 
 
