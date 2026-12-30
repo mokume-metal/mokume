@@ -40,6 +40,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: bash scripts/runner-preflight.sh
+      # 比べる相手: 4x を入れる前の木。計測の道具だけを足して組む
+      - uses: actions/checkout@v7
+        with:
+          ref: b87435e3ba08684033874387f421e2937f6ede38
+          path: .baseline
       - name: 機械の記録
         run: |
           mkdir -p .build/measure
@@ -53,20 +58,28 @@ jobs:
           } | tee .build/measure/machine.txt
       - name: release で組む
         timeout-minutes: 20
-        run: swift build -c release -Xswiftc -enable-testing --product measure-4394
+        run: |
+          mkdir -p .baseline/Sources/measure-4394
+          cp Sources/measure-4394/baseline.txt .baseline/Sources/measure-4394/main.swift
+          python3 -I - <<'P'
+          path = ".baseline/Package.swift"
+          text = open(path).read()
+          anchor = '        .executableTarget(name: "frame-rate-probe"'
+          assert text.count(anchor) == 1
+          line = '        .executableTarget(name: "measure-4394", dependencies: ["MokumeCore"], swiftSettings: .mokume),\n'
+          open(path, "w").write(text.replace(anchor, line + anchor))
+          P
+          swift build -c release -Xswiftc -enable-testing --product measure-4394
+          swift build -c release -Xswiftc -enable-testing -Xswiftc -DBASELINE --product measure-4394 --package-path .baseline
       # GPU の枠を全部取り、ほかの GPU の検査と重ねない。握るのは測る間だけ。隣の runner の render は 26 分ほど
       # 枠を握るので、それが終わるまで待つ
       - name: 測る
         timeout-minutes: 40
         env:
           MOKUME_GPU_SLOT_WAIT: "1860"
-        run: python3 scripts/gpu-slot.py --exclusive -- bash Sources/measure-4394/run.sh .build/release/measure-4394 .build/measure 4 5
-      - name: 実装を 1 か所ずつ壊し、検査が赤くなるのを見る
-        if: ${{ !cancelled() }}
-        timeout-minutes: 35
-        env:
-          MOKUME_GPU_SLOT_WAIT: "1200"
-        run: bash Sources/measure-4394/mutants.sh | tee .build/measure/mutants.md
+        run: >-
+          python3 scripts/gpu-slot.py --exclusive -- bash Sources/measure-4394/breakdown.sh
+          .build/release/measure-4394 .baseline/.build/release/measure-4394 .build/measure
       - name: 結果を要約へ書く
         if: always()
         run: |
@@ -74,10 +87,7 @@ jobs:
             echo '```'
             cat .build/measure/machine.txt
             echo '```'
-            python3 Sources/measure-4394/summarize.py .build/measure/samples.tsv
-            echo
-            cat .build/measure/mutants.md
-            echo; echo "4x で処理だけ外した組"; grep time .build/measure/plain.tsv | cut -f3,6
+            cat .build/measure/breakdown.tsv
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()

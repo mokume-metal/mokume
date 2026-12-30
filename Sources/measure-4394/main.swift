@@ -259,7 +259,8 @@ func block(_ scene: Scene, _ stage: Stage) throws -> (milliseconds: Double, busy
 
 func measureTime(process: String, rounds: Int) throws {
     let stage = try Stage()
-    for scene in scenes {
+    let only = ProcessInfo.processInfo.environment["MEASURE_SCENES"]?.split(separator: ",").map(String.init)
+    for scene in scenes where only?.contains(scene.name) ?? true {
         // 形の組み立て・パイプラインの準備を測る前に済ませる
         _ = try block(scene, stage)
             let before = stage.canvas.target.multisampledPassesMade
