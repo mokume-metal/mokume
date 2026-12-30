@@ -169,13 +169,6 @@ struct ShaderInterfaceTests {
                         .texture("source", EffectPipeline.sourceTextureIndex),
                         .texture("paired", EffectPipeline.pairedTextureIndex),
                     ]),
-                // 変わった画素だけを重ねる入口 (#1524)。効果の段と同じテーブルで束ねる
-                Entry(
-                    EffectPipeline.keepChangedFunctionName,
-                    [
-                        .texture("source", EffectPipeline.sourceTextureIndex),
-                        .texture("paired", EffectPipeline.pairedTextureIndex),
-                    ]),
             ],
             limits: [
                 .buffer: EffectPipeline.bufferBindCount,
@@ -445,7 +438,7 @@ struct ShaderInterfaceTests {
             ("strokeShift", \.strokeShift), ("unitsPerDrawnPixel", \.unitsPerDrawnPixel),
             ("readsCoverage", \.readsCoverage), ("thinFill", \.thinFill),
             ("fillUVFromBox", \.fillUVFromBox), ("fillBox", \.fillBox), ("thinStroke", \.thinStroke),
-            ("thinStrokeParams", \.thinStrokeParams),
+            ("thinStrokeParams", \.thinStrokeParams), ("triangleStart", \.triangleStart),
         ])
 
     static let thinFillRecord = layout(

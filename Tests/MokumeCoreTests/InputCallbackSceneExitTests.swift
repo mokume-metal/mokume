@@ -153,7 +153,11 @@ struct InputCallbackSceneExitTests {
             solid(s)
         }
         let inDraw = Scene()
+        // 押した絵と同じく 2 枚目にだけ置く。下地を塗り直さないので、毎フレーム置くと縁の半端な画素が重なって濃くなる
+        var frames = 0
         inDraw.onDraw = { s in
+            frames += 1
+            guard frames == 2 else { return }
             s.lights()
             solid(s)
         }

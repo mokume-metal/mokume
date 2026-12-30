@@ -51,6 +51,8 @@ struct FlatFrame {
     uint thinStroke;
     /// x: 線の太さ (形自身の座標)・y: 1 に丸める描く画素の太さの下限・zw: 白い区画の読み取り位置。
     float4 thinStrokeParams;
+    /// 添字を使わない立体の列の、最初の三角形の頂点の番号。最大値なら添字で読む列である。
+    uint triangleStart;
 };
 
 struct SolidVertex {
@@ -125,10 +127,12 @@ vertex ShapeFragmentIn unitShapeVertexMain(
     bool isStroke = vertex_in.stroke > 0.0;
     out.position.xy += (isStroke ? 1.0 : 0.0) * frame.strokeShift.xy * out.position.w;
     out.uv = vertex_in.uv;
+    mokume_setReadPosition(out);
     out.color = vertex_in.color * placement.color;
     out.worldPosition = world.xyz;
     out.normal = normalMatrix * vertex_in.normal.xyz;
     out.normal = flipsNormal ? -out.normal : out.normal;
+    out.lightNormal = out.normal;
     out.isDerivedNormal = vertex_in.normal.w;
     // 利用者の断片へは、移す前の値 (寸法ごとに組んだ形の座標) を渡す (#367)
     out.shapePosition = vertex_in.shapePosition;

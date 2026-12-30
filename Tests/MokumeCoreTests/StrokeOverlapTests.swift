@@ -233,7 +233,8 @@ struct StrokeOverlapTests {
 
     // MARK: - #1536 条件 3: 起票時の曲線
 
-    /// 塗られた画素の数は、重ね塗りの無い不透明の同じ曲線と同じ (起票時 4437)。
+    /// 塗られた画素の数は、重ね塗りの無い不透明の同じ曲線と同じ。数には、標本が 1 つでも
+    /// 塗られた縁の画素も入る。
     @Test("起票時の曲線の半透明の線は、刻みの継ぎ目で重ねて混ぜず、塗る領域も変わらない")
     func filedCurveBlendsOnce() throws {
         let pixels = try translucent { canvas in
@@ -247,7 +248,7 @@ struct StrokeOverlapTests {
         }
         #expect(overpainted(pixels).count <= 5, "\(overpainted(pixels))")
         #expect(painted(pixels) == painted(opaque), "半透明 \(painted(pixels)) / 不透明 \(painted(opaque))")
-        #expect(painted(opaque) == 4437)
+        #expect(painted(opaque) == 4605)
     }
 
     // MARK: - #1536 条件 4: 下地を読む混ぜ方
@@ -318,7 +319,7 @@ struct StrokeOverlapTests {
     // MARK: - #1562: 細長い楕円と扇
 
     /// 上下の弧は線に沿っては離れているが、太さが短径を超えると画面で重なる。基本図形は
-    /// 線全体を 1 回だけ混ぜる。塗られた画素の数は起票時 (main `d38308e`) の値と同じ。
+    /// 線全体を 1 回だけ混ぜる。塗られた画素の数には、標本が 1 つでも塗られた縁の画素も入る。
     @Test("素通しの断片を付けた細長い楕円と扇の半透明の線は、向かい合う弧の重なりも 1 回だけ混ぜる")
     func thinEllipseAndArcBlendOnce() throws {
         let ellipse = try translucent(shaded: true) { canvas in
@@ -326,9 +327,9 @@ struct StrokeOverlapTests {
             canvas.ellipse(80, 80, 100, 6)
         }
         #expect(overpainted(ellipse).count <= 5, "ellipse: \(overpainted(ellipse).count)")
-        #expect(painted(ellipse) == 2747)
-        // 扇の周 (`.pie`・起票時の値) と、引数なしの既定 (輪郭は開いた弧の帯・#2428) の両方
-        for (mode, count) in [(ArcMode.pie, 2572), (nil, 2308)] as [(ArcMode?, Int)] {
+        #expect(painted(ellipse) == 2898)
+        // 扇の周 (`.pie`) と、引数なしの既定 (輪郭は開いた弧の帯・#2428) の両方
+        for (mode, count) in [(ArcMode.pie, 2665), (nil, 2422)] as [(ArcMode?, Int)] {
             let arc = try translucent(shaded: true) { canvas in
                 canvas.strokeWeight(20)
                 if let mode {

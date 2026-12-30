@@ -22,7 +22,7 @@ import simd
 ///   ものである (`bevel` は k = 1、`miter` は k = √2)。実装の写しではない
 ///
 /// 線の頂点は画面で半画素寄せられる ([ADR-0039] 決定 2) ので、画素 (x, y) の中心は形の
-/// 座標の (x, y) に当たる。三角形の経路は縁の AA を持たない ([ADR-0039] 決定 3)。
+/// 座標の (x, y) に当たる。三角形の経路の縁は 4x の標本で数えた中間値になる ([ADR-0039] 決定 3)。
 ///
 /// [#1644]: https://github.com/mokume-metal/mokume/issues/1644
 /// [ADR-0019]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0019-drawing-verification.md

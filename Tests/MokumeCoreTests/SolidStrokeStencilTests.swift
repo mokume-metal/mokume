@@ -182,15 +182,21 @@ struct SolidStrokeStencilTests {
     @Test("描き切りのパスは、色の面と同じ標本の数の memoryless な stencil8 の型板を持つ")
     func passCarriesAMemorylessStencil() throws {
         let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 160, height: 160)
+        // 型板を読み書きするのは三角形の経路だけで、それを含む描き切りは 4x で描く
+        try canvas.target.prepareMultisample(holding: true)
         for pass in [
-            canvas.target.makeRenderPass(clearColor: black),
-            canvas.target.makeRenderPass(clearColor: nil, continuingDepth: true, keepingDepth: true),
+            canvas.target.makeRenderPass(clearColor: black, multisampling: .init()),
+            canvas.target.makeRenderPass(
+                clearColor: nil,
+                multisampling: .init(continuingDepth: true, continuingColor: true, keeping: true)),
         ] {
+            let color = try #require(pass.colorAttachments[0].texture)
             let stencil = try #require(pass.stencilAttachment)
             let texture = try #require(stencil.texture)
             #expect(texture.pixelFormat == .stencil8)
             #expect(texture.storageMode == .memoryless)
-            #expect(texture.sampleCount == canvas.target.texture.sampleCount)
+            #expect(texture.sampleCount == color.sampleCount)
+            #expect(texture.sampleCount == ShapePipeline.multisampleCount)
             #expect(texture.width == canvas.target.texture.width)
             #expect(texture.height == canvas.target.texture.height)
             #expect(stencil.loadAction == .clear)
@@ -649,7 +655,7 @@ struct SolidStrokeStencilTests {
 
     /// 断片が `discard_fragment()` で捨てた画素には、線は奥行きも書かない (反証 #2)。消し描きを組み込みの断片で
     /// 描くと、捨てた画素にも線の奥行きが残り、後に奥へ置いた形がそこだけ隠れる。消し描きは列と同じ断片で組む
-    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:)``)。
+    /// (``ShapePipeline/makeStrokeEraseState(fragmentLibrary:label:vertexFunctionName:sampleCount:)``)。
     @Test("断片が捨てた画素には、線の奥行きも残らない")
     func discardedStrokeLeavesNoDepth() throws {
         let canvas = try CanvasFixture.make(gpu: RenderDevice(), width: 160, height: 160)
@@ -833,7 +839,11 @@ struct SolidStrokeStencilTests {
             let line = try picture(curve: false, shift: shift)
             let curve = try picture(curve: true, shift: shift)
             #expect(!painted(line).isEmpty)
-            let extra = painted(curve).subtracting(painted(line))
+            // 線の端は、列の境目で切る 2 点の線と切らない曲線とで形が違う。円板を見るのは端から 2 画素より内側
+            let extra = painted(curve).subtracting(painted(line)).filter { pixel in
+                let along = (Float(pixel.x + pixel.y) + 1 - (160 + shift) * density) / Float(2).squareRoot()
+                return abs(along) < 40 * density - 2
+            }
             #expect(extra.isEmpty, "ずらし \(shift): 曲線だけが塗った画素 \(extra.count)")
         }
         func picture(curve: Bool, shift: Float) throws -> PixelBuffer {

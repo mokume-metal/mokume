@@ -113,7 +113,7 @@ struct CoverageReferenceTests {
 
     // MARK: - 約束の表
 
-    @Test("三角形の経路の図形を「面積」で比べる行は、表が拒んで名乗る (AA なしは約束の内)")
+    @Test("三角形の経路の図形を「面積」で比べる行は、表が拒んで名乗る (標本の刻みは約束の内)")
     func tableRefusesAreaOnTheTrianglePath() {
         for shape in CoverageTable.Shape.allCases {
             #expect(throws: CoverageTable.Refusal.self, "\(shape.rawValue)") {
@@ -275,7 +275,7 @@ struct CoverageReferenceTests {
         let primitives = try CoverageTable.row(.svgPrimitives, on: .distanceField, comparing: .halfToneAndCentroid)
         let path = try CoverageTable.row(.svgPath, on: .triangles, comparing: .halfToneAndCentroid)
         #expect(primitives.centroidTolerance == 0.1)
-        #expect(path.centroidTolerance == 0.15)
+        #expect(path.centroidTolerance == 0.35)
         #expect(primitives.quantity.rawValue == "50% の白黒と重心")
         // SVG を「面積」で比べる行は置けない (参照は CoreGraphics の AA で、中間値は比べられない)
         #expect(throws: CoverageTable.Refusal.self) {

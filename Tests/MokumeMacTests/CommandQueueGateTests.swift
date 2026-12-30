@@ -161,6 +161,8 @@ struct CommandQueueGateTests {
             watched.append(Watched(name: "預けた引数表", object: table.object))
             watched.append(
                 Watched(name: "図形のパイプライン", object: try gpu.shapePipeline(pixelFormat: RenderTarget.pixelFormat)))
+            watchedPastDeadline.append(
+                Watched(name: "描き戻しの状態", object: try gpu.drawBackState(sampleCount: ShapePipeline.multisampleCount)))
             watchedPastDeadline.append(Watched(name: "常駐の集合の中身", object: try gpu.emptyBuffer()))
             let discarded = try gpu.makeReadableBuffer(byteCount: 16)
             gpu.retire(discarded)

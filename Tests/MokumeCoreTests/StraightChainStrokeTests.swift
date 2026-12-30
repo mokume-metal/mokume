@@ -304,10 +304,11 @@ struct StraightChainStrokeTests {
             _ name: String, perspective: Bool, tolerating tolerance: Int = 0,
             placing: @escaping (Canvas) -> Void
         ) throws {
+            // 太さ 12 では、軸を向いた帯の辺が標本の位置にちょうど乗り、頂点の 1 ulp の差で標本が入れ替わる
             let reference = try foldedTrianglePicture(
-                accelerated: false, perspective: perspective, weight: 12, placing: placing)
+                accelerated: false, perspective: perspective, weight: 11.9, placing: placing)
             let accelerated = try foldedTrianglePicture(
-                accelerated: true, perspective: perspective, weight: 12, placing: placing)
+                accelerated: true, perspective: perspective, weight: 11.9, placing: placing)
             checked += 1
             #expect(reference.strokeBatches == 0, "\(name): 物差しが骨を使っている")
             #expect(accelerated.strokeBatches == 1, "\(name): 骨を作れていない (CPU の帯へ戻った)")

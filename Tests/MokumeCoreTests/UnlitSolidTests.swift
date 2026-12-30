@@ -829,7 +829,10 @@ struct UnlitSolidTests {
     /// 数でない値で埋まる。ブレンドなしは下地を読まず `source` を書くので、箱は有限の色で出る。
     /// **下地が有限の画素では 2 つは 1 ビットも違わない** (この検査の `1` の行)。数でない値は利用者の
     /// 計算が作るもので、箱の上まで数でない値に染めることを守る理由が無いので、ブレンドなしの側へ寄せた。
-    @Test("下地が数でない値・無限の画素の上では、ブレンドなしは箱の色を書き、ブレンドありは数でない値のまま")
+    ///
+    /// 箱は三角形の経路なので 4x で描き、数でない値は描く先への resolve で 0 になる (ADR-0039 決定 3・#2427)。
+    /// ブレンドありの箱の上は 0 で出る。箱の外の無限の値は、書いたまま残る。
+    @Test("下地が数でない値・無限の画素の上では、ブレンドなしは箱の色を書き、ブレンドありは箱の色を失って 0 になる")
     func nonFiniteBackdropsAreOutsideThePromise() throws {
         let background = Color.display(red: 0.1, green: 0.1, blue: 0.2)
         func picture(opaque: Bool, value: Float) throws -> PixelBuffer {
@@ -847,6 +850,7 @@ struct UnlitSolidTests {
         let ground = Color(premultipliedRed: 1, green: 1, blue: 1, alpha: 1)
         let covered = [(40, 40), (64, 60), (24, 28)].filter { finite[$0.0, $0.1] != ground }
         #expect(covered.count == 3, "箱に覆われる画素を取り損ねた")
+        #expect(covered.allSatisfy { finite[$0.0, $0.1].premultipliedRed > 0 }, "箱の赤が 0 で、失ったかを見分けられない")
         // 下地が有限なら、ブレンドの有無で画素は 1 ビットも違わない
         #expect(try bits(picture(opaque: true, value: 1)) == bits(finite))
 
@@ -854,12 +858,13 @@ struct UnlitSolidTests {
             let blended = try picture(opaque: false, value: value)
             let unblended = try picture(opaque: true, value: value)
             for (x, y) in covered {
-                #expect(!blended[x, y].premultipliedRed.isFinite, "\(name): ブレンドありの箱 (\(x), \(y)) は数でない値のまま")
+                #expect(blended[x, y].premultipliedRed == 0, "\(name): ブレンドありの箱 (\(x), \(y)) が 0 でない")
                 #expect(unblended[x, y] == finite[x, y], "\(name): ブレンドなしの箱 (\(x), \(y)) が有限の色で出ていない")
             }
-            // 箱の外の下地は、どちらも書いた値のまま
+            // 箱の外の下地は、どちらも数でない値だけが 0 になり、無限の値は書いたまま
             #expect(bits(blended)[0] == bits(unblended)[0])
-            #expect(!unblended[2, 2].premultipliedRed.isFinite && !blended[2, 2].premultipliedRed.isFinite)
+            #expect(unblended[2, 2].premultipliedRed == (value.isNaN ? 0 : value), "\(name): 箱の外の下地")
+            #expect(blended[2, 2].premultipliedRed == (value.isNaN ? 0 : value), "\(name): 箱の外の下地")
         }
     }
 

@@ -103,7 +103,7 @@ final class ShapePipeline {
 
         /// 3 本のうちの 1 本を指す列。**混ぜ方からどの本へ行くかを決めるのはここ 1 か所**で、
         /// 3 本を一度に組む経路 (``init(_:)``) も、基本図形を 1 本ずつ組む経路
-        /// (``ShapePipeline/formState(for:mode:)``・#3114) も、この並びを使う。
+        /// (``ShapePipeline/formState(for:mode:sampleCount:)``・#3114) も、この並びを使う。
         enum Column: CaseIterable, Sendable {
             case composite, blend, replace
 
@@ -218,6 +218,13 @@ final class ShapePipeline {
     let unitShapeShadowState: any MTLRenderPipelineState
     let solidStrokeStates: BlendStates
     let solidStrokeShadowState: any MTLRenderPipelineState
+
+    /// 三角形の経路を含む描き切りの標本の数 (ADR-0039 決定 3)。**4 は Metal のどの機種でも使える**
+    /// (`supportsTextureSampleCount(_:)` の説明の表)。8 は一部の機種だけが持つ。
+    ///
+    /// 三角形の経路 (平面・立体・単位の形・立体の線・断片・型板) のパイプラインは、どれもこの数だけで組む。1 標本で
+    /// 描くのは数式の図形だけの描き切りで、その組だけが数を選ぶ (``FormKey/sampleCount``)。
+    static let multisampleCount = 4
 
     /// 光から見た奥行きを焼き付けるパイプライン。**頂点だけで、断片を持たない。**
     ///
@@ -369,6 +376,8 @@ final class ShapePipeline {
     struct FormKey: Hashable, Sendable {
         let flags: UInt32
         let column: BlendStates.Column
+        /// 描くパスの標本の数。数式の図形だけの描き切りは 1、三角形の経路と混ざる描き切りは ``multisampleCount``。
+        var sampleCount = 1
     }
 
     /// **起動で組む 1 本。** 既定の描き方 (塗りも輪郭もあり・重ねる) で `circle` を描く列 —
@@ -397,10 +406,12 @@ final class ShapePipeline {
     /// その旗の組・その混ぜ方で描くパイプライン。**まだ組んでいなければここで組む** (#3114)。
     ///
     /// 組むのは数十 ms (キャッシュが無いとき) で、描くフレームの頭でそれを払う。
-    /// ``Canvas`` は積む前に ``prepareForms(_:)`` で組み済みにするので、積む側は組み済みの
-    /// 1 本を引くだけである (``builtFormState(for:mode:)``)。
-    func formState(for flags: UInt32, mode: BlendMode) throws(RenderFailure) -> any MTLRenderPipelineState {
-        let key = FormKey(flags: flags, column: .init(mode))
+    /// ``Canvas`` は積む前に ``prepareForms(_:sampleCount:)`` で組み済みにするので、積む側は組み済みの
+    /// 1 本を引くだけである (``builtFormState(for:mode:sampleCount:)``)。
+    func formState(
+        for flags: UInt32, mode: BlendMode, sampleCount: Int = 1
+    ) throws(RenderFailure) -> any MTLRenderPipelineState {
+        let key = FormKey(flags: flags, column: .init(mode), sampleCount: sampleCount)
         return try formPipelines.withLock { (built) throws(RenderFailure) in
             if let state = built[key] { return state }
             let state = try Self.makeFormState(
@@ -410,19 +421,23 @@ final class ShapePipeline {
         }
     }
 
-    /// 組み済みの 1 本。組んでいなければ ``prepareForms(_:)`` を呼び忘れている。
-    func builtFormState(for flags: UInt32, mode: BlendMode) -> any MTLRenderPipelineState {
-        let key = FormKey(flags: flags, column: .init(mode))
+    /// 組み済みの 1 本。組んでいなければ ``prepareForms(_:sampleCount:)`` を呼び忘れている。
+    func builtFormState(
+        for flags: UInt32, mode: BlendMode, sampleCount: Int = 1
+    ) -> any MTLRenderPipelineState {
+        let key = FormKey(flags: flags, column: .init(mode), sampleCount: sampleCount)
         guard let state = formPipelines.withLock({ $0[key] }) else {
             preconditionFailure(
-                "the form pipeline for flags \(flags) (\(key.column)) was not prepared before encoding")
+                "the form pipeline for flags \(flags) (\(key.column), \(sampleCount) samples) was not prepared before encoding")
         }
         return state
     }
 
     /// 積む列が使う基本図形のパイプラインを、積む前に組み済みにする。
-    func prepareForms(_ uses: some Sequence<(flags: UInt32, mode: BlendMode)>) throws(RenderFailure) {
-        for use in uses { _ = try formState(for: use.flags, mode: use.mode) }
+    func prepareForms(
+        _ uses: some Sequence<(flags: UInt32, mode: BlendMode)>, sampleCount: Int = 1
+    ) throws(RenderFailure) {
+        for use in uses { _ = try formState(for: use.flags, mode: use.mode, sampleCount: sampleCount) }
     }
 
     /// いまの組み済みの本数 (検査用)。
@@ -728,7 +743,8 @@ final class ShapePipeline {
             if let built { return built }
             let state = try StatePlan(
                 label: "mokume.stencil.clip-layer", vertexFunctionName: Self.flatVertexFunctionName,
-                fragmentFunctionName: nil, specialization: [], sourceOver: false, pixelFormat: pixelFormat
+                fragmentFunctionName: nil, specialization: [], sourceOver: false, pixelFormat: pixelFormat,
+                sampleCount: Self.multisampleCount
             ).makeNow(compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
             built = state
             return state
@@ -893,7 +909,8 @@ final class ShapePipeline {
             vertexFunctionName: formVertexFunctionName,
             fragmentFunctionName: formFragmentFunctionName,
             blendFragmentFunctionName: formBlendFragmentFunctionName,
-            replaceFragmentFunctionName: formReplaceFragmentFunctionName, formFlags: key.flags)
+            replaceFragmentFunctionName: formReplaceFragmentFunctionName, formFlags: key.flags,
+            sampleCount: key.sampleCount)
         return try plans[key.column.planIndex].makeNow(
             compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
     }
@@ -935,21 +952,21 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil, unlit: Bool = false
+        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int = ShapePipeline.multisampleCount
     ) -> [StatePlan] {
         [
             plan(
                 label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
             plan(
                 label: "\(label).blend", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: blendFragmentFunctionName, sourceOver: true,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
             plan(
                 label: "\(label).replace", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: replaceFragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat),
+                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
         ]
     }
 
@@ -1100,6 +1117,8 @@ final class ShapePipeline {
         let specialization: [BoolConstant]
         let sourceOver: Bool
         let pixelFormat: MTLPixelFormat
+        /// 描くパスの標本の数。
+        let sampleCount: Int
         /// 色を書くか。書かない組 (線の印の消し描き・``ShapePipeline/strokeEraseState(vertexFunctionName:)``) は書くマスクを空にする。
         var writesColor = true
 
@@ -1113,6 +1132,7 @@ final class ShapePipeline {
             let descriptor = MTL4RenderPipelineDescriptor()
             descriptor.label = label
             descriptor.vertexFunctionDescriptor = vertexFunction
+            descriptor.rasterSampleCount = sampleCount
             guard let fragmentFunctionName else {
                 descriptor.fragmentFunctionDescriptor = nil
                 // 色の面を持つパスで型板だけを書く組 (形の切り抜きの層・#2431) は、面の形式を宣言して書かない。
@@ -1222,7 +1242,8 @@ final class ShapePipeline {
 
     private static func plan(
         label: String, vertexFunctionName: String, fragmentFunctionName: String,
-        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat
+        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat,
+        sampleCount: Int = ShapePipeline.multisampleCount
     ) -> StatePlan {
         StatePlan(
             label: label, vertexFunctionName: vertexFunctionName,
@@ -1230,7 +1251,7 @@ final class ShapePipeline {
             specialization: specializationValues(
                 fragmentConstants(
                     vertexFunctionName: vertexFunctionName, formFlags: formFlags, unlit: unlit)),
-            sourceOver: sourceOver, pixelFormat: pixelFormat)
+            sourceOver: sourceOver, pixelFormat: pixelFormat, sampleCount: sampleCount)
     }
 
 
@@ -1244,7 +1265,7 @@ final class ShapePipeline {
     ) throws(RenderFailure) -> any MTLRenderPipelineState {
         try StatePlan(
             label: label, vertexFunctionName: vertexFunctionName, fragmentFunctionName: nil,
-            specialization: [], sourceOver: false, pixelFormat: .invalid
+            specialization: [], sourceOver: false, pixelFormat: .invalid, sampleCount: 1
         ).makeNow(compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
     }
 }

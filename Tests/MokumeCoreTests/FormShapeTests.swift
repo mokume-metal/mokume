@@ -386,7 +386,8 @@ struct FormShapeTests {
                     canvas.background(black)
                     canvas.noFill()
                     canvas.stroke(white)
-                    canvas.strokeWeight(shape.weight)
+                    // 三角形の経路の周は弦で、曲線から 0.25 画素まで内へ入る。そのぶん内側の画素を選ぶ
+                    canvas.strokeWeight(shape.weight - 0.5)
                     shape.draw(canvas)
                 }
                 return try canvas.target.readPixels()

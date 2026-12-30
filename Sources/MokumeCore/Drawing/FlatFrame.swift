@@ -55,4 +55,10 @@ struct FlatFrame {
     /// x: 線の太さ (形自身の座標)・y: 1 に丸める描く画素の太さの下限 (``Canvas/roundedDrawnWeight(_:)``)・
     /// zw: 白い区画の読み取り位置 (輪郭の頂点の `uv` の代わりに断片へ渡す)。`thinStroke` が 1 のときだけ読む。
     var thinStrokeParams = SIMD4<Float>(repeating: 0)
+    /// 添字を使わない立体の列の、最初の三角形の頂点の番号。``indexedTriangles`` なら添字で読む列である。頂点関数はここから
+    /// 3 つずつ数えて、同じ三角形の頂点の `uv` を読む (絵の読み取り位置を収める範囲)。平面はいつも 0 から数え、読まない。
+    var triangleStart = Self.indexedTriangles
+
+    /// 頂点の番号から三角形が分からない列の ``triangleStart``。
+    static let indexedTriangles = UInt32.max
 }

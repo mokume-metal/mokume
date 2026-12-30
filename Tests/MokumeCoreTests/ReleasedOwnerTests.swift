@@ -91,16 +91,18 @@ import Testing
             try canvas.draw {
                 canvas.background(0)
                 canvas.rect(2, 2, 8, 8)
+                // 三角形の経路。4x の面を使わせる
+                canvas.triangle(2, 2, 8, 2, 2, 8)
             }
+            let surfaces = try #require(canvas.target.multisample)
             let effects = try canvas.effectPipeline()
             return [
                 Watched("引数表", canvas.argumentTable),
                 Watched("拡大の引数表", try effects.table(at: 0)),
                 Watched("拡大のパイプラインの状態", try effects.builtinState(for: .enlarge)),
-                Watched("型板の面", canvas.target.stencilTexture),
-                // このフレームは使わないが、止まっている間のフレームは使い、持ち主は同じである
-                Watched("変わった画素だけを重ねる引数表", try effects.keepChangedTable()),
-                Watched("変わった画素だけを重ねるパイプラインの状態", try effects.keepChangedState()),
+                Watched("4x の色の面", surfaces.color.object),
+                Watched("4x の型板の面", surfaces.stencil.object),
+                Watched("4x の奥行きの面", surfaces.depth.object),
             ]
         case .computation:
             let numbers = try kept.makeNumbers(count: 4)

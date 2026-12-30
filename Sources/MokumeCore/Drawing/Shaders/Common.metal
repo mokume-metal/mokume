@@ -15,8 +15,18 @@ using namespace metal;
 
 struct ShapeFragmentIn {
     float4 position [[position]];
+    /// 読む面の中の位置。**画素の中心で補間する** — 利用者の断片へ渡す値 (`Fragment.uv`) の元で、面の中の三角形の境目でも
+    /// `fwidth` が揃う。縁の画素では中心が三角形の外にあり、頂点の値の範囲を越えうる。
     float2 uv;
-    float4 color;
+    /// 組み込みが、中心の `uv` の代わりに絵を読む位置。値は `uv` と同じで、**覆われた標本の重心で補間する**ので、頂点の
+    /// 値の範囲を越えない (`mokume_readPosition`)。絵の読み方は微分を使わない (縮小の段を持たない)。
+    float2 texelUV [[centroid_perspective]];
+    /// 三角形の 3 頂点の `uv` の囲み (xy が下限・zw が上限)。添字で読む立体は、下限が上限を越える値を渡す。
+    float4 readBounds [[flat]];
+    /// `uv` を渡した頂点が 0…1 の外なら 1、内なら 0。3 頂点とも内なら補間しても 0 のままで、`Fragment.uv` を 0…1 に収める。
+    float uvBeyondUnit;
+    /// 図形の色。重心で補間し、頂点の値の範囲を越えない。
+    float4 color [[centroid_perspective]];
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
     float3 worldPosition;
     /// 面の向き。立体だけが使う (平面は 0)。
@@ -27,6 +37,12 @@ struct ShapeFragmentIn {
     float3 shapePosition;
     /// 形自身の座標での面の向き。立体だけが使う (平面は 0)。
     float3 shapeNormal;
+    /// 光を当てる向き。値は `normal` と同じで、**覆われた標本の重心で補間する**。4x の描き切りの縁の画素は、中心が
+    /// 三角形の外にあることがある。中心で補間すると面の外の向きまで延ばし、立体の輪郭の明るさが狂う。
+    ///
+    /// **利用者の断片へ渡す位置と向きには使わない。** 重心は三角形ごとに違うので、面の中の三角形の境目でも隣の画素との
+    /// 差が揃わず、`fwidth` や `dfdx` に掛けた値が狂う。渡すのは画素の中心で補間した値である。
+    float3 lightNormal [[centroid_perspective]];
     /// 断片が出した色に掛ける被覆 (0…1)。描く画素で 1 画素より細い線を 1 画素の帯へ広げた
     /// とき、太さの割合をここで運ぶ (#1637)。**頂点の色には掛けない** — 利用者の断片が
     /// `in.color` を掛けずに色を返しても、`in.color.a` を読んでも、`stroke()` で渡した値の
@@ -37,6 +53,29 @@ struct ShapeFragmentIn {
     /// 頂点はどれも同じ値なので、補間しない。
     float particleAge [[flat]];
 };
+
+/// 頂点関数が `uv` を決めた後に呼び、`uv` から作る値を埋める。三角形の囲みを持つ側は、この後で `readBounds` を書く。
+static inline void mokume_setReadPosition(thread ShapeFragmentIn &out) {
+    out.texelUV = out.uv;
+    out.readBounds = float4(1.0, 1.0, 0.0, 0.0);
+    out.uvBeyondUnit = all(out.uv >= 0.0 && out.uv <= 1.0) ? 0.0 : 1.0;
+}
+
+/// 三角形の 3 頂点の `uv` の囲み (`readBounds` の形)。
+static inline float4 mokume_boundsOf(float2 a, float2 b, float2 c) {
+    return float4(min(min(a, b), c), max(max(a, b), c));
+}
+
+/// 組み込みが絵を読む位置。縁の画素でも、頂点の `uv` の範囲の外 (切り出した範囲の隣・繰り返しの反対側) を読まない。
+///
+/// 画素の中心の値が範囲を出たときだけ、重心の値を使う。いつも重心を使うと、面を分ける三角形の境目の画素でも中心から外れ、
+/// 絵を等倍で置いても対角線の画素だけ隣のテクセルが混ざる。範囲は三角形の `uv` の囲みで、添字で頂点を共用する立体は
+/// 頂点関数が囲みを知れないので、3 頂点とも 0…1 の内なら 0…1、それ以外は範囲を持たない (いつも重心)。
+static inline float2 mokume_readPosition(ShapeFragmentIn in) {
+    const bool wholePicture = in.readBounds.x > in.readBounds.z && in.uvBeyondUnit == 0.0;
+    const float4 bounds = wholePicture ? float4(0.0, 0.0, 1.0, 1.0) : in.readBounds;
+    return select(in.texelUV, in.uv, in.uv >= bounds.xy && in.uv <= bounds.zw);
+}
 
 /// 置いた光 1 つぶん。並びは Swift 側の `Light` と一致する。
 struct Light {
@@ -369,6 +408,10 @@ struct Fragment {
     /// (#3797) — 平面の図形は囲みの箱の 0…1、立体はメッシュの位置 (箱は面ごと・球は経緯)。白い 1×1 の
     /// 絵を `texture()` で貼ったときと同じ値で、模様を形に付いてこさせられる。輪郭・線・点では白い区画を
     /// 指す 1 点のまま、字では字形の置き場の位置、画像では切り出した範囲を指す。
+    ///
+    /// 縁の画素では、画素の中心が形の外にあることがある。3 頂点の読み取り位置が 0…1 に収まる三角形では、縁でも 0…1 を
+    /// 出ない。`vertex(x, y, u, v)` で 0…1 の外を書いた形と、画像の切り出した範囲は、縁の画素で書いた範囲の外へ
+    /// 1 画素の半分まで延びる。範囲を守って絵を読むなら ``texel`` を使う (``texel`` の読み取り位置は範囲の外へ出ない)。
     float2 uv;
     /// 図形が持っている色 (線形・アルファ乗算済み)。**立体に光か周囲が効いているときは、光と材質を
     /// 通した後の色**で、そのまま返せば組み込みの塗りと同じ絵になる。
@@ -787,7 +830,7 @@ static inline float4 mokume_shapeColor(
     // **判定は光と断片で 1 つ**にする — 分けると、光が当たっている側と断片が向きだと
     // 思っている側が食い違う面が作れてしまう
     bool isBackOfDerived = in.isDerivedNormal > 0.5 && !isFrontFacing;
-    // 光と断片の 3 つの向きは、この 1 本から作る
+    // 断片の 3 つの向きは、この 1 本から作る
     float3 normal = isBackOfDerived ? -in.normal : in.normal;
 
     Fragment f;
@@ -795,7 +838,9 @@ static inline float4 mokume_shapeColor(
     // 換算する。細かさ 1 では掛ける値がちょうど 1 で、1 ビットも変わらない
     f.position = in.position.xy * uniforms.unitsPerDrawnPixel;
     f.place = f.position / uniforms.resolution;
-    f.uv = in.uv;
+    // 縁の画素では中心が三角形の外にあるので、0…1 と決まっている位置は 0…1 に収める。絵に出ない補助の画素は
+    // 収めずに渡し、`fwidth` の相手として延ばした値のまま使わせる
+    f.uv = in.uvBeyondUnit == 0.0 && !simd_is_helper_thread() ? saturate(in.uv) : in.uv;
     f.color = in.color;
     // **光を通す前の色は、ここで取っておく** (#3573)。下の 2 つの分岐が `f.color` を光の後の色で上書きする
     f.baseColor = in.color;
@@ -820,16 +865,17 @@ static inline float4 mokume_shapeColor(
         && (lighting.count > 0 || surroundings.topAndPresence.w > 0.5)
         && dot(in.normal, in.normal) > 0.0)
     {
+        float3 lightNormal = isBackOfDerived ? -in.lightNormal : in.lightNormal;
         float3 lit = mokume_shade(
-            lights, lighting.offset, lighting.count, in.worldPosition, normal,
+            lights, lighting.offset, lighting.count, in.worldPosition, lightNormal,
             lighting.viewer, in.color, material, surroundings, shadow_texture, uniforms);
         f.color = float4(lit, in.color.a);
     }
     // **端の外を繰り返して読むのは、`textureWrap(.repeat)` の下で置いた塗りの列だけ** (印 2・#3717)。
     // 字の焼き場 (印 1) と端を延ばす面 (印 0) は今までどおり
     f.texel = textureReading == kTextureRepeats
-        ? source_texture.sample(kTextureRepeatSampler, in.uv)
-        : source_texture.sample(kGlyphSampler, in.uv);
+        ? source_texture.sample(kTextureRepeatSampler, mokume_readPosition(in))
+        : source_texture.sample(kGlyphSampler, mokume_readPosition(in));
     f.shapePosition = in.shapePosition;
     // **長さがあるときだけ揃える。** 向きを持たない頂点 (立体の線と点) と平面は 0 で、
     // そのまま正規化すると 0 が数でない値に化ける
@@ -883,7 +929,7 @@ fragment float4 mokume_fragmentMain(
     if (mode == kReplace) {
         float coverage = in.coverage;
         if (textureReading == kTextureGlyphPage) {
-            float glyph = source_texture.sample(kGlyphSampler, in.uv).a;
+            float glyph = source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a;
             if (glyph <= 0.0) {
                 discard_fragment();
                 return destination;
@@ -929,7 +975,8 @@ fragment float4 mokume_fragmentDirect(
 /// 焼き場を読む図形 (輪郭・線・点・絵を貼らない塗り) は焼き場の白い区画 (α 1) を読むので、
 /// 捨てられない。
 ///
-/// **縁の画素に下地を残す列はここへ来ない** ([#3111])。三角形の経路の縁は被覆 1 (AA を持たない) で、
+/// **縁の画素に下地を残す列はここへ来ない** ([#3111])。三角形の経路の断片は縁でも被覆 1 で (縁の AA は
+/// 4x の標本の resolve が持つ・ADR-0039 決定 3)、
 /// 被覆 1 未満になるのは細い線を広げた帯と単色の字の縁だけである。どちらも列が `thinCoverage` の印を
 /// 持ち、下地を読む `mokume_fragmentMain` の置き換えの分岐で描かれる
 /// (`ShapePipeline.BlendStates.Column.init(drawing:)`)。**色を持つ字形 (絵と同じ性質で、透けた画素を
@@ -946,7 +993,7 @@ fragment float4 mokume_fragmentReplace(
     MOKUME_NUMBERS_PARAMS
     MOKUME_SHAPE_PARAMS)
 {
-    if (textureReading == kTextureGlyphPage && source_texture.sample(kGlyphSampler, in.uv).a <= 0.0) {
+    if (textureReading == kTextureGlyphPage && source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a <= 0.0) {
         discard_fragment();
         return float4(0.0);
     }
