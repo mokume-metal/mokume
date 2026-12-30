@@ -41,6 +41,18 @@ nonisolated enum EarlyStop {
         return try $running.withValue(running) { Result { () throws(Failure) in try body() } }.get()
     }
 
+    /// 止めた結果のうち、人が知るべきもの (期限に掛かった) を名乗る行。素直に終わった回は `nil`。
+    ///
+    /// 止めたのは `swift` かその子孫、`codesign` なので、スケッチとは言わない。
+    static func line(for outcome: WatchSession.StopOutcome) -> String? {
+        switch outcome {
+        case .notRunning, .terminated: nil
+        case .killed: "Killed the command this was waiting for (it did not answer SIGINT)"
+        case .abandoned(let pid):
+            "The command this was waiting for outlived being killed (PID \(pid)) and has to be brought down by hand"
+        }
+    }
+
     /// 受けた合図で自分を終わらせる。**`exit` で番号を返す形にしない** — 起こしたシェルのスクリプトは、子が合図で
     /// 終わったのを見て自分も止まる。
     static func die(by number: Int32) -> Never {
@@ -119,7 +131,9 @@ nonisolated enum EarlyStop {
                 var shutdown = WatchSession.Shutdown(
                     child, timeout: WatchSession.defaultStopTimeout, stopTimeout: WatchSession.defaultStopTimeout,
                     killGrace: WatchSession.killGrace, interrupting: true)
-                shutdown.run()
+                if let line = EarlyStop.line(for: shutdown.run()) {
+                    FileHandle.standardError.write(Data((line + "\n").utf8))
+                }
             }
             dying(number)
         }

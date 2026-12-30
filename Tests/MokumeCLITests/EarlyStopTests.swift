@@ -130,6 +130,14 @@ struct EarlyStopTests {
         #expect(EarlyStop.running == nil)
     }
 
+    @Test("止めきれなかった回だけ名乗り、置いていった者の番号を添える")
+    func onlyTroubledStopsAreAnnounced() throws {
+        #expect(EarlyStop.line(for: .terminated) == nil)
+        #expect(EarlyStop.line(for: .notRunning) == nil)
+        #expect(EarlyStop.line(for: .killed)?.contains("Killed") == true)
+        #expect(try #require(EarlyStop.line(for: .abandoned(pid: 4242))).contains("PID 4242"))
+    }
+
     // MARK: - 本物の道具
 
     private nonisolated final class Anchor {}
@@ -144,13 +152,28 @@ struct EarlyStopTests {
     }()
 
     /// 道具の口と、合図を撃つときに待っている `swift` の用。
-    nonisolated enum Stage: String, CaseIterable {
+    nonisolated enum Stage: String {
         case run, watch, render, replay, bundle, mcp
         case doctor
         /// `run` が `swift build` を待っている間。
         case runBuilding
         /// `watch` が、置き場を決めた後に依存の版を読んでいる間。
         case watchReadingVersion
+
+        /// その口で見る段。**口を足したら、ここが組めなくなる** — `swift` を起こす口なら区間で包み、段を足す。
+        static func covering(_ verb: Command.Verb) -> [Stage] {
+            switch verb {
+            case .run: [.run, .runBuilding]
+            case .watch: [.watch, .watchReadingVersion]
+            case .render: [.render]
+            case .replay: [.replay]
+            case .bundle: [.bundle]
+            case .doctor: [.doctor]
+            case .mcp: [.mcp]
+            // 道具立てを起こさない
+            case .new, .examples, .help, .version: []
+            }
+        }
 
         var waitingFor: String {
             switch self {
@@ -174,7 +197,8 @@ struct EarlyStopTests {
     }
 
     /// `PATH` の先頭に置いた偽の `swift` を道具に起こさせ、道具だけに合図を撃つ。**口ごとに区間で包んだかを見る。**
-    @Test("どの口も、swift を待つ間の合図で swift を子孫ごと残さず、その合図で終わる", arguments: Stage.allCases)
+    @Test("どの口も、swift を待つ間の合図で swift を子孫ごと残さず、その合図で終わる",
+        arguments: Command.Verb.allCases.flatMap(Stage.covering))
     func everyCommandStopsItsSwift(stage: Stage) async throws {
         let tool = try #require(Self.tool, "ビルド済みの mokume-cli が検査の束の隣に無い")
         let directory = try TestScratch.directory("mokume-early-stop-tool")
