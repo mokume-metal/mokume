@@ -83,14 +83,17 @@ enum RenderCommand {
             throw .packageNotFound(path: directory.path)
         }
         print("Tool: \(ToolVersion.describe())")
-        // 資材の宣言は、宣言を読んだ直後・ビルドの前に見る (`run` と同じ・#3984)
-        let context = try RunCommand.context(
-            in: directory, invocation: options.invocation,
-            afterReading: ResourceDeclaration.checking(in: directory))
-        if let notice = context.place.notice { print(notice) }
-        // いまの宣言に無い包みは、子に探させない。道具と固定の版の食い違いを名乗る (`run` と同じ口・#4038・#4074)
-        let prepared = try RunCommand.prepare(
-            in: directory, context: context, dependencies: RunCommand.dependencyNotice(say: { print($0) }))
+        // スケッチを起こすまでの `swift` は、終わりの合図で子孫ごと止める (`run` と同じ・#4330)
+        let prepared = try EarlyStop.covering { () throws(CommandFailure) in
+            // 資材の宣言は、宣言を読んだ直後・ビルドの前に見る (`run` と同じ・#3984)
+            let context = try RunCommand.context(
+                in: directory, invocation: options.invocation,
+                afterReading: ResourceDeclaration.checking(in: directory))
+            if let notice = context.place.notice { print(notice) }
+            // いまの宣言に無い包みは、子に探させない。道具と固定の版の食い違いを名乗る (`run` と同じ口・#4038・#4074)
+            return try RunCommand.prepare(
+                in: directory, context: context, dependencies: RunCommand.dependencyNotice(say: { print($0) }))
+        }
         // **端末なら、書き出す間は状態欄にフレームの数を出す** (#3423)。終わったら畳んでから結果を書く
         let console = LiveConsole.start(verb: .render, configuration: nil, plain: options.plain)
         console?.update { $0.renderTotal = options.request.frameCount }

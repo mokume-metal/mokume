@@ -329,7 +329,7 @@ final class WatchSession {
     /// **3 秒という値に意味があるのではなく、桁が離れていることに意味がある** — 素直に
     /// 終わるスケッチは数ミリ秒で消え、応えないものは永久に消えない。人が「固まった」と
     /// 感じる前に決着する側へ寄せる。
-    static let defaultStopTimeout: TimeInterval = 3
+    nonisolated static let defaultStopTimeout: TimeInterval = 3
 
     /// 見張りを**終えるとき**に、止まるのを待つ上限 (秒)。
     ///
@@ -351,7 +351,7 @@ final class WatchSession {
     ///
     /// **短く取る。** `SIGKILL` は届けば即座に効くので、ここで長く待って得るものが無い —
     /// この待ちは差し替えのたびにも払うので、最悪値をそのぶん押し上げる。
-    static let killGrace: TimeInterval = 0.5
+    nonisolated static let killGrace: TimeInterval = 0.5
 
     /// スケッチのパッケージの場所。ビルドと世代の判定はここで行う。
     let directory: URL
@@ -1713,14 +1713,7 @@ final class WatchSession {
         var shutdown = Shutdown(
             running, timeout: timeout, stopTimeout: stopTimeout, killGrace: killGrace,
             interrupting: interrupting)
-        while true {
-            switch shutdown.poll(now: DispatchTime.now()) {
-            case .finished(let outcome): return outcome
-            case .extending(let remaining): willWaitForFinish(remaining)
-            case .waiting: break
-            }
-            Thread.sleep(forTimeInterval: 0.005)
-        }
+        return shutdown.run(extending: willWaitForFinish)
     }
 
     /// ``Shutdown`` を、main actor の外で最後まで進める。
@@ -1874,6 +1867,21 @@ final class WatchSession {
                 guard let left = running ?? descendants?.remaining.first else { return .finished(outcome) }
                 guard now >= until else { return .waiting }
                 return .finished(.abandoned(pid: left))
+            }
+        }
+
+        /// 呼んだ糸を塞いで、決着まで進める。
+        ///
+        /// - Parameter extending: 最初の期限を越えて、さらに待つと決めたときに呼ぶ (1 度だけ)。
+        @discardableResult
+        mutating func run(extending: (TimeInterval) -> Void = { _ in }) -> StopOutcome {
+            while true {
+                switch poll(now: DispatchTime.now()) {
+                case .finished(let outcome): return outcome
+                case .extending(let remaining): extending(remaining)
+                case .waiting: break
+                }
+                Thread.sleep(forTimeInterval: 0.005)
             }
         }
 

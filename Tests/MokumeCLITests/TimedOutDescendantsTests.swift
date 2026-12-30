@@ -31,11 +31,11 @@ struct TimedOutDescendantsTests {
     }
 
     /// `/bin/sh` が実際に走らせるシェルの名前 (macOS では `bash` などの実体の名前で見える)。
-    private static let shells: Set<String> = ["sh", "bash", "zsh", "dash"]
+    nonisolated static let shells: Set<String> = ["sh", "bash", "zsh", "dash"]
 
     /// 番号の子が生きているか。**ゾンビは生きていない** と見る。番号が別のプロセスへ使い回されていても取り違えない
     /// よう、名前も見る。
-    private static func alive(_ pid: pid_t, namedAnyOf names: Set<String>) -> Bool {
+    nonisolated static func alive(_ pid: pid_t, namedAnyOf names: Set<String>) -> Bool {
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.stride
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
@@ -45,7 +45,7 @@ struct TimedOutDescendantsTests {
     }
 
     /// 書けていれば番号。**書き途中 (空) も書けていないと見る。**
-    private static func writtenPID(in file: URL) -> pid_t? {
+    nonisolated static func writtenPID(in file: URL) -> pid_t? {
         (try? String(contentsOf: file, encoding: .utf8))
             .flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
@@ -143,7 +143,7 @@ struct TimedOutDescendantsTests {
         /// 起こして、終わるまで待つ。
         ///
         /// - Returns: 止めた子の終わり方を、道具立ての答えに読んでいないか。
-        func run(_ process: Process, running: RunningBuild) -> Bool {
+        func run(_ process: Process, running: RunningBuild?) -> Bool {
             switch self {
             case .capture:
                 _ = try? RunCommand.capture(process, capturing: true, errors: .discard, running: running)
@@ -161,11 +161,11 @@ struct TimedOutDescendantsTests {
     }
 
     /// 孫 (自分の pgid) と曾孫を起こす手 (`$1`・`$2` に番号を書く)。
-    private nonisolated static let spawnGrand =
+    nonisolated static let spawnGrand =
         "/bin/sh -c '/bin/sleep 600 & echo $! > \"$1\"; wait' sh \"$2\" & echo $! > \"$1\""
 
     /// `script` を走らせる子。`$1`・`$2` は孫と曾孫の番号の行き先、`$3` は検査が置く「終わってよい」の印。
-    private nonisolated static func shell(_ script: String, in directory: URL) -> Process {
+    nonisolated static func shell(_ script: String, in directory: URL) -> Process {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", script, "sh"] + ["grand", "great", "go"].map { directory.appendingPathComponent($0).path }

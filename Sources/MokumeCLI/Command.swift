@@ -386,14 +386,14 @@ enum Command {
         case .replay:
             try ReplayCommand.run(rest)
         case .mcp:
-            try MCPCommand.run(rest)
+            try EarlyStop.covering { () throws(CommandFailure) in try MCPCommand.run(rest) }
         case .bundle:
-            try BundleCommand.run(rest)
+            try EarlyStop.covering { () throws(CommandFailure) in try BundleCommand.run(rest) }
         case .doctor:
             // ヘルプを頼まれたら診断を走らせない。それ以外の知らない引数は、これまでどおり脇へ置いて診る
             // (切り分けの口が使い方で止まると、いちばん要るときに読めない)
             if DoctorCommand.asksForHelp(rest) { throw .helpRequested }
-            DoctorCommand.run(rest)
+            EarlyStop.covering { DoctorCommand.run(rest) }
         case .help, .version:
             // ``dispatch(_:)`` が先に受けるので、ここへは来ない
             preconditionFailure("handled by dispatch")

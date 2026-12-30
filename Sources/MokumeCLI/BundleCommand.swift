@@ -977,6 +977,7 @@ enum BundleCommand {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         let exited = ExitWait(for: process)
+        let running = running ?? EarlyStop.running
         do {
             if let running {
                 guard try running.launch(process) else { return unanswered }
