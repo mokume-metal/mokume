@@ -283,7 +283,7 @@ nonisolated struct StatusBoard: Sendable {
             let phrase = "Starting" + tag(number) + " — waiting for its first frame"
             return (glyphs.starting, phrase, .busy, numbered ? (showing ?? "") : "")
         case .exited(let number):
-            return (glyphs.stopped, "Not running", .quiet, numbered ? "#\(number) ended — save to rebuild" : "")
+            return (glyphs.stopped, "Not running", .quiet, numbered ? "#\(number) ended — change and save, or ask for rebuild" : "")
         case .stopping:
             return (glyphs.stopped, "Stopping…", .quiet, "")
         case nil:
@@ -291,7 +291,7 @@ nonisolated struct StatusBoard: Sendable {
             guard let shown else {
                 if somethingRunning { return (glyphs.running, "Running", .good, "") }
                 if verb == .watch, latestBuild == 0 { return (glyphs.starting, "Preparing…", .busy, "") }
-                return (glyphs.stopped, "Not running", .quiet, verb == .watch ? "save to rebuild" : "")
+                return (glyphs.stopped, "Not running", .quiet, verb == .watch ? "change and save, or ask for rebuild" : "")
             }
             let audition = auditioning.map { "auditioning #\($0)" } ?? ""
             return (glyphs.running, "Running" + tag(shown), .good, audition)

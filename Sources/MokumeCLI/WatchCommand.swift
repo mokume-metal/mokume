@@ -1317,6 +1317,13 @@ enum WatchCommand {
             + "then it is killed)"
     }
 
+    /// 走っているものが居ないときの次の一手。
+    ///
+    /// **「保存すれば」とだけ言わない** — 見張りは中身で変化を見るので、中身を変えない保存では何も起きない (#4390)。
+    /// 変えずに起こすのは作り直す要求 (`rebuild`) である。
+    static let startAgainHint =
+        "Change the source and save to start it again, or ask for rebuild to start it as it is"
+
     /// 走らせていたスケッチが、誰も頼んでいないのに消えたことを名乗る行。
     ///
     /// **道具が止めた終わり方とは別の言葉にする。** ここに来るのは道具が何もしていない回で、
@@ -1327,15 +1334,15 @@ enum WatchCommand {
     /// スケッチの側にそう書いてある — 読む人が次にすることが変わる。
     ///
     /// **次の一手まで言う。** 起こし直しはしないと決めてあるので (#1103)、黙って名乗るだけ
-    /// では「もう戻らない」と読める。絵は保存すれば戻る。
+    /// では「もう戻らない」と読める (``startAgainHint``)。
     static func departedLine(_ departure: WatchSession.Departure) -> String {
         // **どちらも完全な文で持つ。** 文の途中で語を選ぶ形は、語順の違う言語で
         // 組み替えられなくなる (ADR-0038 決定 3)
         return departure.wasSignalled
             ? "The running sketch crashed (signal \(departure.status)) — the drawing is "
-                + "frozen where it stopped. Save and it gets rebuilt and started again"
+                + "frozen where it stopped. " + startAgainHint
             : "The running sketch exited on its own (code \(departure.status)) — the drawing "
-                + "is frozen where it stopped. Save and it gets rebuilt and started again"
+                + "is frozen where it stopped. " + startAgainHint
     }
 
     /// 試聴の版が、誰も頼んでいないのに消えたことを名乗る行 ([#3565](https://github.com/mokume-metal/mokume/issues/3565))。
@@ -1346,10 +1353,10 @@ enum WatchCommand {
         departure.wasSignalled
             ? "The version under audition crashed (signal \(departure.status)) — the preview is frozen "
                 + "where it stopped, and the work's window keeps running the version it had. "
-                + "Save and the new version is tried in the preview again"
+                + "Change the source and save, or ask for rebuild, to try it in the preview again"
             : "The version under audition exited on its own (code \(departure.status)) — the preview is "
                 + "frozen where it stopped, and the work's window keeps running the version it had. "
-                + "Save and the new version is tried in the preview again"
+                + "Change the source and save, or ask for rebuild, to try it in the preview again"
     }
 
     /// 送った版が、作品のウィンドウが乗り換える前に終わったことを名乗る行 (#3566)。前の本番は残っている。

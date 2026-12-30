@@ -2784,7 +2784,8 @@ final class WatchSession {
         case (.audition?, .noPreview):
             "Did not enter the audition — there is no preview to audition in (the sketch opened its own window)"
         case (.audition?, .noProduction):
-            "Did not enter the audition — nothing is running in the work's window to keep. Save to start it"
+            "Did not enter the audition — nothing is running in the work's window to keep. "
+                + WatchCommand.startAgainHint
         case (.audition?, .unidentifiedGeneration):
             "Did not enter the audition — the sketch in the work's window does not name itself in the "
                 + "shared-frame manifest (an older mokume library), so a version under audition could not be "
@@ -2804,8 +2805,8 @@ final class WatchSession {
 
     /// 送る試聴の子が居ないので断ったことを名乗る行。
     static let sendDeclinedLine =
-        "Not sent — no version under audition is running. Save to start one, or send again once its build "
-        + "has finished"
+        "Not sent — no version under audition is running. Change the source and save, or ask for rebuild, "
+        + "to start one, or send again once its build has finished"
 
     /// 本番の乗り換えの途中なので断ったことを名乗る行。
     static let sendSettlingLine =
@@ -3053,7 +3054,7 @@ final class WatchSession {
             "Not restarted — the last build left a different version than the one running, so it cannot be "
                 + "started again without building. Ask for rebuild instead"
         case .declined:
-            "Not restarted — nothing is running to start again. Save or ask for rebuild to build it"
+            "Not restarted — nothing is running to start again. Change the source and save, or ask for rebuild, to build it"
         }
     }
 

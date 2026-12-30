@@ -662,6 +662,21 @@ struct WatchAuditionTests {
         #expect(live.isRunning, "止まった試聴の絵への出来事が、本番へ届いた")
     }
 
+    /// 案内 (``WatchCommand/startAgainHint``) が言う 2 つの手と、言わない手 (#4390)。
+    @Test("スケッチが終わった後の案内どおり、中身を変えた保存でも、作り直す要求でも起きる。中身を変えない保存では起きない", arguments: [true, false])
+    func theHintAfterADepartureStartsItAgain(byRequest: Bool) async throws {
+        let harness = try Harness()
+        let first = try #require(await harness.save())
+        harness.tell(first, "bye")
+        await harness.beat()
+        #expect(harness.previewLines.last?.hasSuffix(WatchCommand.startAgainHint) == true, "\(harness.previewLines)")
+        // 中身を変えない保存は、見張りには何も起きていないのと同じに見える
+        await harness.beat()
+        #expect(harness.gens.count == 1 && harness.rebuilds == 1)
+        if byRequest { _ = try await harness.ask("rebuild") } else { await harness.save() }
+        #expect(harness.gens.count == 2 && harness.session.child?.isRunning == true)
+    }
+
     @Test("試聴に入っていなければ、プレビューの宛先の引数は読まず、これまでどおり映っている世代へ送る")
     func inputIgnoresTheShownPIDOutsideAudition() async throws {
         let harness = try Harness()
