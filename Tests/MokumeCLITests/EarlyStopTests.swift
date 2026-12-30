@@ -18,10 +18,10 @@ struct EarlyStopTests {
     private typealias Tree = TimedOutDescendantsTests
 
     /// 待つ上限 (秒)。合否を決めない安全網。
-    private nonisolated static let limit: TimeInterval = 60
+    private nonisolated static let limit: TimeInterval = 20
 
     /// 条件が成り立つまで、呼んだ糸を塞いで待つ。
-    private nonisolated static func reaches(_ condition: () -> Bool) -> Bool {
+    private nonisolated static func reaches(within limit: TimeInterval = limit, _ condition: () -> Bool) -> Bool {
         let deadline = DispatchTime.now() + limit
         while DispatchTime.now() < deadline {
             if condition() { return true }
@@ -70,6 +70,10 @@ struct EarlyStopTests {
                 return Self.killLeft(in: directory)
             }
             kill(getpid(), number)
+            // 止まらなければ、子を待っている口は戻らない。落として、残ったことを合否にする
+            guard !Self.reaches(within: 10, { Self.left(in: directory).isEmpty }) else { return }
+            events.withLock { $0.append("子孫が残った") }
+            Self.killLeft(in: directory)
         }
 
         let second = directory.appendingPathComponent("second")
@@ -206,10 +210,10 @@ struct EarlyStopTests {
         #expect(process.terminationStatus == SIGINT)
     }
 
-    /// main actor を手放しながら待つ。
+    /// main actor を手放しながら待つ。**期限は時刻でなく回数で持つ** — ほかの検査が main actor を塞いでいる間に
+    /// 時刻の期限が過ぎると、1 歩も進めないまま諦める。
     private func pollUntil(_ condition: () -> Bool) async throws -> Bool {
-        let deadline = DispatchTime.now() + Self.limit
-        while DispatchTime.now() < deadline {
+        for _ in 0..<4_000 {
             if condition() { return true }
             try await Task.sleep(for: .milliseconds(5))
         }
