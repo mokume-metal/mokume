@@ -112,17 +112,17 @@ final class Stage {
     }
 
     /// 半透明の絵 600 枚と字 (面を読む列。外れるのは色の補間だけ)。
-    func pictures() throws {
+    func pictures(images: Bool = true, text: Bool = true) throws {
         if picture == nil {
             let image = try canvas.createImage(256, 256)
             for y in 0..<256 { for x in 0..<256 { image.pixels[x, y] = Color(straightRed: Float(x) / 255, green: Float(y) / 255, blue: 0.4, alpha: 0.5) } }
             picture = image
         }
         var random = Sequence64(state: 77)
-        for _ in 0..<600 { canvas.image(picture!, random.next(-100, Float(width)), random.next(-100, Float(height)), 260, 260) }
+        for _ in 0..<(images ? 600 : 0) { canvas.image(picture!, random.next(-100, Float(width)), random.next(-100, Float(height)), 260, 260) }
         canvas.textSize(24)
         canvas.fill(255)
-        for row in 0..<20 { canvas.text("mokume draws the same picture, faster", 20, Float(row) * 50) }
+        for row in 0..<(text ? 20 : 0) { canvas.text("mokume draws the same picture, faster", 20, Float(row) * 50) }
     }
 
     /// 頂点ごとに色の違う、画面を覆う三角形 40 枚 (面を読まない列。色は補間する)。
@@ -223,8 +223,8 @@ let scenes: [Scene] = [
     Scene(name: "leaves/add", clears: false) { $0.manyLeaves() },
     Scene(name: "shaded/clear") { $0.shaded() },
     Scene(name: "pictures/clear") { try $0.pictures() },
-    Scene(name: "forms/clear") { $0.forms() },
-    Scene(name: "solids/clear") { try $0.solids(cuts: 0) {} },
+    Scene(name: "images/clear") { try $0.pictures(text: false) },
+    Scene(name: "text/clear") { try $0.pictures(images: false) },
 ]
 
 /// 閉包の中で起きた失敗を外へ出しながら 1 フレーム描く。
