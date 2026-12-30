@@ -752,7 +752,12 @@ extension Canvas {
         beginFlat()
         // 利用者の断片だけを当てた塗りも読み取り位置を持つ (``fillReadsUV``・#3797)
         let hasPicture = fillReadsUV
-        if hasPicture { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
+        if hasPicture {
+            useWrittenUVTexture()
+            openFlatContent.insert(.readsPicture)
+        } else {
+            useUnwrittenUVTexture()
+        }
         let fillColor = fillVertexColor
         let uv = whiteUV
         vertices.reserveCapacity(vertices.count + capacity * 6)

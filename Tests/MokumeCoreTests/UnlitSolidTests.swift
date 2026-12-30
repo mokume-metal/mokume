@@ -361,18 +361,18 @@ struct UnlitSolidTests {
     func fallsBackToTheGeneralPipelineWhenABuildFails() throws {
         let reference = try render(unlit: false, scene: { solids($0) })
         let canvas = try makeCanvas()
-        canvas.pipeline.failBuildingSolidVariantsForTesting(.pipelineUnavailable(reason: "injected"))
+        canvas.pipeline.failBuildingVariantsForTesting(.pipelineUnavailable(reason: "injected"))
         for _ in 0..<2 {
             try canvas.draw {
                 canvas.background(.display(red: 0.1, green: 0.1, blue: 0.2))
                 solids(canvas)
             }
         }
-        #expect(canvas.warnings.hasWarned(.solidVariantUnavailable))
+        #expect(canvas.warnings.hasWarned(.variantUnavailable))
         #expect(canvas.pipeline.builtSolidVariantCount == 0)
         #expect(try canvas.target.readPixels() == reference, "既定の組へ戻した絵が変わった")
         // 口を戻しても、組めなかった鍵は組み直さない (毎フレームのコンパイルを避ける)
-        canvas.pipeline.failBuildingSolidVariantsForTesting(nil)
+        canvas.pipeline.failBuildingVariantsForTesting(nil)
         try canvas.draw {
             canvas.background(.display(red: 0.1, green: 0.1, blue: 0.2))
             solids(canvas)
@@ -387,22 +387,22 @@ struct UnlitSolidTests {
     func warnsOnEveryCanvasThatFallsBack() throws {
         let gpu = try RenderDevice()
         let first = try CanvasFixture.make(gpu: gpu, width: 96, height: 96)
-        first.pipeline.failBuildingSolidVariantsForTesting(.pipelineUnavailable(reason: "injected"))
+        first.pipeline.failBuildingVariantsForTesting(.pipelineUnavailable(reason: "injected"))
         try first.draw {
             first.background(.display(red: 0.1, green: 0.1, blue: 0.2))
             solids(first)
         }
-        #expect(first.warnings.hasWarned(.solidVariantUnavailable))
+        #expect(first.warnings.hasWarned(.variantUnavailable))
         // 2 つ目は組もうとしない (口を戻しても控えの失敗を読む) — だが、既定の組で描くことは言う
-        first.pipeline.failBuildingSolidVariantsForTesting(nil)
+        first.pipeline.failBuildingVariantsForTesting(nil)
         let second = try CanvasFixture.make(gpu: gpu, width: 96, height: 96)
-        #expect(!second.warnings.hasWarned(.solidVariantUnavailable))
+        #expect(!second.warnings.hasWarned(.variantUnavailable))
         try second.draw {
             second.background(.display(red: 0.1, green: 0.1, blue: 0.2))
             solids(second)
         }
         #expect(second.pipeline.builtSolidVariantCount == 0, "組み直した")
-        #expect(second.warnings.hasWarned(.solidVariantUnavailable), "2 つ目のキャンバスが黙って既定の組で描いた")
+        #expect(second.warnings.hasWarned(.variantUnavailable), "2 つ目のキャンバスが黙って既定の組で描いた")
     }
 
     @Test("特化の組は、頂点関数が分岐を残す立体でも光の分岐を外す値を渡す")

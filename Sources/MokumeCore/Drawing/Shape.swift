@@ -235,12 +235,25 @@ public struct Shape {
         }
     }
 
+    /// 平面の頂点の並びが持つ、断片の仕事を決める事実 (#4405)。**どちらも無い並びは、面を読まず色も補間しない断片で描ける**
+    /// (``ShapePipeline/FlatVariantKey``)。
+    ///
+    /// 頂点を積む口が立て、列を閉じるときに区間が持っていく (``Canvas/openFlatContent``)。立て過ぎても遅くなるだけだが、
+    /// **立て忘れると絵が変わる。**
+    struct FlatContent: OptionSet, Sendable {
+        let rawValue: UInt8
+        /// 面の白い区画の外 (貼る絵・画像・字・利用者が書いた読み取り位置) を読む頂点がある。
+        static let readsPicture = FlatContent(rawValue: 1 << 0)
+        /// 3 頂点の色がビットまで同じとは言えない三角形がある。
+        static let variesColor = FlatContent(rawValue: 1 << 1)
+    }
+
     /// 同じ設定で続けて描ける区間。
     ///
     /// フィールドは 2 つの役に分かれる — **区間の設定** (`mode` / `texture` / `paint` /
     /// `source`) と、**並びの中での位置** (`start` / `count` / `indexStart` /
     /// `indexCount`)。畳めるかは前者の一致で決まるので、判定 (``sameSettings(as:)``)
-    /// は後者だけを外して残り全部を比べる。
+    /// は後者と、描き方を変えない ``Run/flatContent`` だけを外して残り全部を比べる。
     struct Run: Equatable {
         var mode: BlendMode
         var texture: HeldTexture
@@ -263,6 +276,11 @@ public struct Shape {
         ///
         /// 区間の設定なので、違う表示枠の区間は畳まない (``sameSettings(as:)``)。
         var viewportClips: [ViewportClip]
+        /// この区間の平面の頂点が、絵や字を読むか・三角形の中で色を変えるか。平面のほかの区間では空。**既定の値を持たない**
+        /// (``indexCount`` と同じ理由)。
+        ///
+        /// **区間の設定ではない** — 違っていても 1 本に畳み、畳んだ区間が両方を持つ (``Shape/append(_:to:folding:)``)。
+        var flatContent: FlatContent
 
         /// 添字で読む区間か。
         var isIndexed: Bool { indexCount > 0 }
@@ -290,6 +308,8 @@ public struct Shape {
             theirs.count = 0
             theirs.indexStart = 0
             theirs.indexCount = 0
+            mine.flatContent = []
+            theirs.flatContent = []
             return mine == theirs
         }
 
@@ -590,6 +610,7 @@ public struct Shape {
         {
             last.count += run.count
             last.indexCount += run.indexCount
+            last.flatContent.formUnion(run.flatContent)
             runs[runs.count - 1] = last
             return
         }

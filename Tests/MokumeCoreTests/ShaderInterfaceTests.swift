@@ -143,6 +143,8 @@ struct ShaderInterfaceTests {
                 "kFormHasObliqueEdge": ShapePipeline.formHasObliqueEdgeConstantIndex,
                 "kShapeLitValue": ShapePipeline.shapeLitConstantIndex,
                 "kShapeMultisampledValue": ShapePipeline.shapeMultisampledConstantIndex,
+                "kShapeReadsWhiteValue": ShapePipeline.shapeReadsWhiteConstantIndex,
+                "kShapeUniformColorValue": ShapePipeline.shapeUniformColorConstantIndex,
             ])
     }
 

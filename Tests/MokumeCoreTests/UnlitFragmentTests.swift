@@ -53,6 +53,13 @@ struct UnlitFragmentTests {
         // 1 標本の面では、縁の画素の値を範囲に収める処理を外す (#4394)
         #expect(
             constants(ShapePipeline.solidVertexFunctionName, samples: 1) == Constants(lit: true, multisampled: false))
+        // 平面の特化した組は、列が読む面と色の事実も渡す (#4405)
+        let white = ShapePipeline.FlatVariantKey(readsWhite: true, uniformColor: false, column: .blend)
+        #expect(
+            ShapePipeline.fragmentConstants(
+                vertexFunctionName: ShapePipeline.flatVertexFunctionName, formFlags: nil, flatVariant: white,
+                sampleCount: 4)
+                == Constants(lit: false, multisampled: true, readsWhite: true, uniformColor: false))
         // 基本図形の断片は kShapeLitValue も kShapeMultisampledValue も読まない
         let flags = FormInstance.fillsFlag | FormInstance.strokesFlag
         #expect(
