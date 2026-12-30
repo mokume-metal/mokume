@@ -41,6 +41,7 @@ AGENT_ENV = [
     "CLAUDECODE",
     "CLAUDE_CODE_ENTRYPOINT",
     "AI_AGENT",
+    "CLAUDE_CODE_REMOTE",
     "CODEX_SANDBOX",
     "CODEX_SANDBOX_NETWORK_DISABLED",
     "CODEX_HOME",
@@ -877,6 +878,19 @@ class CreateSignatureGuardTest(unittest.TestCase):
         for gh in ("gh issue create --title t", "gh pr create --title t", "gh pr revert 3"):
             with self.subTest(gh=gh, signed=True):
                 self.assert_passed(f"{gh} --body-file {path}")
+
+    def test_cloud_session_is_not_asked_for_a_signature(self):
+        """クラウドのセッションの投稿には署名が自動で付く。足させると二重になる (#4412)。"""
+        cloud = {"CLAUDECODE": "1", "CLAUDE_CODE_REMOTE": "true"}
+        path = self.body_file("本文\n")
+        for command in (f"gh issue create --title t --body-file {path}", "gh pr create --fill"):
+            with self.subTest(command=command):
+                self.assert_passed(command, **cloud)
+                self.assert_denied(command, wrapper=UNSIGNED, CLAUDECODE="1")
+        # 中身の無い本文と、ラッパーを通さない発言は、クラウドでも差し戻す
+        self.body_file("\n")
+        self.assert_denied(f"gh issue create --title t --body-file {path}", wrapper=BLANK, **cloud)
+        self.assert_denied("gh issue comment 1 -b x", **cloud)
 
     def test_relative_body_file_is_read_from_cwd(self):
         self.body_file(f"本文\n{SIGNATURE_LINE}\n")

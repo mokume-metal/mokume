@@ -24,6 +24,7 @@
 #   - gh {issue,pr} edit で本文オプションが付くもの → 差し戻す (scripts/edit-body.sh へ。#2615)
 #   - gh {issue,pr} edit で本文以外だけ (--title・--add-label など) → 素通し
 #   - gh {issue,pr} create・gh pr revert で、本文に署名が無いもの → 差し戻す (#3149)
+#     (クラウドのセッションは素通し。投稿に署名が自動で付き、足させると二重になる。#4412)
 #   - 同じ口で、本文が署名だけのもの            → 差し戻す (#3546)
 #   - 他のリポジトリ宛て (-R other/repo)        → 素通し (このリポジトリの規約の外)
 #   - それ以外 (view/list、gh api、--help)      → 素通し
@@ -197,7 +198,8 @@ while IFS=$'\t' read -r repo chdir place fragment; do
       case $? in
         0) continue ;;
         2) blank=1 ;;
-        *) unsigned=1 ;;
+        *) signature_is_automatic && continue
+           unsigned=1 ;;
       esac ;;
   esac
   [ "$place" = sub ] && in_substitution=1
