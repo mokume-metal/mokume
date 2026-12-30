@@ -491,7 +491,7 @@ final class WatchSession {
     private var rebuildingAudition: Int?
     /// 進行中の作り直しの世代。作り直していなければ `nil`。出る要求が引き継ぐとき、世代の控えをこの版へ合わせる
     /// (同じ版を 2 度作り直さない・#3796)。
-    private var rebuildingStamp: String?
+    private var rebuildingVersion: ReadVersion?
     /// 進行中の作り直しが、作り直す要求 (`rebuild`) で起きたか (#3428)。
     /// 口の側が、作り直しの始まりの行 (``willRebuild``) を頼まれた作り直しの言葉にするのに読む。
     private(set) var rebuildingRequested = false
@@ -596,7 +596,7 @@ final class WatchSession {
     /// **入り直しても下ろさない** — 下ろすと、入った拍の ``tick()`` が出た時点の版を試聴の子として起こす (入る要求は
     /// 何も起こさない約束・[#3794](https://github.com/mokume-metal/mokume/issues/3794))。中身を変えて保存すれば下りて、
     /// その版が試聴の子になる。
-    private var unadoptedStamp: String?
+    private var unadoptedVersion: ReadVersion?
 
     /// 試聴に入っていない間に最後に書いた記録 — **本番の版の記録。** 試聴を出るとき、区画 `build` の記録をこれへ戻す。
     private var productionReport: BuildReport?
@@ -672,8 +672,19 @@ final class WatchSession {
     /// 名乗るのは口の側である — このクラスは判断だけを持ち、出力を持たない。期限に
     /// 掛かったことは保存のたびにも起こりうるので、終わるときだけ見ても足りない (#732)。
     private(set) var lastStop: StopOutcome?
-    /// 最後に作り直したときのソースの世代。
-    private(set) var lastStamp: String?
+    /// 読んだソースの版。**控えはどれも `ReadVersion?` で持つ** — 外側の `nil` は「控えが無い」、``stamp`` の `nil` は
+    /// 「監視するファイルが 1 つも無い版」で、混ぜると、ファイルが無い間の版を控えの無い状態と取り違える (#4328)。
+    private struct ReadVersion: Equatable {
+        /// ソースの世代 (``Hooks/stamp``)。監視するファイルが 1 つも無ければ `nil`。
+        let stamp: String?
+    }
+
+    /// 最後に作り直した版。`nil` (控えが無い) なら、いまのソースがどの版でも次の拍が作り直す — 本番の居ない出る要求が
+    /// 下ろす (``leaveAudition(_:into:)``)。**始まりは控えが無い状態にしない** — 最初の作り直しは ``start()`` の仕事で、
+    /// 拍は中身が変わるまで作り直さない。
+    private var lastVersion: ReadVersion? = ReadVersion(stamp: nil)
+    /// 最後に作り直したときのソースの世代。**名乗るためのもので、作り直すかは ``lastVersion`` で決める。**
+    var lastStamp: String? { lastVersion?.stamp }
     /// 直近の作り直しの結果。
     private(set) var lastReport: BuildReport?
     /// 変化に気付いた時刻。作り直しの直前に消す。
@@ -796,7 +807,7 @@ final class WatchSession {
         let order = nextOrder()
         let stamp = await takeStamp()
         guard !stopRequested else { return nil }
-        noteRead(stamp, role: role, order: order)
+        noteRead(ReadVersion(stamp: stamp), role: role, order: order)
         // 作り直し・起こし直しの最中は控えたまま (#3428)
         guard !isRebuilding, !isRestarting else { return nil }
         dropEndedRestarts()
@@ -815,33 +826,33 @@ final class WatchSession {
         let requested = group.last?.kind == .rebuild
         let saved = group.contains(where: \.isSave)
         pending.removeFirst(group.count)
-        unadoptedStamp = nil
+        unadoptedVersion = nil
         if noticedAt == nil { noticedAt = hooks.now() }
         return await rebuildAndReplace(stamp: stamp, audition: first.role, requested: requested, saved: saved)
     }
 
     /// 世代を読んだ結果を、控えの列に写す。
     ///
-    /// - 出た時点のソースのまま (``unadoptedStamp``)・最後に作り直した版 (``lastStamp``) へ戻ったら、控えた保存は捨てる (#3796)
+    /// - 出た時点のソースのまま (``unadoptedVersion``)・最後に作り直した版 (``lastVersion``) へ戻ったら、控えた保存は捨てる (#3796)
     /// - 中身が変わったら、その保存を拾った読みの役で控える。**前の保存には役を問わず代わる** — 置き場の中身は 1 つしか無く、
     ///   前の中身はもう作れない (#3796 の 1 枠)。同じ中身が続く間は、それを拾った読みの役を保つ
     /// - **その保存より前に頼んだ、役の違う作り直しは、捨てて名乗る** (#3428)。行えば、別の役で保存した中身をその役に出す —
     ///   本番で頼んだ作り直しが、試聴の中で保存した版を作品のウィンドウに出す。終わった試聴の頼みは、ここでは捨てない
     ///   (``discardAudition(saved:)`` が名乗る)
-    private func noteRead(_ stamp: String?, role: Int?, order: Int) {
-        if let held = unadoptedStamp {
-            if stamp == held {
+    private func noteRead(_ version: ReadVersion, role: Int?, order: Int) {
+        if let held = unadoptedVersion {
+            if version == held {
                 removeSave()
                 return
             }
-            if stamp == lastStamp { unadoptedStamp = nil }
+            if version == lastVersion { unadoptedVersion = nil }
         }
-        guard stamp != lastStamp else {
+        guard version != lastVersion else {
             removeSave()
             return
         }
         if noticedAt == nil { noticedAt = hooks.now() }
-        if case .save(let held)? = pending.first(where: \.isSave)?.kind, held == stamp { return }
+        if case .save(let held)? = pending.first(where: \.isSave)?.kind, held == version { return }
         removeSave()
         let saveRole = effectiveRole(role)
         let superseded = pending.filter {
@@ -854,7 +865,7 @@ final class WatchSession {
             droppedRebuilds.append(contentsOf: superseded.map { effectiveRole($0.role) != nil })
         }
         let index = pending.firstIndex { $0.order > order } ?? pending.endIndex
-        pending.insert(Pending(kind: .save(stamp), role: role, order: order), at: index)
+        pending.insert(Pending(kind: .save(version), role: role, order: order), at: index)
     }
 
     /// 試聴の子を起こす起こし直しを、本番の乗り換えが決着するまで待つか (``isProductionSettling``・#3428)。
@@ -903,8 +914,8 @@ final class WatchSession {
     /// 続けて並ぶ同じ役の作り直しは 1 回で、記録は最後に読んだものの回 (最後が頼みなら `requested`)。
     private struct Pending {
         enum Kind: Equatable {
-            /// 中身の変わった読み。世代を持つ。
-            case save(String?)
+            /// 中身の変わった読み。読んだ版を持つ。
+            case save(ReadVersion)
             case rebuild
             case restart
         }
@@ -1917,12 +1928,13 @@ final class WatchSession {
     ) async -> BuildReport? {
         isRebuilding = true
         rebuildingAudition = audition
-        rebuildingStamp = stamp
+        let version = ReadVersion(stamp: stamp)
+        rebuildingVersion = version
         rebuildingRequested = requested
         defer {
             isRebuilding = false
             rebuildingAudition = nil
-            rebuildingStamp = nil
+            rebuildingVersion = nil
             rebuildingRequested = false
             // **本番の版の作り直しの最中に出た試聴の版は、この作り直しが済んでから扱いを決める** (#3796)。本番が走って
             // いなければ (作り直しの失敗・起こせない)、出た時点のソースを本番に作り直す例外 (``Left/starts``) と同じく、
@@ -1954,7 +1966,7 @@ final class WatchSession {
         // 変化だと読んで「気付いた時刻」を置き、それが次の保存まで残った — 記録の
         // `detect_ms` に、保存を待っていた時間がまるごと乗る (手元では 12 秒を実測)。
         // 作り直しが main actor を塞がなくなって、初めて巡回がそこへ来るようになった (#834)
-        lastStamp = stamp
+        lastVersion = version
 
         let buildStarted = hooks.now()
         rebuildStartedAt = buildStarted
@@ -2254,15 +2266,15 @@ final class WatchSession {
     /// 消える。
     ///
     /// 終わった試聴の中で読んで控えた版と頼んだ作り直し (``pending``) も、ここで一緒に捨てる — 次の拍が同じ判断で捨てるので、
-    /// 名乗りを 1 行にまとめる。控え (``unadoptedStamp``) は捨てた保存の版へ寄せ、次の拍が本番へ作り直さない。
+    /// 名乗りを 1 行にまとめる。控え (``unadoptedVersion``) は捨てた保存の版へ寄せ、次の拍が本番へ作り直さない。
     ///
     /// - Parameter saved: 進行中の作り直しを捨てる回で、その作り直しに保存が含まれていたか。取りかかる前に捨てる回は `false`
     ///   (控えの列の中身で決まる)。捨てたものに保存が 1 つも無ければ、頼んだ作り直しを捨てたと名乗る。
     private func discardAudition(saved: Bool = false) -> BuildReport? {
         let ended = { [self] (item: Pending) in item.kind != .restart && hasEnded(item.role) }
         let savedVersion = saved || pending.contains { ended($0) && $0.isSave }
-        if case .save(let stamp)? = pending.first(where: { ended($0) && $0.isSave })?.kind {
-            unadoptedStamp = stamp
+        if case .save(let version)? = pending.first(where: { ended($0) && $0.isSave })?.kind {
+            unadoptedVersion = version
         }
         if pending.contains(where: ended) {
             pending.removeAll(where: ended)
@@ -2468,7 +2480,7 @@ final class WatchSession {
         auditionCount += 1
         previewFollowing = nil
         auditionIsUnidentified = false
-        // 出た時点のソースのままの控え (``unadoptedStamp``) は下ろさない。入っても何も起こさず、中身を変えた保存が試聴の子を起こす
+        // 出た時点のソースのままの控え (``unadoptedVersion``) は下ろさない。入っても何も起こさず、中身を変えた保存が試聴の子を起こす
         pendingAudition = nil
         hasNamedAuditionDeparture = false
         // 試聴の子が何度入れ替わっても、出るときの戻り先 (作品のウィンドウが映す本番。乗り換えを待つ間は 2 つ) を失わない
@@ -2521,15 +2533,15 @@ final class WatchSession {
         //   世代の控えをその版にする — 捨てたと名乗らず、同じ版を 2 度作り直さない。この試聴までに読んだ版も本番の版として
         //   作る (``sourceRebuildThrough``)
         // - `.kept` (あ): 本番は動かない。試聴の中で読んだ版は、作り直しの最中のものも、取りかかる前のものも捨てて名乗る
-        //   (``discardAudition(saved:)``)。控えは進行中の版の世代 (作り直しが始めるときに置いた ``lastStamp``) で、捨てた版を
+        //   (``discardAudition(saved:)``)。控えは進行中の版の世代 (作り直しが始めるときに置いた ``lastVersion``) で、捨てた版を
         //   次の拍が本番へ作り直さない
         let left: Left
         if isRebuilding, effectiveRole(rebuildingAudition) == nil {
             auditionLeftWhileBuilding = max(auditionLeftWhileBuilding ?? 0, auditionCount)
             left = .building
         } else if !hasProduction {
-            unadoptedStamp = nil
-            lastStamp = isRebuilding ? rebuildingStamp : nil
+            unadoptedVersion = nil
+            lastVersion = rebuildingVersion
             sourceRebuildThrough = auditionCount
             left = .starts
         } else if returned {
@@ -2537,7 +2549,7 @@ final class WatchSession {
             left = .kept
         } else {
             restoreProductionRecord(holding: false)
-            if isRebuilding { lastStamp = rebuildingStamp }
+            if let rebuildingVersion { lastVersion = rebuildingVersion }
             sourceRebuildThrough = auditionCount
             left = .rebuilds
         }
@@ -2951,16 +2963,16 @@ final class WatchSession {
     /// **戻した世代は「本番が作られた版」である。** 出た後にソースを元に戻せば (試聴の版を捨てれば)、世代が一致して
     /// 作り直されず、別の版へ直せば作り直される。
     ///
-    /// - Parameter holding: 出た時点のソースのままの間は作り直さないか (``unadoptedStamp``)。出る要求は本番を
+    /// - Parameter holding: 出た時点のソースのままの間は作り直さないか (``unadoptedVersion``)。出る要求は本番を
     ///   動かさない約束のためで、中身から導く世代では「同じ中身を再び保存した」ことは見分けられない。**本番が生きていて
     ///   プレビューを戻せたときだけ立てる** — そうでなければ、出た時点のソースを作り直して本番に合わせる。
     private func restoreProductionRecord(holding: Bool) {
         guard let record = productionReport else { return }
         // **前に出たときの控えが残っていれば引き継ぐ** (#3796)。残っているのは、入り直してから試聴の中で何も読んで
-        // いない回で、``lastStamp`` はもう本番の版である — 控えを本番の版へ書き換えると、前の試聴で読んだ版を次の拍が
+        // いない回で、``lastVersion`` はもう本番の版である — 控えを本番の版へ書き換えると、前の試聴で読んだ版を次の拍が
         // 本番へ作り直す
-        unadoptedStamp = holding ? (unadoptedStamp ?? lastStamp) : nil
-        lastStamp = record.stamp
+        unadoptedVersion = holding ? (unadoptedVersion ?? lastVersion) : nil
+        lastVersion = ReadVersion(stamp: record.stamp)
         lastReport = record
         firstFrameSince = nil
         write(record)

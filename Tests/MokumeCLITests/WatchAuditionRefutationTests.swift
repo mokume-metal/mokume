@@ -422,6 +422,113 @@ struct WatchAuditionRefutationTests {
         #expect(try buildRecord(harness)["audition"] == nil && harness.session.lastStamp == "s2")
     }
 
+    // MARK: - 監視するファイルが 1 つも無い版 (#4328)
+
+    @Test("監視するファイルが無く、本番も居ないときに試聴を出ると、作り直しを 1 回だけ試みて失敗を知らせる。ファイルが戻れば起こす")
+    func leavingWithoutFilesOrProductionTriesToStartItOnce() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        _ = try await harness.ask("audition")
+        harness.hasNoFiles = true
+        harness.buildFails = true
+        await harness.beat()
+        harness.tell(production, "crash")
+        await harness.beat()
+        let before = harness.rebuilds
+
+        _ = try await harness.ask("leave")
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before + 1, "ソースで本番を起こすと名乗った後の作り直しが \(harness.rebuilds - before) 回")
+        let record = try buildRecord(harness)
+        #expect(record["ok"] as? Bool == false && record["audition"] == nil, "本番の版の失敗を記録していない: \(record)")
+
+        harness.hasNoFiles = false
+        harness.buildFails = false
+        await harness.beat()
+        #expect(harness.session.child?.isRunning == true && harness.rebuilds == before + 2)
+    }
+
+    @Test("監視するファイルが無いまま試聴を出ても、本番が走っていれば作り直さない。入り直しても、同じ中身で戻っても作り直さない")
+    func leavingWithoutFilesKeepsTheRunningProduction() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        _ = try await harness.ask("audition")
+        harness.hasNoFiles = true
+        harness.buildFails = true
+        await harness.beat()
+        let before = harness.rebuilds
+
+        for action in ["leave", "audition", "leave"] {
+            _ = try await harness.ask(action)
+            for _ in 0..<2 { await harness.beat() }
+            #expect(harness.rebuilds == before, "\(action) の後に、ファイルの無いソースを作り直した")
+        }
+        harness.hasNoFiles = false
+        harness.buildFails = false
+        for _ in 0..<2 { await harness.beat() }
+        #expect(harness.rebuilds == before, "本番と同じ中身で戻っただけで作り直した")
+        #expect(harness.session.child === production && production.isRunning)
+
+        // 中身を変えた保存は、いつもどおり本番になる
+        let next = try #require(await harness.save())
+        #expect(harness.session.child === next && harness.rebuilds == before + 1)
+    }
+
+    @Test("作り直しの最中に監視するファイルが無くなり、そのまま試聴を出たら、その版を捨てた後も本番へ作り直さない")
+    func aDiscardedVersionWithoutFilesIsNotRebuiltForProduction() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        _ = try await harness.ask("audition")
+        let building = try await harness.holdBuild()
+        harness.hasNoFiles = true
+        await harness.beat()
+        _ = try await harness.ask("leave")
+        harness.releaseRebuild()
+        await building.value
+        let before = harness.rebuilds
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before, "捨てた版を本番へ作り直した")
+        #expect(harness.session.child === production && production.isRunning)
+    }
+
+    @Test("監視するファイルが無く、プレビューも本番へ戻せないまま試聴を出たら、作り直しを 1 回だけ試み、走っている本番は落とさない")
+    func leavingWithoutFilesOrAWayBackRebuildsOnce() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        harness.canReturn = { _ in false }
+        _ = try await harness.ask("audition")
+        harness.hasNoFiles = true
+        harness.buildFails = true
+        await harness.beat()
+        let before = harness.rebuilds
+        _ = try await harness.ask("leave")
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before + 1, "作り直しが \(harness.rebuilds - before) 回")
+        #expect(harness.session.child === production && production.isRunning)
+        let record = try buildRecord(harness)
+        #expect(record["ok"] as? Bool == false && record["audition"] == nil, "\(record)")
+    }
+
+    @Test("監視するファイルが無い版の試聴の作り直しを、本番の版として引き継いだら、2 度作り直さない")
+    func aTakenOverRebuildWithoutFilesIsNotRepeated() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        _ = try await harness.ask("audition")
+        harness.hasNoFiles = true
+        harness.buildFails = true
+        harness.holdRebuild = true
+        let building = Task { await harness.beat() }
+        #expect(await harness.waitUntil { harness.isRebuildHeld })
+        harness.tell(production, "crash")
+        let before = harness.rebuilds
+        _ = try await harness.ask("leave")
+        harness.releaseRebuild()
+        await building.value
+        for _ in 0..<3 { await harness.beat() }
+        #expect(harness.rebuilds == before, "引き継いだ版をもう 1 度作り直した")
+        #expect(try buildRecord(harness)["audition"] == nil)
+    }
+
     // MARK: - 保存の役は、保存を読んだ時点で決まる (#3796)
 
     /// 読みや作り直しが進行中の間に、試聴を出入りする時刻。
