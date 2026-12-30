@@ -131,8 +131,8 @@
       "id": "2293-fragment-always-lit",
       "origin": "#2278",
       "file": "Sources/MokumeCore/Drawing/ShapePipeline.swift",
-      "find": "lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil)",
-      "replace": "lit: formFlags == nil ? true : nil)",
+      "find": "lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil,",
+      "replace": "lit: formFlags == nil ? true : nil,",
       "gpu": false,
       "note": "三角形の経路の断片を常に光の分岐つきで組む (UnlitFragmentTests.theAssemblyPassesTheLightingDecisionThrough が殺すはず)"
     },
