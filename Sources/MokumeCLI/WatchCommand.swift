@@ -916,10 +916,10 @@ enum WatchCommand {
         // **書き残した入力の続きを、管に空きができたら書き切る** (`WatchSession.send(_:)`)
         session.flushPendingInput()
         if let departure = session.departed() {
-            if departure.sentWithdrawn {
+            if let preview = departure.sentWithdrawn {
                 // **送った子が作品のウィンドウの乗り換えの前に終わった回は、前の本番を残す** (#3566)。作品のウィンドウは
                 // 前の本番を映したまま回り続ける
-                let line = sentWithdrawnLine(departure)
+                let line = sentWithdrawnLine(departure, preview: preview)
                 say(line)
                 viewer?.firstFrame.settle()
                 showInPreview(line, false)
@@ -1353,12 +1353,21 @@ enum WatchCommand {
     }
 
     /// 送った版が、作品のウィンドウが乗り換える前に終わったことを名乗る行 (#3566)。前の本番は残っている。
-    static func sentWithdrawnLine(_ departure: WatchSession.Departure) -> String {
+    static func sentWithdrawnLine(
+        _ departure: WatchSession.Departure, preview: WatchSession.PreviewAfterWithdrawal
+    ) -> String {
         let how =
             departure.wasSignalled
             ? "crashed (signal \(departure.status))" : "exited on its own (code \(departure.status))"
-        return "The version sent to the work's window \(how) before the window switched to it — the work's "
-            + "window keeps running the version it had, and the audition goes on in the preview"
+        let kept =
+            "The version sent to the work's window \(how) before the window switched to it — the work's "
+            + "window keeps running the version it had"
+        return switch preview {
+        case .auditionGoesOn: kept + ", and the audition goes on in the preview"
+        case .returned: kept + ", and the preview shows it again"
+        case .rebuilds:
+            kept + ". The preview could not go back to it, so the source is rebuilt to show it in both windows"
+        }
     }
 
     /// 試聴の間に、作品のウィンドウが映していた版が消えたことを名乗る行 (#3565)。
