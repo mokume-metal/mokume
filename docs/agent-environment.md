@@ -25,6 +25,8 @@ Claude Code は `.claude/skills/` を読む。Codex は `.agents/skills/` の相
 セッションの記録から取得して表示するので、それ以外 (Grok など) は `MOKUME_AGENT_MODEL` で渡す
 (例 `MOKUME_AGENT_NAME="Grok CLI" MOKUME_AGENT_MODEL=grok-5`)。別のエージェントと一緒に
 作った発言は `scripts/comment.sh` / `scripts/sub-issue.sh` の `--with "<名乗り>"` で併記する。
+Claude Code のクラウドのセッションでは署名が自動で付くので、どちらも署名を足さない
+(`--with` も載らない。要るなら本文の文章に書く。#4412)。
 
 絵・動きの確認はローカルの Mac で行う。[visual-evidence](../.claude/skills/visual-evidence/SKILL.md)
 の前提を確かめ、ウィンドウを撮る場合の画面収録権限は利用するアプリに付与する。

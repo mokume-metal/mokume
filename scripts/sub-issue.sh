@@ -178,7 +178,7 @@ fi
 
 # エージェントの起票なら本文の末尾に署名を付ける (#3149)。ここで作る Issue は中の gh を
 # 通るので、素の gh issue create を見る agent-comment-guard.sh には見えない。署名は
-# scripts/ready-queue.sh がエージェントの起票を見分ける唯一の手掛かりでもある。
+# scripts/ready-queue.sh がエージェントの起票を見分ける手掛かりでもある。
 # **人の実行には付けない** — エージェントと判定できなければ署名しない (総称に落とさない)
 [ -n "$BODY_FILE" ] && [ -n "$BODY" ] && usage_error "--body と --body-file は併せない"
 if [ -n "$BODY_FILE" ]; then
@@ -204,8 +204,8 @@ if detect_agent strict >/dev/null; then
   rm -f "$body_tmp"
 fi
 
-# --generic を渡さない = 判定できなければ署名しない
-if ! grep -qF "$SIGNATURE_KEY" <<<"$BODY" &&
+# --generic を渡さない = 判定できなければ署名しない。投稿に署名が自動で付く環境でも足さない (#4412)
+if ! signature_is_automatic && ! grep -qF "$SIGNATURE_KEY" <<<"$BODY" &&
    sig=$(agent_signature ${WITH[@]+"${WITH[@]}"}); then
   BODY="${BODY:+$BODY
 
