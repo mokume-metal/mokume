@@ -2751,8 +2751,8 @@ final class WatchSession {
             restoreProductionRecord(holding: returned)
         }
         if returned { return .returned }
-        // 出る要求が既に約束していれば、重ねない
-        if !pending.contains(where: \.isLeave) { rebuildForProduction(source) }
+        // 出る要求が既に約束した作り直しが控えに在れば、続けて並ぶ同じ役としてまとまる (``pending``)
+        rebuildForProduction(source)
         return .rebuilds
     }
 

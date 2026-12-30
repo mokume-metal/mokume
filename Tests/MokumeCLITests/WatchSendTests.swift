@@ -197,8 +197,10 @@ struct WatchSendTests {
         #expect(harness.session.isAuditioning, comment)
         #expect(harness.relinquished.contains([sent.processIdentifier]), "送った子を台へ手放していない: \(comment)")
         #expect(
-            harness.previewLines.last?.hasPrefix("The version sent to the work's window") == true,
+            harness.previewLines.last?.hasPrefix("The version sent to the work's window") == true
+                && harness.previewLines.last?.hasSuffix("the audition goes on in the preview") == true,
             "\(comment): \(harness.previewLines)")
+        #expect(harness.returned.isEmpty, "試聴に居るのに、プレビューを本番へ戻した: \(comment)")
         // 区画 `build` の記録は送る前 (試聴の版の記録) へ戻る
         #expect(try status(harness)["audition"] as? Bool == true, comment)
     }
