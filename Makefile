@@ -466,8 +466,7 @@ gpu-ran:
 #
 # **記録は残す** (#1089)。release でしか走らない検査が落ちたとき、端末の出力からは名前を
 # 取り逃す — 落ちる集合が実行ごとに別物だからである (上の「正本は console ではなく」の段)。
-# `tee` は付けない。debug の tee は「人が実行中に読む先」で、こちらは計測のときに端末を
-# 見ながら打つ器なので、同じものが 2 つ要らない
+# `tee` は、検査のプロセスが落ちた回に、落ちた場所を read-crash-report.py が探すために付ける (#4411)
 #
 # **ホストの release-check だけは、検査のターゲットの WMO を外して組む** (環境変数
 # MOKUME_TESTS_WITHOUT_WMO=1・#3750)。手元と専用機の定期は既定 (WMO) のまま。理由と既定にしない
@@ -476,12 +475,15 @@ gpu-ran:
 # **TEST_RELEASE_ARGS は swift test へそのまま渡す追加の引数** (既定は空)。素で打ったときの
 # 動作は変えない。範囲を絞る口で、手元で台帳だけを回すときなどに使う
 TEST_RELEASE_ARGS ?=
+TEST_LOG_RELEASE := .build/test-log-release.txt
 
 test-release: ## release でテストを回す (性能の計測用。ci-check には含まれない)
 	@mkdir -p .build
 	@rm -f $(TEST_RECORD_RELEASE) $(TEST_EVENTS_RELEASE) .build/geometry-release.md
-	env MOKUME_GEOMETRY_EXPLORATION=1 python3 scripts/gpu-slot.py -- swift test -c release -Xswiftc -enable-testing $(TEST_RELEASE_ARGS) --xunit-output $(TEST_RECORD_RELEASE_BASE) --event-stream-output-path $(TEST_EVENTS_RELEASE) --event-stream-version 0 \
-		|| { code=$$?; python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS_RELEASE); exit $$code; }
+	@touch .build/test-started
+	set -o pipefail; env MOKUME_GEOMETRY_EXPLORATION=1 python3 scripts/gpu-slot.py -- swift test -c release -Xswiftc -enable-testing $(TEST_RELEASE_ARGS) --xunit-output $(TEST_RECORD_RELEASE_BASE) --event-stream-output-path $(TEST_EVENTS_RELEASE) --event-stream-version 0 2>&1 | tee $(TEST_LOG_RELEASE) \
+		|| { code=$$?; python3 scripts/read-crash-report.py $(TEST_LOG_RELEASE) .build/test-started; \
+			python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS_RELEASE); exit $$code; }
 	@python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS_RELEASE)
 	@test -s $(TEST_RECORD_RELEASE) || { \
 		echo "記録が出来ていない ($(TEST_RECORD_RELEASE))。SwiftPM が --xunit-output の"; \
@@ -502,8 +504,10 @@ GEOMETRY_RECORD := .build/test-results-geometry-swift-testing.xml
 test-geometry-exploration: ## 日次に回す図形の全探索 (debug、固定回帰も含む)
 	@mkdir -p .build
 	@rm -f $(GEOMETRY_RECORD) .build/geometry-debug.md
+	@touch .build/test-started
 	set -o pipefail; swift build --build-tests $(BUILD_FLAGS) 2>&1 | tee .build/test-log-geometry.txt
-	set -o pipefail; env MOKUME_GEOMETRY_EXPLORATION=1 python3 scripts/gpu-slot.py -- swift test --skip-build --filter '$(GEOMETRY_SUITES)' --xunit-output .build/test-results-geometry.xml 2>&1 | tee -a .build/test-log-geometry.txt
+	set -o pipefail; env MOKUME_GEOMETRY_EXPLORATION=1 python3 scripts/gpu-slot.py -- swift test --skip-build --filter '$(GEOMETRY_SUITES)' --xunit-output .build/test-results-geometry.xml 2>&1 | tee -a .build/test-log-geometry.txt \
+		|| { code=$$?; python3 scripts/read-crash-report.py .build/test-log-geometry.txt .build/test-started; exit $$code; }
 	python3 scripts/check-geometry-record.py $(GEOMETRY_RECORD) --configuration debug --summary .build/geometry-debug.md
 
 # 専用機で定期に走らせる release の検査 (ADR-0019 決定 7 の段階 D・#1983)。**定期の release の
@@ -578,10 +582,12 @@ TSAN_SKIP := SecondRunTests/ \
 test-tsan: ## ThreadSanitizer で組んだ検査を回す (ホストの定期の job が走らせる。ci-check には含まれない)
 	@mkdir -p .build
 	@rm -f $(TEST_RECORD_TSAN) $(TEST_EVENTS_TSAN)
+	@touch .build/test-started
 	set -o pipefail; swift build --build-tests --sanitize=thread --scratch-path $(TSAN_SCRATCH) 2>&1 | tee $(TEST_LOG_TSAN)
 	set -o pipefail; env MOKUME_GEOMETRY_EXPLORATION=1 python3 scripts/gpu-slot.py -- swift test --skip-build --sanitize=thread --scratch-path $(TSAN_SCRATCH) \
 		$(foreach t,$(TSAN_SKIP),--skip '$(t)') $(TEST_TSAN_ARGS) --xunit-output $(TEST_RECORD_TSAN_BASE) --event-stream-output-path $(TEST_EVENTS_TSAN) --event-stream-version 0 2>&1 | tee -a $(TEST_LOG_TSAN) \
-		|| { code=$$?; python3 scripts/read-test-record.py --slow $(TEST_RECORD_TSAN) $(TEST_SLOW_SECONDS); \
+		|| { code=$$?; python3 scripts/read-crash-report.py $(TEST_LOG_TSAN) .build/test-started; \
+			python3 scripts/read-test-record.py --slow $(TEST_RECORD_TSAN) $(TEST_SLOW_SECONDS); \
 			python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS_TSAN); exit $$code; }
 	@python3 scripts/read-test-record.py --slow $(TEST_RECORD_TSAN) $(TEST_SLOW_SECONDS)
 	@python3 scripts/read-test-record.py --cancelled $(TEST_EVENTS_TSAN)
