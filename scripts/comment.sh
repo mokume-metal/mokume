@@ -100,8 +100,9 @@ fi
 generic=false
 detect_agent >/dev/null || generic=true
 
-if grep -qF "$SIGNATURE_KEY" <<<"$BODY"; then
-  # 既に署名がある本文には足さない (plan-record のように署名込みで用意される経路がある)
+if signature_is_automatic || grep -qF "$SIGNATURE_KEY" <<<"$BODY"; then
+  # 既に署名がある本文には足さない (plan-record のように署名込みで用意される経路がある)。
+  # 投稿に署名が自動で付く環境でも足さない (二重になる。#4412)
   final="$BODY"
 else
   final="$BODY

@@ -261,7 +261,7 @@ DROPPED_MINUTES=${DROPPED_MINUTES:-120}
 
 readonly TRIAGED='verify: triaged'
 readonly IN_PROGRESS='status: in progress'
-# エージェントの起票の唯一の手掛かり (scripts/agent-signature.sh の検知キー)。以前は
+# エージェントの起票の手掛かり (scripts/agent-signature.sh の検知キー)。以前は
 # Claude Code の綴りに固定で、Codex など他のエージェントの起票を人の起票と読んでいた (#3149)
 readonly AGENT_MARK='🤖 Assisted by'
 # クラウドのセッションの起票は、自動で付くこちらの署名だけを持つ (#4412)

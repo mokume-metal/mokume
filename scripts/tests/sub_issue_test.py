@@ -30,6 +30,7 @@ AGENT_ENV = [
     "MOKUME_AGENT_NAME", "MOKUME_AGENT_URL", "MOKUME_AGENT_MODEL",
     "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "AI_AGENT", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR",
     "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED", "CODEX_HOME", "CODEX_THREAD_ID",
+    "CLAUDE_CODE_REMOTE",
 ]
 SIGNATURE = "<sub>🤖 Assisted by [Claude Code](https://claude.com/claude-code)</sub>"
 
@@ -244,6 +245,15 @@ class SubIssueTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(calls.count("Assisted by"), 1)
+
+    def test_cloud_session_adds_no_signature(self):
+        """クラウドのセッションの起票には署名が自動で付く (#4412)。"""
+        proc, calls = self.run_sub_issue(
+            "ci: 直す", "--body", "本文", CLAUDECODE="1", CLAUDE_CODE_REMOTE="true"
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("本文", calls)
+        self.assertNotIn("Assisted by", calls)
 
     def test_other_agents_name_themselves(self):
         proc, calls = self.run_sub_issue(
