@@ -18,3 +18,5 @@ done
 for scene in forms clear add add-once split split-once stopped-after-effects stopped-after-effects-twice; do
   for smooth in false true; do MEASURE_SMOOTH=$smooth "$tool" memory "$scene" >> "$out/samples.tsv"; done
 done
+# 参考: 4x のまま、縁の画素の値を範囲に収める処理だけを外した組 (この分がシェーダの費用)
+for process in 1 2; do MEASURE_PLAIN=1 MEASURE_SMOOTH=true "$tool" time "$process" "$rounds" >> "$out/plain.tsv"; done

@@ -1046,7 +1046,7 @@ final class ShapePipeline {
         FragmentConstants(
             formFlags: formFlags,
             lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil,
-            multisampled: formFlags == nil ? sampleCount > 1 : nil)
+            multisampled: formFlags == nil ? sampleCount > 1 && getenv("MEASURE_PLAIN") == nil : nil)
     }
 
     /// 断片を旗の組と光の有無で特化する記述。
