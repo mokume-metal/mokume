@@ -97,32 +97,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # 使い捨ての試し (#4411): ホストの機械で、わざと落ちる子と本物の両方が落ちた回に、本物を選ぶかを見る
-      - run: |
-          set -u
-          here=$PWD
-          pkg="$RUNNER_TEMP/crashpkg"
-          mkdir -p "$pkg/Tests/CrashTests" "$pkg/.build"
-          cd "$pkg"
-          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' \
-            'let package = Package(name: "Crash", targets: [.testTarget(name: "CrashTests")])' > Package.swift
-          printf '%s\n' 'import Testing' \
-            '@inline(never) func pokeNowhere() { UnsafeMutablePointer<Int>(bitPattern: 0x10)!.pointee = 1 }' \
-            '@inline(never) func childPokesNowhere() { UnsafeMutablePointer<Int>(bitPattern: 0x20)!.pointee = 1 }' \
-            '@Suite(.serialized) struct Both {' \
-            '  @Test func aChildDiesOnPurpose() async { await #expect(processExitsWith: .failure) { childPokesNowhere() } }' \
-            '  @Test func zDies() async throws { try await Task.sleep(for: .seconds(4)); pokeNowhere() }' \
-            '}' > Tests/CrashTests/C.swift
-          swift build --build-tests
-          for i in 1 2; do
-            touch .build/started
-            sleep 1
-            swift test --skip-build --xunit-output .build/r.xml > .build/log.txt 2>&1 || true
-            start=$SECONDS
-            python3 "$here/scripts/read-crash-report.py" .build/log.txt .build/started
-            echo "== 回 $i: $((SECONDS - start)) 秒"
-          done
-          ls ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports | grep -c swiftpm-testing-helper
+      - run: make ci-check
+        env:
+          CI_CHECK_HOST: macos
+          CI_CHECK_SKIP: ${{ github.event_name == 'merge_group' && 'build test' || '' }}
 
   # 木だけを読む段 (#2612)。SPDX の宣言漏れやリンク切れのような安い赤を、macOS の枠の待ちと
   # build・test の後ではなく、数分で返す。どの段をここへ出したかと理由は Makefile の
