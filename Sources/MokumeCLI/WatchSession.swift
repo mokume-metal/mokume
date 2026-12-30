@@ -859,6 +859,7 @@ final class WatchSession {
     ///   中身をその役に出す — 本番で頼んだ作り直しが、試聴の中で保存した版を作品のウィンドウに出す。終わった試聴の頼みは、
     ///   ここでは捨てない (``discardAudition(saved:)`` が名乗る)
     private func noteRead(_ version: ReadVersion, role: Int?, order: Int) {
+        let wasHeld = unadoptedVersion != nil
         if let held = unadoptedVersion {
             if version == held {
                 removeSave()
@@ -866,7 +867,9 @@ final class WatchSession {
             }
             if version == lastVersion { unadoptedVersion = nil }
         }
-        guard version != lastVersion else {
+        // **試聴を出た後に本番の版の中身へ戻した保存は、その本番が消えていれば取りかかる** (#4390)。中身を変えて保存している
+        // ので、案内 (``WatchCommand/startAgainHint``) どおりに起きる
+        guard version != lastVersion || (wasHeld && role == nil && production == nil) else {
             removeSave()
             return
         }
@@ -2516,7 +2519,7 @@ final class WatchSession {
         guard !isAuditioning else {
             return refusal(id: request.id, action: request.action, .alreadyAuditioning)
         }
-        // 試聴は、走っている本番を守るためのもの。守る相手が居なければ、普通に保存すれば足りる
+        // 試聴は、走っている本番を守るためのもの。守る相手が居なければ、普通に起こせば足りる
         guard let production else {
             return refusal(id: request.id, action: request.action, .noProduction)
         }
@@ -2784,7 +2787,8 @@ final class WatchSession {
         case (.audition?, .noPreview):
             "Did not enter the audition — there is no preview to audition in (the sketch opened its own window)"
         case (.audition?, .noProduction):
-            "Did not enter the audition — nothing is running in the work's window to keep. Save to start it"
+            "Did not enter the audition — nothing is running in the work's window to keep. "
+                + "Change the source and save, or ask for rebuild, to start it"
         case (.audition?, .unidentifiedGeneration):
             "Did not enter the audition — the sketch in the work's window does not name itself in the "
                 + "shared-frame manifest (an older mokume library), so a version under audition could not be "
@@ -2792,7 +2796,7 @@ final class WatchSession {
         case (.leave?, .notAuditioning):
             "Did not leave — the watcher is not auditioning"
         case (.send?, .notAuditioning):
-            "Not sent — the watcher is not auditioning. Ask for audition, then save, then send"
+            "Not sent — the watcher is not auditioning. Ask for audition, then change the source and save, then send"
         case (_, .unknownAction):
             "Declined a request to the watcher — it does not take the action \"\(action ?? "")\""
         case (_, .unreadable):
@@ -2804,8 +2808,8 @@ final class WatchSession {
 
     /// 送る試聴の子が居ないので断ったことを名乗る行。
     static let sendDeclinedLine =
-        "Not sent — no version under audition is running. Save to start one, or send again once its build "
-        + "has finished"
+        "Not sent — no version under audition is running. Change the source and save, or ask for rebuild, "
+        + "to start one, or send again once its build has finished"
 
     /// 本番の乗り換えの途中なので断ったことを名乗る行。
     static let sendSettlingLine =
@@ -3053,7 +3057,7 @@ final class WatchSession {
             "Not restarted — the last build left a different version than the one running, so it cannot be "
                 + "started again without building. Ask for rebuild instead"
         case .declined:
-            "Not restarted — nothing is running to start again. Save or ask for rebuild to build it"
+            "Not restarted — nothing is running to start again. Change the source and save, or ask for rebuild, to build it"
         }
     }
 

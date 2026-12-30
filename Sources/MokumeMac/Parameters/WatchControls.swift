@@ -98,8 +98,8 @@ enum WatchControlsText {
             "Auditioning — the work's version has stopped, so observation, input and knobs are answered "
                 + "by the version under audition"
         case .auditioning(nil):
-            "Auditioning — nothing is running to answer observation, input and knobs. Save to start a "
-                + "version under audition"
+            "Auditioning — nothing is running to answer observation, input and knobs. Change the source "
+                + "and save, or press Rebuild, to start a version under audition"
         }
     }
 

@@ -187,7 +187,7 @@ nonisolated struct StatusBoardTests {
         #expect(Self.headline(board) == "● Running #3")
 
         board.observe(.init(hasViewer: true, windowPID: 11))
-        #expect(Self.headline(board) == "■ Not running · #3 ended — save to rebuild")
+        #expect(Self.headline(board) == "■ Not running · #3 ended — change and save, or ask for rebuild")
         board.observe(.init(hasViewer: true, stopping: true))
         #expect(Self.headline(board) == "■ Stopping…")
     }

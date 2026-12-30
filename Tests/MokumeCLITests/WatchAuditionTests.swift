@@ -608,7 +608,7 @@ struct WatchAuditionTests {
         let line = try #require(harness.previewLines.last, "本番が消えたことを名乗っていない")
         #expect(line.contains("work's window"), "\(line)")
         #expect(line.contains("audition goes on"), "\(line)")
-        #expect(!line.contains("Save and it gets rebuilt"), "保存しても本番は起きないのに、起こし直すと言った")
+        #expect(!line.contains(WatchCommand.startAgainHint), "保存しても本番は起きないのに、起こし直すと言った")
         #expect(harness.relinquished.contains { $0.contains(production.processIdentifier) }, "ウィンドウの頼みを下ろしていない")
 
         // 以後の保存も試聴の子を起こす
@@ -660,6 +660,39 @@ struct WatchAuditionTests {
         harness2.session.send("touch\n", shownBy: audition.processIdentifier)
         try await Task.sleep(for: .milliseconds(50))
         #expect(live.isRunning, "止まった試聴の絵への出来事が、本番へ届いた")
+    }
+
+    /// 案内 (``WatchCommand/startAgainHint``) が言う 2 つの手と、言わない手 (#4390)。
+    @Test("スケッチが終わった後の案内どおり、中身を変えた保存でも、作り直す要求でも起きる。中身を変えない保存では起きない", arguments: [true, false])
+    func theHintAfterADepartureStartsItAgain(byRequest: Bool) async throws {
+        let harness = try Harness()
+        let first = try #require(await harness.save())
+        harness.tell(first, "bye")
+        await harness.beat()
+        #expect(harness.previewLines.last?.hasSuffix(WatchCommand.startAgainHint) == true, "\(harness.previewLines)")
+        // 中身を変えない保存は、見張りには何も起きていないのと同じに見える
+        await harness.beat()
+        #expect(harness.gens.count == 1 && harness.rebuilds == 1)
+        if byRequest { _ = try await harness.ask("rebuild") } else { await harness.save() }
+        #expect(harness.gens.count == 2 && harness.session.child?.isRunning == true)
+    }
+
+    @Test("試聴を出た後に本番が終わり、その本番の中身へ戻して保存しても、案内どおり起きる")
+    func returningToTheEndedVersionsSourceStartsIt() async throws {
+        let harness = try Harness()
+        let production = try #require(await harness.save())
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        await harness.save()
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        harness.tell(production, "bye")
+        await harness.beat()
+        #expect(harness.previewLines.last?.hasSuffix(WatchCommand.startAgainHint) == true, "\(harness.previewLines)")
+        let builds = harness.rebuilds
+        harness.stampOverride = "s1"
+        await harness.beat()
+        #expect(harness.rebuilds == builds + 1 && harness.session.child?.isRunning == true, "中身を変えた保存で起きない")
+        await harness.beat()
+        #expect(harness.rebuilds == builds + 1)
     }
 
     @Test("試聴に入っていなければ、プレビューの宛先の引数は読まず、これまでどおり映っている世代へ送る")
