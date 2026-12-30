@@ -20,7 +20,7 @@ import MokumeCore
 /// [#1937]: https://github.com/mokume-metal/mokume/issues/1937
 nonisolated struct SignalState: @unchecked Sendable {
     /// 控える合図。子と道具が受け口を置くものと、見張りが無視にする SIGPIPE。
-    static let numbers: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGPIPE]
+    static let numbers: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGQUIT, SIGPIPE]
 
     private let receivers: [(number: Int32, previous: sigaction)]
     private let sketchStop: sig_atomic_t

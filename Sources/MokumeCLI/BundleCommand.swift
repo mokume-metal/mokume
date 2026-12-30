@@ -1209,8 +1209,8 @@ enum BundleCommand {
     /// 既に動いていると、新しく起動せずそれを前に出してその終了を待つだけになる。資材を読み
     /// 終えたアプリが描いているのを見て、確かめ方が素通りする。
     ///
-    /// **待つ間に止められても `.build` を戻す。** 待ちが長いので、Ctrl-C や端末を閉じる
-    /// (HUP・INT・TERM) が起きうる。戻す手が行の最後にあるだけだと `.build` が
+    /// **待つ間に止められても `.build` を戻す。** 待ちが長いので、Ctrl-C・Ctrl-\ や端末を閉じる
+    /// (HUP・INT・QUIT・TERM) が起きうる。戻す手が行の最後にあるだけだと `.build` が
     /// `.build-held` のまま残り、次のビルドが全部やり直しになる。包む殻 `( … )` の中で EXIT に
     /// 戻す手を掛け、信号は `exit` に倒して EXIT を通す。殻の中で変数に置くので、貼った人の
     /// 殻に名前が残らず、trap の文字列にパスを写さずに済む (パスの引用は変数の代入が受け持つ)。
@@ -1243,7 +1243,7 @@ enum BundleCommand {
             + " mv \"$held/.build\" \"$build\" || exit; fi;"
             + " rmdir \"$held\" || exit $((s ? s : 1))"
         return "( build=\(build); held=$(mktemp -d \(template)) || exit;"
-            + " trap '\(restore)' EXIT; trap exit HUP INT TERM;"
+            + " trap '\(restore)' EXIT; trap exit HUP INT QUIT TERM;"
             + " mv \"$build\" \"$held/.build\" || exit;"
             + " open -n -W \(GivenPath.shellWord(app)) )"
     }
