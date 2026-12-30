@@ -145,11 +145,14 @@ struct EarlyStopTests {
         case doctor
         /// `run` が `swift build` を待っている間。
         case runBuilding
+        /// `watch` が、置き場を決めた後に依存の版を読んでいる間。
+        case watchReadingVersion
 
         var waitingFor: String {
             switch self {
             case .doctor: "version"
             case .runBuilding: "build"
+            case .mcp, .watchReadingVersion: "version-of-dependency"
             default: "dump"
             }
         }
@@ -158,6 +161,7 @@ struct EarlyStopTests {
             switch self {
             case .run, .watch, .bundle, .doctor, .mcp: [rawValue, package]
             case .runBuilding: ["run", package, "--scratch-path", directory.appendingPathComponent("build").path]
+            case .watchReadingVersion: ["watch", package]
             case .render:
                 ["render", package, "--fps", "60", "--seconds", "1", "--out", directory.appendingPathComponent("a.mov").path]
             case .replay: ["replay", directory.appendingPathComponent("take.json").path, package]
@@ -218,7 +222,7 @@ struct EarlyStopTests {
         let files = [
             "Slow/Package.swift": "// swift-tools-version: 6.0\n",
             "Slow/mokume-app.json": #"{"name":"Slow","identifier":"test.slow","version":"0.1.0"}"#,
-            // fork から引いた形。`mcp` は、版を読むのに宣言を読む
+            // fork から引いた形。依存の版を読むのに、宣言をもう 1 度読ませる
             "Slow/Package.resolved": """
             {"originHash":"0","version":3,"pins":[{"identity":"fork","kind":"remoteSourceControl",
             "location":"https://example.invalid/fork.git","state":{"revision":"0","version":"0.1.0"}}]}
@@ -232,6 +236,7 @@ struct EarlyStopTests {
             here=\(directory.path)
             case "$*" in
               *--version*) asked=version;;
+              *--scratch-path*dump-package*) asked=version-of-dependency;;
               *dump-package*) asked=dump;;
               *--show-bin-path*) asked=binpath;;
               build*) asked=build;;
@@ -242,7 +247,7 @@ struct EarlyStopTests {
             fi
             case "$asked" in
               version) echo "Apple Swift version 6.4";;
-              dump) cat "$here/dump.json";;
+              dump | version-of-dependency) cat "$here/dump.json";;
               # 作例の隣を答えない — 道具は、ここにある前の `Slow` を消してから組む
               binpath) echo "$here/products";;
             esac
