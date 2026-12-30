@@ -620,7 +620,9 @@ final class WatchSession {
     private struct SentHandover {
         /// 送った子。番号は使い回されるので、子そのもので比べる。
         let process: Process
-        /// 送った子の版の記録。取り下げるとき、本番の記録がまだこれなら、送った後に別の作り直しが無い。
+        /// 送ったときの試聴の番号 (``auditionCount``)。出て入り直した試聴と見分ける。
+        let audition: Int
+        /// 送った子の版の記録。取り下げるとき、本番の記録がまだこれなら、送った後に本番の版を作り直していない。
         let sentReport: BuildReport
         let productionReport: BuildReport?
         let lastReport: BuildReport?
@@ -1098,7 +1100,8 @@ final class WatchSession {
     /// 2 つのウィンドウが別の世代を映す。作品のウィンドウで触った出来事は本番へ (引数を省く)、プレビューで触った出来事は
     /// **プレビューが映している世代**へ送る — 引数にその台の ``SharedFrameWindow/displayedPID`` を渡す。試聴の子が
     /// 起きるまでは、プレビューはまだ本番を映しているので本番へ届く。映している世代が消えていれば、どこへも
-    /// 送らない (止まった絵に触っても、別の版に届けない)。試聴に入っていなければ、引数は読まない。
+    /// 送らない (止まった絵に触っても、別の版に届けない)。2 つのウィンドウが同じ世代を映す間は、引数は読まない
+    /// (``sendTarget(shownBy:)``)。
     func send(_ line: String, shownBy shownPID: Int32? = nil) {
         // **画面に出ている世代へ送る。** 退役待ちが居る間は、まだ前の世代が映っている —
         // 入れ替わりと退役は同じ合図で起きるので、宛先は画面と一致する (#1142)
@@ -1122,9 +1125,11 @@ final class WatchSession {
         }
     }
 
-    /// 入力の宛先。試聴に入っていなければ、画面に出ている本番 (``outgoing`` ?? ``child``)。
+    /// 入力の宛先。2 つのウィンドウが同じ世代を映していれば、画面に出ている本番 (``outgoing`` ?? ``child``)。
+    ///
+    /// **試聴を出た後でも、送った子が作品のウィンドウの乗り換えを待つ間は、プレビューだけが送った子を映す** (#4389)。
     private func sendTarget(shownBy shownPID: Int32?) -> Process? {
-        guard isAuditioning, let shownPID else { return outgoing ?? child }
+        guard isAuditioning || child.map(isAwaitingSentWindow(_:)) == true, let shownPID else { return outgoing ?? child }
         return [auditionChild, outgoing, child].lazy.compactMap { $0 }
             .first { $0.processIdentifier == shownPID }
     }
@@ -2680,7 +2685,7 @@ final class WatchSession {
         restartedChildren.removeValue(forKey: pid)
         record.audition = nil
         sentHandover = SentHandover(
-            process: sent, sentReport: record, productionReport: productionReport, lastReport: lastReport,
+            process: sent, audition: auditionCount, sentReport: record, productionReport: productionReport, lastReport: lastReport,
             productionClock: productionClock, auditionClock: auditionClock)
         // **本番の時計の場所は、送った子の場所になる** (値は渡さず、どの場所を本番と呼ぶかだけ)。送った子は読むだけで
         // 起きていても、前の本番が止まれば書き手になる (`ClockHandover`)。次の試聴の子はこの場所を読むだけで受け、送った子と
@@ -2728,7 +2733,10 @@ final class WatchSession {
         awaitingPromotion = false
         // 時計の場所も送る前へ戻す。出た後なら試聴の場所は本番と同じのまま
         productionClock = handover.productionClock
-        guard isAuditioning else { return returnToProduction(previous, before: handover) }
+        // **送ったときの試聴が続いているかで決める** — 出て入り直した試聴は別の回で、プレビューはまだ本番を映している
+        guard isAuditioning, auditionCount == handover.audition else {
+            return returnToProduction(previous, before: handover)
+        }
         sentHandover = nil
         productionReport = handover.productionReport
         auditionClock = handover.auditionClock
@@ -2739,18 +2747,23 @@ final class WatchSession {
         return .auditionGoesOn
     }
 
-    /// 試聴を出た後に送った子を取り下げた回の、プレビュー・記録・ソースの世代の控えを、前の本番 `previous` に合わせる (#4389)。
+    /// 送ったときの試聴を出た後に送った子を取り下げた回の、プレビュー・記録・ソースの世代の控えを、前の本番 `previous` に
+    /// 合わせる (#4389)。**入り直した試聴の中でも通る** — 乗り換えを待つ間は次の試聴の子を起こさないので、プレビューが
+    /// 映しているのは送った子である。
     private func returnToProduction(_ previous: Process, before handover: SentHandover) -> PreviewAfterWithdrawal {
         let returned = returnsPreviewToGeneration(previous.processIdentifier)
         // 覚えさせた戻り先は、戻した後に外れる
         sentHandover = nil
         let source = unadoptedVersion ?? lastVersion
-        // **出た後に本番の版を作り直していたら (失敗した回)、その記録と世代の控えが新しい** — 前の本番のもので上書きしない
-        if productionReport == handover.sentReport {
-            productionReport = handover.productionReport
-            restoreProductionRecord(holding: returned)
-        }
+        // **出た後に読んだ版を作り直していたら (進行中・済んだ)、区画の記録と世代の控えはその版のもの** — 前の本番のもので
+        // 上書きしない。終わった試聴の版の作り直しは捨てられるので、数えない
+        let hasNewerBuild =
+            lastReport != handover.sentReport || (isRebuilding && !hasEnded(rebuildingAudition))
+        if productionReport == handover.sentReport { productionReport = handover.productionReport }
+        if !hasNewerBuild { restoreProductionRecord(holding: returned || isAuditioning) }
         if returned { return .returned }
+        // 入り直した試聴の中では、本番を作り直さない。戻せないままなら、次に出る要求が決める
+        if isAuditioning { return .auditionGoesOn }
         // 出る要求が既に約束した作り直しが控えに在れば、続けて並ぶ同じ役としてまとまる (``pending``)
         rebuildForProduction(source)
         return .rebuilds

@@ -350,6 +350,7 @@ struct WatchSessionModelTests {
             [.save, .promoteWaiting, .audition, .save, .restart, .send, .promoteWaiting, .save, .leave, .save],
             [.save, .promoteWaiting, .audition, .save, .restart, .send, .exitWaitingFailing, .beat, .save, .leave, .save],
             [.save, .promoteWaiting, .audition, .save, .restart, .send, .leave, .exitWaiting, .beat, .save],
+            [.save, .promoteWaiting, .audition, .save, .restart, .send, .leave, .audition, .exitWaiting, .beat, .save, .leave, .save],
         ])
     @MainActor
     func sendColumnsKeepTheirPostconditions(_ ops: [Op]) async {
@@ -647,6 +648,8 @@ struct WatchSessionModelTests {
         private var sentWaiting: Int?
         /// 送る前の時計の場所 (``sentWaiting`` の間だけ)。送った子が作品のウィンドウの乗り換えの前に終わったら、これへ戻す。
         private var clocksBeforeSend: (production: Int, audition: Int?, split: Bool)?
+        /// 送った後に、そのときの試聴を出たか (入り直した試聴は別の回で、試聴の場所は引き継がない・#4389)。
+        private var leftSinceSend = false
         /// 起こした世代ごとの、見張りが渡した時計の場所の番号 (操作の履歴)。
         private var launchClocks: [Int: Int] = [:]
         /// 試聴に入っているか (見張りの答えから写す)。
@@ -1488,6 +1491,7 @@ struct WatchSessionModelTests {
                 }
                 if accepted {
                     auditioning = false
+                    leftSinceSend = true
                     auditionClock = nil
                     clocksSplit = false
                     deferredVersion = nil
@@ -1553,6 +1557,7 @@ struct WatchSessionModelTests {
                 // **送った子の時計の場所が本番の場所になる** (決定 2): 本番は、送った子が起きたときに受けた場所を書き続ける
                 // (前の本番が止まると書き手になる)。次の試聴の子はその本番と場所を分け持つので読むだけ
                 clocksBeforeSend = (productionClock, auditionClock, clocksSplit)
+                leftSinceSend = false
                 if let place = launchClocks[target] { productionClock = place }
                 auditionClock = nil
                 clocksSplit = false
@@ -1885,10 +1890,10 @@ struct WatchSessionModelTests {
             sentWaiting = nil
             let before = clocksBeforeSend
             clocksBeforeSend = nil
-            // 前の本番が本番に戻るなら、時計の場所も送る前へ戻る (出た後なら試聴の場所は本番と同じのまま)
+            // 前の本番が本番に戻るなら、時計の場所も送る前へ戻る (出た後なら、入り直していても、試聴の場所は本番と同じのまま)
             if previous != nil, let before {
                 productionClock = before.production
-                if auditioning {
+                if auditioning, !leftSinceSend {
                     auditionClock = before.audition
                     clocksSplit = before.split
                 }
@@ -2242,6 +2247,7 @@ struct WatchSessionModelTests {
                 }
                 if accepted {
                     auditioning = false
+                    leftSinceSend = true
                     auditionClock = nil
                     clocksSplit = false
                     deferredVersion = nil

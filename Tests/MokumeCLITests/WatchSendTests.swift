@@ -308,6 +308,79 @@ struct WatchSendTests {
         #expect(harness.rebuilds == builds, "失敗した版をもう 1 度作り直した")
     }
 
+    @Test("出て入り直した試聴の中で送った子が終わっても、プレビューと記録は前の本番へ戻る")
+    func aSentChildEndingInTheNextAuditionReturnsThePreview() async throws {
+        let harness = try Harness()
+        let (production, sent) = try await sendThenLeave(harness)
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        let builds = harness.rebuilds
+        harness.tell(sent, "crash")
+        await harness.beat()
+        #expect(harness.session.child === production && production.isRunning && harness.session.isAuditioning)
+        #expect(harness.returned.last == production.processIdentifier, "\(harness.returned)")
+        #expect(harness.previewLines.last?.hasSuffix("and the preview shows it again") == true, "\(harness.previewLines)")
+        let record = try status(harness)
+        #expect(record["stamp"] as? String == "s1" && record["audition"] == nil, "\(record)")
+        await harness.beat()
+        #expect(harness.rebuilds == builds, "保存していないのに作り直した")
+        // 次の保存は試聴の版で、出れば本番のまま
+        let next = try #require(await harness.save())
+        #expect(harness.session.auditionChild === next && production.isRunning)
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        #expect(harness.session.child === production && harness.returned.last == production.processIdentifier)
+        #expect(try status(harness)["stamp"] as? String == "s1")
+    }
+
+    @Test("出て入り直した試聴で保存した後に送った子が終わっても、保存した版の記録と試聴の子を失わない")
+    func aSaveInTheNextAuditionSurvivesTheWithdrawal() async throws {
+        let harness = try Harness()
+        let (production, sent) = try await sendThenLeave(harness)
+        #expect(try await harness.ask("audition")["accepted"] as? Bool == true)
+        // 乗り換えを待つ間なので、作り直すだけで試聴の子は保留される
+        #expect(await harness.save() == nil)
+        harness.tell(sent, "bye")
+        await harness.beat()
+        await harness.beat()
+        #expect(harness.session.child === production && harness.returned.last == production.processIdentifier)
+        #expect(harness.session.auditionChild?.isRunning == true, "保留していた試聴の子を起こさない")
+        let record = try status(harness)
+        #expect(record["stamp"] as? String == "s3" && record["audition"] as? Bool == true, "\(record)")
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        #expect(try status(harness)["stamp"] as? String == "s1")
+    }
+
+    @Test("出た後に保存した版の作り直しの最中に送った子が終わっても、その後で前の本番の中身へ戻した保存を作り直す")
+    func aBuildInProgressKeepsItsVersion() async throws {
+        let harness = try Harness()
+        let (_, sent) = try await sendThenLeave(harness)
+        let building = try await harness.holdBuild()
+        harness.tell(sent, "bye")
+        await harness.beat()
+        #expect(harness.previewLines.last?.hasSuffix("and the preview shows it again") == true, "\(harness.previewLines)")
+        harness.releaseRebuild()
+        await building.value
+        let next = try #require(harness.session.child)
+        await harness.session.generationPromoted(pid: next.processIdentifier)
+        #expect(try status(harness)["stamp"] as? String == "s3")
+        let builds = harness.rebuilds
+        harness.stampOverride = "s1"
+        await harness.beat()
+        #expect(harness.rebuilds == builds + 1, "前の本番の中身へ戻した保存を読み飛ばした")
+    }
+
+    @Test("送った直後に出た後、プレビューで触った出来事は、プレビューが映す送った子へ届く")
+    func inputInThePreviewReachesTheSentChildAfterLeaving() async throws {
+        let harness = try Harness()
+        let (production, sent) = try await sendThenLeave(harness)
+        harness.session.send("touch\n", shownBy: sent.processIdentifier)
+        harness.wait(sent)
+        #expect(!sent.isRunning && production.isRunning, "映していない前の本番へ届いた")
+        // 作品のウィンドウで触った出来事は、映している前の本番へ
+        harness.session.send("touch\n")
+        harness.wait(production)
+        #expect(!production.isRunning)
+    }
+
     @Test("送った直後に出ても、作品のウィンドウが乗り換えれば、覚えさせた戻り先を外す")
     func theHeldGenerationIsReleasedOnceTheWindowSwitches() async throws {
         let harness = try Harness()
