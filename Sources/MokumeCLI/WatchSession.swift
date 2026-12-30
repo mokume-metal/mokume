@@ -2740,7 +2740,8 @@ final class WatchSession {
         sentHandover = nil
         productionReport = handover.productionReport
         auditionClock = handover.auditionClock
-        if let restored = handover.lastReport {
+        // 送った後に別の版の記録を書いていたら、そちらが新しい
+        if lastReport == handover.sentReport, let restored = handover.lastReport {
             lastReport = restored
             write(restored)
         }

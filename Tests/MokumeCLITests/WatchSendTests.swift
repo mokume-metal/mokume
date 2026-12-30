@@ -381,6 +381,23 @@ struct WatchSendTests {
         #expect(!production.isRunning)
     }
 
+    @Test("送った後に保存した版の作り直しが失敗していれば、試聴に居るまま送った子が終わっても、その失敗の記録を上書きしない")
+    func aNewerFailedAuditionBuildKeepsItsRecord() async throws {
+        let harness = try Harness()
+        let (production, sent) = try await sendWithoutSwitching(harness, previewShowsFirstFrame: true)
+        harness.buildFails = true
+        await harness.save()
+        #expect(try status(harness)["stamp"] as? String == "s3")
+        harness.tell(sent, "bye")
+        await harness.beat()
+        #expect(harness.session.child === production && harness.session.isAuditioning)
+        let record = try status(harness)
+        #expect(record["stamp"] as? String == "s3" && record["ok"] as? Bool == false, "\(record)")
+        // 出れば、送る前の本番の記録へ戻る
+        #expect(try await harness.ask("leave")["accepted"] as? Bool == true)
+        #expect(try status(harness)["stamp"] as? String == "s1")
+    }
+
     @Test("送った直後に出ても、作品のウィンドウが乗り換えれば、覚えさせた戻り先を外す")
     func theHeldGenerationIsReleasedOnceTheWindowSwitches() async throws {
         let harness = try Harness()
