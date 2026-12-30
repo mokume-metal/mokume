@@ -97,28 +97,10 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # 使い捨ての試し (#4411): ホストの機械で検査のプロセスを落とし、クラッシュレポートが書かれるかを見る
-      - run: |
-          set -u
-          here=$PWD
-          pkg="$RUNNER_TEMP/crashpkg"
-          mkdir -p "$pkg/Tests/CrashTests" "$pkg/.build"
-          cd "$pkg"
-          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' \
-            'let package = Package(name: "Crash", targets: [.testTarget(name: "CrashTests")])' > Package.swift
-          printf '%s\n' 'import Testing' \
-            '@inline(never) func pokeNowhere() { UnsafeMutablePointer<Int>(bitPattern: 0x10)!.pointee = 1 }' \
-            '@Test func dies() { pokeNowhere() }' > Tests/CrashTests/C.swift
-          swift build --build-tests
-          for i in 1 2 3; do
-            touch .build/started
-            sleep 1
-            code=0
-            swift test --skip-build --xunit-output .build/r.xml > .build/log.txt 2>&1 || code=$?
-            start=$SECONDS
-            bash "$here/scripts/test-vanished.sh" "$code" .build/r-swift-testing.xml .build/log.txt .build/started
-            echo "== 回 $i: 名乗りまで $((SECONDS - start)) 秒"
-          done
+      - run: make ci-check
+        env:
+          CI_CHECK_HOST: macos
+          CI_CHECK_SKIP: ${{ github.event_name == 'merge_group' && 'build test' || '' }}
 
   # 木だけを読む段 (#2612)。SPDX の宣言漏れやリンク切れのような安い赤を、macOS の枠の待ちと
   # build・test の後ではなく、数分で返す。どの段をここへ出したかと理由は Makefile の
