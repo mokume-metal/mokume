@@ -224,6 +224,8 @@ let scenes: [Scene] = [
     Scene(name: "shaded/clear") { $0.shaded() },
     Scene(name: "pictures/clear") { try $0.pictures() },
     Scene(name: "images/clear") { try $0.pictures(text: false) },
+    Scene(name: "forms/clear") { $0.forms() },
+    Scene(name: "solids/clear") { try $0.solids(cuts: 0) {} },
     Scene(name: "text/clear") { try $0.pictures(images: false) },
 ]
 

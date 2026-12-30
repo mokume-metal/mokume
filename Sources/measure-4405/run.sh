@@ -6,8 +6,9 @@
 set -euo pipefail
 tool=$1 main=$2 out=$3
 mkdir -p "$out"; : > "$out/samples.tsv"
-# smooth: false で、どの特化が効き、どれが遅くするかを切り分ける
-for process in 1 2 3 4 5; do
-  "$main" time "$process" 4 false none >> "$out/samples.tsv"
-  for variant in both none white uniform; do "$tool" time "$process" 4 false "$variant" >> "$out/samples.tsv"; done
+for process in 1 2 3 4; do
+  for smooth in true false; do
+    "$main" time "$process" 3 "$smooth" none >> "$out/samples.tsv"
+    "$tool" time "$process" 3 "$smooth" both >> "$out/samples.tsv"
+  done
 done

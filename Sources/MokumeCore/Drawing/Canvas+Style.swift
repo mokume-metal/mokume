@@ -397,14 +397,15 @@ extension Canvas {
     ///
     /// - **面を読まない**: 絵や字を読む頂点を積んでいない列と、読む面が白い 1×1 の列。面が返すのは白だけで、掛けても
     ///   色は変わらない
-    /// - **色を補間しない**: どの三角形も 3 頂点が同じ色の列。補間しても頂点の値のままである
+    /// - **色を補間しない**: どの三角形も 3 頂点が同じ色の列。補間しても頂点の値のままである。縁を滑らかにするときだけ外す。
+    ///   1 標本では画素の中心の補間で済み、外すとかえって遅い
     ///
     /// **列の選び方は既定の組と同じ** (``ShapePipeline/BlendStates/Column/init(drawing:)``)。
     private func flatVariantKey(of batch: Batch) -> ShapePipeline.FlatVariantKey? {
         guard batch.source == .flat, batch.run.paint.shader == nil else { return nil }
         let content = batch.run.flatContent
         let readsWhite = specializesWhiteFlats && (!content.contains(.readsPicture) || readsBlankPicture)
-        let uniformColor = specializesUniformFlats && !content.contains(.variesColor)
+        let uniformColor = specializesUniformFlats && isSmooth && !content.contains(.variesColor)
         guard readsWhite || uniformColor else { return nil }
         return ShapePipeline.FlatVariantKey(
             readsWhite: readsWhite, uniformColor: uniformColor, column: .init(drawing: batch))

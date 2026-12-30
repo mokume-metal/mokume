@@ -234,9 +234,9 @@ struct FlatVariantTests {
 
     /// 描いた場面の平面の列を、描き切る前に取り出す。
     private func flatBatches(
-        _ scene: (Canvas) throws -> Void, checking: (Canvas, [Canvas.Batch]) -> Void
+        smooth: Bool = true, _ scene: (Canvas) throws -> Void, checking: (Canvas, [Canvas.Batch]) -> Void
     ) throws {
-        let canvas = try makeCanvas()
+        let canvas = try makeCanvas(smooth: smooth)
         var failure: (any Error)?
         try canvas.draw {
             do { try scene(canvas) } catch { failure = error }
@@ -298,10 +298,12 @@ struct FlatVariantTests {
     }
 
     /// 描いた場面の、最後の平面の列の鍵。
-    private func lastKey(_ scene: (Canvas) throws -> Void) throws -> ShapePipeline.FlatVariantKey? {
+    private func lastKey(
+        smooth: Bool = true, _ scene: (Canvas) throws -> Void
+    ) throws -> ShapePipeline.FlatVariantKey? {
         var key: ShapePipeline.FlatVariantKey?
         var found = false
-        try flatBatches(scene) { _, batches in
+        try flatBatches(smooth: smooth, scene) { _, batches in
             found = !batches.isEmpty
             key = batches.last?.flatVariant
         }
@@ -359,6 +361,10 @@ struct FlatVariantTests {
                 canvas.shader(try canvas.makeShader("float4 paint(Fragment in, Values values) { return in.color; }"))
                 triangle(canvas)
             } == nil)
+        // 1 標本では、色の補間を外すとかえって遅い。外すのは面の読み取りだけ
+        #expect(
+            try lastKey(smooth: false) { triangle($0) } == Key(readsWhite: true, uniformColor: false, column: .blend))
+        #expect(try lastKey(smooth: false) { $0.image(try picture($0), 0, 0) } == nil)
         // 置き換える列のうち細い線の帯は、下地を読む列で描く
         #expect(
             try lastKey { canvas in
