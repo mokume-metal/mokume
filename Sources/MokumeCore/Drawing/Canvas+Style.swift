@@ -326,6 +326,7 @@ extension Canvas {
         deferredRunOpen = false
         // 細い線を広げた頂点の印は、閉じた列が持っていく (#1637)。閉じる列が無くても下ろす
         defer { openBatchHasThinCoverage = false }
+        defer { openFlatContent = [] }
         defer { openBatchGlyphColored = nil }
         // **`switch` で振る。** `if` 連鎖だと `VertexSource` にケースが増えた日、
         // ここだけ黙って平面の経路へ落ちる (他の 5 箇所は `switch` なので止まる)
@@ -355,7 +356,7 @@ extension Canvas {
                     mode: style.blendMode, texture: currentTexture,
                     paint: effectivePaint,
                     source: .flat, start: start, count: count, indexStart: 0, indexCount: 0,
-                    viewportClips: recordingViewportClips),
+                    viewportClips: recordingViewportClips, flatContent: openFlatContent),
                 clip: style.clip,
                 clipShape: style.clipShape,
                 // ここへ来るのは平面だけ (上の `switch` が他を返している)。**列を開いたときの行列を持つ** —
@@ -386,6 +387,28 @@ extension Canvas {
         if let template { batches[batches.count - 1].fillBox = template.fillBox }
         // 細い輪郭を頂点段で広げ直す雛形 (#3733)
         if let template { batches[batches.count - 1].thinStrokeParams = template.thinStrokeParams }
+        // 特化できる列か (面を読まない・色を補間しない) は、ここで 1 度だけ決める。細い線の被覆は移した後
+        batches[batches.count - 1].flatVariant = flatVariantKey(of: batches[batches.count - 1])
+    }
+
+    /// この平面の列を描く、特化したパイプラインの鍵 (#4405)。特化できる列でなければ `nil`。
+    ///
+    /// 対象は組み込みの塗りだけである。利用者の断片は面も色も自分で読むので外す。
+    ///
+    /// - **面を読まない**: 絵や字を読む頂点を積んでいない列と、読む面が白い 1×1 の列。面が返すのは白だけで、掛けても
+    ///   色は変わらない
+    /// - **色を補間しない**: どの三角形も 3 頂点が同じ色の列。補間しても頂点の値のままである。縁を滑らかにするときだけ外す。
+    ///   1 標本では画素の中心の補間で済み、外すとかえって遅い
+    ///
+    /// **列の選び方は既定の組と同じ** (``ShapePipeline/BlendStates/Column/init(drawing:)``)。
+    private func flatVariantKey(of batch: Batch) -> ShapePipeline.FlatVariantKey? {
+        guard batch.source == .flat, batch.run.paint.shader == nil else { return nil }
+        let content = batch.run.flatContent
+        let readsWhite = specializesWhiteFlats && (!content.contains(.readsPicture) || readsBlankPicture)
+        let uniformColor = specializesUniformFlats && isSmooth && !content.contains(.variesColor)
+        guard readsWhite || uniformColor else { return nil }
+        return ShapePipeline.FlatVariantKey(
+            readsWhite: readsWhite, uniformColor: uniformColor, column: .init(drawing: batch))
     }
 
     /// 開いている平面の列が始まる頂点の番号 (最後に閉じた平面の列の終わり)。
@@ -491,7 +514,8 @@ extension Canvas {
                     paint: effectivePaint,
                     source: .solid,
                     start: open.vertexStart, count: open.vertexCount,
-                    indexStart: indexStart, indexCount: indexCount, viewportClips: recordingViewportClips),
+                    indexStart: indexStart, indexCount: indexCount, viewportClips: recordingViewportClips,
+                    flatContent: []),
                 clip: style.clip,
                 clipShape: style.clipShape,
                 matrix: viewProjection,

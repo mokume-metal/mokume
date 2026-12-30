@@ -284,16 +284,37 @@ final class ShapePipeline {
     /// [#1795]: https://github.com/mokume-metal/mokume/issues/1795
     /// [#2366]: https://github.com/mokume-metal/mokume/issues/2366
     /// [#3114]: https://github.com/mokume-metal/mokume/issues/3114
-    private let solidVariantPipelines: Mutex<SolidVariantPipelines>
+    ///
+    /// **平面の塗りも、同じ仕組みで特化する** (``FlatVariantKey``・#4405)。控えも組む所も 1 つで、鍵だけが違う。
+    private let variantPipelines: Mutex<VariantPipelines>
 
-    /// ``solidVariantPipelines`` の中身。
-    struct SolidVariantPipelines {
-        var built: [SolidVariantKey: any MTLRenderPipelineState] = [:]
+    /// ``variantPipelines`` の中身。
+    struct VariantPipelines {
+        var built: [VariantKey: any MTLRenderPipelineState] = [:]
         /// 組めなかった鍵と、その失敗。毎フレーム組み直さない。失敗まで持つのは、控えがデバイスで共有なので、
         /// 組もうとしなかった 2 つ目以降のキャンバスにも「組めていない」と言わせるため。
-        var failed: [SolidVariantKey: RenderFailure] = [:]
-        /// 検査が組む失敗を差し込む口 (``failBuildingSolidVariantsForTesting(_:)``)。製品では常に `nil`。
+        var failed: [VariantKey: RenderFailure] = [:]
+        /// 検査が組む失敗を差し込む口 (``failBuildingVariantsForTesting(_:)``)。製品では常に `nil`。
         var failureForTesting: RenderFailure?
+    }
+
+    /// 特化した塗りのパイプライン 1 本の鍵。
+    enum VariantKey: Hashable, Sendable {
+        case solid(SolidVariantKey)
+        case flat(FlatVariantKey)
+    }
+
+    /// 特化した平面の塗りのパイプライン 1 本の鍵 (#4405)。
+    ///
+    /// 平面の既定の組 (``states``) の断片は、絵・字・頂点ごとの色のどれでも描けるように、読む位置を決めて面を読み、
+    /// 色を補間する。列がそのどれかを持たないと分かれば、値の変わらない処理を外した組で描ける。
+    struct FlatVariantKey: Hashable, Sendable {
+        /// 読む面が白しか返さないか (`kShapeReadsWhiteValue`)。
+        let readsWhite: Bool
+        /// どの三角形も 3 頂点が同じ色か (`kShapeUniformColorValue`)。
+        let uniformColor: Bool
+        /// **その列を描く列** (``BlendStates/Column/init(drawing:)``)。
+        let column: BlendStates.Column
     }
 
     /// 特化した立体の塗りのパイプライン 1 本の鍵。
@@ -309,15 +330,15 @@ final class ShapePipeline {
         let column: BlendStates.Column
     }
 
-    /// 積む列が使う、特化した立体のパイプラインを、積む前に組み済みにして返す。
+    /// 積む列が使う、特化したパイプラインを、積む前に組み済みにして返す。
     ///
-    /// **投げない。** 組めなかった鍵は返す辞書に載せず (``SolidVariantPreparation/failure`` に最初の失敗を持たせる)、
+    /// **投げない。** 組めなかった鍵は返す辞書に載せず (``VariantPreparation/failure`` に最初の失敗を持たせる)、
     /// 描く側が既定の組へ戻る — 特化は速さだけを変えるので、組めないことでフレームを落とさない。
     /// **組むときは錠を持たない** (コンパイルの間、ほかの読み手を止めない)。
-    func prepareSolidVariants(_ keys: [SolidVariantKey]) -> SolidVariantPreparation {
-        var preparation = SolidVariantPreparation()
+    func prepareVariants(_ keys: [VariantKey]) -> VariantPreparation {
+        var preparation = VariantPreparation()
         for key in keys where preparation.states[key] == nil {
-            let lookup = solidVariantPipelines.withLock { pipelines -> SolidVariantLookup in
+            let lookup = variantPipelines.withLock { pipelines -> VariantLookup in
                 if let state = pipelines.built[key] { return .built(state) }
                 if let failure = pipelines.failed[key] { return .failed(failure) }
                 return .missing(pipelines.failureForTesting)
@@ -332,18 +353,18 @@ final class ShapePipeline {
             case .missing(let injected):
                 do throws(RenderFailure) {
                     if let injected { throw injected }
-                    let state = try Self.makeSolidVariantState(
+                    let state = try Self.makeVariantState(
                         compiler: compiler, vertexLibrary: vertexLibrary,
                         unitShapeLibrary: unitShapeLibrary, pixelFormat: pixelFormat,
                         sampleCount: sampleCount, key: key)
                     // 同時に組んだ側があれば、先に控えた 1 本を使う
-                    preparation.states[key] = solidVariantPipelines.withLock { pipelines in
+                    preparation.states[key] = variantPipelines.withLock { pipelines in
                         if let existing = pipelines.built[key] { return existing }
                         pipelines.built[key] = state
                         return state
                     }
                 } catch {
-                    solidVariantPipelines.withLock { $0.failed[key] = error }
+                    variantPipelines.withLock { $0.failed[key] = error }
                     preparation.failure = preparation.failure ?? error
                 }
             }
@@ -351,29 +372,40 @@ final class ShapePipeline {
         return preparation
     }
 
-    /// ``prepareSolidVariants(_:)`` が控えを引いた結果。
-    private enum SolidVariantLookup {
+    /// ``prepareVariants(_:)`` が控えを引いた結果。
+    private enum VariantLookup {
         case built(any MTLRenderPipelineState)
         case failed(RenderFailure)
         case missing(RenderFailure?)
     }
 
-    /// ``prepareSolidVariants(_:)`` の答え。
-    struct SolidVariantPreparation {
+    /// ``prepareVariants(_:)`` の答え。
+    struct VariantPreparation {
         /// 組み済みの鍵と、その 1 本。
-        var states: [SolidVariantKey: any MTLRenderPipelineState] = [:]
+        var states: [VariantKey: any MTLRenderPipelineState] = [:]
         /// 組めなかった鍵の最初の失敗。
         var failure: RenderFailure?
     }
 
     /// 組み済みの特化した立体のパイプラインの本数 (検査用)。
-    var builtSolidVariantCount: Int { solidVariantPipelines.withLock { $0.built.count } }
+    var builtSolidVariantCount: Int {
+        variantPipelines.withLock { pipelines in
+            pipelines.built.keys.count { if case .solid = $0 { true } else { false } }
+        }
+    }
 
-    /// 特化した立体のパイプラインを組むとき、この失敗を投げさせる (検査用・`nil` で戻す)。
+    /// 組み済みの特化した平面のパイプラインの本数 (検査用)。
+    var builtFlatVariantCount: Int {
+        variantPipelines.withLock { pipelines in
+            pipelines.built.keys.count { if case .flat = $0 { true } else { false } }
+        }
+    }
+
+    /// 特化したパイプラインを組むとき、この失敗を投げさせる (検査用・`nil` で戻す)。
     /// 組めなかったときに既定の組で描き続けることを、検査から作る穴 (`failureForTesting` と同じ形)。
     /// 公開はしない。
-    func failBuildingSolidVariantsForTesting(_ failure: RenderFailure?) {
-        solidVariantPipelines.withLock { $0.failureForTesting = failure }
+    func failBuildingVariantsForTesting(_ failure: RenderFailure?) {
+        variantPipelines.withLock { $0.failureForTesting = failure }
     }
 
     /// 基本図形のパイプライン 1 本の鍵 — 旗の組と、混ぜ方の列。
@@ -619,8 +651,8 @@ final class ShapePipeline {
                 key: defaultKey)
         ])
 
-        // 光の分岐を外した立体の塗りも使うときに組む (#1795)。起動では 1 本も組まない
-        self.solidVariantPipelines = Mutex(SolidVariantPipelines())
+        // 特化した塗りも使うときに組む (#1795・#4405)。起動では 1 本も組まない
+        self.variantPipelines = Mutex(VariantPipelines())
 
         let flat = MTLDepthStencilDescriptor()
         flat.label = "mokume.depth.flat"
@@ -924,6 +956,28 @@ final class ShapePipeline {
             compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
     }
 
+    /// 特化した塗りのパイプライン 1 本をその場で組む。
+    private static func makeVariantState(
+        compiler: any MTL4Compiler, vertexLibrary: any MTLLibrary, unitShapeLibrary: any MTLLibrary,
+        pixelFormat: MTLPixelFormat, sampleCount: Int, key: VariantKey
+    ) throws(RenderFailure) -> any MTLRenderPipelineState {
+        switch key {
+        case .solid(let key):
+            return try makeSolidVariantState(
+                compiler: compiler, vertexLibrary: vertexLibrary, unitShapeLibrary: unitShapeLibrary,
+                pixelFormat: pixelFormat, sampleCount: sampleCount, key: key)
+        case .flat(let key):
+            var label = "mokume.shapes"
+            if key.readsWhite { label += ".white" }
+            if key.uniformColor { label += ".uniform" }
+            let plan = blendPlans(
+                pixelFormat: pixelFormat, label: label, vertexFunctionName: flatVertexFunctionName,
+                flatVariant: key, sampleCount: sampleCount)[key.column.planIndex]
+            return try plan.makeNow(
+                compiler: compiler, vertexLibrary: vertexLibrary, fragmentLibrary: vertexLibrary)
+        }
+    }
+
     /// 特化した立体の塗りのパイプライン 1 本をその場で組む。組み方は 3 本一組のときと同じ
     /// ``blendPlans`` を通り、列だけを選ぶ。ブレンドを外す組 (``SolidVariantKey/opaque``) は、重ねる列の
     /// 断片 (下地を読まず、捨てもしない) をブレンドなしで組む ([#1795]・[#2366])。
@@ -961,21 +1015,24 @@ final class ShapePipeline {
         fragmentFunctionName: String = ShapePipeline.flatFragmentFunctionName,
         blendFragmentFunctionName: String = ShapePipeline.flatDirectFragmentFunctionName,
         replaceFragmentFunctionName: String = ShapePipeline.flatReplaceFragmentFunctionName,
-        formFlags: UInt32? = nil, unlit: Bool = false, sampleCount: Int
+        formFlags: UInt32? = nil, unlit: Bool = false, flatVariant: FlatVariantKey? = nil, sampleCount: Int
     ) -> [StatePlan] {
         [
             plan(
                 label: label, vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: fragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
+                formFlags: formFlags, unlit: unlit, flatVariant: flatVariant, pixelFormat: pixelFormat,
+                sampleCount: sampleCount),
             plan(
                 label: "\(label).blend", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: blendFragmentFunctionName, sourceOver: true,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
+                formFlags: formFlags, unlit: unlit, flatVariant: flatVariant, pixelFormat: pixelFormat,
+                sampleCount: sampleCount),
             plan(
                 label: "\(label).replace", vertexFunctionName: vertexFunctionName,
                 fragmentFunctionName: replaceFragmentFunctionName, sourceOver: false,
-                formFlags: formFlags, unlit: unlit, pixelFormat: pixelFormat, sampleCount: sampleCount),
+                formFlags: formFlags, unlit: unlit, flatVariant: flatVariant, pixelFormat: pixelFormat,
+                sampleCount: sampleCount),
         ]
     }
 
@@ -993,6 +1050,10 @@ final class ShapePipeline {
     static let shapeLitConstantIndex = 65000
     /// 画素あたり複数の標本で描くかを渡す function constant の番号 (シェーダ側の `kShapeMultisampledValue`)。
     static let shapeMultisampledConstantIndex = 65002
+    /// 読む面が白しか返さないかを渡す function constant の番号 (シェーダ側の `kShapeReadsWhiteValue`)。
+    static let shapeReadsWhiteConstantIndex = 65003
+    /// どの三角形も 1 色かを渡す function constant の番号 (シェーダ側の `kShapeUniformColorValue`)。
+    static let shapeUniformColorConstantIndex = 65004
 
     /// その頂点関数で組む断片に、光と周囲の分岐を残すか ([#1778])。
     ///
@@ -1025,6 +1086,10 @@ final class ShapePipeline {
         /// 三角形の経路の断片へ渡す、画素あたり複数の標本で描くか (`kShapeMultisampledValue`)。1 標本なら、縁の画素の
         /// 値を三角形の範囲に収める処理を断片から外す。
         var multisampled: Bool?
+        /// 平面の特化した組 (``FlatVariantKey``) の断片だけへ渡す、読む面が白しか返さないか (`kShapeReadsWhiteValue`)。
+        var readsWhite: Bool?
+        /// 平面の特化した組の断片だけへ渡す、どの三角形も 1 色か (`kShapeUniformColorValue`)。
+        var uniformColor: Bool?
     }
 
     /// その列の断片へ渡す特化の値。**光の有無を決めるのはここだけ**で、``makeState`` は
@@ -1037,16 +1102,19 @@ final class ShapePipeline {
     /// - 三角形の経路の断片は光の有無と、標本が複数かだけを受け取り、`kFormHas*` を読まない
     ///   (値は ``shapeLit(forVertexFunction:)``。**`unlit` は、光も周囲も置かない列だと呼ぶ側が
     ///   言い切れるとき**で、頂点関数が分岐を残す立体の塗りも分岐を外して組む・[#1795])
+    /// - 平面の特化した組 (`flatVariant` あり・#4405) の断片は、列が読む面と色の事実も受け取る
     ///
     /// [#2293]: https://github.com/mokume-metal/mokume/issues/2293
     /// [#1795]: https://github.com/mokume-metal/mokume/issues/1795
     static func fragmentConstants(
-        vertexFunctionName: String, formFlags: UInt32?, unlit: Bool = false, sampleCount: Int
+        vertexFunctionName: String, formFlags: UInt32?, unlit: Bool = false, flatVariant: FlatVariantKey? = nil,
+        sampleCount: Int
     ) -> FragmentConstants {
         FragmentConstants(
             formFlags: formFlags,
             lit: formFlags == nil ? !unlit && shapeLit(forVertexFunction: vertexFunctionName) : nil,
-            multisampled: formFlags == nil ? sampleCount > 1 : nil)
+            multisampled: formFlags == nil ? sampleCount > 1 : nil,
+            readsWhite: flatVariant?.readsWhite, uniformColor: flatVariant?.uniformColor)
     }
 
     /// 断片を旗の組と光の有無で特化する記述。
@@ -1109,6 +1177,12 @@ final class ShapePipeline {
         }
         if let multisampled = constants.multisampled {
             values.append(.init(index: shapeMultisampledConstantIndex, value: multisampled))
+        }
+        if let readsWhite = constants.readsWhite {
+            values.append(.init(index: shapeReadsWhiteConstantIndex, value: readsWhite))
+        }
+        if let uniformColor = constants.uniformColor {
+            values.append(.init(index: shapeUniformColorConstantIndex, value: uniformColor))
         }
         return values
     }
@@ -1260,8 +1334,8 @@ final class ShapePipeline {
 
     private static func plan(
         label: String, vertexFunctionName: String, fragmentFunctionName: String,
-        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, pixelFormat: MTLPixelFormat,
-        sampleCount: Int
+        sourceOver: Bool, formFlags: UInt32?, unlit: Bool, flatVariant: FlatVariantKey? = nil,
+        pixelFormat: MTLPixelFormat, sampleCount: Int
     ) -> StatePlan {
         StatePlan(
             label: label, vertexFunctionName: vertexFunctionName,
@@ -1269,7 +1343,7 @@ final class ShapePipeline {
             specialization: specializationValues(
                 fragmentConstants(
                     vertexFunctionName: vertexFunctionName, formFlags: formFlags, unlit: unlit,
-                    sampleCount: sampleCount)),
+                    flatVariant: flatVariant, sampleCount: sampleCount)),
             sourceOver: sourceOver, pixelFormat: pixelFormat, sampleCount: sampleCount)
     }
 

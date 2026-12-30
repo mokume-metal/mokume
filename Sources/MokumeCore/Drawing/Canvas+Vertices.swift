@@ -1340,15 +1340,21 @@ extension Canvas {
             guard !triangles.isEmpty, beginFlatTriangles(readsUV: readsUV) else { return }
             let transform = flatTransform
             let white = whiteUV
+            var variesColor = false
             for (a, b, c) in triangles {
+                let colors = (points[a].fill, points[b].fill, points[c].fill)
+                if !variesColor {
+                    variesColor =
+                        !colors.0.isBitwiseEqual(to: colors.1) || !colors.0.isBitwiseEqual(to: colors.2)
+                }
                 Self.pushTriangle(
                     into: &vertices,
                     transform.placed(x: points[a].position.x, y: points[a].position.y),
                     transform.placed(x: points[b].position.x, y: points[b].position.y),
                     transform.placed(x: points[c].position.x, y: points[c].position.y),
-                    colors: (points[a].fill, points[b].fill, points[c].fill),
-                    uvs: readsUV ? (uv(a)!, uv(b)!, uv(c)!) : (white, white, white))
+                    colors: colors, uvs: readsUV ? (uv(a)!, uv(b)!, uv(c)!) : (white, white, white))
             }
+            if variesColor { openFlatContent.insert(.variesColor) }
             return
         }
         // **変換を焼き込む前の座標と向きも渡す。** 断片へ届くのはそちらで、

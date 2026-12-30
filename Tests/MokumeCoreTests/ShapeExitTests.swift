@@ -235,6 +235,7 @@ enum ShapeExit {
             // #1637 (細い線を広げて被覆で運ぶ)
             "coverageStorage": resource, "thinStrokesRebuilt": count,
             "openBatchHasThinCoverage": "openSource と同じ (列を閉じるときに Batch.thinCoverage へ移して下ろす)",
+            "openFlatContent": "openSource と同じ (列を閉じるときに Shape.Run.flatContent へ移して下ろす)",
             // #3111 (置き換えで積んだ字の列に、色を持つ字形と単色の字形を混ぜない)
             "openBatchGlyphColored": "openSource と同じ (列を閉じるときに下ろす)",
             // #3579 (平面の線を型板で 1 回だけ混ぜる区間)
@@ -293,6 +294,7 @@ enum ShapeExit {
             "stopsOnPlacementOutsideRegions": testing,
             "placesGlyphs": testing, "instanceCapacity": testing, "particleRoute": testing,
             "sweepPolicy": testing, "sharesUnitShapes": testing, "specializesUnlitSolids": testing, "specializesOpaqueSolids": testing,
+            "specializesWhiteFlats": testing, "specializesUniformFlats": testing,
             "expandsThinFillsInVertexStage": testing,
             "uploadByteLimit": testing, "failureForTesting": testing,
             "placesRetainedStrokesOnGPU": testing,

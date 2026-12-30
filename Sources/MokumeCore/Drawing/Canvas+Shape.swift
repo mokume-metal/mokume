@@ -878,6 +878,7 @@ extension Canvas {
         // 溜め場の伸長判定を通ることになる — 保持の速さはここで決まる
         let base = vertices.count
         beginFlat(view: view)
+        openFlatContent.formUnion(run.flatContent)
         let runRange = run.start..<(run.start + run.count)
         let tint = placement.fill
         // 差し替える輪郭 (頂点の並びの順)。色を掛けない置き場所は、半透明の分が空になる。

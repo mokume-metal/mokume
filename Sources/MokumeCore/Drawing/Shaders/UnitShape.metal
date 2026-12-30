@@ -130,6 +130,7 @@ vertex ShapeFragmentIn unitShapeVertexMain(
     mokume_setReadPosition(out);
     out.color = vertex_in.color * placement.color;
     out.centerColor = out.color;
+    out.flatColor = out.color;
     out.worldPosition = world.xyz;
     out.normal = normalMatrix * vertex_in.normal.xyz;
     out.normal = flipsNormal ? -out.normal : out.normal;

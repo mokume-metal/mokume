@@ -30,6 +30,9 @@ struct ShapeFragmentIn {
     /// 値は `color` と同じで、画素の中心で補間する。**1 標本で描く組だけが読む** (`mokume_shapeColor`)。中心が三角形の外に
     /// 来ないので値は範囲を出ず、重心で補間するより速い。読まない側の補間は、パイプラインを組むときに消える。
     float4 centerColor;
+    /// 値は `color` と同じで、補間しない。**三角形の中で色が変わらない列の組だけが読む** (`kShapeUniformColor`)。3 頂点が
+    /// 同じ色なら、補間した値と 1 ビットも違わない。
+    float4 flatColor [[flat]];
     /// 世界の座標での位置。立体だけが使う (平面は 0)。
     float3 worldPosition;
     /// 面の向き。立体だけが使う (平面は 0)。
@@ -66,8 +69,24 @@ constant bool kShapeMultisampledValue [[function_constant(65002)]];
 constant bool kShapeMultisampled =
     is_function_constant_defined(kShapeMultisampledValue) ? kShapeMultisampledValue : true;
 
-/// 図形の色。複数の標本で描くなら覆われた標本の重心の値、1 標本なら画素の中心の値。
+/// 読む面が白しか返さない列か。`true` は、絵も字も読まない平面の列の組だけが渡す (`ShapePipeline.FlatVariantKey`)。
+///
+/// 図形だけの列は、面の白い区画を読んで掛けている。白を掛けても色は変わらないので、読む位置の計算もサンプルも外す。
+/// 渡し忘れたときは `false` で、絵は変わらず速さだけを失う (`kShapeLit` と同じ)。
+constant bool kShapeReadsWhiteValue [[function_constant(65003)]];
+constant bool kShapeReadsWhite =
+    is_function_constant_defined(kShapeReadsWhiteValue) ? kShapeReadsWhiteValue : false;
+
+/// どの三角形も 3 頂点が同じ色の列か。`true` は、そう分かる平面の列の組だけが渡す (`ShapePipeline.FlatVariantKey`)。
+///
+/// 補間しても値が変わらないので、補間しない値を読む。渡し忘れたときは `false` で、絵は変わらず速さだけを失う。
+constant bool kShapeUniformColorValue [[function_constant(65004)]];
+constant bool kShapeUniformColor =
+    is_function_constant_defined(kShapeUniformColorValue) ? kShapeUniformColorValue : false;
+
+/// 図形の色。複数の標本で描くなら覆われた標本の重心の値、1 標本なら画素の中心の値。三角形の中で変わらないなら頂点の値。
 static inline float4 mokume_shapeColor(ShapeFragmentIn in) {
+    if (kShapeUniformColor) { return in.flatColor; }
     return kShapeMultisampled ? in.color : in.centerColor;
 }
 
@@ -893,9 +912,14 @@ static inline float4 mokume_shapeColor(
     }
     // **端の外を繰り返して読むのは、`textureWrap(.repeat)` の下で置いた塗りの列だけ** (印 2・#3717)。
     // 字の焼き場 (印 1) と端を延ばす面 (印 0) は今までどおり
-    f.texel = textureReading == kTextureRepeats
-        ? source_texture.sample(kTextureRepeatSampler, mokume_readPosition(in))
-        : source_texture.sample(kGlyphSampler, mokume_readPosition(in));
+    // 白しか読まない列は、読まずに白を渡す
+    if (kShapeReadsWhite) {
+        f.texel = float4(1.0);
+    } else {
+        f.texel = textureReading == kTextureRepeats
+            ? source_texture.sample(kTextureRepeatSampler, mokume_readPosition(in))
+            : source_texture.sample(kGlyphSampler, mokume_readPosition(in));
+    }
     f.shapePosition = in.shapePosition;
     // **長さがあるときだけ揃える。** 向きを持たない頂点 (立体の線と点) と平面は 0 で、
     // そのまま正規化すると 0 が数でない値に化ける
@@ -948,7 +972,7 @@ fragment float4 mokume_fragmentMain(
     // 被覆 1 の画素はそのまま置き換える (`mokume_fragmentReplace` と同じ)
     if (mode == kReplace) {
         float coverage = in.coverage;
-        if (textureReading == kTextureGlyphPage) {
+        if (!kShapeReadsWhite && textureReading == kTextureGlyphPage) {
             float glyph = source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a;
             if (glyph <= 0.0) {
                 discard_fragment();
@@ -1013,7 +1037,9 @@ fragment float4 mokume_fragmentReplace(
     MOKUME_NUMBERS_PARAMS
     MOKUME_SHAPE_PARAMS)
 {
-    if (textureReading == kTextureGlyphPage && source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a <= 0.0) {
+    if (!kShapeReadsWhite && textureReading == kTextureGlyphPage
+        && source_texture.sample(kGlyphSampler, mokume_readPosition(in)).a <= 0.0)
+    {
         discard_fragment();
         return float4(0.0);
     }

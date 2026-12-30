@@ -567,6 +567,7 @@ extension Canvas {
         Self.appendQuad(
             into: &vertices, topLeft, topRight, bottomRight, bottomLeft,
             uvMin: uvMin, uvMax: uvMax, color: color)
+        openFlatContent.insert(.readsPicture)
         return start
     }
 
@@ -702,30 +703,13 @@ extension Canvas {
                 + "one frame, or lower textSize()")
     }
 
+    /// 1 色の三角形を置く。**読み取り位置を持たない形** (輪郭・端点・角) の口で、焼き場の白い区画を読む — 白を掛けても色は
+    /// 変わらない (利用者の断片だけを当てているときは、塗りと同じ白い 1×1 を読む — ``useUnwrittenUVTexture()``)。
     func appendTriangle(
         _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>, color: Color
     ) {
-        appendTriangle(a, b, c, colors: (color, color, color))
-    }
-
-    /// 頂点ごとに色の違う三角形を置く。
-    ///
-    /// 3 つが同じ色なら 1 色の三角形と区別が付かないので、色を 1 つ受ける形はこれの
-    /// 呼び分けである — **頂点ごとの色のために別の経路を作らない** ([ADR-0021] 決定 5)。
-    ///
-    /// `uvs` は**塗りだけが渡す**読み取り位置。渡さなければ焼き場の白い区画を
-    /// 読む — 白を掛けても色は変わらないので、**読み取り位置を持たない形の絵は
-    /// 1 ビットも変わらない**。渡したときは貼る絵か 1×1 の白い絵を読む
-    /// (``useWrittenUVTexture()``)。輪郭・端点・角はここを渡さない側に居続ける
-    /// (利用者の断片だけを当てているときは、塗りと同じ白い 1×1 を読む — ``useUnwrittenUVTexture()``)。
-    func appendTriangle(
-        _ a: SIMD2<Float>, _ b: SIMD2<Float>, _ c: SIMD2<Float>,
-        colors: (Color, Color, Color),
-        uvs: (SIMD2<Float>, SIMD2<Float>, SIMD2<Float>)? = nil
-    ) {
-        guard beginFlatTriangles(readsUV: uvs != nil) else { return }
-        Self.pushTriangle(
-            into: &vertices, a, b, c, colors: colors, uvs: uvs ?? (whiteUV, whiteUV, whiteUV))
+        guard beginFlatTriangles(readsUV: false) else { return }
+        Self.pushTriangle(into: &vertices, a, b, c, color: color, uv: whiteUV)
     }
 
     /// 平面の三角形を積む下準備。置けない (区間の外) なら注意して `false` を返す。
@@ -733,6 +717,8 @@ extension Canvas {
     /// **三角形を続けて積むときは、1 つ目の前に 1 度だけ通す** (#4253)。2 度目以降は何もしない — 列も読む面も
     /// 変わらず、置き方の控え (``flatViewMemo``) を外すのは変換・視点・形の組み立ての旗の書き換えだけである。
     /// **積む三角形が無い経路では通さない** (``beginFlat()`` は前の列を閉じうる)。
+    ///
+    /// 3 頂点の色が違う三角形を積む側は、積んだ後に ``openFlatContent`` へ `variesColor` を立てる。
     func beginFlatTriangles(readsUV: Bool) -> Bool {
         // 区間の外では、読む面も切り替えない (``Canvas/canPlace``・#1672)
         guard canPlace else {
@@ -742,7 +728,12 @@ extension Canvas {
         // **図形は白い区画を読む。** 直前に画像を描いていたら、その面を読んだままに
         // なるので戻す (変わらなければ何も起きない)
         beginFlat()
-        if readsUV { useWrittenUVTexture() } else { useUnwrittenUVTexture() }
+        if readsUV {
+            useWrittenUVTexture()
+            openFlatContent.insert(.readsPicture)
+        } else {
+            useUnwrittenUVTexture()
+        }
         return true
     }
 

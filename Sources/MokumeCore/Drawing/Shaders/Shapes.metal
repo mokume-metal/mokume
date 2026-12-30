@@ -339,6 +339,7 @@ vertex ShapeFragmentIn shapeVertexMain(
     out.color = vertex_in.color
         * (index < frame.strokeStart ? placement.fill : placement.stroke);
     out.centerColor = out.color;
+    out.flatColor = out.color;
     // 平面は光を受けない。列が「光 0 個」を渡すので、ここは 0 で足りる
     out.worldPosition = float3(0.0);
     out.normal = float3(0.0);
@@ -459,6 +460,7 @@ vertex ShapeFragmentIn solidVertexMain(
     // 変えた形は置き場所が白なので、どちらもこの 1 本で通る
     out.color = vertex_in.color * placement.color;
     out.centerColor = out.color;
+    out.flatColor = out.color;
     // 光は世界の座標で当たるので、移したあとの位置と向きを渡す
     out.worldPosition = world.xyz;
     out.normal = normalMatrix * vertex_in.normal.xyz;
@@ -1396,6 +1398,7 @@ vertex ShapeFragmentIn solidStrokeVertexMain(
     mokume_setReadPosition(out);
     out.color = s.color;
     out.centerColor = out.color;
+    out.flatColor = out.color;
     out.worldPosition = world;
     out.normal = float3(0);
     out.lightNormal = float3(0);
