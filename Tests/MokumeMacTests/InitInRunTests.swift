@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 import Foundation
+import ImageIO
 import MokumeDiagnostics
+import MokumeTestSupport
 import Testing
 
 @testable import MokumeCore
@@ -87,6 +89,140 @@ struct InitInRunTests {
         func draw() { Self.draws += 1 }
     }
 
+    /// `let` の資源を、`init` で型の側の API から埋める部品 ([#4292])。
+    ///
+    /// [#4292]: https://github.com/mokume-metal/mokume/issues/4292
+    struct Player: SketchPart {
+        let sprite: Image
+        let half: Float
+        init(_ path: String) throws {
+            sprite = try Self.loadImage(path)
+            half = Self.width / 2
+        }
+    }
+
+    /// `let` の資源と値を、`init` で型の側の API から埋めるスケッチ ([#4292])。
+    ///
+    /// [#4292]: https://github.com/mokume-metal/mokume/issues/4292
+    final class HoldsByLet: Sketch {
+        static var settings: SketchSettings { .size(800, 600) }
+        nonisolated(unsafe) static var path = ""
+
+        let picture: Image
+        let half: Float
+        let tall: Float
+        let player: Player
+
+        init() throws {
+            picture = try Self.loadImage(Self.path)
+            half = Self.width / 2
+            tall = Self.height
+            player = try Player(Self.path)
+        }
+
+        func draw() {
+            background(0)
+            image(picture, half, 0)
+            image(player.sprite, player.half, 300)
+        }
+    }
+
+    /// ``HoldsByLet`` と同じ絵を、`var` と `setup()` で描くスケッチ。`final` でない class でも組めることも見る。
+    class HoldsByVar: Sketch {
+        static var settings: SketchSettings { .size(800, 600) }
+        var picture: Image!
+        required init() {}
+        func setup() throws { picture = try loadImage(HoldsByLet.path) }
+        func draw() {
+            background(0)
+            image(picture, 400, 0)
+            image(picture, 400, 300)
+        }
+    }
+
+    /// `final` でない class の `init` で `let` を埋めるスケッチ。
+    class OpenHolds: Sketch {
+        static var settings: SketchSettings { .size(64, 32) }
+        let half: Float
+        let graphics: Canvas
+        required init() throws {
+            half = Self.width / 2
+            graphics = try Self.createGraphics(Int(Self.width) / 4, 8)
+        }
+        func draw() {}
+    }
+
+    /// 型の側の API を全部、既定でない引数も付けて呼ぶスケッチ。
+    final class MakesEverything: Sketch {
+        static var settings: SketchSettings { .size(64, 64) }
+        nonisolated(unsafe) static var directory = URL(fileURLWithPath: "/")
+        static func file(_ name: String) -> String { directory.appendingPathComponent(name).path }
+
+        let named: Image
+        let blank: Image
+        let shape: Shape
+        let raw: Model
+        let fitted: Model
+        let paint: Shader
+        let paintFile: Shader
+        let effect: EffectShader
+        let effectFile: EffectShader
+        let numbers: Numbers
+        let step: Computation
+        let stepFile: Computation
+        let particles: Particles
+        let strings: [String]
+        let bytes: [UInt8]
+        let table: Table
+        let object: JSONObject
+        let array: JSONArray
+        let xml: XML
+
+        init() throws {
+            named = try Self.loadImage(Self.file("picture"), extension: "png")
+            blank = try Self.createImage(3, 5)
+            shape = try Self.loadShape(Self.file("dot.svg"))
+            raw = try Self.loadModel(Self.file("wide.obj"), normalize: false)
+            fitted = try Self.loadModel(Self.file("wide.obj"))
+            numbers = try Self.makeNumbers(count: 7)
+            paint = try Self.createShader(
+                InitInRunTests.paint, name: "tint", values: ["amount": .number(1)],
+                surfaces: ["tone": .image(blank)], numbers: ["gain": numbers])
+            paintFile = try Self.loadShader(
+                Self.file("paint.metal"), values: ["amount": .number(1)], surfaces: ["tone": .image(blank)],
+                numbers: ["gain": numbers])
+            effect = try Self.makeEffect(InitInRunTests.effect, name: "wash", values: ["amount": .number(1)])
+            effectFile = try Self.loadEffect(Self.file("effect.metal"), values: ["amount": .number(1)])
+            step = try Self.makeComputation(InitInRunTests.step, name: "add", values: ["amount": .number(1)])
+            stepFile = try Self.loadComputation(Self.file("step.metal"), values: ["amount": .number(1)])
+            particles = try Self.makeParticles(count: 9)
+            strings = try Self.loadStrings(Self.file("table.csv"))
+            bytes = try Self.loadBytes(Self.file("table.csv"))
+            table = try Self.loadTable(Self.file("table.csv"), header: true)
+            object = try Self.loadJSONObject(Self.file("object.json"))
+            array = try Self.loadJSONArray(Self.file("array.json"))
+            xml = try Self.loadXML(Self.file("tree.xml"))
+        }
+        func draw() {}
+    }
+
+    /// `init` で、型の側の読み込みの失敗を投げるスケッチ。
+    final class ThrowsOnType: Sketch {
+        static var settings: SketchSettings { .size(32, 32) }
+        let picture: Image
+        init() throws { picture = try Self.loadImage("assets/does-not-exist.png") }
+        func draw() {}
+    }
+
+    /// `setup()` で、同じ読み込みの失敗を投げるスケッチ。
+    final class ThrowsInSetup: Sketch {
+        static var settings: SketchSettings { .size(32, 32) }
+        var picture: Image!
+        init() {}
+        func setup() throws { picture = try loadImage("assets/does-not-exist.png") }
+        func draw() {}
+    }
+
     /// 1 枚進めて、投げた失敗を返す。
     private func failure(of runtime: SketchRuntime) -> RenderFailure? {
         do {
@@ -113,6 +249,127 @@ struct InitInRunTests {
             let said = Diagnostics.takeUnreported()
             #expect(said.isEmpty, "init の中の読み取りを、走っていない場所の呼び出しとして警告した: \(said)")
         }
+    }
+
+    // 値・面・数の並びを名前で読む本体。渡し漏れれば、その名前が見つからずに組めない。
+    static let paint = """
+        float4 paint(Fragment in, Values values, Surfaces surfaces, Numbers numbers) {
+            return float4(values.amount, numbers.gain[0], mokume_sample(surfaces.tone, in.place).g, 1.0);
+        }
+        """
+    static let effect = "float4 effect(Pixel in, Values values) { return in.color * values.amount; }"
+    static let step = """
+        kernel void add(device float *out [[buffer(0)]], constant Values &values [[buffer(MOKUME_VALUES)]],
+                        uint id [[thread_position_in_grid]]) { out[id] = values.amount; }
+        """
+
+    /// 検査が読むファイルを置いた、使い捨ての場所。
+    private func assets() throws -> URL {
+        let directory = TestScratch.path("mokume-init-on-type", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let texts = [
+            "dot.svg": #"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle cx="5" cy="5" r="4"/></svg>"#,
+            "wide.obj": "v 0 0 0\nv 4 0 0\nv 0 2 0\nf 1 2 3\n",
+            "paint.metal": Self.paint, "effect.metal": Self.effect,
+            "step.metal": Self.step.replacingOccurrences(of: "void add(", with: "void step("),
+            "table.csv": "x,y\n1,2\n", "object.json": #"{"a": 1}"#, "array.json": "[1, 2]", "tree.xml": "<a><b/></a>",
+        ]
+        for (name, text) in texts { try Data(text.utf8).write(to: directory.appendingPathComponent(name)) }
+        // 40×20 の、左が赤・右が緑の絵。左右と上下の向きの違いも絵に出る
+        let (width, height) = (40, 20)
+        var bytes = [UInt8]()
+        for y in 0..<height { for x in 0..<width { bytes += [x < 20 ? 255 : 0, x < 20 ? 0 : 255, UInt8(y * 10), 255] } }
+        let context = try #require(
+            CGContext(
+                data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let picture = try #require(context.makeImage())
+        for name in ["picture", "picture.png"] {
+            let destination = try #require(
+                CGImageDestinationCreateWithURL(
+                    directory.appendingPathComponent(name) as CFURL, "public.png" as CFString, 1, nil))
+            CGImageDestinationAddImage(destination, picture, nil)
+            #expect(CGImageDestinationFinalize(destination))
+        }
+        return directory
+    }
+
+    // MARK: - 型の側の API で let を埋める (#4292)
+
+    @Test("init で Self.loadImage・Self.width から let を埋め、var と setup() で書いたスケッチと同じ絵を描く (部品も)")
+    func constantsAreFilledFromTheType() throws {
+        let directory = try assets()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        HoldsByLet.path = directory.appendingPathComponent("picture.png").path
+        try Diagnostics.$digest.withValue(WarningDigest()) {
+            let runtime = try SketchRuntime(sketchType: HoldsByLet.self, making: { try HoldsByLet() }, gpu: RenderDevice())
+            let sketch = try #require(runtime.sketch as? HoldsByLet, "\(String(describing: runtime.setupFailure))")
+            #expect(sketch.half == 400)
+            #expect(sketch.tall == 600)
+            #expect(sketch.player.half == 400)
+            #expect(sketch.picture.width == 40 && sketch.picture.height == 20)
+            #expect(failure(of: runtime) == nil)
+            let said = Diagnostics.takeUnreported()
+            #expect(said.isEmpty, "init の中の呼び出しを、走っていない場所の呼び出しとして警告した: \(said)")
+
+            let reference = try SketchRuntime(sketchType: HoldsByVar.self, making: { HoldsByVar() }, gpu: RenderDevice())
+            #expect(failure(of: reference) == nil)
+            let pixels = try runtime.target.readPixels()
+            let expected = try reference.target.readPixels()
+            #expect(pixels.components == expected.components, "var と setup() で書いた絵と違う")
+            // 空振りしていないこと: 絵の左上は赤く、何も描いていない左の端は黒い
+            #expect(pixels[405, 5].premultipliedRed > 0.5, "絵が描かれていない: \(pixels[405, 5])")
+            #expect(pixels[405, 305].premultipliedRed > 0.5, "部品の絵が描かれていない: \(pixels[405, 305])")
+            #expect(pixels[5, 5].premultipliedRed == 0)
+        }
+    }
+
+    @Test("final でない class の init でも、型の側の API から let を埋められる")
+    func anOpenClassFillsItsConstants() throws {
+        let runtime = try SketchRuntime(sketchType: OpenHolds.self, making: { try OpenHolds() }, gpu: RenderDevice())
+        let sketch = try #require(runtime.sketch as? OpenHolds, "\(String(describing: runtime.setupFailure))")
+        #expect(sketch.half == 32)
+        #expect(sketch.graphics.width == 16)
+    }
+
+    @Test("型の側の作る・読む API は、どれも init の中で働き、渡した引数が届く")
+    func everyTypeSideCallWorksInTheInit() throws {
+        let directory = try assets()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        MakesEverything.directory = directory
+        let runtime = try SketchRuntime(
+            sketchType: MakesEverything.self, making: { try MakesEverything() }, gpu: RenderDevice())
+        let sketch = try #require(runtime.sketch as? MakesEverything, "\(String(describing: runtime.setupFailure))")
+        #expect(sketch.named.width == 40 && sketch.named.height == 20)
+        #expect(sketch.blank.width == 3 && sketch.blank.height == 5)
+        #expect(!sketch.shape.isEmpty)
+        #expect(sketch.raw.size.x == 4, "normalize: false が届いていない: \(sketch.raw.size)")
+        #expect(sketch.fitted.size.x != 4, "normalize の既定値が違う: \(sketch.fitted.size)")
+        #expect(sketch.numbers.count == 7)
+        #expect(sketch.particles.capacity == 9)
+        for failure in [
+            sketch.paint.failure, sketch.paintFile.failure, sketch.effect.failure, sketch.effectFile.failure,
+            sketch.step.failure, sketch.stepFile.failure,
+        ] { #expect(failure == nil) }
+        #expect(sketch.effect.name == "wash")
+        #expect(sketch.step.name == "add")
+        #expect(sketch.strings == ["x,y", "1,2"])
+        #expect(sketch.bytes == Array("x,y\n1,2\n".utf8))
+        #expect(sketch.table.columnTitles.joined(separator: ",") == "x,y", "header: true が届いていない")
+        #expect(sketch.table.rowCount == 1)
+        #expect(sketch.object.getInt("a") == 1)
+        #expect(sketch.array.count == 2)
+        #expect(sketch.xml.getName() == "a")
+    }
+
+    @Test("Self.loadImage の失敗は、setup() の loadImage と同じ全文で止まり、名乗りだけが init になる")
+    func aFailureOnTheTypeSideReadsLikeSetup() throws {
+        let onType = try SketchRuntime(sketchType: ThrowsOnType.self, making: { try ThrowsOnType() }, gpu: RenderDevice())
+        let inSetup = try SketchRuntime(sketchType: ThrowsInSetup.self, making: { ThrowsInSetup() }, gpu: RenderDevice())
+        let first = try #require(failure(of: onType), "init が投げたのに、フレームが進んだ")
+        let second = try #require(failure(of: inSetup), "setup() が投げたのに、フレームが進んだ")
+        #expect("\(first)".contains("does-not-exist.png"), "\(first)")
+        #expect("\(first)" == "\(second)".replacingOccurrences(of: "setup() threw", with: "init() threw"))
     }
 
     @Test("呼ぶ順は init → setup() → draw()")

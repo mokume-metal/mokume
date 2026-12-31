@@ -50,6 +50,14 @@ ADR-0027 決定 1 は既に「**面に何が出るかを、ビルドの副産物
 この 2 欄を揃えた出力は、**現行と 1 ページも警告も違わない** (938 ページ・警告 16 本。
 手元で実測)。変わるのは URL とページ上のモジュール表示だけになる。
 
+## 同じ名前の、型の側のメンバ
+
+`Self.loadImage(_:)` (型の側) と `loadImage(_:)` (インスタンスの側) は、グラフの上で経路が同じになる
+([#4292](https://github.com/mokume-metal/mokume/issues/4292))。そのまま渡すと docc は、インスタンスの側を指す
+リンクを全部「曖昧」と言って止まり (実測 179 本)、リンクに種類の接尾辞を付けると公開済みのページの URL が変わる。
+**重なった型の側だけ、経路の最後に `Self.` を付ける。** インスタンスの側のリンクと URL は動かず、型の側は
+説明文から ``SketchPart/Self.loadImage(_:)`` で指せる。変えるのは `pathComponents` だけで、ページの題は変わらない。
+
 ## 面から外す型 (ADR-0027 決定 5)
 
 面の相手は**スケッチを書く人 1 種類**である。道具・エージェント・実行の土台だけが触る型は
@@ -116,6 +124,27 @@ def placed_name(name: str, inside: set[str]) -> str:
     return name
 
 
+def part_type_members(symbols: list[dict]) -> int:
+    """インスタンスの側と同じ名前の型の側のメンバの、リンクとページの名前だけを分ける。分けた数を返す。
+
+    冒頭の「同じ名前の、型の側のメンバ」。インスタンスの側と重ならない型の側のメンバは触らない。
+    """
+    instance = {
+        tuple(symbol.get("pathComponents") or [])
+        for symbol in symbols
+        if symbol.get("kind", {}).get("identifier") in ("swift.method", "swift.property")
+    }
+    parted = 0
+    for symbol in symbols:
+        components = symbol.get("pathComponents") or []
+        if symbol.get("kind", {}).get("identifier") not in ("swift.type.method", "swift.type.property"):
+            continue
+        if tuple(components) in instance:
+            symbol["pathComponents"] = [*components[:-1], f"Self.{components[-1]}"]
+            parted += 1
+    return parted
+
+
 def place(
     path: pathlib.Path,
     surface: str,
@@ -162,6 +191,8 @@ def place(
         if swift_extension and swift_extension.get("extendedModule") in inside:
             swift_extension["extendedModule"] = surface
             extensions += 1
+
+    part_type_members(graph["symbols"])
 
     # **文字を逸脱させずに書く** (#2535)。既定の `ensure_ascii=True` は、説明文の絵文字
     # (BMP の外の文字) を `\u` 逸脱のサロゲート対 (上位と下位の 2 つ) にし、手元の docc はそれを読んで

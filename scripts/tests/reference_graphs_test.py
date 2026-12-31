@@ -43,6 +43,37 @@ class PlacedNameTest(unittest.TestCase):
         )
 
 
+class PartTypeMembersTest(unittest.TestCase):
+    """同じ名前のメンバが型の側にもあっても、インスタンスの側のリンクが曖昧にならないこと (#4292)。"""
+
+    @staticmethod
+    def member(kind, *components):
+        return {"kind": {"identifier": kind}, "pathComponents": list(components)}
+
+    def test_重なる型の側だけ_Self_を付けて分ける(self):
+        symbols = [
+            self.member("swift.type.method", "SketchPart", "loadImage(_:)"),
+            self.member("swift.method", "SketchPart", "loadImage(_:)"),
+            self.member("swift.property", "SketchPart", "width"),
+            self.member("swift.type.property", "SketchPart", "width"),
+            # 型の側だけにある・持ち主が違うものは、公開済みの URL のまま
+            self.member("swift.type.property", "Sketch", "displays"),
+            self.member("swift.property", "SketchPart", "displays"),
+        ]
+        self.assertEqual(graphs.part_type_members(symbols), 2)
+        self.assertEqual(
+            [symbol["pathComponents"] for symbol in symbols],
+            [
+                ["SketchPart", "Self.loadImage(_:)"],
+                ["SketchPart", "loadImage(_:)"],
+                ["SketchPart", "width"],
+                ["SketchPart", "Self.width"],
+                ["Sketch", "displays"],
+                ["SketchPart", "displays"],
+            ],
+        )
+
+
 class PlaceEncodingTest(unittest.TestCase):
     """書き直したグラフが、説明文の文字を逸脱しないこと (#2535)。
 

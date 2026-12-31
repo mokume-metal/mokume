@@ -68,6 +68,16 @@ struct ReplayUnreproducibleTests {
         return runtime
     }
 
+    /// 実体を実行の中で作る組み方 (`Game.main()` と同じ)。`init` の中の読みも、記録と再生に届く。
+    private func making<Made: Sketch>(
+        _ make: () throws -> Made, record: ReplayRequest? = nil, replaying player: ReplayPlayer? = nil
+    ) throws -> SketchRuntime {
+        try SketchRuntime(
+            sketchType: Made.self, making: { try make() }, gpu: RenderDevice(), clock: .frameIndex(frameRate: 60),
+            now: { 0 }, persistsParams: false, opensFacets: false, handover: player?.clockStart, record: record,
+            replaying: player)
+    }
+
     /// 流す。`SketchApplication` が流す子を組むのと同じ引数で組み、記録の終わりまで回す (期限は回数で持つ)。
     private func replay(
         _ sketch: any Sketch, _ url: URL,
@@ -833,6 +843,66 @@ extension ReplayUnreproducibleTests {
         #expect(
             recorded.resources == [file.path: ResourceDigest.sha256(of: try Data(contentsOf: file))],
             "ファイルのバイト列そのもののハッシュ: \(recorded.resources)")
+    }
+
+    /// `init` で、型の側の API から `let` の資源を読むスケッチ (#4292)。
+    final class ReadsOnType: Sketch {
+        nonisolated(unsafe) static var directory = URL(fileURLWithPath: "/")
+        static func path(_ kind: ResourceKind) -> String { directory.appendingPathComponent(kind.fileName).path }
+        static let kinds: [ResourceKind] = [.image, .bytes, .shape, .model, .font, .shader, .effect, .computation]
+        static var settings: SketchSettings { SketchSettings(width: 16, height: 16, frameRate: 60) }
+
+        let picture: Image
+        let bytes: [UInt8]
+        let mark: Shape
+        let model: Model
+        let font: Font
+        let paint: Shader
+        let tint: EffectShader
+        let fill: Computation
+
+        init() throws {
+            picture = try Self.loadImage(Self.path(.image))
+            bytes = try Self.loadBytes(Self.path(.bytes))
+            mark = try Self.loadShape(Self.path(.shape))
+            model = try Self.loadModel(Self.path(.model))
+            font = try Self.loadFont(Self.path(.font))
+            paint = try Self.loadShader(Self.path(.shader))
+            tint = try Self.loadEffect(Self.path(.effect))
+            fill = try Self.loadComputation(Self.path(.computation))
+        }
+        func draw() { background(0.1) }
+    }
+
+    @Test("init で Self. から読んだ資源も、記録が控え、書き換えてから流すと再生が名乗る")
+    func resourcesReadOnTheTypeAreRecorded() async throws {
+        let directory = try scratch()
+        ReadsOnType.directory = directory
+        for kind in ReadsOnType.kinds { try kind.write(0, to: URL(fileURLWithPath: ReadsOnType.path(kind))) }
+        let url = directory.appendingPathComponent("take.json")
+        let request = try #require(ReplayRequest(destination: url.path, generation: false))
+        let recording = try making({ try ReadsOnType() }, record: request)
+        for _ in 0..<2 { try recording.advance() }
+        recording.closePlugins()
+        let record = try ReplayRecord.read(from: url)
+        #expect(record.unreproducible.isEmpty, "\(record.unreproducible)")
+        let paths = ReadsOnType.kinds.map { ReadsOnType.path($0) }.sorted()
+        #expect(record.resources.keys.sorted() == paths, "\(record.resources.keys.sorted())")
+
+        // 書き換えたものだけを、流す側が名乗る
+        try ResourceKind.bytes.write(1, to: URL(fileURLWithPath: ReadsOnType.path(.bytes)))
+        let player = ReplayPlayer(record: record, source: url.path, reportURL: nil)
+        let replaying = try making({ try ReadsOnType() }, replaying: player)
+        var advances = 0
+        while !player.isFinished, advances < record.steps.count * 2 + 10 {
+            player.beginAdvance(at: Double(advances))
+            try replaying.advance()
+            advances += 1
+        }
+        let report = try #require(replaying.finishReplaying())
+        replaying.closePlugins()
+        #expect(
+            report.unreproducible == [Reason.resourceDiffers(ReadsOnType.path(.bytes))], "\(report.unreproducible)")
     }
 
     @Test("resources を持たない記録も読めて流せ、資源を書き換えていても名乗らない (欄を足す前の記録)")

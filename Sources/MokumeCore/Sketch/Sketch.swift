@@ -29,16 +29,18 @@ public protocol Sketch: AnyObject, SketchPart {
     /// などの読み込み・資源の API は ``setup()`` の中と同じに働く。プロパティの初期値で作る部品 (``SketchPart`` を
     /// 名乗った型) の `init` の中でも同じである。
     ///
+    /// **変わらないリソースと値は、`let` で宣言し、`Self.` を付けた API で埋める。**
+    ///
     /// ```swift
     /// final class Words: Sketch {
     ///     static var settings: SketchSettings { .size(800, 600) }
     ///
-    ///     var radius: Float = 0
-    ///     var words: [String] = []
+    ///     let radius: Float
+    ///     let words: [String]
     ///
     ///     init() throws {
-    ///         radius = min(width, height) / 2              // 300
-    ///         words = try loadStrings("assets/words.txt")  // 無ければ、起動の失敗として止まる
+    ///         radius = min(Self.width, Self.height) / 2         // 300
+    ///         words = try Self.loadStrings("assets/words.txt")  // 無ければ、起動の失敗として止まる
     ///     }
     ///
     ///     func draw() {
@@ -47,9 +49,34 @@ public protocol Sketch: AnyObject, SketchPart {
     /// }
     /// ```
     ///
-    /// **語彙はスケッチ自身のメンバなので、`let` のプロパティを全部埋める前には呼べない** (Swift の初期化の規則で、
-    /// `'self' used before all stored properties are initialized` になる)。`init` で語彙から決める値は、初期値を持つ
-    /// プロパティに書く。プロパティの初期値には `try` も書けない。
+    /// `Self.` が要るのは、Swift が、格納プロパティを全部埋める前に `self` を使うことを禁じているからである。付け忘れると、
+    /// `words = try loadStrings("assets/words.txt")` は `constant 'self.words' used before being initialized` で、
+    /// `radius = width / 2` は `'self' used in property access 'width' before all stored properties are initialized` で、
+    /// コンパイルが止まる。その行の API に `Self.` を付ければ直る。全部埋めた後の行と、``setup()``・``draw()`` の中では、
+    /// `Self.` は要らない。
+    ///
+    /// `Self.` で呼べるのは、``SketchPart/width``・``SketchPart/height`` と、画像・オフスクリーンバッファ・図形・モデル・
+    /// フォント・シェーダ・効果・計算・粒子・データを読む・作る API である。部品 (``SketchPart`` を名乗った型) の `init` でも
+    /// 同じに書ける。
+    ///
+    /// **``SketchPart/createShape(_:)`` と ``SketchPart/createPath(_:)`` は `Self.` で呼べない。** 渡すクロージャの中で
+    /// ``SketchPart/vertex(_:_:)`` などを呼ぶこと自体が `self` を使うので、型から呼ぶ形を用意しても `let` は埋められない。
+    /// 初期値を持つ `var` に書き、``setup()`` か、`init` でほかのプロパティを全部埋めた後に代入する。
+    ///
+    /// ```swift
+    /// final class Star: Sketch {
+    ///     var star: Shape!
+    ///
+    ///     func setup() {
+    ///         star = createShape {
+    ///             circle(0, 0, 40)
+    ///             rect(-40, -5, 80, 10)
+    ///         }
+    ///     }
+    ///
+    ///     func draw() { shape(star, width / 2, height / 2) }
+    /// }
+    /// ```
     ///
     /// 投げたら、``setup()`` が投げたときと同じく、スケッチは起動の失敗として止まる (``setup()`` も ``draw()`` も呼ばない)。
     /// 呼ぶ順は `init` → ``setup()`` → ``draw()`` で、`setup()` だけを書いたスケッチはこれまでどおり動く。投げない `init()`
@@ -57,7 +84,7 @@ public protocol Sketch: AnyObject, SketchPart {
     ///
     /// ランタイムの中で作られるのは、ランタイムが作るとき (`Game.main()`・`SketchView(Game())`・`HeadlessRun(Game())`)
     /// だけである。ホストのアプリのコードや検査が先に作った実体 (`@State private var game = Game()`) の `init` は、
-    /// 走っていない時点で走る — 読み取りは 0 を返して警告し、資源の API は投げる。
+    /// 走っていない時点で走る — 読み取りは 0 を返して警告し、資源の API は投げる (`Self.` を付けても同じ)。
     init() throws
 
     /// 大きさなどの設定。**型に書く** (`static`)。1 つの実行は起動のときに 1 度だけスケッチの型から読み、ウィンドウ・
@@ -888,7 +915,10 @@ func activeRun(
 @MainActor
 @inline(never)
 private func activeRunOutsideFrame(from receiver: () -> (any SketchPart)?) -> SketchRuntime? {
-    if let sketch = receiver() as? any Sketch { return SketchHomes.runtime(of: sketch) }
+    let receiver = receiver()
+    if let sketch = receiver as? any Sketch { return SketchHomes.runtime(of: sketch) }
+    // スケッチの型から呼んだ語彙 (`Self.loadImage` など) は、結ばれた実行を引ける実体を持たない
+    if let type = receiver as? TypeVocabulary, type.ofSketch { return nil }
     if let opening = openingPlugins { return opening }
     return OutsideRun.log.solePresented
 }

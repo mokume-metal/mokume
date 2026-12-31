@@ -681,6 +681,34 @@ class ApiSurfaceTests(unittest.TestCase):
                 json.dumps(document), encoding="utf-8")
             self.assertEqual(len(api.load_symbols(graphs, "MokumeCore")), 2)
 
+    def test_同じ名前の型の側とインスタンスの側は一覧で畳まれない(self):
+        # `Self.loadImage(_:)` と `loadImage(_:)` は、名前も引数の型も同じ (#4292)
+        members = [
+            symbol("loadImage(_:)", owner="SketchPart", parameters=["String"], precise="a"),
+            symbol("loadImage(_:)", owner="SketchPart", parameters=["String"], precise="b",
+                   kind="swift.type.method"),
+        ]
+        for order in (members, members[::-1]):
+            with tempfile.TemporaryDirectory() as directory:
+                graphs = Path(directory)
+                (graphs / "MokumeCore.symbols.json").write_text(
+                    json.dumps({"symbols": order}), encoding="utf-8")
+                loaded = api.load_symbols(graphs, "MokumeCore")
+                self.assertEqual({api.on_type(entry) for entry in loaded}, {False, True})
+
+    def test_説明文の正本はインスタンスの側で見て_型の側の短い説明は比べない(self):
+        def members(instance_doc):
+            return [
+                symbol("loadImage(_:)", owner="SketchPart", parameters=["String"], precise="a",
+                       doc=instance_doc),
+                symbol("loadImage(_:)", owner="SketchPart", parameters=["String"], precise="b",
+                       kind="swift.type.method", doc="型から呼ぶ形。"),
+                symbol("loadImage(_:)", owner="Canvas", parameters=["String"], precise="c",
+                       doc="転送先の、少し長い説明文。"),
+            ]
+        self.assertEqual(api.check_doc_canon(members("インスタンスの側の、いちばん長い説明文を持つ正本。")), [])
+        # 対照: インスタンスの側が短ければ、これまでどおり言う
+        self.assertEqual(len(api.check_doc_canon(members("短い。"))), 1)
 
 
 class 参照スケッチからの呼び出し(unittest.TestCase):
