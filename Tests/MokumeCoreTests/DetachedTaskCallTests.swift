@@ -33,14 +33,17 @@ struct DetachedTaskCallTests {
         defer { runtime.closePlugins() }
         try runtime.advance()
         let log = OutsideRun()
-        try await Task.detached { @MainActor in
-            try await OutsideRun.$current.withValue(log) {
-                #expect(runningSketch == nil, "前提: 差している実行が無い")
-                #expect(LaunchingSketch.canvas == nil, "前提: 持ち越した描画先が無い")
-                try await body(sketch)
-            }
-        }.value
+        try await Task.detached { try await Self.call(body, on: sketch, logging: log) }.value
         return log
+    }
+
+    /// `Task.detached` の中身。閉包へ `@MainActor` を付けて直に書くと、いまのコンパイラの隔離の検査が扱えずに断る。
+    private static func call(
+        _ body: @MainActor (Plain) async throws -> Void, on sketch: Plain, logging log: OutsideRun
+    ) async throws {
+        #expect(runningSketch == nil, "前提: 差している実行が無い")
+        #expect(LaunchingSketch.canvas == nil, "前提: 持ち越した描画先が無い")
+        try await OutsideRun.$current.withValue(log) { try await body(sketch) }
     }
 
     @Test("読み取りとリソースの API は、自分の実行を引いて働き、警告しない")
