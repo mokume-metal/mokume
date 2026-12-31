@@ -197,9 +197,12 @@ struct EarlyStopTests {
     }
 
     /// `PATH` の先頭に置いた偽の `swift` を道具に起こさせ、道具だけに合図を撃つ。**口ごとに区間で包んだかを見る。**
+    ///
+    /// **main actor の外で待つ。** 道具は、期限 (``DependencyVersion/declarationTimeout`` など) を過ぎた `swift` を
+    /// 自分で止める。ほかの検査が main actor を塞いでいる間に期限が来ると、起きていた偽の `swift` を見られない。
     @Test("どの口も、swift を待つ間の合図で swift を子孫ごと残さず、その合図で終わる",
         arguments: Command.Verb.allCases.flatMap(Stage.covering))
-    func everyCommandStopsItsSwift(stage: Stage) async throws {
+    nonisolated func everyCommandStopsItsSwift(stage: Stage) async throws {
         let tool = try #require(Self.tool, "ビルド済みの mokume-cli が検査の束の隣に無い")
         let directory = try TestScratch.directory("mokume-early-stop-tool")
         defer { Self.killLeft(in: directory) }
@@ -234,9 +237,9 @@ struct EarlyStopTests {
         #expect(process.terminationStatus == SIGINT)
     }
 
-    /// main actor を手放しながら待つ。**期限は時刻でなく回数で持つ** — ほかの検査が main actor を塞いでいる間に
-    /// 時刻の期限が過ぎると、1 歩も進めないまま諦める。
-    private func pollUntil(_ condition: () -> Bool) async throws -> Bool {
+    /// 糸を手放しながら待つ。**期限は時刻でなく回数で持つ** — ほかの検査が糸を塞いでいる間に時刻の期限が過ぎると、
+    /// 1 歩も進めないまま諦める。
+    private nonisolated func pollUntil(_ condition: () -> Bool) async throws -> Bool {
         for _ in 0..<4_000 {
             if condition() { return true }
             try await Task.sleep(for: .milliseconds(5))
@@ -245,7 +248,7 @@ struct EarlyStopTests {
     }
 
     /// 作例と、偽の `swift` (`WAITING_FOR` の用で呼ばれた回だけ、孫と曾孫を起こして待つ) を置く。
-    private static func makeSketch(in directory: URL) throws -> URL {
+    private nonisolated static func makeSketch(in directory: URL) throws -> URL {
         let package = directory.appendingPathComponent("Slow", isDirectory: true)
         let files = [
             "Slow/Package.swift": "// swift-tools-version: 6.0\n",

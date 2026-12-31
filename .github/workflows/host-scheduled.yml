@@ -31,50 +31,39 @@ defaults:
     shell: bash
 
 jobs:
-  tsan:
-    runs-on: macos-26
-    # 実測は 31.6 分と 40 分 (組み立て 8〜12 分・実行 25〜30 分・#3220 の PR)。揺れの上に余裕を
-    # 持たせる。既定 (360 分) のまま止まると、ホストの macOS の枠を塞ぐ
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@v7
-      # 端末出力は make が .build/test-log-tsan.txt に残す (起票の本文が TSan の報告を抜く)
-      - name: TSan で検査する
-        run: |
-          started=$(date +%s)
-          set +e
-          make test-tsan
-          status=$?
-          set -e
-          printf '### TSan の検査の所要\n\n%d 秒 (組み立てと実行・終了コード %d)\n\n' \
-            "$(( $(date +%s) - started ))" "$status" >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: tsan-record
-          path: |
-            .build/test-results-tsan-swift-testing.xml
-            .build/test-events-tsan.jsonl
-            .build/test-log-tsan.txt
-          if-no-files-found: ignore
-          # .build は隠しディレクトリで、v4.4 以降の既定では中身が 1 つも上がらない
-          include-hidden-files: true
-          retention-days: 14
-
-  # 使い捨て: 合図を扱う検査だけを繰り返し、競合の再現の頻度を直す前と比べる (#4357)
-  repeat:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: fixed, ref: ef0049142e467da75fc20b8f7261e7342b1247d4 }
-          - { name: before, ref: 395dd1bf65ab5477410440963bb081edd79dc8d4 }
+  # 使い捨て: main actor を塞いで、直す前後を比べる (#4434)
+  blocked:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-        with: { ref: "${{ matrix.ref }}" }
+      - name: 塞ぐ行を足して、直す前と直した後を回す
+        run: |
+          f=Tests/MokumeCLITests/EarlyStopTests.swift
+          cp "$f" "$RUNNER_TEMP/after.swift"
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/ef0049142e467da75fc20b8f7261e7342b1247d4/$f" -o "$RUNNER_TEMP/before.swift"
+          for v in before after; do
+            cp "$RUNNER_TEMP/$v.swift" "$f"
+            python3 - "$f" <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p).read()
+          a = "        if stage == .mcp {\n            let call"
+          assert s.count(a) == 1
+          s = s.replace(a, "        if stage == .mcp || stage == .watchReadingVersion { Task { @MainActor in usleep(17_000_000) } }\n" + a)
+          open(p, "w").write(s)
+          PY
+            swift build --build-tests 2>&1 | tail -5
+            for i in 1 2 3; do
+              code=0
+              swift test --skip-build --filter 'EarlyStopTests/everyCommandStopsItsSwift' > log.txt 2>&1 || code=$?
+              echo "BLOCKED $v $i code=$code"; grep -E '^✘|Test run with' log.txt | cut -c1-230
+            done
+          done
+  repeat:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
       - name: 組む
         run: swift build --build-tests --sanitize=thread --scratch-path "$PWD/.build/tsan" 2>&1 | tail -3
       - name: 繰り返す
@@ -84,8 +73,8 @@ jobs:
           mkdir -p logs
           args=()
           for t in $(make -pn test-tsan 2>/dev/null | sed -n 's/^TSAN_SKIP := //p'); do args+=(--skip "$t"); done
-          end=$(( $(date +%s) + 900 ))
-          for i in $(seq 1 20); do
+          end=$(( $(date +%s) + 1200 ))
+          for i in $(seq 1 30); do
             [ "$(date +%s)" -lt "$end" ] || break
             code=0
             swift test --skip-build --sanitize=thread --scratch-path "$PWD/.build/tsan" "${args[@]}" \
