@@ -17,13 +17,14 @@
 import os
 import signal
 import subprocess
+import time
 
-# 止めては引き直す回数の上限。止まった者は子を起こせないので、ふつうは木の深さで終わる
-MAX_ROUNDS = 32
+# 止めては引き直す期限 (秒)。割り込めない待ちに入っている者は、止まらないまま撃つ
+STOP_SECONDS = 3.0
 
 
 def _table():
-    """いまの全プロセスの {番号: (親の番号, 開始時刻)}。終わって回収を待つだけの者は除く。"""
+    """いまの全プロセスの {番号: (親の番号, 開始時刻, 状態)}。終わって回収を待つだけの者は除く。"""
     out = subprocess.run(
         ["ps", "-A", "-o", "pid=,ppid=,stat=,lstart="], capture_output=True, timeout=10,
         env={**os.environ, "LC_ALL": "C"}, check=True,
@@ -33,7 +34,7 @@ def _table():
     for line in out.splitlines():
         fields = line.split(None, 3)
         if len(fields) == 4 and not fields[2].startswith("Z"):
-            table[int(fields[0])] = (int(fields[1]), fields[3].strip())
+            table[int(fields[0])] = (int(fields[1]), fields[3].strip(), fields[2])
     return table
 
 
@@ -46,17 +47,17 @@ class Tree:
         self.members = {}
 
     def note(self):
-        """いまの子孫を控えに足し、終わった者を外す。プロセスの表を読めない回は、控えを変えない。"""
+        """いまの子孫を控えに足し、終わった者を外す。引いた表を返す。読めない回は控えを変えずに None。"""
         try:
             table = _table()
         except (OSError, ValueError, subprocess.SubprocessError):
-            return
+            return None
         self.members = {pid: started for pid, started in self.members.items()
                         if pid in table and table[pid][1] == started}
         if self.root in table and table[self.root][0] == os.getpid():
             self.members = {self.root: table[self.root][1], **self.members}
         children = {}
-        for pid, (parent, _) in table.items():
+        for pid, (parent, _, _) in table.items():
             children.setdefault(parent, []).append(pid)
         pending = list(self.members)
         while pending:
@@ -64,20 +65,31 @@ class Tree:
                 if pid not in self.members:
                     self.members[pid] = table[pid][1]
                     pending.append(pid)
+        return table
 
     def kill(self):
-        """控えた者と、いまその下に居る者を全員落とす。消えるのは待たない。"""
+        """控えた者と、いまその下に居る者を全員落とす。消えるのは待たない。
+
+        プロセスの表を読めなければ、番号を確かめられないので新しくは撃たない。"""
         stopped = set()
-        for _ in range(MAX_ROUNDS):
-            self.note()  # 終わった者・番号が使い回された者を、撃つ直前に外す
-            running = [pid for pid in self.members if pid not in stopped]
-            if not running:
+        deadline = time.monotonic() + STOP_SECONDS
+        while True:
+            table = self.note()  # 終わった者・番号が使い回された者を、撃つ直前に外す
+            if table is None:
                 break
-            for pid in running:
-                _send(pid, signal.SIGSTOP)
-                stopped.add(pid)
+            # 合図は非同期に届く。止まったのを表で見てから、もう増えないと読む
+            running = [pid for pid in self.members if not table[pid][2].startswith("T")]
+            if not running and stopped >= set(self.members) or time.monotonic() >= deadline:
+                break
+            for pid in self.members:
+                if pid not in stopped:
+                    _send(pid, signal.SIGSTOP)
+                    stopped.add(pid)
+            time.sleep(0.005)
+        # 止めた者だけを撃つ。表を読めなくなった回も、止めたまま置いていかない
         for pid in reversed(list(self.members)):
-            _send(pid, signal.SIGKILL)
+            if pid in stopped:
+                _send(pid, signal.SIGKILL)
 
 
 def _send(pid, number):

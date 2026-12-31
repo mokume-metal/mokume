@@ -641,7 +641,7 @@ def run_limited(command, cwd, seconds, log):
                 if received_stops:
                     raise Interrupted from None
                 return "timeout"
-            # 端末の合図は子にも届きうる。止められて終わった子の終了コードを、検査の結末に数えない
+            # 子も一緒に止められたかもしれない。その終了コードを、検査の結末に数えない
             if received_stops:
                 raise Interrupted
             return "ok" if code == 0 else "failed"

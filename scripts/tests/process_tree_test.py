@@ -61,11 +61,25 @@ class TreeTest(unittest.TestCase):
     def test_a_reused_number_is_not_signalled(self):
         tree = process_tree.Tree(self.child.pid)
         tree.note()
-        reused = {pid: (1, "another start") for pid in tree.members}
+        reused = {pid: (1, "another start", "S") for pid in tree.members}
         with mock.patch.object(process_tree, "_table", lambda: reused), \
                 mock.patch.object(process_tree, "_send") as send:
             tree.kill()
         send.assert_not_called()
+
+    def test_without_the_process_table_nothing_is_signalled(self):
+        tree = process_tree.Tree(self.child.pid)
+        tree.note()
+        with mock.patch.object(process_tree, "_table", side_effect=OSError), \
+                mock.patch.object(process_tree, "_send") as send:
+            tree.kill()
+        send.assert_not_called()
+
+    def test_losing_the_table_midway_does_not_leave_anyone_stopped(self):
+        tree = process_tree.Tree(self.child.pid)
+        with mock.patch.object(process_tree, "_table", side_effect=[process_tree._table(), OSError]):
+            tree.kill()
+        self._assert_gone([self.child.pid, *self.descendants])
 
     def test_a_process_that_is_not_our_child_is_left_alone(self):
         with mock.patch.object(process_tree, "_send") as send:
