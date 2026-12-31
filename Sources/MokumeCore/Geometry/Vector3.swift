@@ -302,6 +302,24 @@ nonisolated extension Vector3 {
         (simd * other.simd).sum()
     }
 
+    /// `other` とのあいだの角度 (ラジアン、0…π)。Processing の `PVector.angleBetween()` に当たる。
+    ///
+    /// ```swift
+    /// let up = Vector3(0, -1, 0)
+    /// let slope = Vector3(1, -1, 0)
+    /// let tilt = degrees(up.angle(to: slope))    // 45
+    /// ```
+    ///
+    /// 同じ向きなら 0、直角なら `π / 2`、反対向きなら `π`。どちら回りかは区別せず、負にならない。長さ 0 の値・溢れる
+    /// 長さの値・数でない成分の扱いは ``Vector2/angle(to:)`` と同じである。
+    // shot: 撮れない 値を返すだけで、描く結果が無い
+    public func angle(to other: Vector3) -> Float {
+        guard length != 0, other.length != 0 else { return 0 }
+        // ``Vector2/angle(to:)`` と同じ式
+        let (a, b) = (normalized(), other.normalized())
+        return min(2 * RuntimeMath.atan2((a - b).length, (a + b).length), .pi)
+    }
+
     /// 外積。Processing の `cross()` に当たる。
     ///
     /// 2 つの値のどちらにも直角な値で、長さは 2 つが作る平行四辺形の面積。**右手系** — 横 (`x`) の

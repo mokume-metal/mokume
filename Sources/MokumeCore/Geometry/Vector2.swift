@@ -43,6 +43,7 @@ import Foundation
 /// | `v.rotate(theta)` | ``rotated(by:)`` |
 /// | `v.dot(w)` | ``dot(_:)`` |
 /// | `PVector.dist(v, w)` | ``distance(to:)`` |
+/// | `PVector.angleBetween(v, w)` | ``angle(to:)`` |
 /// | `v.lerp(w, amount)` | ``interpolated(to:amount:)`` |
 /// | `p5.Vector.fromAngle(angle, length)` | ``init(angle:length:)`` |
 ///
@@ -729,6 +730,32 @@ nonisolated extension Vector2 {
     // shot: 撮れない 値を返すだけで、描く結果が無い
     public func dot(_ other: Vector2) -> Float {
         (simd * other.simd).sum()
+    }
+
+    /// `other` とのあいだの角度 (ラジアン、0…π)。Processing の `PVector.angleBetween()` に当たる。
+    ///
+    /// ```swift
+    /// let nose = Vector2(angle: 0)               // 右を向いている
+    /// let toMouse = Vector2(mouseX, mouseY) - Vector2(200, 150)
+    /// if nose.angle(to: toMouse) < PI / 6 {      // 正面から左右 30 度の中
+    ///     circle(200, 150, 60)
+    /// }
+    /// ```
+    ///
+    /// 同じ向きなら 0、直角なら `π / 2`、反対向きなら `π`。長さは答えに効かない。**どちら回りかは区別しない** —
+    /// `a.angle(to: b)` と `b.angle(to: a)` は同じ値で、負にならない (p5.js の `angleBetween()` は符号を付ける)。
+    /// 1 つの値の向きは ``angle`` で得る。
+    ///
+    /// **長さ 0 の値は向きが無いので、どちらかが長さ 0 なら 0 を返す。** 長さが `Float` の範囲で溢れる値や、
+    /// ほとんど同じ向きの値でも、0…π の答えになる。長さのある 2 つの値に数でない成分・無限の成分が混じれば、
+    /// 数でない値を返す。
+    // shot: 撮れない 値を返すだけで、描く結果が無い
+    public func angle(to other: Vector2) -> Float {
+        guard length != 0, other.length != 0 else { return 0 }
+        // 長さ 1 の 2 つの差と和は直交し、差の長さ / 和の長さ = tan(角度 / 2)。acos(内積) と違い、同じ向きや
+        // 反対向きの近くで桁が落ちず、入力が 1 を越えることも無い
+        let (a, b) = (normalized(), other.normalized())
+        return min(2 * RuntimeMath.atan2((a - b).length, (a + b).length), .pi)
     }
 
     /// `target` へ向かう途中の値。`amount` が 0 なら自分、1 なら `target` がちょうど返る。
