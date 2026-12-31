@@ -232,7 +232,7 @@ struct SolidStrokePlacement {
     // w: 画面の横 1 画素 ÷ 縦 1 画素 (世界での長さ・``Camera/pixelAspect(width:height:)``・#2176)。
     // 縦横比を面と同じにした投影ではちょうど 1 で、線の頂点は比を持たなかった頃と同じ値になる
     var forward: SIMD4<Float>
-    var parameters: SIMD4<Float>  // 太さ、2*tan(fov/2) または世界での幅、near、高さ
+    var parameters: SIMD4<Float>  // 太さ、``Camera/verticalExtent``、near (平行では 0)、高さ
     var color: SIMD4<Float>
     // xy: 白い区画、z: 細い線の元の描く画素での太さ (細くなければ 0・#3734)、w: 被覆 (#1637)
     var uv: SIMD4<Float>
@@ -249,14 +249,8 @@ struct SolidStrokePlacement {
         right = SIMD4(camera.right, 0)
         down = SIMD4(camera.down, 1 / pixelAspect)
         forward = SIMD4(camera.forward, pixelAspect)
-        switch camera.projection {
-        case .perspective(let fov, _, let near, _):
-            eye = SIMD4(camera.eye.simd, 1)
-            parameters = SIMD4(weight, 2 * RuntimeMath.tan(fov / 2), near, height)
-        case .orthographic(_, _, let bottom, let top, _, _):
-            eye = SIMD4(camera.eye.simd, 0)
-            parameters = SIMD4(weight, abs(bottom - top), 0, height)
-        }
+        eye = SIMD4(camera.eye.simd, camera.isPerspective ? 1 : 0)
+        parameters = SIMD4(weight, camera.verticalExtent, camera.isPerspective ? camera.near : 0, height)
         self.color = SIMD4(color.premultipliedRed, color.premultipliedGreen, color.premultipliedBlue, color.alpha)
         self.uv = SIMD4(uv.x, uv.y, 0, coverage)
         shapeScale = SIMD4(geometryScale, 0)

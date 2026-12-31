@@ -1062,6 +1062,8 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``SketchPart/ortho()``
 - ``SketchPart/ortho(_:_:_:_:_:_:)``
 - ``SketchPart/ortho(left:right:bottom:top:near:far:)``
+- ``SketchPart/frustum(_:_:_:_:_:_:)``
+- ``SketchPart/frustum(left:right:bottom:top:near:far:)``
 - ``SketchPart/orbitControl(_:_:_:)``
 - ``SketchPart/orbit``
 - ``Camera``

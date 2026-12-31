@@ -89,6 +89,24 @@ extension Canvas {
         ortho(left, right, bottom, top, near, far)
     }
 
+    // 遠くのものほど小さく写す。写す範囲を、手前の面の上の端で与える。
+    public func frustum(
+        _ left: some ScalarConvertible, _ right: some ScalarConvertible, _ bottom: some ScalarConvertible, _ top: some ScalarConvertible, _ near: some ScalarConvertible, _ far: some ScalarConvertible
+    ) {
+        let (left, right, bottom, top, near, far) = (left.asFloat, right.asFloat, bottom.asFloat, top.asFloat, near.asFloat, far.asFloat)
+        apply(
+            replacingProjection: .frustum(
+                left: left, right: right, bottom: bottom, top: top, near: near, far: far))
+    }
+
+    /// 写す範囲を、手前の面の上の端で与える。``frustum(_:_:_:_:_:_:)`` に同じ順で渡すのと同じ。
+    public func frustum(
+        left: some ScalarConvertible, right: some ScalarConvertible, bottom: some ScalarConvertible, top: some ScalarConvertible,
+        near: some ScalarConvertible, far: some ScalarConvertible
+    ) {
+        frustum(left, right, bottom, top, near, far)
+    }
+
     // MARK: - 当てる
 
     /// 視点を当てる。**列をその場で閉じる**ので、既に置いた立体は置いた時点の視点で
@@ -98,7 +116,7 @@ extension Canvas {
     /// どのフレームにも属さないので警告して無視する (同 決定 4)。黙って捨てると「書いたのに
     /// 効かない」だけが残る。
     ///
-    /// **投影も `perspective()` / `ortho()` と同じ述語で検める** ([#1495])。値ごと当てる口
+    /// **投影も `perspective()` / `ortho()` / `frustum()` と同じ述語で検める** ([#1495])。値ごと当てる口
     /// (`setCamera(_:)`) は投影を持ち込めるので、ここで見ないと 2 つの口の受ける範囲がずれる。
     /// 断ったら値を丸ごと捨てる — 視点だけが当たると、どこまで効いたかが読めない。
     ///
@@ -143,6 +161,9 @@ extension Canvas {
         case let .orthographic(left, right, bottom, top, near, far):
             guard Camera.isDrawable(left, right, bottom, top, near, far) else { return false }
             return left != right && bottom != top && near != far
+        case let .frustum(left, right, bottom, top, near, far):
+            guard Camera.isDrawable(left, right, bottom, top, near, far) else { return false }
+            return left != right && bottom != top && near > 0 && far > near
         }
     }
 
@@ -159,7 +180,7 @@ extension Canvas {
     private func warnBadCameraProjection(_ name: String) {
         warnOnce(
             .badCamera,
-            "\(name)(): the projection is one that perspective() and ortho() refuse (the range being "
+            "\(name)(): the projection is one that perspective(), ortho() and frustum() refuse (the range being "
                 + "captured is collapsed, or a value is out of range or not a number), so the camera "
                 + "was left as it was")
     }
@@ -170,10 +191,11 @@ extension Canvas {
         switch projection {
         case .perspective: name = "perspective"
         case .orthographic: name = "ortho"
+        case .frustum: name = "frustum"
         }
         warnOnce(
             .badCamera,
-            "\(name)(): the range being captured is collapsed, or a value is not a number, so the "
-                + "projection was left as it was")
+            "\(name)(): the range being captured is collapsed, or a value is out of range or not a number, "
+                + "so the projection was left as it was")
     }
 }

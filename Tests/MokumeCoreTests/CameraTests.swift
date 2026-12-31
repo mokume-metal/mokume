@@ -247,6 +247,86 @@ struct CameraTests {
         // 手前と奥を入れ替えると 4x4 の行列式は負になるが、画面の巻き方は変わらない
         #expect(!flips(.orthographic(left: -32, right: 32, bottom: 32, top: -32, near: 600, far: 5)))
         #expect(flips(.perspective(fieldOfView: 1, aspect: -1, near: 5, far: 600)))
+        #expect(!flips(.frustum(left: 3, right: 9, bottom: 8, top: 2, near: 5, far: 600)))
+        #expect(flips(.frustum(left: 3, right: 9, bottom: 2, top: 8, near: 5, far: 600)))
+    }
+
+    // MARK: - 範囲を端で決める透視 (#4195)
+
+    /// 光を当てた箱と、線だけの箱と、奥の箱。`apply` で投影を決める。
+    private func boxes(width: Int, height: Int, _ apply: (Canvas) -> Void) throws -> DisplayImage {
+        let canvas = try makeCanvas(width: width, height: height)
+        try canvas.draw {
+            canvas.background(20)
+            apply(canvas)
+            canvas.directionalLight(255, 255, 255, 0.3, 0.4, -1)
+            for (x, y, z, filled) in [
+                (Float(70), Float(50), Float(20), true), (150, 90, -40, false), (110, 30, -120, true),
+            ] {
+                canvas.push()
+                canvas.translate(x, y, z)
+                canvas.rotateY(0.6)
+                canvas.rotateX(0.5)
+                if filled {
+                    canvas.noStroke()
+                    canvas.fill(230, 60, 40)
+                } else {
+                    canvas.noFill()
+                    canvas.stroke(90, 200, 250)
+                    canvas.strokeWeight(3)
+                }
+                canvas.box(34)
+                canvas.pop()
+            }
+        }
+        return try pixels(of: canvas)
+    }
+
+    @Test("範囲が対称な frustum は、同じ画角の perspective と画素まで同じ絵になる", arguments: [Float.pi / 3, 1.6, 0.4])
+    func symmetricFrustumMatchesPerspective(fieldOfView: Float) throws {
+        let (width, height) = (200, 120)
+        let near: Float = 11
+        let half = near * tan(fieldOfView / 2)
+        let aspect = Float(width) / Float(height)
+        let expected = try boxes(width: width, height: height) { $0.perspective(fieldOfView, aspect, near, 2000) }
+        let found = try boxes(width: width, height: height) {
+            $0.frustum(-half * aspect, half * aspect, half, -half, near, 2000)
+        }
+        #expect(expected.bytes == found.bytes)
+        #expect(Set(expected.bytes).count > 20, "絵に何も写っていない")
+    }
+
+    /// 大きな画面を 4 つに分けた 1 枚ずつを、その 1/4 だけを写す frustum で描く。
+    @Test("範囲を片寄せた frustum は、perspective の絵のその部分を写す", arguments: [0, 1], [0, 1])
+    func offCentreFrustumShowsThatPartOfThePicture(column: Int, row: Int) throws {
+        let (width, height) = (200, 120)
+        let near: Float = 11
+        let (halfWidth, halfHeight) = (near * tan(Float.pi / 6) * Float(width) / Float(height), near * tan(Float.pi / 6))
+        // 全体は倍の大きさの面へ、視点を同じにして描く。1 枚の画素は、全体のその 1/4 の画素とちょうど同じ位置に来る
+        let eye = (Float(100), Float(60), 60 / tan(Float.pi / 6))
+        func view(_ canvas: Canvas) { canvas.camera(eye.0, eye.1, eye.2, 100, 60, 0, 0, 1, 0) }
+        let whole = try boxes(width: width * 2, height: height * 2) {
+            view($0)
+            $0.perspective(Float.pi / 3, Float(width) / Float(height), near, 2000)
+        }
+        let part = try boxes(width: width, height: height) {
+            view($0)
+            let left = column == 0 ? -halfWidth : 0
+            let top = row == 0 ? -halfHeight : 0
+            $0.frustum(left, left + halfWidth, top + halfHeight, top, near, 2000)
+        }
+        var differing = 0
+        var drawn = 0
+        for y in 0..<height {
+            for x in 0..<width {
+                let (a, b) = (part[x, y], whole[x + column * width, y + row * height])
+                if abs(Int(a.red) - Int(b.red)) > 40 || abs(Int(a.green) - Int(b.green)) > 40 { differing += 1 }
+                if a.red > 60 || a.green > 60 { drawn += 1 }
+            }
+        }
+        #expect(drawn > 100, "この 1/4 に何も写っていない (\(drawn))")
+        // 線の太さは画素で決まるので両方で同じ。縁の混ざり方のわずかな違いだけを許す
+        #expect(differing <= 24, "全体の絵のその部分と \(differing) 画素違う")
     }
 
     // MARK: - フレームの中で変える
@@ -491,6 +571,12 @@ struct CameraTests {
         case orthoLeftEqualsRight
         /// 平行投影の手前と奥の面が同じ距離。
         case orthoNearEqualsFar
+        /// 端で決める透視の、潰れた範囲・手前の面が 0・手前が奥より遠い・無限の値。
+        case frustumLeftEqualsRight
+        case frustumTopEqualsBottom
+        case frustumNearOfZero
+        case frustumNearBeyondFar
+        case frustumInfinite
 
         var projection: Camera.Projection {
             switch self {
@@ -502,6 +588,11 @@ struct CameraTests {
                 .orthographic(left: 32, right: 32, bottom: 32, top: -32, near: 5, far: 600)
             case .orthoNearEqualsFar:
                 .orthographic(left: -32, right: 32, bottom: 32, top: -32, near: 100, far: 100)
+            case .frustumLeftEqualsRight: .frustum(left: 3, right: 3, bottom: 3, top: -3, near: 5, far: 600)
+            case .frustumTopEqualsBottom: .frustum(left: -3, right: 3, bottom: 3, top: 3, near: 5, far: 600)
+            case .frustumNearOfZero: .frustum(left: -3, right: 3, bottom: 3, top: -3, near: 0, far: 600)
+            case .frustumNearBeyondFar: .frustum(left: -3, right: 3, bottom: 3, top: -3, near: 600, far: 5)
+            case .frustumInfinite: .frustum(left: -3, right: .infinity, bottom: 3, top: -3, near: 5, far: 600)
             }
         }
     }
@@ -523,7 +614,7 @@ struct CameraTests {
         }
         #expect(
             canvas.warnings.message(for: .badCamera)
-                == "setCamera(): the projection is one that perspective() and ortho() refuse (the "
+                == "setCamera(): the projection is one that perspective(), ortho() and frustum() refuse (the "
                 + "range being captured is collapsed, or a value is out of range or not a number), so "
                 + "the camera was left as it was")
     }
@@ -541,6 +632,8 @@ struct CameraTests {
                 canvas.perspective(fieldOfView, aspect, near, far)
             case let .orthographic(left, right, bottom, top, near, far):
                 canvas.ortho(left, right, bottom, top, near, far)
+            case let .frustum(left, right, bottom, top, near, far):
+                canvas.frustum(left, right, bottom, top, near, far)
             }
             #expect(canvas.currentCamera == before)
         }
@@ -555,6 +648,8 @@ struct CameraTests {
         case widePerspective
         /// 上下を入れ替えた `ortho(-32, 32, -32, 32, 5, 600)` に当たる平行。
         case flippedOrthographic
+        /// 範囲を片寄せた透視。
+        case offCentreFrustum
 
         func projection(width: Float, height: Float) -> Camera.Projection {
             switch self {
@@ -564,6 +659,7 @@ struct CameraTests {
                 .perspective(fieldOfView: 1.6, aspect: width / height, near: 26, far: 2600)
             case .flippedOrthographic:
                 .orthographic(left: -32, right: 32, bottom: -32, top: 32, near: 5, far: 600)
+            case .offCentreFrustum: .frustum(left: 1, right: 9, bottom: 8, top: -2, near: 5, far: 600)
             }
         }
     }

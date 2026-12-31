@@ -32,18 +32,19 @@ struct SolidStrokeAspectTests {
 
     /// 縦横比を面と違えた投影。
     nonisolated struct Skew: CustomStringConvertible, Sendable {
-        enum Kind: Sendable { case perspective, orthographic }
+        enum Kind: String, Sendable { case perspective = "透視", orthographic = "平行", frustum = "端で決める透視" }
         let kind: Kind
         /// 画面の横が縦の何倍に写るか (面の縦横比と投影の縦横比の比の逆数)。
         let stretch: Float
 
         var description: String {
-            "\(kind == .perspective ? "透視" : "平行")・横が \(stretch) 倍に写る"
+            "\(kind.rawValue)・横が \(stretch) 倍に写る"
         }
 
         nonisolated static let all = [
             Skew(kind: .perspective, stretch: 2), Skew(kind: .orthographic, stretch: 2),
             Skew(kind: .perspective, stretch: 0.5), Skew(kind: .orthographic, stretch: 0.5),
+            Skew(kind: .frustum, stretch: 2), Skew(kind: .frustum, stretch: 0.5),
         ]
 
         /// 投影を当てる。奥行き 0 の面は、どちらでも視点から 173.2 (= 100 / tan(π/6)) 離れる。
@@ -52,6 +53,9 @@ struct SolidStrokeAspectTests {
             switch kind {
             case .perspective: canvas.perspective(Float.pi / 3, 1 / stretch, 10, 2000)
             case .orthographic: canvas.ortho(-100 / stretch, 100 / stretch, 100, -100, 10, 2000)
+            case .frustum:
+                let half = 10 * tan(Float.pi / 6)
+                canvas.frustum(-half / stretch, half / stretch, half, -half, 10, 2000)
             }
         }
 
@@ -64,7 +68,7 @@ struct SolidStrokeAspectTests {
         func screen(_ point: SIMD3<Float>) -> SIMD2<Float> {
             let distance = 100 / tan(Float.pi / 6)
             switch kind {
-            case .perspective:
+            case .perspective, .frustum:
                 let scale = distance / (distance - point.z)
                 return SIMD2(100 + (point.x - 100) * stretch * scale, 100 + (point.y - 100) * scale)
             case .orthographic:
