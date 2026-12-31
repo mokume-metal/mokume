@@ -223,7 +223,9 @@ GPU は画面の描画 (WindowServer) と共有なので、全テストが重な
 `"mode": "exclusive"` の行で載る (上の「## ウィンドウつきの計測」)。
 
 終了コードは、子のものをそのまま返す。ラッパー自身が返すのは、使い方の誤り (2)・枠を待つタイムアウト (75)・
-期限切れの記録で止まったとき (76) である。SIGINT / SIGTERM は子へ渡す。取り直しの間隔
+期限切れの記録で止まったとき (76) である。包みを止める合図 (`STOP_SIGNALS`) は子へ
+渡し、子が終わるのを待ってから、残った子孫を落として枠を返す (`swift test` は `SIGINT` のほかの合図では配下を
+畳まない。残すと枠の外で走り続ける)。無視で継いだ合図は受けない。取り直しの間隔
 (`$MOKUME_GPU_SLOT_POLL` 秒) と表示する間隔 (`$MOKUME_GPU_SLOT_REPORT` 秒) は、テストが短く回す
 ための手段である。テストは scripts/tests/gpu_slot_test.py。
 """
@@ -238,10 +240,18 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import process_tree  # noqa: E402
+
 DEFAULT_SLOTS = 3
 DEFAULT_WAIT_SECONDS = 5400
 EXIT_TIMED_OUT = 75
 EXIT_USAGE = 2
+# 包みを止める合図。端末を閉じると SIGHUP、Ctrl-C は SIGINT、Ctrl-\ は SIGQUIT が届く
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM)
+# 受けた合図を子へ渡すまでの間隔と、子孫を控え直す間隔 (秒)
+SIGNAL_POLL_SECONDS = 0.2
+NOTE_SECONDS = 5.0
 # 期限切れの記録があって、起こさずに止まった (上の「## 期限切れの記録」)
 EXIT_GPU_STUCK = 76
 
@@ -686,14 +696,31 @@ def _run(command, exclusive=False, own=True):
         # 子とその孫に「計測の内側で走っている」と知らせる。自分で包み直すスクリプトは、これを見て
         # 包み直さない。見ずに包み直すと、自分の親が握る枠を待ち続ける
         environment[EXCLUSIVE_VARIABLE] = str(os.getpid())
+    received = []
+    # 受け口は積むだけにして、子を起こす前に置く。起こす間に届いた合図も、起こした後で渡せる
+    for number in STOP_SIGNALS:
+        # 無視で継いだ合図 (背面の起動の SIGINT・nohup の SIGHUP) は、子にも無視のまま継がせる
+        if signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, lambda signum, _frame: received.append(signum))
     child = subprocess.Popen(command, env=environment)
-
-    def forward(signum, _frame):
-        child.send_signal(signum)
-
-    signal.signal(signal.SIGINT, forward)
-    signal.signal(signal.SIGTERM, forward)
-    code = child.wait()
+    tree = process_tree.Tree(child.pid)
+    noted_at = None
+    forwarded = 0
+    while True:
+        # 端末の合図は子にも同時に届き、控える前に子が終わりうる。普段から控えておく
+        if noted_at is None or time.monotonic() - noted_at >= NOTE_SECONDS or forwarded < len(received):
+            tree.note()
+            noted_at = time.monotonic()
+        while forwarded < len(received):
+            child.send_signal(received[forwarded])
+            forwarded += 1
+        try:
+            code = child.wait(timeout=SIGNAL_POLL_SECONDS)
+            break
+        except subprocess.TimeoutExpired:
+            pass
+    if received:
+        tree.kill()
     return 128 - code if code < 0 else code
 
 

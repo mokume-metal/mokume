@@ -18,10 +18,12 @@ Swift も GPU も要らない。子には、合図のファイルを待つだけ
 実行は make hooks-test (CI もこれを呼ぶ)。
 """
 
+import contextlib
 import fcntl
 import importlib.util
 import json
 import os
+import resource
 import select
 import signal
 import subprocess
@@ -864,6 +866,89 @@ class ExpiryRecordTest(SlotHarness):
         self.assertIn("lineage", refused[0])
         # 子は起きていないので、take は無い
         self.assertEqual([entry for entry in self._entries() if entry["event"] == "take"], [])
+
+
+class StopSignalTest(SlotHarness):
+    """包みを止める合図が子にも届き、子が枠の外に残らないことを見る (#4401)。"""
+
+    # 別のプロセスグループの孫を起こし (SwiftPM と同じ形)、自分と孫の pid を名乗ってから眠る。孫は畳まずに終わる。
+    # 残っても 60 秒で消える
+    SLEEPER = (
+        "import os, pathlib, subprocess, sys, time; mark = pathlib.Path(sys.argv[1]);"
+        " grand = subprocess.Popen(['sleep', '60'], start_new_session=True);"
+        " draft = mark.with_suffix('.draft'); draft.write_text(f'{os.getpid()} {grand.pid}'); draft.rename(mark);"
+        " time.sleep(60)"
+    )
+
+    def _start_sleeper(self, ignored=()):
+        """眠る子を包みに通して起こし、(包み, 子と孫の pid) を返す。`ignored` は包みに無視で継がせる合図。"""
+        mark = self.root / "sleeper.pid"
+
+        def ignore():
+            for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM):
+                signal.signal(number, signal.SIG_IGN if number in ignored else signal.SIG_DFL)
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # SIGQUIT で core を残さない
+
+        wrapper = subprocess.Popen(
+            [sys.executable, str(SCRIPT), "--", sys.executable, "-c", self.SLEEPER, str(mark)],
+            env=self._environment(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=ignore,
+        )
+        self.running.append(wrapper)
+        self.assertTrue(_wait_for(mark.exists), "子が始まらない")
+        family = [int(pid) for pid in mark.read_text().split()]
+        for pid in family:
+            self.addCleanup(self._kill, pid)
+        return wrapper, family
+
+    @staticmethod
+    def _kill(pid):
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+
+    @staticmethod
+    def _alive(pid):
+        """走っているか。親を失って回収を待つだけのもの (Z) は、終わったと読む。"""
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return bool(state) and not state.startswith("Z")
+
+    def test_every_stop_signal_reaches_the_child(self):
+        for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM):
+            with self.subTest(number.name):
+                (self.root / "sleeper.pid").unlink(missing_ok=True)
+                wrapper, family = self._start_sleeper()
+                wrapper.send_signal(number)
+                code = wrapper.wait(timeout=10)
+                self.assertTrue(_wait_for(lambda: not any(map(self._alive, family))), "子か孫が枠の外に残った")
+                self.assertEqual(code, 128 + number)
+                self.assertEqual(self._entries()[-1]["event"], "release")
+
+    def test_a_signal_inherited_as_ignored_stays_ignored(self):
+        # 背面の起動 (`&`) は SIGINT を、nohup は SIGHUP を、無視にして継がせる
+        ignored = (signal.SIGINT, signal.SIGHUP)
+        wrapper, family = self._start_sleeper(ignored=ignored)
+        # 子の側の合図の扱いに隠れないよう、受け口を置いていないことを包みの側で見る
+        for number in ignored:
+            wrapper.send_signal(number)
+        time.sleep(0.3)
+        self.assertIsNone(wrapper.poll())
+        self.assertTrue(all(map(self._alive, family)))
+        wrapper.send_signal(signal.SIGTERM)
+        self.assertEqual(wrapper.wait(timeout=10), 128 + signal.SIGTERM)
+
+    def test_an_ignored_signal_gets_no_handler(self):
+        spec = importlib.util.spec_from_file_location("gpu_slot_signals", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        before = {number: signal.getsignal(number) for number in module.STOP_SIGNALS}
+        try:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            with mock.patch.dict(os.environ, MOKUME_GPU_SLOT_DIR=str(self.slots)):
+                self.assertEqual(module._run([sys.executable, "-c", ""]), 0)
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+            self.assertTrue(callable(signal.getsignal(signal.SIGALRM)))
+        finally:
+            for number, handler in before.items():
+                signal.signal(number, handler)
 
 
 class MakefileWiringTest(unittest.TestCase):
