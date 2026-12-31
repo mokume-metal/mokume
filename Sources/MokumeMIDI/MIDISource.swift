@@ -106,7 +106,7 @@ final class RecordedMIDISource: MIDISource {
 }
 
 /// 記録を流している実行の出どころ (#3572)。**機材を使わず、入れ物へ何も入れない** — 値は、入れ物の取り出し
-/// (``MIDIInbox/take()``) が記録から返す。
+/// (``MIDIInbox/take()``) が、状態は ``RecordedSourceState`` が、記録から返す。
 final class ReplayedMIDISource: MIDISource {
     func start(into inbox: MIDIInbox) { inbox.setState(.running) }
     func pump(into inbox: MIDIInbox) {}

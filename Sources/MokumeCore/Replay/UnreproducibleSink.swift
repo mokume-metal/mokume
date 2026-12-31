@@ -343,30 +343,6 @@ package struct SoundClockNotice {
     }
 }
 
-/// 入り口 1 つの、状態 (動いているか・繋いでいる相手の数) を読んだことの名乗り (#3572)。
-///
-/// 記録は入り口から届いた値を持つが、入り口の状態は持たない。再生では実物のポートを開かないので、状態は記録した
-/// 実行と同じ移り変わりをしない。状態を読んで絵や変数を変えるスケッチは再現を保証できないので、記録か再生をしている
-/// 実行の中 (`setup()`・`draw()`・入力のコールバックと、そこで起こした `Task`) で読まれたら名乗る。
-/// **同じ受け手へは 1 度しか理由を組まない** — 毎フレーム読むスケッチで、読むたびに文字列を組まない。
-package struct SourceStateNotice {
-    /// 入り口の名前 (理由に載る)。
-    private let name: String
-    /// 既に名乗った受け手。受け手の寿命は実行が決めるので弱く持つ。
-    private weak var settled: (any UnreproducibleSink)?
-
-    package init(name: String) {
-        self.name = name
-    }
-
-    /// 状態を読んだ。
-    package mutating func noteRead() {
-        guard let sink = LaunchingSketch.replay, sink !== settled else { return }
-        settled = sink
-        sink.noteUnreproducible(ReplayRecorder.Reason.sourceState(name))
-    }
-}
-
 /// 外から値が届く入り口のうち、**届く値がフレームの数え方だけで決まるもの**の印 (#3575)。
 ///
 /// ``Inlet/report`` を持つ入り口は、届いた値を記録が持たないので「再現を保証しない」と名乗る。ただし、スケッチの中で

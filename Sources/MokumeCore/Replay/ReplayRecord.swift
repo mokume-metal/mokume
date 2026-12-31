@@ -15,7 +15,8 @@ import MokumeDiagnostics
 /// 中で足してよいのは、読み飛ばしても照合の結果が変わらない欄だけである。版 2 は、外の入れ物から取り出された値
 /// (`external`) を足した (#3572)。版 1 の記録は、その値を持たずに外の入り口を「記録が持たない」と名乗っていたもので、
 /// この読み手は版の違いを理由に断る。版 3 は、機材の一覧 (`devices`) を開始と回に足した。版 2 の記録は一覧を持たず、
-/// シリアル・MIDI・ゲームパッド・OSC を「記録が持たない」と名乗っていたもので、同じく版の違いを理由に断る。
+/// シリアル・MIDI・ゲームパッド・OSC を「記録が持たない」と名乗っていたもので、同じく版の違いを理由に断る。版 4 は、
+/// 入り口の状態 (`states`) を開始と回に足した (#4230)。版 3 の記録は、状態を読んだことを「記録が持たない」と名乗っていた。
 package struct ReplayRecord {
     /// 読めない理由 (1 文・英語)。
     package struct Unreadable: Error, Equatable {
@@ -44,13 +45,44 @@ package struct ReplayRecord {
         let external: [External]
         /// その回に変わった機材の一覧 (呼んだ順・#3572)。
         let devices: [DeviceList]
+        /// その回に変わった入り口の状態 (控えた順・#4230)。
+        let states: [State]
+    }
+
+    /// 入り口の状態の変化 1 件 (記録の `start.states`・`steps[].states` の 1 項目)。
+    struct State: Decodable {
+        /// 入り口の見分け。`instance` は省かれていれば 0。
+        let key: ExternalChannels.Key
+        /// 同じ局面 (開始か回) の中で、その入り口の状態を控えた何回目か (``PhasedCalls``)。省かれていれば 0。
+        let take: Int
+        /// 変わった後の状態。`clients` は省かれていれば 0。
+        let status: SourceStatus
+
+        private enum CodingKeys: String, CodingKey {
+            case name, instance, take, state, clients
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            key = ExternalChannels.Key(
+                name: try container.decode(String.self, forKey: .name),
+                instance: try container.decodeIfPresent(Int.self, forKey: .instance) ?? 0)
+            take = try container.decodeIfPresent(Int.self, forKey: .take) ?? 0
+            // `SourceState` は公開の型なので `Decodable` を足さない (``ExternalRecordable`` と同じ理由)
+            let raw = try container.decode(String.self, forKey: .state)
+            guard let state = SourceState(rawValue: raw) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .state, in: container, debugDescription: "\(raw) is not a state of an input")
+            }
+            status = SourceStatus(state: state, clients: try container.decodeIfPresent(Int.self, forKey: .clients) ?? 0)
+        }
     }
 
     /// 値が変わった機材の一覧の呼び出し 1 回 (記録の `start.devices`・`steps[].devices` の 1 項目)。
     struct DeviceList: Decodable {
         /// 一覧の名前 (`serialPorts` など)。
         let list: String
-        /// 同じ局面 (開始か回) の中で、その一覧を呼んだ何回目か (``DeviceListCalls``)。省かれていれば 0。
+        /// 同じ局面 (開始か回) の中で、その一覧を呼んだ何回目か (``PhasedCalls``)。省かれていれば 0。
         let take: Int
         /// 一覧の全体。**型を知るのは一覧を引く所**なので、読む時点では JSON の木のまま持つ。
         let value: Fragment
@@ -179,6 +211,8 @@ package struct ReplayRecord {
     let startParams: [NamedParamValue]
     /// 最初の回の前 (束の `open()` と `setup()`) に変わった機材の一覧 (呼んだ順・#3572)。
     let startDevices: [DeviceList]
+    /// 最初の回の前に変わった入り口の状態 (控えた順・#4230)。
+    let startStates: [State]
     /// 記録された回 (通し番号の順)。何も起きなかった止めた回は無い (番号の欠け)。
     let steps: [Step]
     /// 記録が名乗った、再現を保証しない理由 (記録の順)。
@@ -259,12 +293,13 @@ package struct ReplayRecord {
                     step: entry.step, frame: entry.frame, drew: entry.drew, inputs: inputs,
                     params: entry.params ?? [], observeTime: entry.observe.map { Float($0.time) },
                     expose: (entry.expose ?? [:]).mapValues(\.value), pixelHash: entry.pixelHash,
-                    external: entry.external ?? [], devices: entry.devices ?? []))
+                    external: entry.external ?? [], devices: entry.devices ?? [], states: entry.states ?? []))
         }
         return ReplayRecord(
             id: file.id, frameRate: file.clock.frameRate, width: file.size.width, height: file.size.height,
             window: file.window, startSeconds: file.start.seconds, startPaused: file.start.paused,
-            startParams: file.start.params, startDevices: file.start.devices ?? [], steps: steps,
+            startParams: file.start.params, startDevices: file.start.devices ?? [],
+            startStates: file.start.states ?? [], steps: steps,
             unreproducible: (file.unreproducible ?? []).map(\.reason),
             // 同じ名前が重なっていれば、最初のもの (記録する係は名前ごとに 1 つしか書かない)
             resources: Dictionary((file.resources ?? []).map { ($0.name, $0.sha256) }, uniquingKeysWith: { first, _ in first }),
@@ -293,6 +328,7 @@ package struct ReplayRecord {
             let paused: Bool
             let params: [NamedParamValue]
             let devices: [DeviceList]?
+            let states: [State]?
         }
         struct Observe: Decodable {
             let time: Double
@@ -313,6 +349,7 @@ package struct ReplayRecord {
             let pixelHash: String?
             let external: [External]?
             let devices: [DeviceList]?
+            let states: [State]?
         }
         struct Note: Decodable {
             let reason: String

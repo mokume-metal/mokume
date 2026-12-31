@@ -36,12 +36,13 @@ import MokumeDiagnostics
 ///
 /// ## 記録と再生
 ///
-/// 記録の再生 (`mokume replay`) では CoreMIDI に触れず、送っても何も出ない (1 度だけ警告する)。``state`` は記録に
-/// 載らず、再生では ``SourceState/running`` を返す。記録か再生をしている実行で読むと、記録と再生の結果は「再現を保証
-/// しない」と理由つきで名乗る。
+/// 記録の再生 (`mokume replay`) では CoreMIDI に触れず、送っても何も出ない (1 度だけ警告する)。``state`` は、変わったフレームの分だけ載り、再生では
+/// 同じフレームに同じ値を返す。そのため、**記録か再生をしている実行では、これらが変わるのはフレームの頭だけ**になる
+/// (デバイスや相手の側で起きた変化が見えるのは、最大 1 フレーム遅れる)。``SketchPart/noLoop()`` で止めている間は、次に描く
+/// フレームまで変わらない。
 ///
 /// 許可は要らない。
-public final class MIDIOutput: Inlet {
+public final class MIDIOutput: Inlet, StatefulInlet {
     let id: String
     private let hub: MIDIHub
     private let now: () -> UInt64
@@ -61,8 +62,8 @@ public final class MIDIOutput: Inlet {
     private var lastState: SourceState = .unavailable
     /// 記録を流している実行で作った (送らない)。
     private let replaying: Bool
-    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。
-    private var stateNotice: SourceStateNotice
+    /// 記録か再生をしている実行で、スケッチへ見せる状態。
+    package let recordedState: RecordedSourceState?
 
     /// - Parameter replaying: 記録を流している実行で作ったか。送っても何も出ないことを、その理由で言う。
     init(
@@ -73,7 +74,7 @@ public final class MIDIOutput: Inlet {
         self.id = id
         self.hub = hub
         self.replaying = replaying
-        stateNotice = SourceStateNotice(name: "midi output: \(id)")
+        recordedState = RecordedSourceState(name: "midi output: \(id)")
         self.now = now
         self.warn = warn
         clock = MIDIClockSender(bpm: 120, ticksPerSecond: ticksPerSecond)
@@ -81,14 +82,12 @@ public final class MIDIOutput: Inlet {
 
     /// 出力先の状態。
     ///
-    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
-    /// (型の説明の「記録と再生」)。
-    public var state: SourceState {
-        stateNotice.noteRead()
-        return currentState
-    }
+    /// 実行の記録に載る。記録か再生をしている実行では、変わるのはフレームの頭だけになる (型の説明の「記録と再生」)。
+    public var state: SourceState { recordedState?.status(live: liveStatus).state ?? currentState }
 
-    /// 出力先の状態 (読まれたことを名乗らない。出力自身がフレームの頭に読む)。
+    package var liveStatus: SourceStatus { SourceStatus(state: currentState) }
+
+    /// 出力先の、いまの状態。出力自身は、送るかをこちらで決める。
     private var currentState: SourceState {
         guard isOpen else { return lastState }
         if replaying { return .running }
@@ -215,6 +214,7 @@ public final class MIDIOutput: Inlet {
         }
         isOpen = false
         lastState = .stopped
+        recordedState?.closed()
     }
 
     // MARK: -

@@ -142,35 +142,56 @@ struct ReplayMIDITests {
         #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
-    @Test("MIDI の入り口と出力の状態を読むと記録と再生が名乗り、記録した列を流す入り口は名乗らない")
-    func readingTheStateOfMIDIIsNamed() throws {
+    @Test("MIDI の入り口と出力の状態は再生の同じフレームに返り、記録した列を流す入り口も同じになる")
+    func theStateOfMIDIIsReplayed() throws {
         let directory = try scratch()
-        var hub = MIDIHub(backend: backend())
+        let devices = backend()
+        var hub = MIDIHub(backend: devices)
         var port: MIDIPort?
         var output: MIDIOutput?
+        var states: [String] = []
+        func line() -> String {
+            "\(port?.state.rawValue ?? "") \(port?.report?.state.rawValue ?? "") \(output?.state.rawValue ?? "")"
+        }
         let setup: (MIDISketch) -> Void = { sketch in
             port = sketch.midiDevices(from: hub).first.map { sketch.createMIDI($0, hub: hub, calledAs: "createMIDI(_:)") }
             output = sketch.midiOutputs(from: hub).first.map {
                 sketch.createMIDIOutput($0, hub: hub, calledAs: "createMIDIOutput(_:)")
             }
+            // 作った直後の状態で分ける作品が、記録しているときだけ別の側へ進まない
+            states.append(line())
         }
         let readState: (MIDISketch) -> Void = { sketch in
-            sketch.expose("in", port?.state.rawValue ?? "")
-            sketch.expose("out", output?.state.rawValue ?? "")
+            states.append(line())
+            sketch.expose("states", line())
         }
         let state = directory.appendingPathComponent("state.json")
-        try record(frames: 2, to: state, setup: setup, draw: readState)
-        let id = try #require(port?.id)
-        let outputID = try #require(output?.id)
-        let named = Set([
-            ReplayRecorder.Reason.sourceState("midi: \(id)"), ReplayRecorder.Reason.sourceState("midi output: \(outputID)"),
-        ])
-        let recordedReasons = reasons(of: try object(at: state))
-        #expect(Set(recordedReasons) == named, "\(recordedReasons)")
+        try record(frames: 5, to: state, setup: setup, draw: readState) { frame in
+            if frame == 2 { devices.currentDestinations = [] }
+            if frame == 3 { devices.current = [] }
+            if frame == 5 { devices.currentDestinations = [FakeMIDIBackend.source(2, "Synth", endpoint: 2)] }
+            hub.refresh()
+        }
+        let recorded = states
+        #expect(
+            recorded == [
+                "running running running", "running running running", "running running disconnected",
+                "disconnected disconnected disconnected", "disconnected disconnected disconnected",
+                "disconnected disconnected running",
+            ])
+        let holding = try object(at: state)
+        #expect(holding["unreproducible"] == nil, "\(reasons(of: holding))")
+        let start = try #require(holding["start"] as? [String: Any])
+        #expect((start["states"] as? [[String: Any]])?.count == 2)
+        let steps = try #require(holding["steps"] as? [[String: Any]])
+        #expect(steps.map { ($0["states"] as? [[String: Any]])?.count ?? 0 } == [0, 1, 1, 0, 1])
         hub = MIDIHub(backend: FakeMIDIBackend())
-        #expect(Set(try replay(state, setup: setup, draw: readState).unreproducible) == named)
+        states = []
+        let replayed = try replay(state, setup: setup, draw: readState)
+        #expect(states == recorded, "\(states)")
+        #expect(replayed.matched && replayed.unreproducible.isEmpty, "\(String(describing: replayed.firstMismatch))")
 
-        // 記録した列を流す入り口は、状態がフレームの数え方だけで決まるので名乗らない。値は記録に載り、流しても同じ
+        // 記録した列を流す入り口は、状態がフレームの数え方だけで決まる。値は記録に載り、流しても同じ
         let sequence = directory.appendingPathComponent("sequence.json")
         var seen: [String] = []
         let recordedSetup: (MIDISketch) -> Void = { sketch in

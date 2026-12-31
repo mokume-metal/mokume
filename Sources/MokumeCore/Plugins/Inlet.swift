@@ -74,7 +74,9 @@ public protocol Inlet: AnyObject {
     /// `Codable` でない値を取り出す `Inlet` は、記録が値を持てないので、記録と再生の結果が「再現を保証しない」と
     /// 理由つきで名乗る。**外から届く値は、すべて入れ物を通して渡す。** 入れ物を通さずに渡した値 (受け取った
     /// コールバックからスケッチへ直に書くなど) は記録に載らず、記録はそれを見分けられない。入れ物の状態
-    /// (``ExternalQueue/state``) も記録に載らない。
+    /// (``ExternalQueue/state``) も載らない — 状態が載るのは mokume の入力ソース (TCP・UDP・WebSocket・OSC・シリアル・
+    /// MIDI・ゲームパッド) だけである。自分で書いた `Inlet` で、状態によって描くものを変えるなら、状態も `Codable` な値として
+    /// 入れ物に入れて渡す。
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     var report: SourceReport? { get }

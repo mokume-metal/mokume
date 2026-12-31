@@ -1009,6 +1009,7 @@ package final class SketchRuntime {
             inlets += registry.inlets.map { ($0, SeamHealth()) }
             for inlet in registry.inlets {
                 bindToThisRun(inlet)
+                latchFirstState(of: inlet)
                 noteReplaySource(inlet)
             }
         }
@@ -1642,7 +1643,7 @@ package final class SketchRuntime {
     ///
     /// 音を鳴らすだけの入り口も名乗らない — 名乗るのは解析の値を読んだとき (``SoundAnalysisNotice``)。
     private func noteReplaySource(_ inlet: any Inlet) {
-        guard let taker = externalTaker, let report = Self.quietReport(of: inlet) else { return }
+        guard let taker = externalTaker, let report = inlet.report else { return }
         switch Self.replayRole(of: inlet) {
         case .determinedByFrames, .recorded:
             return
@@ -1660,13 +1661,13 @@ package final class SketchRuntime {
         return nil
     }
 
-    /// 入り口の ``Inlet/report`` を、**入り口が「状態を読まれた」と名乗らない形で**読む (#3572)。
+    /// 足した (足し直した) 入り口の、スケッチへ見せる状態を控える (#4230)。**開いた直後、足した口が返る前。**
     ///
-    /// 記録に載せる入り口 (TCP・UDP・WebSocket・OSC・シリアル・MIDI・ゲームパッド) は、記録か再生をしている実行で
-    /// 状態を読まれると、記録が状態を持たないので名乗る (``SourceStateNotice``)。名乗る先は ``LaunchingSketch/replay``
-    /// なので、実行自身が読むとき (足したとき・供給の後・観測の応答) は外しておく。スケッチの読みとは違い、絵にも変数にも届かない。
-    private static func quietReport(of inlet: any Inlet) -> SourceReport? {
-        LaunchingSketch.$replay.withValue(nil) { inlet.report }
+    /// 最初の供給まで待つと、記録している実行だけ、`setup()` の中で読む状態が開く前のものになる。
+    private func latchFirstState(of inlet: any Inlet) {
+        guard let source = inlet as? any StatefulInlet, let shown = source.recordedState else { return }
+        shown.attached(to: externalTaker)
+        shown.latch(source.liveStatus)
     }
 
     // MARK: - 音声トラック ([#3125])
@@ -1844,11 +1845,13 @@ package final class SketchRuntime {
                 Self.visit(&inlets) { $0.supply() } failure: { $0.failure }
                 return
             }
-            // 記録か再生をしている実行は、入り口ごとに、供給のたびに値を入れ物から取り出したかを見る (#3572)
+            // 記録か再生をしている実行は、入り口ごとに、供給のたびに値を入れ物から取り出したかを見て (#3572)、
+            // スケッチへ見せる状態を控える (#4230)
             Self.visit(&inlets) { inlet in
                 taker.externalChannels.beginSupply(role: Self.replayRole(of: inlet))
                 inlet.supply()
-                if taker.externalChannels.endSupply(of: inlet), let report = Self.quietReport(of: inlet) {
+                if let source = inlet as? any StatefulInlet { source.recordedState?.latch(source.liveStatus) }
+                if taker.externalChannels.endSupply(of: inlet), let report = inlet.report {
                     taker.noteUnreproducible(ReplayRecorder.Reason.outsideInput(report.name))
                 }
             } failure: {
@@ -2246,6 +2249,7 @@ package final class SketchRuntime {
         inlets.append((inlet, SeamHealth()))
         bindToThisRun(inlet)
         SeamHomes.record(inlet, in: self)
+        latchFirstState(of: inlet)
         noteReplaySource(inlet)
         return true
     }
@@ -3167,7 +3171,7 @@ package final class SketchRuntime {
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     private var inputReports: [SourceReport]? {
-        let reports = inlets.compactMap { Self.quietReport(of: $0.seam) }
+        let reports = inlets.compactMap { $0.seam.report }
         return reports.isEmpty ? nil : reports
     }
 

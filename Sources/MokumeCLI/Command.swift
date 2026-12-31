@@ -123,15 +123,17 @@ enum Command {
                     same path does not record. What a TCP, UDP, WebSocket or OSC port, a serial port, a
                     MIDI device or a gamepad brings in is recorded with the frame and time it reached the
                     sketch, and so are the lists serialPorts(), midiDevices(), midiOutputs() and gamepads()
-                    whenever they change; mokume replay hands them back at the same frame without opening
+                    whenever they change, and whether each of those ports and devices was running (state,
+                    report) and how many clients a server had (clientCount), whenever that changes.
+                    While a run is recorded or replayed, these change only at the start of a frame, at
+                    most one frame late. mokume replay hands them back at the same frame without opening
                     a port or a device. The record keeps the names of the ports and devices as they are
                     (a host, a URL, the path of a serial port, the name of a device): look before handing
                     it to someone. What the record cannot hold
                     is named under unreproducible with its reason, and mokume replay names it too: other
                     input from outside the sketch (a camera or microphone, a movie, a hand pose; not the
-                    frames you give createCapture(frames:)), the state of a recorded port or device once
-                    the sketch reads it (state, clientCount, report), a dropped or chosen file, a
-                    file fetched from a URL,
+                    frames you give createCapture(frames:)), a dropped or chosen file, a file fetched
+                    from a URL,
                     a request… load (the frame its result arrives at), a .metal fragment swapped in while
                     it runs, and in a window, reading a sound's analysis (level, spectrum, waveform,
                     isBeat) or a value that follows the sound's clock (soundTime, a sound file's
@@ -239,7 +241,7 @@ enum Command {
                     sketch exposed and the picture every 60 frames and at the end. It feeds the record's input,
                     knob writes and timed observations to the same frames, hands back what the record holds
                     from a TCP, UDP, WebSocket or OSC port, a serial port, a MIDI device or a gamepad at the
-                    frame it arrived and the device lists as the run saw them, without opening a port or a
+                    frame it arrived, the states of those sources and the device lists as the run saw them, without opening a port or a
                     device or looking for one (nothing is sent either), starts from the record's knob values and
                     clock, and opens no facets. A camera or microphone still opens as in a run, so what it
                     brings in reaches the sketch; the replay names such input as not promised to replay. A

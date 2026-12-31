@@ -62,6 +62,7 @@ final class ExternalChannels {
 
     private var entries: [ObjectIdentifier: Entry] = [:]
     private var instances: [String: Int] = [:]
+    private var stateInstances: [String: Int] = [:]
     /// 供給のたびに、値を入れ物から取り出したかを見る入り口 (``watch(_:)``)。値はもう名乗ったか。
     ///
     /// 足されている入り口は実行の並びが持っているので、識別子は外す (``forget(_:)``) まで使い回されない。
@@ -111,6 +112,15 @@ final class ExternalChannels {
         return Taken(
             key: entry.key, role: entry.role, isNew: isNew, take: take, firstFrame: entry.firstFrame,
             valueType: entry.valueType)
+    }
+
+    /// 状態を記録に載せる入り口 (``RecordedSourceState``) に見分けを振る。同じ名前の入り口の中で、この実行が最初に状態を
+    /// 控えた順 (= 足した順)。**入れ物の見分け (``take(from:named:isCodable:step:frame:valueType:)``) とは別に数える** —
+    /// 1 つの入り口が同じ名前の入れ物を複数持つことがある (MIDI・ゲームパッド)。
+    func stateKey(named name: String) -> Key {
+        let instance = stateInstances[name, default: 0]
+        stateInstances[name] = instance + 1
+        return Key(name: name, instance: instance)
     }
 
     // MARK: - 入り口の供給
@@ -180,33 +190,49 @@ protocol ExternalTaker: UnreproducibleSink {
     ///   - list: 一覧の名前 (記録の `list`)。
     ///   - live: 実物の一覧を引く。
     func takeDeviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry]
+
+    /// 入り口の状態を控える (``RecordedSourceState/latch(_:)``・#4230)。
+    ///
+    /// 記録する係は `live` が `shown` と違えば控え、`live` を返す。流す係は `live` を見ず、記録の同じ控えの値か、
+    /// 無ければ `shown` を返す。
+    ///
+    /// - Parameters:
+    ///   - live: 出どころの、いまの状態。
+    ///   - shown: いまスケッチへ見せている状態。
+    ///   - key: 入り口の見分け (``ExternalChannels/stateKey(named:)``)。
+    /// - Returns: これから見せる状態。
+    func takeSourceState(_ live: SourceStatus, shown: SourceStatus, of key: ExternalChannels.Key) -> SourceStatus
 }
 
-/// 機材の一覧の呼び出しを、一覧ごとに数える (#3572)。記録する係と流す係が同じ数え方で、同じ呼び出しを見分ける。
-///
-/// 数えるのは局面 (最初の回の前 = 開始、または開いている回) の中の何回目かで、局面が変われば 0 から数え直す。
-struct DeviceListCalls {
+/// 記録の局面。最初の回の前 (開始) か、開いている回。
+enum ReplayPhase {
     /// 開始の局面 (最初の回の前。束の `open()` と `setup()` の中)。
     static let start = -1
 
-    private var counts: [String: (phase: Int, calls: Int)] = [:]
+    /// いまの局面。開いている回があればその通し番号、最初の回の前なら ``start``、回と回の間 (`Task` の続き) なら `nil`。
+    static func current(openStep: Int?, nextStep: Int) -> Int? {
+        if let openStep { return openStep }
+        return nextStep == 0 ? start : nil
+    }
+}
+
+/// 機材の一覧の呼び出し (#3572) と入り口の状態の控え (#4230) を、対象ごとに数える。記録する係と流す係が同じ数え方で、
+/// 同じ呼び出しを見分ける。
+///
+/// 数えるのは局面 (``ReplayPhase``) の中の何回目かで、局面が変われば 0 から数え直す。
+struct PhasedCalls<Subject: Hashable> {
+    private var counts: [Subject: (phase: Int, calls: Int)] = [:]
 
     /// 呼び出し 1 回を数え、その局面の中の何回目か (0 から) を返す。
     ///
-    /// - Parameter phase: 開いている回の通し番号か ``start``。
-    mutating func count(_ list: String, in phase: Int) -> Int {
-        var entry = counts[list] ?? (phase, 0)
+    /// - Parameter phase: 開いている回の通し番号か ``ReplayPhase/start``。
+    mutating func count(_ subject: Subject, in phase: Int) -> Int {
+        var entry = counts[subject] ?? (phase, 0)
         if entry.phase != phase { entry = (phase, 0) }
         let take = entry.calls
         entry.calls += 1
-        counts[list] = entry
+        counts[subject] = entry
         return take
-    }
-
-    /// 呼び出しの局面。開いている回があればその通し番号、最初の回の前なら ``start``、回と回の間 (`Task` の続き) なら `nil`。
-    static func phase(openStep: Int?, nextStep: Int) -> Int? {
-        if let openStep { return openStep }
-        return nextStep == 0 ? start : nil
     }
 }
 

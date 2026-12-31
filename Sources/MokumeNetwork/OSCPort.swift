@@ -94,10 +94,10 @@ import MokumeDiagnostics
 /// (`mokume replay`) では**ポートを開かず、送りもしない** — 記録した実行が受けたメッセージが、同じフレームの
 /// ``messages`` に入る。再生中に送っても何も出ない (1 度だけ警告する)。
 ///
-/// **記録に載るのは届いたメッセージだけである。** ``state`` (``report`` の状態も) は載らず、再生では
-/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
-/// 理由つきで名乗る。記録した列を流す入力ソース (``Sketch/createOSC(messages:)``) と送信専用の入力ソースは、状態が外から
-/// 届くものに依らないので名乗らない。
+/// ``state`` (``report`` の状態も) は、変わったフレームの分だけ載り、再生では
+/// 同じフレームに同じ値を返す。そのため、**記録か再生をしている実行では、これらが変わるのはフレームの頭だけ**になる
+/// (デバイスや相手の側で起きた変化が見えるのは、最大 1 フレーム遅れる)。``SketchPart/noLoop()`` で止めている間は、次に描く
+/// フレームまで変わらない。``stop()`` した結果は、どの実行でもすぐ見える。
 ///
 /// ## 観測・操作用のインターフェースとは別のもの
 ///
@@ -112,7 +112,7 @@ import MokumeDiagnostics
 /// [ADR-0018]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0018-observation-and-control-surface.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class OSCPort: Inlet {
+public final class OSCPort: Inlet, StatefulInlet {
     /// 受信しているポート。記録した列を流している・送信だけ (``Sketch/createOSC(send:)``) なら `nil`。
     public let port: Int?
     /// このフレームの前に届いたメッセージ。届いた順。何も届いていなければ空。
@@ -141,9 +141,9 @@ public final class OSCPort: Inlet {
     private var stoppedByUser = false
     /// 記録を流している実行で作った (受け口も送り手も持たない)。
     private let replaying: Bool
-    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した列と送信専用の出どころでは `nil` (状態が外から
-    /// 届くものに依らない)。
-    private var stateNotice: SourceStateNotice?
+    /// 記録か再生をしている実行で、スケッチへ見せる状態。記録した列と送信専用の出どころでは `nil` (状態が外から届くものに
+    /// 依らない)。
+    package let recordedState: RecordedSourceState?
 
     /// - Parameter replaying: 記録を流している実行で作ったか。送っても何も出ないことを、その理由で言う。
     init(
@@ -158,8 +158,8 @@ public final class OSCPort: Inlet {
         self.owner = owner
         self.warn = warn
         input = ExternalQueue(name: name, state: .unavailable)
-        stateNotice =
-            source is RecordedSource<OSCMessage> || source is SendOnlySource ? nil : SourceStateNotice(name: name)
+        recordedState =
+            source is RecordedSource<OSCMessage> || source is SendOnlySource ? nil : RecordedSourceState(name: name)
     }
 
     /// アドレス `address` の、最後に届いたメッセージ。まだ 1 つも届いていなければ `nil`。
@@ -191,12 +191,11 @@ public final class OSCPort: Inlet {
 
     /// 入力元の状態。送信専用の入力ソース (``Sketch/createOSC(send:)``) は受信しないので、動いている間は `running`。
     ///
-    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
-    /// (型の説明の「記録と再生」)。
-    public var state: SourceState {
-        stateNotice?.noteRead()
-        return input.state
-    }
+    /// 実行の記録に載る。記録か再生をしている実行では、変わるのはフレームの頭だけになる (型の説明の「記録と再生」)。
+    public var state: SourceState { recordedState?.status(live: liveStatus).state ?? input.state }
+
+    package var liveStatus: SourceStatus { SourceStatus(state: input.state) }
+
     /// 最後にメッセージが届いたフレーム。まだ 1 つも届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -280,16 +279,15 @@ public final class OSCPort: Inlet {
         input.discardWaiting()
         messages = []
         latestByAddress = [:]
+        recordedState?.closed()
     }
 
     /// 送信専用の入力ソースは受信ソケットではないので、`observe` の応答の `inputs` に行を出さない。
     ///
-    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
-    /// 名乗る (型の説明の「記録と再生」)。
+    /// 状態は ``state`` と同じ値 (記録か再生をしている実行では、変わるのはフレームの頭だけ)。
     public var report: SourceReport? {
         guard !(source is SendOnlySource) else { return nil }
-        stateNotice?.noteRead()
-        return input.report
+        return recordedState?.report(input.report) ?? input.report
     }
 
     // MARK: - 送る
