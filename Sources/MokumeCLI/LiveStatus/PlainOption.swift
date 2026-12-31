@@ -22,7 +22,8 @@ enum PlainOption {
     /// `run`・`watch`・`render` のヘルプに載せる説明。3 つの口で同じ約束なので 1 か所に置く。
     static let help = """
         In a terminal, a status area under the output shows what is happening (building, waiting for \
-        the first frame, running, a failed build and which version is still showing) with the frame rate, \
+        the first frame, running, a failed build and which version is still showing) with a graph of the \
+        frame rate over the last 60 seconds (one line in a small terminal), \
         and the sketch's own output scrolls above it. Pass --plain to print plain lines only; NO_COLOR \
         turns off only the colors. Piped output, TERM=dumb and the MCP server never get the status area.
         """

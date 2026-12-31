@@ -182,8 +182,10 @@ nonisolated package enum FrameRateNotice {
     ///
     /// [ADR-0029]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0029-post-run-surfaces.md
     package struct History: Equatable, Sendable {
-        /// 残す秒数。古いほうから落ちる。
-        static let capacity = 30
+        /// 残す秒数。古いほうから落ちる。道具の状態欄のグラフが、この長さを横に並べる。
+        package static let capacity = 60
+        /// 1 行の推移 (``trend``) に並べる秒数。
+        static let trendLength = 30
 
         /// 値の無い秒の文字。**最も低い棒にも 0 にもしない** (ADR-0029 決定 3)。
         static let missing: Character = "·"
@@ -195,7 +197,7 @@ nonisolated package enum FrameRateNotice {
         /// だけの差を速さの変化に見せないため。
         private let declaredFrameRate: Double
         /// 古いほうが先頭。`nil` は欠測の秒。
-        private(set) var samples: [Double?] = []
+        package private(set) var samples: [Double?] = []
         /// 最後に標本を取った時刻 (単調な時計の秒)。
         private var lastTime: Double?
 
@@ -224,9 +226,9 @@ nonisolated package enum FrameRateNotice {
             }
         }
 
-        /// 推移の文字列。古いほうが左。標本が無ければ空。
+        /// 直近 ``trendLength`` 秒の推移の文字列。古いほうが左。標本が無ければ空。
         var trend: String {
-            String(samples.map(bar))
+            String(samples.suffix(Self.trendLength).map(bar))
         }
 
         /// 1 秒の値 `r` を `ratio = min(r / F, 1)` の 8 段へ。`F` を越えたら最も高い棒。
