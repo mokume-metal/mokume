@@ -206,6 +206,28 @@ extension SketchPart {
     // shot: 1 snippet=38a1d815
     public func textFont(_ name: String) { liveCanvas()?.textFont(name) }
 
+    /// この環境で使える書体の名前の一覧。Processing の `PFont.list()` に当たる。
+    ///
+    /// ```swift
+    /// let names = fontNames()
+    /// print(names.filter { $0.hasPrefix("Hiragino") })
+    /// textFont(names.contains("Futura") ? "Futura" : "Helvetica")
+    /// ```
+    ///
+    /// 返すのは**ファミリー名**で、1 つのファミリーは 1 度だけ並ぶ。どの名前も ``textFont(_:)-(String)`` に渡せば
+    /// 警告なしに効き、太さと斜体は ``textWeight(_:)`` と ``textStyle(_:)`` で選ぶ (Processing の `PFont.list()` は、
+    /// 太字や斜体も別の名前として並べる)。アプリの書体メニューに出ない書体 (`Courier` など) も、名前で引ければ載る。
+    /// システムの内部の書体は載らない。
+    ///
+    /// 大文字と小文字を区別しない綴りの順に並び、同じ環境ではいつも同じ並びになる。名前は表示言語に依らない綴り
+    /// (`Hiragino Sans`) で返る。何が載るかは Mac ごとに違うので、ほかの Mac でも同じ字で描くには、
+    /// 書体のファイルを ``loadFont(_:)`` で読む。
+    ///
+    /// ``loadFont(_:)`` で読んだ書体は環境へ登録しないので、載らない。一覧は初めて呼んだときに 1 度だけ作る
+    /// (その後に入れた書体は、起動し直すと載る)。
+    // shot: 撮れない 名前の一覧を返すだけで、描く結果が無い
+    public func fontNames() -> [String] { Typeface.familyNames }
+
     /// ファイルから読んだ書体 (``Font``) で描く。``loadFont(_:)`` が返した値を渡す。
     ///
     /// 読んだ書体で描くので、スケッチに書体を同梱でき、配った先の Mac に同じ書体が入っているかに画像が
