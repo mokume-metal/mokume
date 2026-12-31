@@ -26,8 +26,9 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "orphan-processes.sh"
 
-# ps の代わり。PS_LINES の中身をそのまま返す
+# ps の代わり。PS_LINES の中身をそのまま返す。PS_FAIL が立っていれば落ちる
 FAKE_PS = """#!/bin/bash
+[ -z "${PS_FAIL:-}" ] || exit 1
 printf '%s' "$PS_LINES"
 """
 
@@ -220,6 +221,13 @@ class OrphanProcessesTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("見つからなかった", result.stdout)
+
+    def test_a_failing_ps_is_not_read_as_nothing_found(self):
+        result = self.run_script("", PS_FAIL="1")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("孤児が居るか確かめられない", result.stderr)
+        self.assertNotIn("見つからなかった", result.stdout)
 
     # --- 殺さない -------------------------------------------------------------
 

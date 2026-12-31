@@ -35,6 +35,8 @@
 # 期限まで眠っても・天井を越えても空にならない、または空にした後も作業場所の下を
 # 開いている・作業ディレクトリに置いているプロセスが残るなら、その PID・ppid・経過・コマンドを
 # 名乗って赤で終える。**何も止めない** (止めるのは人。#3095 の `orphan-load` と同じ)。
+# **書き手が居ないと言うのは、lsof が働いたと確かめた回だけ** (#4381)。lsof が落ちた回は打ち直し、
+# 期限まで続けば「確かめられない」と名乗って赤で終える。
 # 期限・間隔・天井は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC・JOB_STARTED_CEILING_SEC で
 # 変えられる (検査のため)。
 #
@@ -60,7 +62,7 @@ fi
 deadline=${JOB_STARTED_DEADLINE_SEC:-60}
 interval=${JOB_STARTED_RETRY_SEC:-2}
 ceiling=${JOB_STARTED_CEILING_SEC:-300}
-# 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof +D) にかかる時間を含めない。壁時計で
+# 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof) にかかる時間を含めない。壁時計で
 # 数えると、1 周目が期限より長くかかっただけで 1 度も眠らずに打ち直し 0 回の赤になる (#3798・#4205)。
 # 眠りの合計が期限に届く回数 ceil(期限 / 間隔) まで打ち直す。bash 3.2 は小数を扱えないので awk で求める。
 # 数の形は sleep が受ける 10 進 (`5`・`0.5`・`.5`・`5.`) に限る (指数・空白は弾く)
@@ -80,10 +82,32 @@ case "$ceiling" in
     ;;
 esac
 
-# 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid。lsof +D は作業ディレクトリが
-# 作業場所そのもの (または下) のプロセスも拾う。自分と親 (runner) は除く。見つからなければ空
-writers_of() {
-  { "$lsof_bin" -Fp +D "$ws" 2>/dev/null || true; } | sed -n 's/^p//p' | sort -u | { grep -vx -e "$$" -e "$PPID" || true; }
+# 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid を writers に入れる。自分と親 (runner) は除く。
+# 見えるのは job と同じユーザーのプロセスだけ。
+#
+# lsof +D は使わない。残っている木としか照合しないので、いま消した下位のディレクトリに居る書き手が見えない。
+# 全部を挙げさせて、パスの前置きで選ぶ (lsof は、消えたものも元のパスで答える)。-nP を外すと、通信の相手の
+# 名前を引いて何十秒も待つ
+#
+# lsof は「見つからなかった」でも落ちても 1 で終わるので、終了コードでは区別できない。このシェルが作業場所の
+# ディレクトリを開いておき、lsof の答えに自分の pid が居るかで、働いたか (verified) を決める。ファイルは
+# 置かないので、作業場所に残るものは無い。exec で起こすのは、途中のシェルが同じ fd を持って書き手に見えるため
+find_writers() {
+  local pids
+  exec 9<"$ws"
+  lsof_status=0
+  pids=$(exec "$lsof_bin" -nP -u "$(id -u)" -Fpn 2>/dev/null) || lsof_status=$?
+  exec 9<&-
+  # lsof が答えるのは symlink を解いたパス。awk へは環境で渡す (-v は `\` を読み替える)
+  pids=$(printf '%s\n' "$pids" | WS_REAL=$(cd "$ws" && pwd -P) awk '
+    /^p/ { pid = substr($0, 2) }
+    /^n/ { path = substr($0, 2); if (path == ENVIRON["WS_REAL"] || index(path, ENVIRON["WS_REAL"] "/") == 1) print pid }
+  ' | sort -u)
+  verified=no
+  if grep -qx -e "$$" <<<"$pids"; then
+    verified=yes
+  fi
+  writers=$(printf '%s\n' "$pids" | { grep -vx -e "$$" -e "$PPID" -e '' || true; })
 }
 
 # 書き手 1 本を `名前 (pid N, ppid N, 経過 E)` で名乗る
@@ -124,16 +148,19 @@ retries=0
 # 打ち直しの間に最初に見えた書き手。打ち直しで緑になった回の成功の行に名乗る (次に出た名前を #3616 に書くため)。
 # 見えた周に引く — 緑になるころには書き手のプロセスは消えている
 seen=""
+# 書き手が居るかを確かめられなかった周の数
+unverified=0
 while :; do
   rm_status=0
   # rm の「Directory not empty」は stderr に出たままにして、ログに残す
   find "$ws" -mindepth 1 -maxdepth 1 -exec rm -rf {} + || rm_status=$?
   left=$(find "$ws" -mindepth 1 -maxdepth 1 2>/dev/null | sed -n '1p')
-  writers=$(writers_of)
+  find_writers
+  [ "$verified" = yes ] || unverified=$((unverified + 1))
   if [ -n "$writers" ] && [ -z "$seen" ]; then
     seen=$(describe_all "$writers")
   fi
-  if [ "$rm_status" -eq 0 ] && [ -z "$left" ] && [ -z "$writers" ]; then
+  if [ "$rm_status" -eq 0 ] && [ -z "$left" ] && [ -z "$writers" ] && [ "$verified" = yes ]; then
     break
   fi
   waited=$((SECONDS - start))
@@ -148,8 +175,10 @@ while :; do
   if [ -n "$why" ]; then
     if [ -n "$writers" ]; then
       echo "runner-job-started: 作業場所に前の job の書き手が残っている (${why}): $(describe_all "$writers")。何も止めていない。出所を確かめて人が止める: $ws" >&2
+    elif [ "$verified" != yes ]; then
+      echo "runner-job-started: 作業場所に前の job の書き手が残っていないか確かめられない (${why})。${lsof_bin} が働いていない (開いているはずのこのフック自身を返さない・終了コード ${lsof_status})。${left:+作業場所も空にできていない。}何も止めていない。専用機の lsof を人が確かめる: $ws" >&2
     else
-      echo "runner-job-started: 作業場所を空にできなかった (${why})。書き手は見つからなかった (lsof +D で開いているファイルも作業ディレクトリも無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
+      echo "runner-job-started: 作業場所を空にできなかった (${why})。書き手は見つからなかった (lsof で、作業場所の下を開いている・作業ディレクトリに置いているプロセスは無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
     fi
     exit 1
   fi
@@ -160,5 +189,5 @@ done
 if [ "$retries" -eq 0 ]; then
   echo "runner-job-started: 作業ディレクトリを空にした: $ws"
 else
-  echo "runner-job-started: 作業ディレクトリを空にした (打ち直し ${retries} 回・待った $((SECONDS - start)) 秒・打ち直しの間に見えた書き手: ${seen:-見えなかった}): $ws"
+  echo "runner-job-started: 作業ディレクトリを空にした (打ち直し ${retries} 回・待った $((SECONDS - start)) 秒・打ち直しの間に見えた書き手: ${seen:-見えなかった}$([ "$unverified" -eq 0 ] || printf '・lsof が働かなかった回 %s' "$unverified")): $ws"
 fi

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 """scripts/runner-job-started.sh — 専用機のジョブの始まりに作業ディレクトリを空にする (#878)。
 
-守るのは 4 つ。
+守るのは 5 つ。
 
 1. **作業ディレクトリの中身を、追跡外のもの (隠しファイル・ビルドの成果物) まで消す。**
    ディレクトリそのものは残す。まだ無ければ (初回のジョブ) 何もせずに緑
@@ -15,6 +15,8 @@
 4. **期限を越えても空にならない・空にした後も書き手が残るなら、書き手を PID・ppid・経過・コマンドで
    名乗って赤にする。何も殺さない** (#3095 の `orphan-load` と同じ言い方)。値を変えずに
    待つ・握りつぶす緑は、前の job の成果物を持ち越す (ADR-0019 決定 7)
+5. **lsof が落ちた回を「書き手が居ない」と読まない** (#4381)。打ち直し、期限まで続けば「確かめられない」と
+   名乗って赤にする。lsof は「見つからなかった」でも 1 で終わるので、終了コードでは決めない
 
 期限 (既定 60 秒) と打ち直しの間隔 (既定 2 秒) は JOB_STARTED_DEADLINE_SEC・JOB_STARTED_RETRY_SEC で縮める。
 期限は打ち直しの間に眠る秒の合計 (= 打ち直しの回数 ceil(期限 / 間隔)) で数え、1 周にかかる時間を含めない。
@@ -62,14 +64,21 @@ fi
 exec /bin/rm "$@"
 """
 
-# 作業場所の下を開いているプロセスの一覧 (`lsof -Fp +D <dir>` の形)。FAKE_WRITERS の pid を返す。空なら何も返さず 1。
-# FAKE_WRITERS_UNTIL があれば、rm が呼ばれた回数がそれ以下のあいだだけ見える (書き手が途中で止まる形)
+# 開いているものの一覧 (`lsof -Fpn` の形)。作業場所の外 (名前が似た隣) の pid 777、作業場所を開いているフック自身 (親)、
+# FAKE_WRITERS の pid を返す。FAKE_WRITERS_UNTIL があれば、rm が呼ばれた回数がそれ以下のあいだだけ
+# 書き手が見える (途中で止まる形)。FAKE_LSOF_FAILS があれば、呼ばれた初めのその回数は何も返さず 1 で落ちる
 FAKE_LSOF = """#!/bin/sh
-[ -n "$FAKE_WRITERS" ] || exit 1
 n=$(cat "$FAKE_RM_COUNT" 2>/dev/null || echo 0)
+if [ -n "${FAKE_LSOF_FAILS:-}" ]; then
+  echo x >> "$FAKE_RM_COUNT.lsof"
+  [ "$(wc -l < "$FAKE_RM_COUNT.lsof")" -gt "$FAKE_LSOF_FAILS" ] || exit 1
+fi
+ws=$(cd "$FAKE_WORKSPACE" && pwd -P)
+printf 'p777\\nfcwd\\nn%sshop/x\\n' "$ws"
+printf 'p%s\\nf9\\nn%s\\n' "$PPID" "$ws"
 [ "$n" -le "${FAKE_WRITERS_UNTIL:-999999}" ] || exit 1
 for pid in $FAKE_WRITERS; do
-  printf 'p%s\\nfcwd\\nn%s\\n' "$pid" "$FAKE_WORKSPACE"
+  printf 'p%s\\nfcwd\\nn%s\\n' "$pid" "$ws"
 done
 """
 
@@ -105,10 +114,10 @@ class RunnerJobStartedTest(unittest.TestCase):
         (ws / "Sources").mkdir()
         return ws
 
-    def start_writer(self, ws):
-        """作業場所に作業ディレクトリを置く本物のプロセス。自分からはフックの期限より先に終わらない。
+    def start_writer(self, cwd, stdout=None):
+        """cwd に作業ディレクトリを置く本物のプロセス。自分からはフックの期限より先に終わらない。
         Popen は子が作業ディレクトリを移して exec した後に返るので、返った時点で lsof から見える"""
-        writer = subprocess.Popen(["/bin/sleep", str(HOOK_TIMEOUT_SEC * 2)], cwd=ws)
+        writer = subprocess.Popen(["/bin/sleep", str(HOOK_TIMEOUT_SEC * 2)], cwd=cwd, stdout=stdout)
         self.addCleanup(writer.wait)
         self.addCleanup(writer.terminate)
         return writer
@@ -163,6 +172,8 @@ class RunnerJobStartedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertTrue(ws.is_dir())
         self.assertEqual(list(ws.iterdir()), [])
+        # 書き手が居なければ、本物の lsof でも 1 周で終わる (自分が開いたものを書き手と数えない)
+        self.assertNotIn("打ち直し", proc.stdout)
 
     def test_a_workspace_not_yet_made_is_fine(self):
         proc = self.run_hook(self.root / "_work" / "mokume" / "mokume")
@@ -332,6 +343,44 @@ class RunnerJobStartedTest(unittest.TestCase):
         self.assertIn("lsof が", proc.stdout + proc.stderr)
         self.assertTrue((ws / ".build").exists(), "書き手を確かめられないまま消していない")
 
+    def test_goes_red_when_lsof_keeps_failing_while_a_writer_stays(self):
+        # 書き手が居るのに lsof が落ち続ける。「居ない」と読むと、前の job の書き手を残したまま緑になる (#4381)
+        ws = self.make_workspace()
+        writer = self.start_writer(ws)
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir()
+        (bin_dir / "lsof").symlink_to("/usr/bin/false")
+        proc = self.run_hook(
+            ws,
+            PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            JOB_STARTED_DEADLINE_SEC="1",
+            JOB_STARTED_RETRY_SEC="0.5",
+        )
+        message = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, message)
+        self.assertIn("書き手が残っていないか確かめられない", message)
+        self.assertIn("打ち直し 2 回で眠りの合計が期限 1 秒に届いた", message)
+        self.assertNotIn("書き手は見つからなかった", message)
+        self.assertEqual(list(ws.iterdir()), [])
+        self.assertIsNone(writer.poll(), "書き手を止めてはならない")
+
+    def test_does_not_claim_no_writer_when_neither_rm_nor_lsof_works(self):
+        ws = self.make_workspace()
+        proc = self.run_with_stubs(ws, rm_fails=-1, FAKE_LSOF_FAILS="999999")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("書き手が残っていないか確かめられない", proc.stderr)
+        self.assertIn("作業場所も空にできていない", proc.stderr)
+        self.assertNotIn("書き手は見つからなかった", proc.stderr)
+
+    def test_retries_until_lsof_works_again(self):
+        # 初めの 2 回だけ lsof が落ち、その後は働いて書き手も居ない
+        ws = self.make_workspace()
+        proc = self.run_with_stubs(ws, rm_fails=0, deadline=10, FAKE_LSOF_FAILS="2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertEqual(list(ws.iterdir()), [])
+        self.assertIn("打ち直し 2 回", proc.stdout)
+        self.assertIn("lsof が働かなかった回 2", proc.stdout)
+
     def test_a_clean_first_try_does_not_mention_retries(self):
         ws = self.make_workspace()
         proc = self.run_with_stubs(ws, rm_fails=0, deadline=10)
@@ -404,6 +453,24 @@ class RunnerJobStartedTest(unittest.TestCase):
         self.assertIn("sleep", message)
         self.assertIn("何も止めていない", message)
         self.assertIsNone(writer.poll(), "書き手を止めてはならない")
+
+    @unittest.skipUnless(shutil.which("lsof"), "lsof が無い")
+    def test_a_real_process_left_in_a_deleted_subdirectory_is_named(self):
+        # 書き手が居るのは作業場所の下位で、フックがそこを消す。残った木としか照合しないと、居ないと読む
+        for name in ("cwd", "open-file"):
+            with self.subTest(name):
+                ws = self.root / name / "_work" / "mokume" / "mokume"
+                (ws / "sub").mkdir(parents=True)
+                if name == "cwd":
+                    writer = self.start_writer(ws / "sub")
+                else:
+                    with open(ws / "sub" / "log", "w") as log:
+                        writer = self.start_writer("/", stdout=log)
+                proc = self.run_hook(ws, JOB_STARTED_DEADLINE_SEC="1", JOB_STARTED_RETRY_SEC="0.5")
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+                self.assertIn(f"sleep (pid {writer.pid}", proc.stderr)
+                self.assertEqual(list(ws.iterdir()), [])
+                self.assertIsNone(writer.poll(), "書き手を止めてはならない")
 
 
 if __name__ == "__main__":

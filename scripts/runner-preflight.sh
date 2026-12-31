@@ -152,9 +152,14 @@ in_job_place() {
   return 1
 }
 
-# 作業ディレクトリ。引けない (消えた・権限が無い) のは想定の範囲なので空を返す
+# 作業ディレクトリ。引けない (消えた・権限が無い) のは想定の範囲なので空を返す。
+# lsof は「見つからない」でも落ちても 1 で終わるので、同じ呼び出しでこのスクリプト自身の作業ディレクトリも
+# 問い、自分が答えに居なければ「lsof が働いていない」として 1 を返す (#4381)
 cwd_of() {
-  lsof -a -p "$1" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | sed -n '1p' || true
+  local answer
+  answer=$(lsof -a -p "$1,$$" -d cwd -Fpn 2>/dev/null)
+  grep -qx -e "p$$" <<<"$answer" || return 1
+  awk -v want="p$1" '/^p/ { on = ($0 == want) } on && /^n/ { print substr($0, 2); exit }' <<<"$answer"
 }
 
 if processes=$(ps -U "$job_user" -o pid=,ppid=,%cpu=,etime=,comm= 2>/dev/null); then
@@ -176,21 +181,26 @@ if processes=$(ps -U "$job_user" -o pid=,ppid=,%cpu=,etime=,comm= 2>/dev/null); 
       for (i = 6; i <= NF; i++) name = name " " $i
       printf "%s\t%s\t%s\t%s\n", $1, $3, $4, name
     }')
-  orphans="" others="" other_names=""
-  # 作業ディレクトリを読めないと、#2959 の形 (実行ファイルは /usr/bin・cwd が checkout) が黙って注意に落ちる
-  if [ -n "$heavy" ] && ! command -v lsof >/dev/null 2>&1; then
-    problems+=("orphan-load: プロセスの作業ディレクトリを読む lsof が無いので、前の job の残りか見分けられない")
-  fi
+  orphans="" others="" other_names="" unread=""
+  # 作業ディレクトリを読めないと、#2959 の形 (実行ファイルは /usr/bin・cwd が checkout) が黙って注意に落ちるので、分けて赤にする
   while IFS=$'\t' read -r pid cpu etime comm; do
     [ -n "$pid" ] || continue
     line="${comm##*/} (pid ${pid}, ${cpu}%, 経過 ${etime})"
-    if { [ "${comm#/}" != "$comm" ] && in_job_place exe "$comm"; } || in_job_place cwd "$(cwd_of "$pid")"; then
+    if [ "${comm#/}" != "$comm" ] && in_job_place exe "$comm"; then
+      orphans+="${line}"$'\n'
+    elif ! cwd=$(cwd_of "$pid"); then
+      unread+="${unread:+, }${line}"
+    elif in_job_place cwd "$cwd"; then
       orphans+="${line}"$'\n'
     else
       others+="${line}"$'\n'
       other_names+="${comm##*/}"$'\n'
     fi
   done <<<"$heavy"
+  if [ -n "$unread" ]; then
+    if command -v lsof >/dev/null 2>&1; then lsof_state="が働いていない"; else lsof_state="が無い"; fi
+    problems+=("orphan-load: プロセスの作業ディレクトリを読む lsof ${lsof_state}ので、前の job の残りか見分けられない: ${unread}")
+  fi
   orphans=${orphans%$'\n'}
   others=${others%$'\n'}
   if [ -n "$orphans" ]; then

@@ -61,13 +61,18 @@ FAKE_PS = """#!/bin/sh
 printf '%s\\n' "$FAKE_PS"
 """
 
-# プロセスの作業ディレクトリ。FAKE_CWDS は `pid=path` の行。`lsof -a -p <pid> -d cwd -Fn` の形で返す
+# プロセスの作業ディレクトリ。FAKE_CWDS は `pid=path` の行。`lsof -a -p <pid>,<スクリプト自身> -d cwd -Fpn` の
+# 形で返す。FAKE_LSOF_FAIL が立っていれば、何も返さず 1 で落ちる
 FAKE_LSOF = """#!/bin/sh
+[ -z "$FAKE_LSOF_FAIL" ] || exit 1
 pid=""
 while [ $# -gt 0 ]; do
   case "$1" in -p) pid=$2; shift ;; esac
   shift
 done
+own=${pid#*,}
+pid=${pid%%,*}
+printf 'p%s\\nfcwd\\nn%s\\n' "$own" "$FAKE_OWN_CWD"
 printf '%s\\n' "$FAKE_CWDS" | while IFS='=' read -r p path; do
   [ "$p" = "$pid" ] && printf 'p%s\\nfcwd\\nn%s\\n' "$p" "$path"
 done
@@ -93,6 +98,8 @@ HEALTHY = {
     "FAKE_METAL": "Apple M4",
     "FAKE_PS": QUIET_PS,
     "FAKE_CWDS": "",
+    # 自分の作業ディレクトリは job の置き場の中。相手の答えと取り違えれば、置き場の外の負荷まで赤になる
+    "FAKE_OWN_CWD": WORK,
     "ORPHAN_JOB_ROOTS": JOB_ROOT,
     "MOKUME_BUILD_DIR": BUILD_ROOT,
     # 検査を回す機械が GitHub Actions の中でも、作業場所が分からない赤を出さない (置き場は上で差し替える)
@@ -411,6 +418,19 @@ class RunnerPreflightTest(unittest.TestCase):
         r = self.run_preflight(path_tail="/usr/bin:/bin", FAKE_PS=self.YES_TEN, FAKE_CWDS=self.YES_CWDS)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("orphan-load: プロセスの作業ディレクトリを読む lsof が無い", self.reason())
+
+    def test_lsof_が落ちたら_前の_job_の残りではないと言わずに赤(self):
+        # 在って落ちる lsof を「作業ディレクトリが置き場の外」と読むと、#2959 の形が注意に落ちる (#4381)
+        r = self.run_preflight(FAKE_PS=self.YES_TEN, FAKE_CWDS=self.YES_CWDS, FAKE_LSOF_FAIL="1")
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("lsof が働いていないので、前の job の残りか見分けられない: yes (pid ", self.reason())
+        self.assertNotIn("前の job の残りではない", r.stdout)
+
+    def test_作業ディレクトリを引けないだけのプロセスは_いままでどおり注意(self):
+        # lsof は働いていて、見に行く間に終わったプロセスだけが答えに居ない
+        r = self.run_preflight(FAKE_PS="  808     1  90.0 01:00:00 /usr/bin/busy")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertIn("busy (pid 808", r.stdout)
 
     def test_重い候補が無ければ_lsof_が無くても赤にしない(self):
         (self.bin / "lsof").unlink()
