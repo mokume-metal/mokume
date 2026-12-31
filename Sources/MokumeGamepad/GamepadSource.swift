@@ -190,7 +190,8 @@ nonisolated struct GamepadRecord: Codable, Equatable, Sendable {
     let id: String
 }
 
-/// 記録を流している実行の出どころ (#3572)。**機材を使わず、入れ物へ何も入れない** — 値は、入れ物の取り出しが記録から返す。
+/// 記録を流している実行の出どころ (#3572)。**機材を使わず、入れ物へ何も入れない** — 値は入れ物の取り出しが、
+/// 状態は ``RecordedSourceState`` が、記録から返す。
 final class ReplayedGamepadSource: GamepadSource {
     func start(into inbox: GamepadInbox) { inbox.setState(.running) }
     func pump(into inbox: GamepadInbox) {}

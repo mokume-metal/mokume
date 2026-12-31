@@ -20,7 +20,7 @@ struct ReplayRecordReadingTests {
     }
 
     private static let head =
-        #""schemaVersion":3,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
+        #""schemaVersion":4,"id":"r","clock":{"kind":"frames","frameRate":60},"size":{"width":16,"height":16},"#
         + #""window":false,"start":{"seed":0,"seconds":0,"paused":false,"params":[]}"#
 
     @Test("代表例を読み、入力は出来事に、expose は値に、有限でない開始のつまみは数に戻る")
@@ -45,28 +45,28 @@ struct ReplayRecordReadingTests {
             try record("{" + Self.head + #","steps":[]}"#)
         }
         #expect(throws: ReplayRecord.Unreadable.self) {
-            try record(#"{"schemaVersion":4,"complete":true}"#)
+            try record(#"{"schemaVersion":5,"complete":true}"#)
         }
         #expect(throws: ReplayRecord.Unreadable.self) {
             try record(
                 "{" + Self.head + #","steps":[{"step":0,"frame":1,"drew":true,"inputs":[{"type":"warp"}]}],"complete":true}"#)
         }
         do {
-            _ = try record(#"{"schemaVersion":4,"complete":true}"#)
+            _ = try record(#"{"schemaVersion":5,"complete":true}"#)
         } catch {
-            #expect(error.reason.contains("version 4"), "\(error.reason)")
+            #expect(error.reason.contains("version 5"), "\(error.reason)")
         }
-        // 前の版の記録は、中身が読める形でも、版の違いを理由に 1 文で断る — 版 1 は外の入れ物の値を、版 2 は機材の一覧を
-        // 持たない (#3572)
-        for old in [1, 2] {
+        // 前の版の記録は、中身が読める形でも、版の違いを理由に 1 文で断る — 版 1 は外の入れ物の値を、版 2 は機材の一覧を、
+        // 版 3 は入り口の状態を持たない (#3572・#4230)
+        for old in [1, 2, 3] {
             do {
                 _ = try record(
-                    "{" + Self.head.replacingOccurrences(of: #""schemaVersion":3"#, with: #""schemaVersion":\#(old)"#)
+                    "{" + Self.head.replacingOccurrences(of: #""schemaVersion":4"#, with: #""schemaVersion":\#(old)"#)
                         + #","steps":[{"step":0,"frame":1,"drew":true}],"complete":true}"#)
                 Issue.record("版 \(old) の記録を読んだ")
             } catch {
                 #expect(
-                    error.reason == "take.json has version \(old), and this mokume reads records of version 3",
+                    error.reason == "take.json has version \(old), and this mokume reads records of version 4",
                     "\(error.reason)")
             }
         }

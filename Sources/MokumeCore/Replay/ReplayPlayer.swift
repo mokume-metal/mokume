@@ -25,6 +25,7 @@ import MokumeDiagnostics
 /// - **返す**: 機材の一覧 (`serialPorts()` など) の値を、同じ一覧の同じ呼び出しへ (#3572)。**実物の機材には触れない**
 ///   — 記録の値が無い呼び出しには直前の値 (初めは空) を返す。記録にあるのに呼ばれなかった変化は、その回 (開始の欄なら
 ///   開始) の食い違いと名乗る
+/// - **返す**: 入り口の状態と相手の数を、記録で変わった同じ控えへ (#4230)。記録の値が無い控えには、いま見せている値を返す
 /// - **照らす**: その回のフレーム番号・描いたか・`expose` の値・画素のハッシュ (記録に在る枚だけ) を、**記録時の値と**
 ///   (ADR-0045 決定 10。流したものどうしを比べない)。最後に描いた枚の番号とハッシュも照らす
 ///
@@ -136,11 +137,15 @@ package final class ReplayPlayer: ExternalTaker {
     /// 開いている回で、記録の見分けと流した側の入れ物が合わなかった最初のもの (回の終わりに食い違いと名乗る)。
     private var identityMismatch: (name: String, recorded: String, replayed: String)?
     /// 機材の一覧の呼び出しの数え方 (記録する係と同じ)。
-    private var deviceCalls = DeviceListCalls()
+    private var deviceCalls = PhasedCalls<String>()
     /// 開いている局面 (開始か回) の、まだ呼ばれていない一覧の変化 (記録の順)。
     private var pendingDevices: [ReplayRecord.DeviceList] = []
     /// 一覧ごとに、いま返す値 (読み直した一覧)。記録の変化を当てるまでは空の一覧を返す。
     private var deviceLists: [String: any Sendable] = [:]
+    /// 入り口の状態の控えの数え方 (記録する係と同じ)。
+    private var stateCalls = PhasedCalls<ExternalChannels.Key>()
+    /// 開いている局面 (開始か回) の、まだ控えられていない状態の変化 (記録の順)。
+    private var pendingStates: [ReplayRecord.State] = []
     /// 書いた結果。**1 度だけ書く。**
     package private(set) var report: Report?
 
@@ -154,6 +159,7 @@ package final class ReplayPlayer: ExternalTaker {
         self.lastOrdinal = record.steps.last?.step ?? -1
         self.named = Set(record.unreproducible)
         self.pendingDevices = record.startDevices
+        self.pendingStates = record.startStates
     }
 
     /// 流せない頼み。最初の回の前に結果を書いて終わる。
@@ -378,7 +384,7 @@ package final class ReplayPlayer: ExternalTaker {
     /// 名乗って止める。
     func takeDeviceList<Entry: Codable & Equatable & Sendable>(_ list: String, live: () -> [Entry]) -> [Entry] {
         if report == nil, problem == nil,
-            let phase = DeviceListCalls.phase(openStep: openOrdinal, nextStep: nextOrdinal)
+            let phase = ReplayPhase.current(openStep: openOrdinal, nextStep: nextOrdinal)
         {
             let take = deviceCalls.count(list, in: phase)
             if let index = pendingDevices.firstIndex(where: { $0.list == list && $0.take == take }) {
@@ -399,6 +405,34 @@ package final class ReplayPlayer: ExternalTaker {
     private func takeUntakenDevices() -> ReplayRecord.DeviceList? {
         defer { pendingDevices.removeAll(keepingCapacity: true) }
         return pendingDevices.first
+    }
+
+    // MARK: - 入り口の状態
+
+    /// 入り口の状態を控えた。**`live` は見ない** — 記録のこの控えで状態が変わっていれば記録の値を、そうでなければ
+    /// いま見せている値を返す。
+    func takeSourceState(_ live: SourceStatus, shown: SourceStatus, of key: ExternalChannels.Key) -> SourceStatus {
+        guard report == nil, problem == nil,
+            let phase = ReplayPhase.current(openStep: openOrdinal, nextStep: nextOrdinal)
+        else { return shown }
+        let take = stateCalls.count(key, in: phase)
+        guard let index = pendingStates.firstIndex(where: { $0.key == key && $0.take == take }) else { return shown }
+        return pendingStates.remove(at: index).status
+    }
+
+    /// 開いている局面の、控えられなかった状態の変化の最初のものを返し、変化を捨てる。
+    private func takeUntakenStates() -> ReplayRecord.State? {
+        defer { pendingStates.removeAll(keepingCapacity: true) }
+        return pendingStates.first
+    }
+
+    /// 控えられなかった状態の変化の食い違い。流す側に、その入り口が無い (作らなくなった・足す時機が変わった)。
+    private static func mismatch(untaken change: ReplayRecord.State, step: Int?, frame: Int) -> Mismatch {
+        var became = "the input became \(change.status.state.rawValue)"
+        if change.status.clients > 0 { became += " with \(change.status.clients) connected" }
+        return Mismatch(
+            step: step, frame: frame, what: "external", name: change.key.name, recorded: became,
+            replayed: "no such input")
     }
 
     // MARK: - 当てる
@@ -444,11 +478,16 @@ package final class ReplayPlayer: ExternalTaker {
                     replayed: "not called"),
                 at: .start)
         }
+        if ordinal == 0, let untaken = takeUntakenStates() {
+            differ(Self.mismatch(untaken: untaken, step: nil, frame: 0), at: .start)
+        }
         openOrdinal = ordinal
         nextOrdinal += 1
         pendingDevices.removeAll(keepingCapacity: true)
+        pendingStates.removeAll(keepingCapacity: true)
         guard let step = byOrdinal[ordinal] else { return }
         pendingDevices = step.devices
+        pendingStates = step.states
         loadExternal(of: step)
         for param in step.params {
             let outcome = registry.write(param.value, to: param.name)
@@ -493,6 +532,7 @@ package final class ReplayPlayer: ExternalTaker {
         let misidentified = identityMismatch
         clearExternal()
         let untakenDevices = takeUntakenDevices()
+        let untakenStates = takeUntakenStates()
         guard problem == nil else { return }
         if drawFailed { Diagnostics.warn("Replaying: frame \(frame) failed to draw") }
         guard let expected = byOrdinal[ordinal] else {
@@ -546,6 +586,10 @@ package final class ReplayPlayer: ExternalTaker {
                     recorded: "\(untaken.count) value\(untaken.count == 1 ? "" : "s") taken",
                     replayed: "not taken"),
                 at: .step(ordinal))
+        }
+        if let untakenStates {
+            return differ(
+                Self.mismatch(untaken: untakenStates, step: ordinal, frame: expected.frame), at: .step(ordinal))
         }
         for name in Set(expected.expose.keys).union(values.keys).sorted() {
             let recorded = expected.expose[name]

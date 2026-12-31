@@ -125,25 +125,41 @@ struct ReplayGamepadTests {
         #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
-    @Test("パッドの状態を読むと記録と再生が名乗り、記録した入力を流すパッドは名乗らない")
-    func readingTheStateOfAPadIsNamed() throws {
+    @Test("途中で抜いて挿し直したパッドの状態は、再生の同じフレームに返り、記録した入力を流すパッドも同じになる")
+    func theStateOfAPadIsReplayed() throws {
         let directory = try scratch()
         var hub = GamepadHub(watches: false)
-        hub.connected(GCController.withExtendedGamepad())
-        var id = ""
+        let controller = GCController.withExtendedGamepad()
+        hub.connected(controller)
+        var states: [String] = []
         let readState: (GamepadSketch) -> Void = { sketch in
             let pads = GamepadRoster.roster(for: sketch).gamepads(for: sketch, from: hub, calledAs: "gamepads()")
-            id = pads.first?.id ?? ""
-            sketch.expose("state", pads.first?.state.rawValue ?? "")
+            let line = "\(pads.first?.state.rawValue ?? "") \(pads.first?.report?.state.rawValue ?? "")"
+            states.append(line)
+            sketch.expose("state", line)
+            // 抜けている間だけ、絵も変わる
+            sketch.background(pads.first?.state == .running ? 0 : 255)
         }
         let state = directory.appendingPathComponent("state.json")
-        try record(frames: 2, to: state, setup: { _ in }, draw: readState)
-        let named = [ReplayRecorder.Reason.sourceState("gamepad: \(id)")]
-        #expect(reasons(of: try object(at: state)) == named)
+        try record(frames: 5, to: state, setup: { _ in }, draw: readState) { frame in
+            if frame == 3 { hub.disconnected(controller) }
+            if frame == 5 { hub.connected(controller) }
+        }
+        let recorded = states
+        // 一覧から足したそのフレームで、もう繋がっていると見える
+        #expect(
+            recorded == ["running", "running", "disconnected", "disconnected", "running"].map { "\($0) \($0)" })
+        let holding = try object(at: state)
+        #expect(holding["unreproducible"] == nil, "\(reasons(of: holding))")
+        let steps = try #require(holding["steps"] as? [[String: Any]])
+        #expect(steps.map { ($0["states"] as? [[String: Any]])?.count ?? 0 } == [1, 0, 1, 0, 1])
         hub = GamepadHub(watches: false)
-        #expect(try replay(state, setup: { _ in }, draw: readState).unreproducible == named)
+        states = []
+        let replayed = try replay(state, setup: { _ in }, draw: readState)
+        #expect(states == recorded, "\(states)")
+        #expect(replayed.matched && replayed.unreproducible.isEmpty, "\(String(describing: replayed.firstMismatch))")
 
-        // 記録した入力を流すパッドは名乗らず、値は記録に載り、流しても同じ
+        // 記録した入力を流すパッドの値は記録に載り、流しても同じ
         let sequence = directory.appendingPathComponent("sequence.json")
         var pad: Gamepad?
         var seen: [String] = []

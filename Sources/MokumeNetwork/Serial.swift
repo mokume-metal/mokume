@@ -71,14 +71,15 @@ import MokumeCore
 /// 開かない** — ``Sketch/serialPorts()`` は記録した実行が見た一覧を返し、記録した実行が受けた行が、同じフレームの
 /// ``lines`` に入る。記録に載るポートの識別子と名前は、そのまま載る (人に渡す前に見る)。
 ///
-/// **記録に載るのは届いた行と一覧だけである。** ``state`` (``report`` の状態も) は載らず、再生では
-/// ``SourceState/running`` を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と
-/// 理由つきで名乗る。記録した行を流す入力ソース (``Sketch/createSerial(lines:)``) は名乗らない。
+/// ``state`` (``report`` の状態も) は、変わったフレームの分だけ載り、再生では
+/// 同じフレームに同じ値を返す。そのため、**記録か再生をしている実行では、これらが変わるのはフレームの頭だけ**になる
+/// (デバイスや相手の側で起きた変化が見えるのは、最大 1 フレーム遅れる)。``SketchPart/noLoop()`` で止めている間は、次に描く
+/// フレームまで変わらない。``stop()`` した結果は、どの実行でもすぐ見える。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class Serial: Inlet {
+public final class Serial: Inlet, @MainActor StatefulInlet {
     /// このフレームの前に届いた行。届いた順。何も届いていなければ空。
     public private(set) var lines: [String] = []
 
@@ -87,8 +88,8 @@ public final class Serial: Inlet {
     private weak var owner: (any Sketch)?
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private var stoppedByUser = false
-    /// 状態を、記録か再生をしている実行で読まれたことの名乗り。記録した行を流す出どころでは `nil`。
-    private var stateNotice: SourceStateNotice?
+    /// 記録か再生をしている実行で、スケッチへ見せる状態。記録した行を流す出どころでは `nil`。
+    package let recordedState: RecordedSourceState?
 
     /// - Parameters:
     ///   - input: 列。検査が知らせの行き先を差し替えるときに渡す。省けば `name` で作る。
@@ -99,17 +100,16 @@ public final class Serial: Inlet {
         self.source = source
         self.owner = owner
         self.input = input ?? ExternalQueue(name: name, state: .unavailable)
-        stateNotice = source is RecordedSource<String> ? nil : SourceStateNotice(name: name)
+        recordedState = source is RecordedSource<String> ? nil : RecordedSourceState(name: name)
     }
 
     /// 入力元の状態。
     ///
-    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
-    /// (型の説明の「記録と再生」)。
-    public var state: SourceState {
-        stateNotice?.noteRead()
-        return input.state
-    }
+    /// 実行の記録に載る。記録か再生をしている実行では、変わるのはフレームの頭だけになる (型の説明の「記録と再生」)。
+    public var state: SourceState { recordedState?.status(live: liveStatus).state ?? input.state }
+
+    package var liveStatus: SourceStatus { SourceStatus(state: input.state) }
+
     /// 最後に行が届いたフレーム。まだ 1 行も届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -149,14 +149,11 @@ public final class Serial: Inlet {
         // 届いて読まれなかった行は捨てる。足し直した最初の ``supply()`` に、外す前のものを出さない
         input.discardWaiting()
         lines = []
+        recordedState?.closed()
     }
 
     /// 入力元の名前と状態。
     ///
-    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
-    /// 名乗る (型の説明の「記録と再生」)。
-    public var report: SourceReport? {
-        stateNotice?.noteRead()
-        return input.report
-    }
+    /// 状態は ``state`` と同じ値 (記録か再生をしている実行では、変わるのはフレームの頭だけ)。
+    public var report: SourceReport? { recordedState?.report(input.report) ?? input.report }
 }

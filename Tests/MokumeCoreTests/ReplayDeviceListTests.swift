@@ -79,7 +79,7 @@ struct ReplayDeviceListTests {
         let destination = try scratch().appendingPathComponent("take.json")
         try record(to: destination)
         let written = try object(at: destination)
-        #expect(written["schemaVersion"] as? Int == 3)
+        #expect(written["schemaVersion"] as? Int == 4)
         let start = try #require(written["start"] as? [String: Any])
         // 空の一覧から空の一覧は変化ではない。2 回目の A だけが載る
         #expect(changes(start["devices"]) == ["serialPorts#1=A"])

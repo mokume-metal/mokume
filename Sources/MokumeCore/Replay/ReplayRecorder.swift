@@ -49,19 +49,25 @@ import MokumeDiagnostics
 ///
 /// 機材の一覧 (`serialPorts()`・`midiDevices()`・`midiOutputs()`・`gamepads()`) を引いた結果も、外から届く値として
 /// 載せる。一覧ごとに、**前に控えた値と変わった呼び出しだけ**を、最初の回の前 (束の `open()` と `setup()`) なら
-/// 開始の `devices` に、回の中ならその回の `devices` に、何回目の呼び出しか (``DeviceListCalls``) と値の全体で控える。
+/// 開始の `devices` に、回の中ならその回の `devices` に、何回目の呼び出しか (``PhasedCalls``) と値の全体で控える。
 /// 最初の値は空の一覧と比べる。回と回の間 (`Task` の続き) で変わった値は、返す呼び出しを決められないので載せず、
 /// そう名乗る。
+///
+/// ## 入り口の状態 (#4230)
+///
+/// mokume の入り口の状態と、サーバの相手の数は、実行が控えた値 (``RecordedSourceState``) を、機材の一覧と同じ数え方で
+/// 載せる。**見せている値から変わった控えだけ**を、開始か回の `states` に書く。
 ///
 /// ## 形は足せる向きにだけ変える
 ///
 /// 版は ``schemaVersion``。流す側が当てるべきものを足す変更で上げる (`Schemas/replay-record.schema.json`)。
 /// 版 2 は、回に外の入れ物の値 (`external`) を足した。版 3 は、開始と回に機材の一覧 (`devices`) を足した。
+/// 版 4 は、開始と回に入り口の状態 (`states`) を足した。
 ///
 /// [#3570]: https://github.com/mokume-metal/mokume/issues/3570
 package final class ReplayRecorder: ExternalTaker {
     /// 記録の書式の版。
-    static let schemaVersion = 3
+    static let schemaVersion = 4
     /// 画素のハッシュを取るフレーム番号の間隔。**そのフレーム番号が 60 の倍数のとき**に取る。
     static let hashInterval = 60
     /// 書き途中のファイルの名前の末尾。
@@ -88,16 +94,11 @@ package final class ReplayRecorder: ExternalTaker {
         static func outsideInput(_ name: String) -> String {
             "Replay is not guaranteed (input from outside the sketch, which the record does not hold: \(name))"
         }
-        /// 記録に載せる入れ物の値を、回の外 (`setup()` の中・`Task` の続き) で取り出した。機材の一覧の値が、回と回の間
-        /// (`Task` の続き) で変わった。返す回を決められないので載せない (#3572)。
+        /// 記録に載せる入れ物の値を、回の外 (`setup()` の中・`Task` の続き) で取り出した。機材の一覧の値か入り口の状態が、
+        /// 回と回の間 (`Task` の続き) で変わった。返す回を決められないので載せない (#3572)。
         static func takenOutsideStep(_ name: String) -> String {
             "Replay is not guaranteed (a value from outside the sketch was taken outside the delivery of a frame, "
                 + "so the record cannot place it: \(name))"
-        }
-        /// 入り口の状態 (繋がっているか・相手の数) を読んだ。記録は届いた値だけを持ち、状態は持たない (#3572)。
-        static func sourceState(_ name: String) -> String {
-            "Replay is not guaranteed (the state of an input from outside the sketch was read, such as whether it "
-                + "is running or how many clients it has, which the record does not hold: \(name))"
         }
         /// 音の解析の値を読んだ (ウィンドウで録った記録だけ)。ウィンドウでは音が実時間で鳴り、ウィンドウなしで流すときは数で
         /// 進むので、解析の値は割れうる。鳴らすだけの音は名乗らない (#3575)。
@@ -178,11 +179,15 @@ package final class ReplayRecorder: ExternalTaker {
     /// 記録に見分けの事実 (`firstFrame`・`type`) を書き終えた入れ物。入れ物ごとに最初の 1 件にだけ書く。
     private var describedChannels: Set<ExternalChannels.Key> = []
     /// 機材の一覧の呼び出しの数え方。
-    private var deviceCalls = DeviceListCalls()
+    private var deviceCalls = PhasedCalls<String>()
     /// 一覧ごとに、最後に控えた値。控えていない一覧は空の一覧と比べる。
     private var deviceLists: [String: any Sendable] = [:]
     /// 開始の局面で控えた一覧 (記録の `start.devices` の 1 項目ずつ)。
     private var startDevices: [String] = []
+    /// 入り口の状態の控えの数え方。
+    private var stateCalls = PhasedCalls<ExternalChannels.Key>()
+    /// 開始の局面で変わった入り口の状態 (記録の `start.states` の 1 項目ずつ)。
+    private var startStates: [String] = []
     /// 記録の値を JSON に書く道具。**1 つを使い回す** — 外の入れ物の値は毎フレーム書くので、値ごとに作らない。
     private let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
@@ -213,6 +218,8 @@ package final class ReplayRecorder: ExternalTaker {
         var external: [String] = []
         /// この回に変わった機材の一覧 (呼んだ順)。1 件が JSON の 1 項目。
         var devices: [String] = []
+        /// この回に変わった入り口の状態 (控えた順)。1 件が JSON の 1 項目。
+        var states: [String] = []
     }
 
     /// 読んだ資源 1 件 (記録の `resources` の 1 項目)。
@@ -420,7 +427,7 @@ package final class ReplayRecorder: ExternalTaker {
         guard !isFinished, !failed else { return value }
         // 毎フレーム呼ばれうるので、値で比べ、変わったときだけ JSON にする
         let changed = value != (deviceLists[list] as? [Entry] ?? [])
-        guard let phase = DeviceListCalls.phase(openStep: openStep?.ordinal, nextStep: nextOrdinal) else {
+        guard let phase = ReplayPhase.current(openStep: openStep?.ordinal, nextStep: nextOrdinal) else {
             // 回と回の間で変わった値は、返す呼び出しを決められない。控えずに名乗り、次に回の中で引いたときに控える
             if changed { noteUnreproducible(Reason.takenOutsideStep(list)) }
             return value
@@ -431,12 +438,36 @@ package final class ReplayRecorder: ExternalTaker {
         var item = "{\"list\":\(name)"
         if take > 0 { item += ",\"take\":\(take)" }
         item += ",\"value\":\(json)}"
-        if phase == DeviceListCalls.start {
+        if phase == ReplayPhase.start {
             startDevices.append(item)
         } else {
             openStep?.devices.append(item)
         }
         return value
+    }
+
+    /// 入り口の状態を控えた。**見せている値から変わっていれば書く。** いまの状態をそのまま見せる。
+    func takeSourceState(_ live: SourceStatus, shown: SourceStatus, of key: ExternalChannels.Key) -> SourceStatus {
+        guard !isFinished, !failed else { return live }
+        let changed = live != shown
+        guard let phase = ReplayPhase.current(openStep: openStep?.ordinal, nextStep: nextOrdinal) else {
+            if changed { noteUnreproducible(Reason.takenOutsideStep(key.name)) }
+            return live
+        }
+        let take = stateCalls.count(key, in: phase)
+        guard changed, let name = encode(key.name), let state = encode(live.state) else { return live }
+        var item = "{\"name\":\(name)"
+        if key.instance > 0 { item += ",\"instance\":\(key.instance)" }
+        if take > 0 { item += ",\"take\":\(take)" }
+        item += ",\"state\":\(state)"
+        if live.clients > 0 { item += ",\"clients\":\(live.clients)" }
+        item += "}"
+        if phase == ReplayPhase.start {
+            startStates.append(item)
+        } else {
+            openStep?.states.append(item)
+        }
+        return live
     }
 
     // MARK: - 回
@@ -475,7 +506,7 @@ package final class ReplayRecorder: ExternalTaker {
         guard !isFinished, !failed else { return }
         let hasContent =
             drew || drawFailed || !step.inputs.isEmpty || !step.params.isEmpty || step.observeTime != nil
-            || !values.isEmpty || !step.external.isEmpty || !step.devices.isEmpty
+            || !values.isEmpty || !step.external.isEmpty || !step.devices.isEmpty || !step.states.isEmpty
         guard hasContent else { return }
         if drawFailed { noteUnreproducible(Self.Reason.drawFailed) }
         var line = "{\"step\":\(step.ordinal),\"frame\":\(frame),\"drew\":\(drew)"
@@ -489,6 +520,7 @@ package final class ReplayRecorder: ExternalTaker {
             line += ",\"observe\":{\"time\":" + json + "}"
         }
         if !step.devices.isEmpty { line += ",\"devices\":[" + step.devices.joined(separator: ",") + "]" }
+        if !step.states.isEmpty { line += ",\"states\":[" + step.states.joined(separator: ",") + "]" }
         if !step.external.isEmpty { line += ",\"external\":[" + step.external.joined(separator: ",") + "]" }
         if !values.isEmpty {
             guard let json = encode(values) else { return }
@@ -669,6 +701,7 @@ package final class ReplayRecorder: ExternalTaker {
         buffer += ",\"start\":{\"seed\":\(start.seed),\"seconds\":\(seconds)"
         buffer += ",\"paused\":\(clock.paused),\"params\":\(params)"
         if !startDevices.isEmpty { buffer += ",\"devices\":[" + startDevices.joined(separator: ",") + "]" }
+        if !startStates.isEmpty { buffer += ",\"states\":[" + startStates.joined(separator: ",") + "]" }
         buffer += "}"
         buffer += ",\"steps\":["
     }

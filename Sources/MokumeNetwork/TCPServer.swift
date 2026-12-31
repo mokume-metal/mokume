@@ -37,6 +37,7 @@ import MokumeCore
 public final class TCPServer: TextPort {
     /// このフレームの頭に繋いでいた相手の数。止めた後は 0 (``TextPort`` の「相手が居ないことも読める」)。
     public var clientCount: Int { connected }
+    override class var showsClients: Bool { true }
 
     /// 繋いでいる相手全員へ、文字列を書く。
     ///

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "id": "6f1d6b0e-52a7-4c9e-9a1d-3f58f1a3c0de",
   "clock": { "kind": "frames", "frameRate": 60 },
   "size": { "width": 640, "height": 360 },
@@ -21,7 +21,8 @@
           { "id": "/dev/cu.Bluetooth-Incoming-Port", "name": "Bluetooth-Incoming-Port" }
         ]
       }
-    ]
+    ],
+    "states": [{ "name": "serial: /dev/cu.usbmodem14101", "state": "running" }]
   },
   "steps": [
     {
@@ -49,6 +50,10 @@
       "devices": [
         { "list": "gamepads", "value": [{ "id": "Xbox Wireless Controller #1" }] },
         { "list": "midiDevices", "take": 1, "value": [{ "id": "Launchpad Mini #1", "name": "Launchpad Mini", "isConnected": true }] }
+      ],
+      "states": [
+        { "name": "tcp :5204", "state": "running", "clients": 1 },
+        { "name": "gamepad: Xbox Wireless Controller", "instance": 1, "take": 1, "state": "disconnected" }
       ],
       "external": [
         { "name": "udp :6000", "frame": 3, "time": 0.033333335, "firstFrame": 1, "type": "String", "value": "0.3" },

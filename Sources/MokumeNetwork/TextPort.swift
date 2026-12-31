@@ -80,10 +80,11 @@ import MokumeDiagnostics
 /// (`mokume replay`) では**ポートを開かず、繋ぎにも行かない** — 記録した実行が受けた文字列が、同じフレームの
 /// ``messages`` に入る。再生中に送っても何も出ない (1 度だけ警告する)。
 ///
-/// **記録に載るのは届いた文字列だけである。** ``state`` と `clientCount` (``report`` の状態も) は載らず、再生では
-/// ``SourceState/running`` と 0 を返す。記録か再生をしている実行でこれらを読むと、記録と再生の結果は「再現を保証しない」と理由つきで名乗る。
-/// 記録した列を流している入力ソース (``Sketch/createTCPServer(messages:)`` ほか) は、状態がフレームの数え方だけで
-/// 決まるので名乗らない。``lastArrival`` の `frame` と `time` は再現するが、`hostTime` は再生した時点の値になる。
+/// ``state`` と `clientCount` (``report`` の状態も) は、変わったフレームの分だけ載り、再生では
+/// 同じフレームに同じ値を返す。そのため、**記録か再生をしている実行では、これらが変わるのはフレームの頭だけ**になる
+/// (デバイスや相手の側で起きた変化が見えるのは、最大 1 フレーム遅れる)。``SketchPart/noLoop()`` で止めている間は、次に描く
+/// フレームまで変わらない。``stop()`` した結果は、どの実行でもすぐ見える。``lastArrival`` の `frame` と `time` は
+/// 再現するが、`hostTime` は再生した時点の値になる。
 ///
 /// ## 観測・操作用のインターフェースとは別のもの
 ///
@@ -98,7 +99,7 @@ import MokumeDiagnostics
 /// [ADR-0018]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0018-observation-and-control-surface.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public class TextPort: Inlet {
+public class TextPort: Inlet, @MainActor StatefulInlet {
     /// 受けているポート。記録した列を流している・繋ぎに行く入力ソース (``TCPClient``・``WebSocketClient``) なら `nil`。
     public let port: Int?
     /// このフレームの前に届いた文字列。届いた順。何も届いていなければ空。
@@ -108,12 +109,12 @@ public class TextPort: Inlet {
     let source: any MessageSource<String>
     /// 繋いでくる相手へ配る先。相手を待たない入り口 (UDP) と記録した列は `nil`。
     let clients: (any Broadcasting)?
-    /// このフレームの頭に繋いでいた相手の数。**読むのは `clientCount` だけ** — 読まれたことを名乗る。
+    /// このフレームの頭に繋いでいた相手の数。
     private var connectedNow = 0
-    /// このフレームの頭に繋いでいた相手の数 (`clientCount` の中身)。
+    /// このフレームの頭に繋いでいた相手の数 (`clientCount` の中身)。記録か再生をしている実行では、控えた値。
     var connected: Int {
-        stateNotice?.noteRead()
-        return connectedNow
+        let live = SourceStatus(state: input.state, clients: connectedNow)
+        return (recordedState?.status(live: live) ?? live).clients
     }
     private weak var owner: (any Sketch)?
     private let warn: (String) -> Void
@@ -123,9 +124,11 @@ public class TextPort: Inlet {
     private(set) var closed = false
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private(set) var stoppedByUser = false
-    /// 状態と相手の数を、記録か再生をしている実行で読まれたことの名乗り。記録した列を流す出どころでは `nil`
+    /// 記録か再生をしている実行で、スケッチへ見せる状態と相手の数。記録した列を流す出どころでは `nil`
     /// (状態がフレームの数え方だけで決まる)。
-    private var stateNotice: SourceStateNotice?
+    package let recordedState: RecordedSourceState?
+    /// 相手の数を見せる型か。見せない型の数は記録に載せない。
+    class var showsClients: Bool { false }
 
     init(
         port: Int?, name: String, source: any MessageSource<String>,
@@ -138,17 +141,19 @@ public class TextPort: Inlet {
         self.owner = owner
         self.warn = warn
         input = ExternalQueue(name: name, state: .unavailable)
-        stateNotice = source is RecordedSource<String> ? nil : SourceStateNotice(name: name)
+        recordedState = source is RecordedSource<String> ? nil : RecordedSourceState(name: name)
     }
 
     /// 入力元の状態。
     ///
-    /// 記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と名乗る
-    /// (型の説明の「記録と再生」)。
-    public var state: SourceState {
-        stateNotice?.noteRead()
-        return input.state
+    /// 実行の記録に載る。記録か再生をしている実行では、変わるのはフレームの頭だけになる (型の説明の「記録と再生」)。
+    public var state: SourceState { shownStatus.state }
+
+    package var liveStatus: SourceStatus {
+        SourceStatus(state: input.state, clients: Self.showsClients ? connectedNow : 0)
     }
+    private var shownStatus: SourceStatus { recordedState?.status(live: liveStatus) ?? liveStatus }
+
     /// 最後に文字列が届いたフレーム。まだ 1 つも届いていなければ `nil`。
     public var lastArrival: Arrival? { input.lastArrival }
 
@@ -196,16 +201,13 @@ public class TextPort: Inlet {
         input.discardWaiting()
         messages = []
         connectedNow = 0
+        recordedState?.closed()
     }
 
     /// 入力元の名前と状態。
     ///
-    /// ``state`` と同じく記録には載らない。記録か再生をしている実行で読むと、記録と再生の結果が「再現を保証しない」と
-    /// 名乗る (型の説明の「記録と再生」)。
-    public var report: SourceReport? {
-        stateNotice?.noteRead()
-        return input.report
-    }
+    /// 状態は ``state`` と同じ値 (記録か再生をしている実行では、変わるのはフレームの頭だけ)。
+    public var report: SourceReport? { recordedState?.report(input.report) ?? input.report }
 
     // MARK: - 継ぐ型が足すもの
 

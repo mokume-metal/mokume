@@ -20,13 +20,6 @@ import Testing
         "この世代のコマンド構造に対応した GPU が無い実行環境ではスキップする")
 )
 struct ReplayPortsTests {
-    /// 何も入れず、状態だけを `running` にする出どころ。記録する実行で、実物のポートの代わりに据える。
-    final class QuietSource: MessageSource {
-        func start(into queue: ExternalQueue<String>) { queue.setState(.running) }
-        func pump(into queue: ExternalQueue<String>) {}
-        func stop() {}
-    }
-
     /// 文字列の入り口の種類。
     enum Kind: String, CaseIterable, CustomTestStringConvertible, Sendable {
         case tcpServer, webSocketServer, tcpClient, webSocketClient, udp
@@ -248,7 +241,7 @@ struct ReplayPortsTests {
         let draw: (OSCSketch) -> Void = { sketch in
             let messages = udp?.messages ?? []
             if !messages.isEmpty { heard[sketch.frameCount] = messages }
-            // 流している列の状態は、フレームの数え方だけで決まる。読んでも名乗らない
+            // 流している列の状態は、フレームの数え方だけで決まる
             sketch.expose("state", udp?.state.rawValue ?? "")
             sketch.expose("messages", messages.joined(separator: ","))
         }
@@ -262,43 +255,256 @@ struct ReplayPortsTests {
         #expect(heard == expected && report.matched && report.unreproducible.isEmpty, "\(heard)")
     }
 
-    @Test("入り口の状態か相手の数を読むと、記録と再生の両方が、記録が状態を持たないと 1 度名乗る")
-    func readingTheStateOfAPortIsNamed() throws {
-        let directory = try scratch()
+    /// 相手の数を外から決める、配る先の代わり。
+    final class FakeClients: Broadcasting {
+        var clientCount = 0
+        func broadcast(_ text: String) {}
+    }
+
+    /// 記録の状態の変化を、回のフレーム番号ごとに `名前=状態+相手` の形で並べる。開始の分は 0 に入れる。
+    private func states(of written: [String: Any]) throws -> [Int: [String]] {
+        func describe(_ entries: Any?) -> [String] {
+            ((entries as? [[String: Any]]) ?? []).map {
+                "\($0["name"] as? String ?? "?")=\($0["state"] as? String ?? "?")+\($0["clients"] as? Int ?? 0)"
+            }
+        }
+        var byFrame: [Int: [String]] = [:]
+        let start = try #require(written["start"] as? [String: Any])
+        if start["states"] != nil { byFrame[0] = describe(start["states"]) }
+        for step in try #require(written["steps"] as? [[String: Any]]) where step["states"] != nil {
+            byFrame[try #require(step["frame"] as? Int), default: []] += describe(step["states"])
+        }
+        return byFrame
+    }
+
+    /// 記録する実行では疑似の相手を持つ TCP のサーバを、再生では公開の作る API のサーバを足す。
+    private func addServer(to sketch: OSCSketch, clients: FakeClients) -> TCPServer? {
+        if sketch.isReplaying { return try? sketch.createTCPServer(5204) }
+        let made = TCPServer(
+            port: 5204, name: "tcp :5204", source: SilentSource(), clients: clients, owner: sketch)
+        sketch.attach(made)
+        return made
+    }
+
+    /// 何も入れず、状態も変えない出どころ。状態は検査が入れ物へ直に置く。
+    final class SilentSource: MessageSource {
+        func start(into queue: ExternalQueue<String>) {}
+        func pump(into queue: ExternalQueue<String>) {}
+        func stop() {}
+    }
+
+    @Test("TCP サーバの状態と相手の数は変わったフレームにだけ記録に載り、再生の同じフレームに返って絵の照合も一致する")
+    func theStateAndTheClientsOfAServerAreReplayed() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let clients = FakeClients()
         var server: TCPServer?
+        var seen: [Int: String] = [:]
+        let setup: (OSCSketch) -> Void = { sketch in server = self.addServer(to: sketch, clients: clients) }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let count = server?.clientCount ?? -1
+            let state = server?.state
+            let line = "\(state?.rawValue ?? "") \(server?.report?.state.rawValue ?? "") \(count)"
+            seen[sketch.frameCount] = line
+            sketch.expose("seen", line)
+            // 最後の 1 枚の絵も、状態と相手の数で変わる
+            sketch.background(state == .running ? 200 : 20, Float(count) * 100, 0)
+        }
+        try record(frames: 7, to: url, setup: setup, draw: draw) { frame in
+            switch frame {
+            case 2: server?.input.setState(.running)
+            case 4:
+                clients.clientCount = 1
+                server?.input.send("0.3")
+            case 6: clients.clientCount = 2
+            default: break
+            }
+        }
+        let recorded = seen
+        #expect(
+            recorded == [
+                1: "unavailable unavailable 0", 2: "running running 0", 3: "running running 0",
+                4: "running running 1", 5: "running running 1", 6: "running running 2", 7: "running running 2",
+            ])
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(
+            try states(of: written) == [
+                2: ["tcp :5204=running+0"], 4: ["tcp :5204=running+1"], 6: ["tcp :5204=running+2"],
+            ])
+
+        seen = [:]
+        let replaying = try opening { try replay(url, setup: setup, draw: draw) }
+        #expect(replaying.opened == 0, "再生でポートを開いた")
+        #expect(seen == recorded, "\(seen)")
+        let report = replaying.value
+        #expect(report.matched, "\(String(describing: report.firstMismatch)) \(report.problem ?? "")")
+        #expect(report.unreproducible.isEmpty, "\(report.unreproducible)")
+    }
+
+    @Test("どの種類の入り口も、開く・切れる・戻るの移り変わりが再生の同じフレームに返る", arguments: Kind.allCases)
+    func theStateOfEveryKindIsReplayed(_ kind: Kind) throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        var port: TextPort?
+        var seen: [String] = []
+        let setup: (OSCSketch) -> Void = { sketch in port = try? kind.make(in: sketch) }
+        let draw: (OSCSketch) -> Void = { sketch in
+            let line = "\(port?.state.rawValue ?? "") \(port?.report?.state.rawValue ?? "")"
+            seen.append(line)
+            sketch.expose("seen", line)
+        }
+        _ = try opening {
+            try record(frames: 5, to: url, setup: setup, draw: draw) { frame in
+                switch frame {
+                case 2: port?.input.setState(.running)
+                case 3: port?.input.setState(.disconnected)
+                case 5: port?.input.setState(.running)
+                default: break
+                }
+            }
+        }
+        let recorded = seen
+        #expect(
+            recorded == ["unavailable", "running", "disconnected", "disconnected", "running"].map { "\($0) \($0)" })
+        let written = try object(at: url)
+        #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
+        #expect(
+            try states(of: written) == [
+                2: ["\(kind.name)=running+0"], 3: ["\(kind.name)=disconnected+0"], 5: ["\(kind.name)=running+0"],
+            ])
+        seen = []
+        let report = try opening { try replay(url, setup: setup, draw: draw) }.value
+        #expect(seen == recorded, "\(seen)")
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test("stop() と、外して足し直した結果は、記録・再生中も呼んだ直後に見え、同じになる")
+    func stoppingIsSeenAtOnce() throws {
+        let url = try scratch().appendingPathComponent("take.json")
+        let clients = FakeClients()
+        var server: TCPServer?
+        var seen: [String] = []
+        let setup: (OSCSketch) -> Void = { sketch in server = self.addServer(to: sketch, clients: clients) }
+        let draw: (OSCSketch) -> Void = { sketch in
+            guard let server else { return }
+            let note = { seen.append("\(sketch.frameCount) \(server.state.rawValue) \(server.clientCount)") }
+            note()
+            switch sketch.frameCount {
+            case 2:
+                sketch.detach(server)
+                note()
+                sketch.attach(server)
+                note()
+            case 4:
+                server.stop()
+                note()
+            case 5:
+                // 利用者が止めたものは、足し直しても止まったまま
+                sketch.attach(server)
+                note()
+            default: break
+            }
+            sketch.expose("seen", seen.joined(separator: ","))
+        }
+        try record(frames: 6, to: url, setup: setup, draw: draw) { frame in
+            if frame == 2 {
+                server?.input.setState(.running)
+                clients.clientCount = 1
+            }
+            if frame == 4 { server?.input.setState(.running) }
+        }
+        let recorded = seen
+        #expect(
+            recorded == [
+                "1 unavailable 0", "2 running 1", "2 stopped 0", "2 stopped 0", "3 stopped 1", "4 running 1",
+                "4 stopped 0", "5 stopped 0", "5 stopped 0", "6 stopped 1",
+            ])
+        seen = []
+        let report = try opening { try replay(url, setup: setup, draw: draw) }.value
+        #expect(seen == recorded, "\(seen)")
+        #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
+    }
+
+    @Test("フレームの途中を含むどの時機に状態が変わっても、100 回録って流した結果が毎回一致する")
+    func anyTimingReplaysTheSame() throws {
+        let directory = try scratch()
+        let clients = FakeClients()
+        let choices: [SourceState] = [.unavailable, .running, .disconnected, .denied]
+        var server: TCPServer?
+        var random = SplitMix(state: 0)
+        var changedWhileDrawing = 0
+        var seen: [String] = []
+        // 出どころの側で、2 回に 1 回ほど何かが変わる。再生ではスケッチから見えない所で変わり続ける
+        func shake() {
+            guard random.next() % 2 == 0 else { return }
+            server?.input.setState(choices[Int(random.next() % UInt64(choices.count))])
+            clients.clientCount = Int(random.next() % 3)
+        }
         let setup: (OSCSketch) -> Void = { sketch in
-            let made = TCPServer(
-                port: 65531, name: "tcp :65531", source: QuietSource(), clients: nil, owner: sketch)
-            sketch.attach(made)
-            server = made
+            server = self.addServer(to: sketch, clients: clients)
+            for _ in 0..<2 {
+                shake()
+                seen.append("0 \(server?.state.rawValue ?? "") \(server?.clientCount ?? -1)")
+            }
         }
-        let named = ReplayRecorder.Reason.sourceState("tcp :65531")
-
-        // 読まなければ名乗らない
-        let quiet = directory.appendingPathComponent("quiet.json")
-        try record(frames: 3, to: quiet, setup: setup, draw: { _ in _ = server?.messages })
-        #expect(try object(at: quiet)["unreproducible"] == nil)
-
-        // 状態を毎フレーム読む
-        let state = directory.appendingPathComponent("state.json")
-        let readState: (OSCSketch) -> Void = { sketch in sketch.expose("running", server?.state == .running) }
-        try record(frames: 3, to: state, setup: setup, draw: readState)
-        #expect(reasons(of: try object(at: state)) == [named])
-        #expect(try replay(state, setup: setup, draw: readState).unreproducible == [named])
-
-        // 相手の数を読む
-        let count = directory.appendingPathComponent("count.json")
-        try record(frames: 3, to: count, setup: setup, draw: { sketch in sketch.expose("n", server?.clientCount ?? -1) })
-        #expect(reasons(of: try object(at: count)) == [named])
-
-        // 報告 (状態を持つ) を読む
-        let report = directory.appendingPathComponent("report.json")
-        let readReport: (OSCSketch) -> Void = { sketch in
-            sketch.expose("running", server?.report?.state == .running)
+        let draw: (OSCSketch) -> Void = { sketch in
+            var reads: Set<String> = []
+            let before = server?.input.state
+            for _ in 0..<3 {
+                reads.insert("\(server?.state.rawValue ?? "") \(server?.clientCount ?? -1)")
+                shake()
+            }
+            if server?.input.state != before { changedWhileDrawing += 1 }
+            #expect(reads.count == 1, "1 フレームの中で見える値が変わった: \(reads)")
+            seen.append("\(sketch.frameCount) \(reads.sorted().joined(separator: "|"))")
+            sketch.expose("seen", seen.last ?? "")
         }
-        try record(frames: 3, to: report, setup: setup, draw: readReport)
-        #expect(reasons(of: try object(at: report)) == [named])
-        #expect(try replay(report, setup: setup, draw: readReport).unreproducible == [named])
+        for trial in 0..<100 {
+            let url = directory.appendingPathComponent("take-\(trial).json")
+            random = SplitMix(state: UInt64(trial))
+            clients.clientCount = 0
+            seen = []
+            try record(frames: 4, to: url, setup: setup, draw: draw) { _ in shake() }
+            let recorded = seen
+            seen = []
+            let report = try opening { try replay(url, setup: setup, draw: draw) }.value
+            guard seen == recorded, report.matched, report.unreproducible.isEmpty else {
+                Issue.record("\(trial) 回目: 記録 \(recorded) 再生 \(seen) \(String(describing: report.firstMismatch))")
+                return
+            }
+        }
+        #expect(changedWhileDrawing > 100, "描いている途中で状態が変わった枚が少なく、時機を確かめていない (\(changedWhileDrawing))")
+    }
+
+    /// 種で決まる乱数。
+    private struct SplitMix {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+
+    @Test("記録も再生もしていない実行では、状態の変化が次の供給を待たずに draw() の途中でも見える")
+    func withoutARecordTheStateIsSeenAtOnce() throws {
+        let clients = FakeClients()
+        var server: TCPServer?
+        var seen: [String] = []
+        OSCSketch.onSetup = { sketch in server = self.addServer(to: sketch, clients: clients) }
+        OSCSketch.onDraw = { _ in
+            for state in [SourceState.running, .disconnected] {
+                server?.input.setState(state)
+                seen.append("\(server?.state.rawValue ?? "") \(server?.report?.state.rawValue ?? "")")
+            }
+        }
+        defer { OSCSketch.onSetup = { _ in }; OSCSketch.onDraw = { _ in } }
+        let runtime = try SketchRuntime(
+            sketch: OSCSketch(), gpu: RenderDevice(), clock: .frameIndex(frameRate: 60), persistsParams: false)
+        try runtime.advance()
+        runtime.closePlugins()
+        #expect(seen == ["running running", "disconnected disconnected"])
     }
 
     @Test("OSC の受け口に届いたメッセージは記録に載り、再生ではポートを開かず送りもせず、同じフレームへ届く")
@@ -512,8 +718,8 @@ struct ReplayPortsTests {
         #expect(report.matched && report.unreproducible.isEmpty, "\(String(describing: report.firstMismatch))")
     }
 
-    @Test("シリアルと OSC の状態を読むと記録と再生が名乗り、記録した列を流す入り口は名乗らずに値が記録に載る")
-    func readingSerialAndOSCStateIsNamed() throws {
+    @Test("シリアルと OSC の状態は再生の同じフレームに返り、記録した列を流す入り口は状態を記録に載せずに同じになる")
+    func theStateOfSerialAndOSCIsReplayed() throws {
         let directory = try scratch()
         let opener = countingOpener(Opens())
         var serial: Serial?
@@ -524,28 +730,45 @@ struct ReplayPortsTests {
                 calledAs: "createSerial(_:baudRate:)")
             osc = try? sketch.createOSC(listen: 6002)
         }
+        var seen: [String] = []
         let readState: (OSCSketch) -> Void = { sketch in
-            sketch.expose("serial", serial?.state.rawValue ?? "")
-            sketch.expose("osc", osc?.state.rawValue ?? "")
+            let line =
+                "\(serial?.state.rawValue ?? "") \(serial?.report?.state.rawValue ?? "") "
+                + "\(osc?.state.rawValue ?? "") \(osc?.report?.state.rawValue ?? "")"
+            seen.append(line)
+            sketch.expose("seen", line)
         }
         let state = directory.appendingPathComponent("state.json")
         try DatagramSeams.$current.withValue(DatagramSeams(acceptor: FakeNetwork(port: 6002).acceptor, connect: nil)) {
-            try record(frames: 2, to: state, setup: setup, draw: readState)
+            try record(frames: 4, to: state, setup: setup, draw: readState) { frame in
+                if frame == 2 { osc?.input.setState(.running) }
+                if frame == 3 { serial?.input.setState(.running) }
+                if frame == 4 { serial?.input.setState(.disconnected) }
+            }
         }
-        let named = [
-            ReplayRecorder.Reason.sourceState("serial: /dev/cu.fake"),
-            ReplayRecorder.Reason.sourceState("osc :6002"),
-        ]
-        let recordedReasons = reasons(of: try object(at: state))
-        #expect(Set(recordedReasons) == Set(named), "\(recordedReasons)")
+        let recorded = seen
+        #expect(
+            recorded == [
+                "unavailable unavailable unavailable unavailable", "unavailable unavailable running running",
+                "running running running running", "disconnected disconnected running running",
+            ])
+        let holding = try object(at: state)
+        #expect(holding["unreproducible"] == nil, "\(reasons(of: holding))")
+        #expect(
+            try states(of: holding) == [
+                2: ["osc :6002=running+0"], 3: ["serial: /dev/cu.fake=running+0"],
+                4: ["serial: /dev/cu.fake=disconnected+0"],
+            ])
+        seen = []
         let replayed = try DatagramSeams.$current.withValue(
             DatagramSeams(acceptor: FakeNetwork(port: 6002).acceptor, connect: nil)
         ) {
             try replay(state, setup: setup, draw: readState)
         }
-        #expect(Set(replayed.unreproducible) == Set(named))
+        #expect(seen == recorded, "\(seen)")
+        #expect(replayed.matched && replayed.unreproducible.isEmpty, "\(String(describing: replayed.firstMismatch))")
 
-        // 記録した列を流す入り口は、状態がフレームの数え方だけで決まるので名乗らない。値は記録に載る
+        // 記録した列を流す入り口は、状態がフレームの数え方だけで決まるので載せない。値は記録に載る
         let sequences = directory.appendingPathComponent("sequences.json")
         var heard: [String] = []
         let recordedSetup: (OSCSketch) -> Void = { sketch in
@@ -562,6 +785,7 @@ struct ReplayPortsTests {
         let written = try object(at: sequences)
         #expect(written["unreproducible"] == nil, "\(reasons(of: written))")
         #expect(Set(try externalNames(of: written).values.joined()) == ["serial (recorded)", "osc (recorded)"])
+        #expect(try states(of: written).isEmpty)
         heard = []
         let report = try replay(sequences, setup: recordedSetup, draw: recordedDraw)
         #expect(heard == first)
