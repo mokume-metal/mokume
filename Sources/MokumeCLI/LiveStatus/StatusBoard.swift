@@ -7,8 +7,8 @@ import MokumeMac
 
 /// 状態欄に描く中身。**端末に触らない** — 行を組むだけで、幅と色と時刻は描く側が渡す。
 ///
-/// 行は上から「状態の行」「速さの行」。速さの行は今の `Rate: … (構成)` と同じ綴りで、数と構成を
-/// 同じ行に置く (ADR-0029 決定 3)。速さの推移を複数行のグラフにするときは、この下に足す。
+/// 行は上から「状態の行」「速さのグラフ」(``RateChart``)。グラフを描けない端末 (幅か高さが足りない・UTF-8 でない) では、
+/// グラフの代わりに `Rate: … (構成)` の 1 行を置く。どちらも、数と構成を同じ行に置く (ADR-0029 決定 3)。
 ///
 /// ## 版の番号 (`watch`)
 ///
@@ -217,13 +217,18 @@ nonisolated struct StatusBoard: Sendable {
     ///
     /// - Parameters:
     ///   - columns: 端末の桁数。行は `columns - 1` セルに収める。
+    ///   - rows: 端末の行数。読めなければ `nil` で、グラフを描かない。
     ///   - now: 単調な時計の秒 (答えが途切れたかを決める)。
     ///   - tick: 動く印のコマ。組み立て中だけ使う。
-    func lines(columns: Int, now: Double, tick: Int, style: Style) -> [Line] {
+    func lines(columns: Int, rows: Int? = nil, now: Double, tick: Int, style: Style) -> [Line] {
         let room = max(1, columns - 1)
-        var lines = [headline(room: room, tick: tick, style: style)]
-        if let rate = rateLine(room: room, now: now) { lines.append(rate) }
-        return lines
+        let headline = headline(room: room, tick: tick, style: style)
+        if let chart = chart(now: now),
+            let form = chart.form(room: room, rows: rows, linesAbove: 1, unicode: style.unicode)
+        {
+            return [headline] + chart.lines(form: form, room: room, color: style.color)
+        }
+        return [headline] + (rateLine(room: room, now: now).map { [$0] } ?? [])
     }
 
     private enum Tone { case plain, good, busy, bad, quiet }
@@ -302,6 +307,23 @@ nonisolated struct StatusBoard: Sendable {
         let frames = ratePID.flatMap { children[$0]?.last?.frames } ?? 0
         let total = renderTotal.map { " / \($0)" } ?? ""
         return (glyph, "Rendering — frame \(frames)\(total)", .good, "")
+    }
+
+    /// 速さを見せる子のグラフ。速さの行を出さないとき (`render`・1 枚目の前) は `nil`。
+    private func chart(now: Double) -> RateChart? {
+        guard let configuration, let ratePID, let child = children[ratePID], let last = child.last,
+            last.frames > 0, let history = child.history
+        else { return nil }
+        let answering = child.answeredAt.map { now - $0 <= Self.staleAfter } ?? true
+        var samples = history.samples
+        if !answering, let sampledAt = child.sampledAt {
+            // 答えが途切れている間の秒は測れていない。右端の列に古い値を残さない
+            let silent = min(Int(max(0, now - sampledAt)), RateChart.seconds)
+            samples += Array(repeating: nil, count: silent)
+        }
+        return RateChart(
+            configuration: configuration, declared: last.declaredFrameRate, samples: samples,
+            now: last.frameRate, answering: answering)
     }
 
     private func rateLine(room: Int, now: Double) -> Line? {

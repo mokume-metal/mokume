@@ -22,6 +22,8 @@ nonisolated final class LiveConsole: Sendable {
         var region = LiveRegion()
         var board: StatusBoard
         var columns: Int
+        /// 端末の行数。読めなければ `nil` (グラフを描かない)。
+        var rows: Int?
         var tick = 0
         var lastLines: [StatusBoard.Line] = []
         var closed = false
@@ -55,8 +57,8 @@ nonisolated final class LiveConsole: Sendable {
     /// 遅れて答えれば戻すので、越えても表示が一時的に今までどおりになるだけ。
     static let answerGrace = 3.0
 
-    init(board: StatusBoard, output: Int32, columns: Int, style: StatusBoard.Style) {
-        self.state = Mutex(State(board: board, columns: columns))
+    init(board: StatusBoard, output: Int32, columns: Int, rows: Int? = nil, style: StatusBoard.Style) {
+        self.state = Mutex(State(board: board, columns: columns, rows: rows))
         self.output = output
         self.style = style
     }
@@ -84,26 +86,26 @@ nonisolated final class LiveConsole: Sendable {
         return StatusBoard.Style(color: !noColor, unicode: unicode)
     }
 
-    /// 端末の桁数。読めなければ `nil`。
-    static func columns(of descriptor: Int32) -> Int? {
+    /// 端末の桁数と行数。桁数を読めなければ `nil`。行数だけを答えない端末では、行数が `nil` になる。
+    static func size(of descriptor: Int32) -> (columns: Int, rows: Int?)? {
         var size = winsize()
         guard ioctl(descriptor, TIOCGWINSZ, &size) == 0, size.ws_col > 0 else { return nil }
-        return Int(size.ws_col)
+        return (Int(size.ws_col), size.ws_row > 0 ? Int(size.ws_row) : nil)
     }
 
     /// 使える端末なら持ち主になって返す。使えなければ `nil`。
     static func start(verb: StatusBoard.Verb, configuration: String?, plain: Bool) -> LiveConsole? {
         let environment = ProcessInfo.processInfo.environment
-        let columns = columns(of: STDOUT_FILENO)
+        let size = size(of: STDOUT_FILENO)
         guard
             enabled(
                 plain: plain, outputIsTerminal: isatty(STDOUT_FILENO) != 0,
-                errorIsTerminal: isatty(STDERR_FILENO) != 0, environment: environment, columns: columns),
-            let columns
+                errorIsTerminal: isatty(STDERR_FILENO) != 0, environment: environment, columns: size?.columns),
+            let size
         else { return nil }
         let console = LiveConsole(
             board: StatusBoard(verb: verb, configuration: configuration), output: STDOUT_FILENO,
-            columns: columns, style: style(environment: environment))
+            columns: size.columns, rows: size.rows, style: style(environment: environment))
         // 先に書いた行が標準出力の緩衝に残っていると、状態欄より後に出る
         fflush(stdout)
         console.startTimers()
@@ -275,12 +277,13 @@ nonisolated final class LiveConsole: Sendable {
     }
 
     private func resized() {
-        guard let columns = Self.columns(of: output) else { return }
+        guard let (columns, rows) = Self.size(of: output) else { return }
         state.withLock { state in
             guard !state.closed else { return }
             // 前に描いた行は新しい幅で消す (端末が詰め直した後の行数で数える)
             var out = Array(state.region.erase(columns: columns).utf8)
             state.columns = columns
+            state.rows = rows
             for terminal in state.terminals.values { terminal.resize(columns: columns) }
             out += redraw(&state, force: true)
             emit(out)
@@ -291,7 +294,8 @@ nonisolated final class LiveConsole: Sendable {
     private func redraw(_ state: inout State, force: Bool) -> [UInt8] {
         guard state.legacy.isEmpty else { return Array(state.region.erase(columns: state.columns).utf8) }
         let lines = state.board.lines(
-            columns: state.columns, now: FrameRateNotice.monotonicSeconds, tick: state.tick, style: style)
+            columns: state.columns, rows: state.rows, now: FrameRateNotice.monotonicSeconds, tick: state.tick,
+            style: style)
         guard force || lines != state.lastLines || !state.region.isDrawn else { return [] }
         state.lastLines = lines
         return Array(state.region.draw(lines.map { ($0.text, $0.cells) }, columns: state.columns).utf8)
