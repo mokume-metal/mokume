@@ -49,8 +49,10 @@ struct DetachedTaskCallTests {
             #expect(sketch.width == 16)
             #expect(sketch.height == 8)
             #expect(sketch.frameCount > 0)
-            #expect(try sketch.createImage(4, 2).width == 4)
-            #expect(try sketch.get().width == 16)
+            let made = try sketch.createImage(4, 2)
+            let screen = try sketch.get()
+            #expect(made.width == 4)
+            #expect(screen.width == 16)
         }
         #expect(log.messages.isEmpty, "\(log.messages)")
     }
@@ -108,9 +110,12 @@ struct DetachedTaskCallTests {
     @Test("ダイアログの API は、頼まずに nil を返して警告する")
     func dialogsAreNotAsked() async throws {
         let log = try await detached { sketch in
-            #expect(await sketch.selectInput("pick") == nil)
-            #expect(await sketch.selectOutput("pick") == nil)
-            #expect(await sketch.selectFolder("pick") == nil)
+            let input = await sketch.selectInput("pick")
+            let output = await sketch.selectOutput("pick")
+            let folder = await sketch.selectFolder("pick")
+            #expect(input == nil)
+            #expect(output == nil)
+            #expect(folder == nil)
         }
         #expect(
             log.messages == [
