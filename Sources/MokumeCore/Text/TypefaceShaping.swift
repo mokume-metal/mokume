@@ -242,7 +242,9 @@ extension Typeface {
                         let sample = visible.first(where: { Self.glyphIndex(of: $0, in: run.font) != 0 })
                     else { continue }
                     // 知らせる字は、書体が持たない最初の字 (持つ字を名乗ると、例の書体に基の書体自身を挙げる)
-                    let named = visible.first(where: { Self.glyphIndex(of: $0, in: base) == 0 }) ?? sample
+                    // 型を書かないと、Swift 6.2 が Optional と読む
+                    let named: Unicode.Scalar =
+                        visible.first(where: { Self.glyphIndex(of: $0, in: base) == 0 }) ?? sample
                     let font = run.font
                     let (face, _, lacksStyle) = Self.restyledFallback(
                         font, glyph: Self.glyphIndex(of: sample, in: font), requested: requested,

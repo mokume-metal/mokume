@@ -29,6 +29,8 @@
   8. Issue を書くのは main の run だけ (他の ref は --dry-run で要約に出す)。報告は concurrency で
      直列にする。起点の理由が ok / first でない回は「状態を確かめる」の段が job を赤にする。
      記録の artifact は `if: always()` と `include-hidden-files: true` で常に上がる
+  9. 下限の Swift で組む swift-floor (#4279) と swift-floor-report は、tsan の組と同じ形
+     (期限・continue-on-error なし・起票の条件・記録の綴り) を持つ
 
 ワークフローの読み手は render_workflow_test.py のものを使う。実行は make hooks-test。
 """
@@ -99,14 +101,16 @@ class HostScheduledWorkflowTest(unittest.TestCase):
 
     def test_issues_write_は起票のジョブだけが持つ(self):
         holders = {name for name, body in self.jobs.items() if re.search(r"issues:\s*write", body)}
-        self.assertEqual(holders, {"tsan-report", "mutation-report"})
+        self.assertEqual(holders, {"tsan-report", "mutation-report", "swift-floor-report"})
 
     def test_起票は緑でも_skipped_でもない回だけ走る(self):
-        report = self.jobs["tsan-report"]
-        self.assertEqual(workflow.needs(report), {"tsan"})
-        cond = workflow.condition(report)
-        self.assertIn("always()", cond)
-        self.assertIn("!contains(fromJSON('[\"success\", \"skipped\"]'), needs.tsan.result)", cond)
+        for job in ("tsan", "swift-floor"):
+            with self.subTest(job):
+                report = self.jobs[f"{job}-report"]
+                self.assertEqual(workflow.needs(report), {job})
+                cond = workflow.condition(report)
+                self.assertIn("always()", cond)
+                self.assertIn(f"!contains(fromJSON('[\"success\", \"skipped\"]'), needs.{job}.result)", cond)
 
     def test_起票は_tsan_が上げた記録の綴りで読む(self):
         tsan, report = self.jobs["tsan"], self.jobs["tsan-report"]
@@ -121,6 +125,22 @@ class HostScheduledWorkflowTest(unittest.TestCase):
         self.assertIn(Path(log).name, report)
         self.assertIn("scripts/report-tsan.sh", report)
 
+    def test_swift_floor_は下限_OS_で組み_記録の綴りを起票と揃える(self):
+        floor, report = self.jobs["swift-floor"], self.jobs["swift-floor-report"]
+        self.assertRegex(floor, r"(?m)^    runs-on: macos-26\s*$")
+        self.assertRegex(floor, r"(?m)^    timeout-minutes: \d+\s*$")
+        self.assertNotIn("continue-on-error", floor)
+        self.assertIn("scripts/build-with-floor-swift.sh", floor)
+        # 組めなかった回の出力も上がる。.build は隠しディレクトリ
+        upload = re.search(r"- uses: actions/upload-artifact@v7\n(.*?)(?=\n      - |\Z)", floor, re.S).group(1)
+        self.assertIn("if: always()", upload)
+        self.assertIn("include-hidden-files: true", upload)
+        self.assertIn("path: .build/swift-floor-log.txt", upload)
+        for job in (floor, report):
+            self.assertIn("name: swift-floor-record", job)
+        self.assertIn('scripts/report-swift-floor.sh "$RESULT" record/swift-floor-log.txt', report)
+        # 始まらなかった回は artifact が無い。download の失敗で起票を止めない
+        self.assertIn("continue-on-error: true", report)
 
     def test_mutation_は下限_OS_で束と範囲を期限つきで回し_読む権限だけを持つ(self):
         mutation = self.jobs["mutation"]
