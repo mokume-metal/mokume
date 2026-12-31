@@ -2,13 +2,20 @@
 // SPDX-License-Identifier: MIT
 
 import Darwin
+import Synchronization
 
 /// 終わりの合図を受けたか。**受けていなければ 0。**
 ///
 /// **シグナルのハンドラから書くので、置き場はグローバルに 1 つ。** ハンドラは文脈を
 /// 捕まえられない (道具の側の `runStopSignal` / `watchStopRequested` と同じ作法)。
 /// `package` なのは、検査の手伝い (`MokumeCoreTestSupport` の `SignalState`) が控えて戻すため。
-nonisolated(unsafe) package var sketchStopRequested: sig_atomic_t = 0
+nonisolated package var sketchStopRequested: Int32 {
+    get { sketchStopRequestedCell.load(ordering: .relaxed) }
+    set { sketchStopRequestedCell.store(newValue, ordering: .relaxed) }
+}
+
+/// ``sketchStopRequested`` の実体。受け口 (任意のスレッドで走る) が書き、main が読む (#4416)。受け口はこの実体を直に触る。
+nonisolated private let sketchStopRequestedCell = Atomic<Int32>(0)
 
 /// 終わりの合図 (`SIGTERM` / `SIGINT`) を、AppKit の終わりの経路へ運ぶ受け口
 /// ([#1219](https://github.com/mokume-metal/mokume/issues/1219))。
@@ -48,12 +55,14 @@ package nonisolated enum StopSignals {
     ///   (本番のスケッチは戻さない — 戻すのは検査のため)。
     @discardableResult
     package static func install() -> [(number: Int32, previous: sigaction)] {
-        numbers.compactMap { number in
+        // 実体の初期化が、受け口の中で初めて走らないようにする
+        _ = sketchStopRequestedCell.load(ordering: .relaxed)
+        return numbers.compactMap { number in
             var previous = sigaction()
             sigaction(number, nil, &previous)
             guard !isIgnored(previous) else { return nil }
             var action = sigaction()
-            action.__sigaction_u.__sa_handler = { _ in sketchStopRequested = 1 }
+            action.__sigaction_u.__sa_handler = { _ in sketchStopRequestedCell.store(1, ordering: .relaxed) }
             // 受け口が待ちへ割り込んでも、呼び出しが `EINTR` で失敗して見えないようにする
             action.sa_flags = SA_RESTART
             sigaction(number, &action, nil)
@@ -71,9 +80,7 @@ package nonisolated enum StopSignals {
 
     /// 合図を受けていたか。**読んだら下ろす** — 1 度の合図で終わりを 1 度だけ頼む。
     package static func takeRequest() -> Bool {
-        guard sketchStopRequested != 0 else { return false }
-        sketchStopRequested = 0
-        return true
+        sketchStopRequestedCell.exchange(0, ordering: .relaxed) != 0
     }
 
     /// その受け口が「無視」か。

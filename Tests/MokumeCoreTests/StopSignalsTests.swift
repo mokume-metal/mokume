@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 import Darwin
+import Foundation
 import Testing
 
 @testable import MokumeCore
@@ -111,5 +112,26 @@ struct StopSignalsTests {
         raise(SIGTERM)
         #expect(StopSignals.takeRequest())
         #expect(!StopSignals.takeRequest(), "読んでも旗が下りない")
+    }
+
+    /// **受け口は任意のスレッドで走る** (#4416)。旗が素の変数だと、ThreadSanitizer がここで競合を報告する
+    /// (`make test-tsan`)。合図は送らず、受け口を直に呼ぶ。
+    @Test("別のスレッドで走った受け口の旗が、競合せずに届く")
+    func aReceiverOnAnotherThreadRaisesTheFlag() throws {
+        let kept = SignalState.current()
+        defer { kept.restore() }
+        sketchStopRequested = 0
+        signal(SIGTERM, SIG_DFL)
+        StopSignals.install()
+        let receiver = try #require(StopSignals.current(SIGTERM).__sigaction_u.__sa_handler)
+
+        Thread.detachNewThread { receiver(SIGTERM) }
+        let deadline = DispatchTime.now() + 30
+        var taken = StopSignals.takeRequest()
+        while !taken, DispatchTime.now() < deadline {
+            Thread.sleep(forTimeInterval: 0.001)
+            taken = StopSignals.takeRequest()
+        }
+        #expect(taken, "旗が届かない")
     }
 }

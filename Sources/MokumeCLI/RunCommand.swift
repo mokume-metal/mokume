@@ -12,16 +12,26 @@ import mokume
 /// 捕まえられない ([#1171](https://github.com/mokume-metal/mokume/issues/1171))。
 /// `private` にしないのは検査から読むため (`watchStopRequested` と同じ作法)。
 nonisolated var runChildPID: pid_t {
-    get { runChildPIDCell.load(ordering: .relaxed) }
-    set { runChildPIDCell.store(newValue, ordering: .relaxed) }
+    get { runChildPIDCell.load(ordering: .sequentiallyConsistent) }
+    set { runChildPIDCell.store(newValue, ordering: .sequentiallyConsistent) }
 }
 
 /// ``runChildPID`` の実体。**受け口 (任意の糸で走る) が読み、main が書く**ので、素の変数ではなく
 /// atomic にする (#3234 の反証)。受け口はこの実体を直に読む。
+///
+/// **``runStopSignalCell`` との読み書きは `.sequentiallyConsistent` にする。** main は番号を置いてから印を見て、受け口は
+/// 印を立ててから番号を見る。順序を緩めると、別のスレッドで走った受け口と main が互いの書きを見落とし、
+/// どちらも子へ合図を渡さないことがある (#4416)。
 nonisolated let runChildPIDCell = Atomic<pid_t>(0)
 
 /// 受けた終わりの合図の番号。**受けていなければ 0。**
-nonisolated(unsafe) var runStopSignal: sig_atomic_t = 0
+nonisolated var runStopSignal: Int32 {
+    get { runStopSignalCell.load(ordering: .sequentiallyConsistent) }
+    set { runStopSignalCell.store(newValue, ordering: .sequentiallyConsistent) }
+}
+
+/// ``runStopSignal`` の実体。受け口 (任意のスレッドで走る) が書き、main が読む (#4416)。受け口はこの実体を直に触る。
+nonisolated let runStopSignalCell = Atomic<Int32>(0)
 
 /// スケッチを作って走らせる。
 enum RunCommand {
@@ -915,20 +925,30 @@ enum RunCommand {
         -> [(number: Int32, previous: sigaction)]
     {
         runStopSignal = 0
+        // 実体の初期化が、受け口の中で初めて走らないようにする
+        _ = runChildPID
         return signals.map { number in
             var action = sigaction()
-            action.__sigaction_u.__sa_handler = { received in
+            // `@Sendable` で main actor から外す。受け口は任意のスレッドで走る (#4416)
+            action.__sigaction_u.__sa_handler = { @Sendable received in
                 // **割り込んだ先の errno を変えずに戻る** (#3234)。`kill` は失敗すると errno を
                 // 書くので、退避して戻さないと、割り込まれた呼び出しの後に errno を読む側が
                 // この受け口の失敗を自分のものと読む
                 let saved = errno
                 defer { errno = saved }
                 // **期限を持つ合図を受けた後は、番号を替えない。** 続けて届いた合図 (Control + \ の後の Control + C) で
-                // 期限が消えると、応えないスケッチを待ち続ける
-                if runStopSignal != SIGALRM, runStopSignal != SIGQUIT { runStopSignal = received }
+                // 期限が消えると、応えないスケッチを待ち続ける。受け口は 2 つのスレッドで同時に走りうるので、
+                // 読んでから書くまでの間に番号が替わっていたら、読み直して決める
+                var held = runStopSignalCell.load(ordering: .sequentiallyConsistent)
+                while held != SIGALRM, held != SIGQUIT {
+                    let (exchanged, original) = runStopSignalCell.compareExchange(
+                        expected: held, desired: received, ordering: .sequentiallyConsistent)
+                    if exchanged { break }
+                    held = original
+                }
                 // **宛先を確かめてから撃つ。** `kill(0, …)` は自分のプロセスグループごと
                 // 落とす (`WatchSession` の強制終了と同じ注意)
-                let pid = runChildPIDCell.load(ordering: .relaxed)
+                let pid = runChildPIDCell.load(ordering: .sequentiallyConsistent)
                 if pid > 0 { kill(pid, SIGTERM) }
             }
             // 受け口が待ちへ割り込んでも、呼び出しが `EINTR` で失敗して見えないようにする

@@ -556,6 +556,22 @@ struct WatchCommandTests {
         #expect(watchStopRequested != 0)
     }
 
+    /// **受け口は任意のスレッドで走る** (#4416)。印が素の変数だと、ThreadSanitizer がここで競合を報告する
+    /// (`make test-tsan`)。合図は送らず、受け口を直に呼ぶ。
+    @Test("別のスレッドで走った受け口の印が、競合せずに届く")
+    func aReceiverOnAnotherThreadRaisesTheFlag() throws {
+        let kept = SignalState.current()
+        defer { kept.restore() }
+        signal(SIGTERM, SIG_DFL)
+        WatchCommand.installStopHandlers()
+        let receiver = try #require(RunCommand.currentAction(SIGTERM).__sigaction_u.__sa_handler)
+
+        Thread.detachNewThread { receiver(SIGTERM) }
+        let deadline = DispatchTime.now() + 30
+        while watchStopRequested == 0, DispatchTime.now() < deadline { Thread.sleep(forTimeInterval: 0.001) }
+        #expect(watchStopRequested != 0, "印が届かない")
+    }
+
     /// **合図の検査は、走者の受け口と印を前の形へ戻す** ([#1937])。
     ///
     /// 前を見ずに既定へ戻すと、走者が無視で継いだ合図 (背面の起動の SIGINT など) まで既定に
