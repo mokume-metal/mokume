@@ -784,6 +784,97 @@ nonisolated struct PathValueTests {
         #expect(across.intersections(with: shallow).count == 1, "頂点が other の側にあっても同じ")
     }
 
+    /// 調べる辺の組の数。
+    private func examinedPairs(_ a: Path, _ b: Path) -> Int {
+        Path.nearbyRanges(Path.crossingEdges(of: a.subpaths), Path.crossingEdges(of: b.subpaths))
+            .reduce(0) { sum, range in sum + range.mine.count * range.theirs.reduce(0) { $0 + $1.count } }
+    }
+
+    /// 辺の組を 1 つも除かずに求めた交点。
+    private func exhaustive(_ a: Path, _ b: Path) -> [Vector2] {
+        let (mine, theirs) = (Path.crossingEdges(of: a.subpaths).edges, Path.crossingEdges(of: b.subpaths).edges)
+        return Path.crossings(of: mine, with: theirs, among: [(mine.indices, [theirs.indices])])
+    }
+
+    @Test("外接矩形の離れたサブパスの組は調べない。離れた円どうしは 0 組、円の並びどうしは重なる円の組だけ")
+    func distantSubpathsAreNotExamined() {
+        let big = Path(Circle(center: [0, 0], radius: 20000))
+        let away = Path(Circle(center: [50000, 0], radius: 20000))
+        #expect(big.subpaths[0].points.count == 2048)
+        #expect(examinedPairs(big, away) == 0 && big.intersections(with: away).isEmpty)
+        // 矩形は重なるが、対角に離れていて交わらない: 調べて空を返す
+        #expect(examinedPairs(big, Path(Circle(center: [35000, 35000], radius: 20000))) == 2048 * 2048)
+
+        // 100 おきの円 6 つを 2 組。b は a の 5 つ目・6 つ目にだけ重なる
+        func row(from x: Float) -> Path {
+            Path(subpaths: (0..<6).map { Path(Circle(center: [x + Float($0) * 100, 0], radius: 30)).subpaths[0] })
+        }
+        let (a, b) = (row(from: 0), row(from: 420))
+        let edges = a.subpaths[0].points.count
+        #expect(examinedPairs(a, b) == 2 * edges * edges)
+        #expect(a.intersections(with: b).count == 4)
+        #expect(a.intersections(with: b) == exhaustive(a, b))
+        #expect(b.intersections(with: a) == exhaustive(b, a))
+    }
+
+    @Test("離れた組を除いても、交点の座標と並びは、全部の組を調べた結果と同じになる (接する・刻みぶん離れる置き方を含む)")
+    func skippingDistantSubpathsKeepsEveryCrossing() {
+        var sequence = Sequence(state: 4288)
+        var wrong: [String] = []
+        var skipped = 0
+        var crossed = 0
+        for trial in 0..<1500 {
+            // 3 × 2 に並べた四角 (並びの間隔は一辺と同じか広い)。b は a を一辺か半分ずらし、置き場を Float で足す
+            let angle = trial % 4 == 0 ? 0 : sequence.next(in: 0...(2 * .pi))
+            let size = pow(10, sequence.next(in: -1...2))
+            let far = pow(10, sequence.next(in: 0...4))
+            let origin = SIMD2(sequence.next(in: -far...far), sequence.next(in: -far...far))
+            let pitch = size * [1, 1.5][trial % 2]
+            let shift = SIMD2(size * [0.5, 1, 3][trial % 3], size * [0, 0.5, 1][trial / 3 % 3])
+            func tiles(_ offset: SIMD2<Double>, open: Bool) -> Path {
+                let (sine, cosine) = (sin(angle), cos(angle))
+                return Path(
+                    subpaths: (0..<6).map { index in
+                        let corner = SIMD2(Double(index % 3), Double(index / 3)) * pitch + offset
+                        let points = [SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(0, 1)].map { unit -> SIMD2<Float> in
+                            let point = corner + unit * size
+                            return SIMD2(Float(point.x * cosine - point.y * sine), Float(point.x * sine + point.y * cosine))
+                                + SIMD2(Float(origin.x), Float(origin.y))
+                        }
+                        return Path.Subpath(
+                            points: points, isClosed: !open || index % 2 == 0, isCurveStep: Array(repeating: false, count: 4))
+                    })
+            }
+            let (a, b) = (tiles(.zero, open: trial % 5 == 0), tiles(shift, open: trial % 7 == 0))
+            for (from, to) in [(a, b), (b, a)] {
+                let found = from.intersections(with: to)
+                let expected = exhaustive(from, to)
+                crossed += found.count
+                skipped += 24 * 24 - examinedPairs(from, to)
+                if found.map({ [$0.x.bitPattern, $0.y.bitPattern] }) != expected.map({ [$0.x.bitPattern, $0.y.bitPattern] }) {
+                    wrong.append("\(trial): \(found) / \(expected)")
+                }
+            }
+        }
+        #expect(wrong.isEmpty, "\(wrong.count) 通り: \(wrong.prefix(3))")
+        #expect(skipped > 250_000 && crossed > 2500, "除いた組 \(skipped)・交点 \(crossed) — 見たい置き方になっていない")
+    }
+
+    @Test("矩形が刻みぶん離れていても、重なりの端の角は落とさない")
+    func cornersJustOutsideTheBoundsAreKept() {
+        // 右の四角の左の辺が、左の四角の右の辺から座標の刻み 1 つだけ離れている
+        let edge: Float = 1000
+        let left = polyline([[900, 0], [edge, 0], [edge, 100], [900, 100]], closed: true)
+        let right = polyline([[edge.nextUp, 0], [1100, 0], [1100, 100], [edge.nextUp, 100]], closed: true)
+        #expect(left.intersections(with: right).count == 2)
+        #expect(right.intersections(with: left).count == 2)
+        #expect(left.intersections(with: right) == exhaustive(left, right))
+        // 刻み 10 個ぶん離れれば、もう交わらず、調べもしない
+        let apart = edge + 10 * edge.ulp
+        let away = polyline([[apart, 0], [1100, 0], [1100, 100], [apart, 100]], closed: true)
+        #expect(left.intersections(with: away).isEmpty && examinedPairs(left, away) == 0)
+    }
+
     @Test("数でない座標 (無限大を含む) の辺は弧長にも数えず、その後の交点も self の弧長の順に並ぶ")
     func nonFiniteEdgesDoNotBreakTheOrder() {
         let posts = Path(subpaths: [
