@@ -33,6 +33,17 @@ public nonisolated struct Camera: Equatable, Sendable {
         /// 立体は伸びて写る。**立体の線の太さは伸びず、画面の画素のまま**である。
         case orthographic(
             left: Float, right: Float, bottom: Float, top: Float, near: Float, far: Float)
+
+        /// 遠くのものほど小さく写す。写す範囲を、**手前の面 (`near`) の上の 4 つの端**で与える。
+        ///
+        /// 範囲の真ん中が視線の上に無くてもよく、画面の一部だけを大きく写したり、横に並べた複数の画面へ 1 つの
+        /// 場面を分けて写したりできる。範囲が視線の上下・左右で対称なら
+        /// ``perspective(fieldOfView:aspect:near:far:)`` と同じ写り方になる。`top` と `bottom` は
+        /// ``orthographic(left:right:bottom:top:near:far:)`` と同じく画面の上端・下端を指し、縦軸が下向きなので
+        /// `top` のほうが数として小さくなる。範囲の横 ÷ 縦をキャンバスの縦横比と違えると、立体は伸びて写る。
+        /// **立体の線の太さは伸びず、画面の画素のまま**である。
+        case frustum(
+            left: Float, right: Float, bottom: Float, top: Float, near: Float, far: Float)
     }
 
     /// 見る位置 (世界の座標)。
@@ -128,7 +139,7 @@ public nonisolated struct Camera: Equatable, Sendable {
     /// 艶だけが透視のように歪む。
     var viewer: SIMD4<Float> {
         switch projection {
-        case .perspective: SIMD4(eye.simd, 1)
+        case .perspective, .frustum: SIMD4(eye.simd, 1)
         case .orthographic: SIMD4(-forward, 0)
         }
     }
@@ -148,22 +159,33 @@ public nonisolated struct Camera: Equatable, Sendable {
     ///
     /// [#2176]: https://github.com/mokume-metal/mokume/issues/2176
     func worldPerPixel(at position: SIMD3<Float>, width: Float, height: Float) -> (x: Float, y: Float) {
-        let y: Float
-        switch projection {
-        case let .perspective(fieldOfView, _, near, _):
-            let depth = max(dot(position - eye.simd, forward), near)
-            y = 2 * RuntimeMath.tan(fieldOfView / 2) * depth / height
-        case let .orthographic(_, _, bottom, top, _, _):
-            // 距離によらず同じ大きさで写るので、奥行きを見ない
-            y = abs(bottom - top) / height
-        }
+        // 平行は距離によらず同じ大きさで写るので、奥行きを見ない
+        let depth = max(dot(position - eye.simd, forward), near)
+        let y = isPerspective ? verticalExtent * depth / height : verticalExtent / height
         return (y * pixelAspect(width: width, height: height), y)
+    }
+
+    /// 遠くのものほど小さく写すか (平行でないか)。
+    var isPerspective: Bool {
+        switch projection {
+        case .perspective, .frustum: true
+        case .orthographic: false
+        }
+    }
+
+    /// 画面の縦いっぱいに写る世界での長さ。遠いものほど小さく写す投影では、視点からの距離 1 あたり。
+    var verticalExtent: Float {
+        switch projection {
+        case let .perspective(fieldOfView, _, _, _): 2 * RuntimeMath.tan(fieldOfView / 2)
+        case let .orthographic(_, _, bottom, top, _, _): abs(bottom - top)
+        case let .frustum(_, _, bottom, top, near, _): abs(bottom - top) / near
+        }
     }
 
     /// 画面の横 1 画素の世界での長さを、縦 1 画素のそれで割った比 ([#2176])。位置によらない。
     ///
-    /// 透視は `aspect` を面の縦横比 (`width / height`) で割ったもの、平行は 1 画素あたりの範囲の
-    /// 横 ÷ 縦。**面の縦横比で作った投影 (既定の投影と、`width / height` を渡した `perspective`) は、
+    /// 透視は `aspect` を面の縦横比 (`width / height`) で割ったもの、範囲を端で与える投影 (平行と、端で
+    /// 決める透視) は 1 画素あたりの範囲の横 ÷ 縦。**面の縦横比で作った投影 (既定の投影と、`width / height` を渡した `perspective`) は、
     /// 割る相手が `aspect` を作った式と同じなので、ちょうど 1 になる** — 線を組む式は比が 1 のとき
     /// 1 ビットも変わらない。
     ///
@@ -173,7 +195,7 @@ public nonisolated struct Camera: Equatable, Sendable {
         switch projection {
         case let .perspective(_, aspect, _, _):
             ratio = aspect / (width / height)
-        case let .orthographic(left, right, bottom, top, _, _):
+        case let .orthographic(left, right, bottom, top, _, _), let .frustum(left, right, bottom, top, _, _):
             ratio = (abs(right - left) / width) / (abs(bottom - top) / height)
         }
         // 範囲があふれる・潰れる投影 (`abs(right - left)` が有限でも差が溢れるなど) は、投影の横も潰れて
@@ -212,6 +234,14 @@ public nonisolated struct Camera: Equatable, Sendable {
                 + down * ((bottom + top) / 2)
             halfWidth = abs(rightEdge - left) / 2
             halfHeight = abs(bottom - top) / 2
+        case let .frustum(left, rightEdge, bottom, top, near, _):
+            // 端は手前の面の上の値なので、板を置く距離まで広げる
+            let spread = distance / near
+            center =
+                eye.simd + forward * distance + right * ((left + rightEdge) / 2 * spread)
+                + down * ((bottom + top) / 2 * spread)
+            halfWidth = abs(rightEdge - left) / 2 * spread
+            halfHeight = abs(bottom - top) / 2 * spread
         }
         let across = right * halfWidth
         let downward = down * halfHeight
@@ -225,7 +255,7 @@ public nonisolated struct Camera: Equatable, Sendable {
     var near: Float {
         switch projection {
         case let .perspective(_, _, near, _): near
-        case let .orthographic(_, _, _, _, near, _): near
+        case let .orthographic(_, _, _, _, near, _), let .frustum(_, _, _, _, near, _): near
         }
     }
 
@@ -233,7 +263,7 @@ public nonisolated struct Camera: Equatable, Sendable {
     var far: Float {
         switch projection {
         case let .perspective(_, _, _, far): far
-        case let .orthographic(_, _, _, _, _, far): far
+        case let .orthographic(_, _, _, _, _, far), let .frustum(_, _, _, _, _, far): far
         }
     }
 
@@ -273,7 +303,7 @@ public nonisolated struct Camera: Equatable, Sendable {
     /// ([#1446](https://github.com/mokume-metal/mokume/issues/1446))。
     ///
     /// 見るのは、実際に使う投影行列の横と縦の倍率の符号である。描く列で当たるのは、上下か
-    /// 左右の一方を入れ替えた `ortho` だけである。横 ÷ 縦の比が負の透視も値としては当たる
+    /// 左右の一方を入れ替えた `ortho` と `frustum` だけである。横 ÷ 縦の比が負の透視も値としては当たる
     /// が、受け口 (``Canvas/perspective(_:_:_:_:)`` と ``Canvas/setCamera(_:)``) が断るので、
     /// 描く列には届かない ([#1495](https://github.com/mokume-metal/mokume/issues/1495))。
     ///
@@ -308,6 +338,15 @@ public nonisolated struct Camera: Equatable, Sendable {
                 SIMD4(
                     -(right + left) / (right - left), -(bottom + top) / (bottom - top),
                     near / (near - far), 1))
+        case let .frustum(left, right, bottom, top, near, far):
+            // 縦は平行と同じく、画面の下端を正の側に入れる。範囲の真ん中が視線から外れたぶんは、奥行きに
+            // 比例してずらす (3 列目)
+            let z = far / (near - far)
+            return simd_float4x4(
+                SIMD4(2 * near / (right - left), 0, 0, 0),
+                SIMD4(0, 2 * near / (bottom - top), 0, 0),
+                SIMD4((right + left) / (right - left), (bottom + top) / (bottom - top), z, -1),
+                SIMD4(0, 0, z * near, 0))
         }
     }
 

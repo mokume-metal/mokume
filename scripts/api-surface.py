@@ -711,6 +711,7 @@ UNSHOWN = {
     "parseXML": "parseJSONObject と同じ理由 (#3645)",
     "numbers": "resetNumbers と同じ理由 (位置で読む in.numbers に 1 本を渡す API で、FieldAndFlow が名前で読む並び (numbers:) に移った・#3576)。参照スケッチの PartsAndFormats が持つ同じ綴りの補助関数 numbers(_:) は Sketch の API ではなく、検査は自前の関数の呼び出しを数えない (#4052)",
     "resetNumbers": "名前で読む並び (numbers:) が描くたびの付け替えを要らなくし、呼んでいた参照スケッチ (FieldAndFlow) から外れた (#3576)。ほかの参照スケッチに足すと台帳の絵が動く。戻した後に 1 個の 0 を読むことは説明文の例 (make examples が組み、撮った絵がある) とテストが見る",
+    "frustum": "投影を決める口で、ortho・perspective を使う参照スケッチの 1 枚に足すと台帳の絵が動く。片寄せた範囲を写す作例と絵は frustum の説明文が持ち (make examples が組む・#4195)、perspective の絵の一部と重なることはテスト (CameraTests) が見る",
     "createBrownNoise": "音を並べる参照スケッチ (SynthAndFilter) のパネルに足すと台帳の絵が動く。低域へ寄った帯域はテスト (BrownNoiseTests) が見て、帯域を棒にする作例は BrownNoise の説明文が持つ (make examples が組む・#3718)",
 }
 
@@ -943,6 +944,7 @@ PORT_KINDS: dict[str, str | tuple[str, str]] = {
     "setCamera": SCENE,
     "perspective": SCENE,
     "ortho": SCENE,
+    "frustum": SCENE,
     "orbitControl": (SCENE, "Sketch にだけある口。中で視点 (camera) を書く"),
     "debugMode": (SCENE, "表に無い。目印の格子と軸を毎フレーム書く (ADR-0021 決定 4・#2462)。Sketch にだけある口"),
     "noDebugMode": (SCENE, "debugMode と同じ理由"),

@@ -506,6 +506,102 @@ extension SketchPart {
             left: left.asFloat, right: right.asFloat, bottom: bottom.asFloat, top: top.asFloat, near: near.asFloat, far: far.asFloat)
     }
 
+    /// 遠くのものほど小さく写す。写す範囲を、手前の面の上の 4 つの端で決める。Processing の `frustum()` に当たる。
+    ///
+    /// ``perspective(_:_:_:_:)`` は視線が写す範囲の真ん中を通る形しか書けない。こちらは**範囲を片寄せできる** ので、
+    /// 画面の一部だけを大きく写したり、横に並べた複数の画面へ 1 つの場面を分けて写したりできる。
+    ///
+    /// 下は ``perspective()`` の絵と同じ場面から、右半分の真ん中を 2 倍に写したもの。視点は動かしていないので、
+    /// 立方体の見える向きも、大きさの比も変わらない。
+    ///
+    /// @Row {
+    ///   @Column(size: 3) {
+    ///     ```swift
+    ///     background(23, 26, 31)
+    ///     lights()
+    ///     noStroke()
+    ///     fill(242, 115, 64)
+    ///     // 手前の面で、perspective() が写す範囲の半分の幅と高さ
+    ///     let near: Float = 26
+    ///     let halfHeight = near * tan(Float.pi / 6)
+    ///     let halfWidth = halfHeight * width / height
+    ///     // 左の端を視線の上に置き、右半分だけを写す
+    ///     frustum(0, halfWidth, halfHeight / 2, -halfHeight / 2, near, 2600)
+    ///     // 同じ大きさの立方体を、横と奥行きだけ変えて 3 つ
+    ///     for (x, z) in [(Float(105), Float(80)), (200, 0), (325, -80)] {
+    ///         push {
+    ///             translate(x, 150, z)
+    ///             rotateY(0.6)
+    ///             rotateX(0.35)
+    ///             box(48)
+    ///         }
+    ///     }
+    ///     ```
+    ///   }
+    ///   @Column {
+    ///     <!-- shot: 左端で半分に切れた大きな立方体と、右寄りにひと回り小さい立方体。perspective() の絵の右半分を 2 倍にした絵になっている -->
+    ///     ![左端で半分に切れた大きな立方体と、右寄りにひと回り小さい立方体。perspective() の絵の右半分を 2 倍にした絵になっている](https://i.gyazo.com/f29e8d1e1d50bfcfb71a8eb66260dbd5.png)
+    ///     <!-- /shot -->
+    ///   }
+    /// }
+    ///
+    /// 端は**視線からの隔たり**で、手前の面 (`near` の距離) の上で測る。範囲が視線の上下・左右で対称なら
+    /// ``perspective(_:_:_:_:)`` と同じ絵になる — 画角が `fov` なら、端は `near * tan(fov / 2)` である。
+    /// `near` だけを変えると写る範囲も変わるので、端も同じ比で変える。
+    ///
+    /// - Parameters:
+    ///   - left: 画面の左端に来る位置。
+    ///   - right: 画面の右端に来る位置。
+    ///   - bottom: **画面の下端**に来る位置。
+    ///   - top: **画面の上端**に来る位置。
+    ///   - near: 手前の面までの距離。0 より大きい数で渡す。これより手前は写らない。
+    ///   - far: 奥の面までの距離。`near` より大きい数で渡す。これより奥は写らない。
+    ///
+    /// - Important: 縦軸が下向きなので、**`top` のほうが `bottom` より小さい数**になる
+    ///   (``ortho(_:_:_:_:_:_:)`` と同じ)。引数は画面の側を正として読む。取り違えても警告は出ず、絵が上下反転する。
+    ///   Processing の `frustum()` は `bottom` に小さい数を渡すので、移すときは `bottom` と `top` の符号を反転する
+    ///   (`frustum(-10, 0, 0, 10, 10, 200)` なら `frustum(-10, 0, 0, -10, 10, 200)`)。
+    ///
+    /// - Note: 範囲の横 ÷ 縦をキャンバスの縦横比と違えると、立体は伸びて写る。**立体の線の太さは伸びず、画面の
+    ///   画素のまま**である。
+    ///
+    /// - Note: 幅か高さが 0 の範囲・0 以下の `near`・`near` 以下の `far`・数でない値は受けない。1 度だけ警告して、
+    ///   前の投影のまま描く。
+    ///
+    /// - Note: 投影は**フレームを越えない**。`draw()` の中で毎フレーム書く。平面の図形もこの指定を通る
+    ///   (``perspective(_:_:_:_:)``)。
+    // shot: 1 snippet=cdd65ae7 image=a569ffe103049699
+    public func frustum(
+        _ left: some ScalarConvertible, _ right: some ScalarConvertible, _ bottom: some ScalarConvertible, _ top: some ScalarConvertible, _ near: some ScalarConvertible, _ far: some ScalarConvertible
+    ) {
+        guard let canvas = liveCanvas() else { return }
+        let (left, right, bottom, top, near, far) = (left.asFloat, right.asFloat, bottom.asFloat, top.asFloat, near.asFloat, far.asFloat)
+        canvas.frustum(left, right, bottom, top, near, far)
+    }
+
+    /// 遠くのものほど小さく写す。写す範囲の 6 つの数を、ラベルを付けて渡す。
+    ///
+    /// ``frustum(_:_:_:_:_:_:)`` に同じ値を同じ順で渡すのと同じ投影になる。値の意味・受けない値の扱いも
+    /// そちらと同じで、違うのは**どの数がどの端かを呼び出しの行で読める**ことだけである。ラベルは
+    /// ``Camera/Projection/frustum(left:right:bottom:top:near:far:)`` と揃えてある。
+    ///
+    /// ```swift
+    /// // frustum(0, 20, 7.5, -7.5, 26, 2600) と同じ投影
+    /// frustum(left: 0, right: 20, bottom: 7.5, top: -7.5, near: 26, far: 2600)
+    /// ```
+    ///
+    /// - Important: 縦軸が下向きなので、**`top` のほうが `bottom` より小さい数**になる
+    ///   (``frustum(_:_:_:_:_:_:)`` と同じ)。
+    // shot: 参照 frustum(_:_:_:_:_:_:)
+    public func frustum(
+        left: some ScalarConvertible, right: some ScalarConvertible, bottom: some ScalarConvertible, top: some ScalarConvertible,
+        near: some ScalarConvertible, far: some ScalarConvertible
+    ) {
+        guard let canvas = liveCanvas() else { return }
+        canvas.frustum(
+            left: left.asFloat, right: right.asFloat, bottom: bottom.asFloat, top: top.asFloat, near: near.asFloat, far: far.asFloat)
+    }
+
     /// 床の格子と 3 本の軸を出し、立体の空間の向きを読めるようにする。
     ///
     /// 縦軸が**下向き**・奥行きが**手前で正**という空間は Processing と同じだが、

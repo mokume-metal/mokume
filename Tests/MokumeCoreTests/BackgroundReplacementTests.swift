@@ -293,6 +293,8 @@ struct BackgroundReplacementTests {
         case orthographicWithNegativeFar
         /// 手前と奥を寄せた平行 (near 99・far 100)。
         case tightOrthographic
+        /// 範囲を右下へ片寄せた透視 (near 10・far 500)。視線は面の外を通る。
+        case offCentreFrustum
 
         var testDescription: String {
             switch self {
@@ -300,6 +302,7 @@ struct BackgroundReplacementTests {
             case .tightPerspective: "perspective(near 99, far 100)"
             case .orthographicWithNegativeFar: "ortho(near -200, far -100)"
             case .tightOrthographic: "ortho(near 99, far 100)"
+            case .offCentreFrustum: "frustum(視線が範囲の外)"
             }
         }
 
@@ -310,6 +313,7 @@ struct BackgroundReplacementTests {
             case .tightPerspective: canvas.perspective(Float.pi / 3, 1, 99, 100)
             case .orthographicWithNegativeFar: canvas.ortho(-half, half, half, -half, -200, -100)
             case .tightOrthographic: canvas.ortho(-half, half, half, -half, 99, 100)
+            case .offCentreFrustum: canvas.frustum(2, 9, 12, 5, 10, 500)
             }
         }
     }
