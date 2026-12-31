@@ -83,6 +83,9 @@ nonisolated enum Examples {
     static let candidateLimit = 20
 
     /// 同梱した束。**束が無ければ断る** — 手元の組み立てで束を作っていない・片方だけ入れた、のどちらか。
+    ///
+    /// `Bundle.module` は main actor の上に生成されることがある (Swift 6.2) ので、main actor に載せる。
+    @MainActor
     static func bundled() throws(CommandFailure) -> Catalogue {
         guard let url = Bundle.module.url(forResource: directoryName, withExtension: nil) else {
             throw CommandFailure.examplesMissing
