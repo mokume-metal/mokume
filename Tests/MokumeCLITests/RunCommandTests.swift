@@ -750,6 +750,29 @@ struct RunCommandTests {
         #expect(!stuck.withLock { $0 }, "応えないスケッチを落とさずに待ち続けた")
     }
 
+    /// **期限を持つ合図の番号は、同時に走った別の受け口にも替えられない** (#4416)。
+    ///
+    /// Control + \ の受け口が番号を書く間に、別のスレッドで Control + C の受け口が走ると、「読んで、決めて、書く」が
+    /// 1 手でなければ、後から書いたほうが残って期限が消える。どちらが先でも、残るのは期限を持つほうである。
+    /// 合図は送らず、受け口を直に呼ぶ。
+    @Test("期限を持つ合図の番号は、同時に届いた Control + C に替えられない")
+    func aSignalWithADeadlineSurvivesASimultaneousOne() throws {
+        let kept = SignalState.current()
+        defer { kept.restore() }
+        let replaced = RunCommand.installStopForwarding([SIGINT, SIGQUIT])
+        defer { RunCommand.restoreStopHandlers(replaced) }
+        let receiver = try #require(RunCommand.currentAction(SIGQUIT).__sigaction_u.__sa_handler)
+
+        runChildPID = 0
+        var lost = 0
+        for _ in 0..<50_000 {
+            runStopSignal = 0
+            DispatchQueue.concurrentPerform(iterations: 2) { receiver($0 == 0 ? SIGINT : SIGQUIT) }
+            if runStopSignal != SIGQUIT { lost += 1 }
+        }
+        #expect(lost == 0, "期限を持つ合図の番号が \(lost) 回、別の番号に替わった")
+    }
+
     /// **受け口は割り込んだ先の errno を変えずに戻る** (#3234)。
     ///
     /// 受け口は子へ `kill` を撃つ。`kill` は失敗すると errno を書くので、戻さなければ、割り込まれた

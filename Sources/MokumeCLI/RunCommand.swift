@@ -21,7 +21,13 @@ nonisolated var runChildPID: pid_t {
 nonisolated let runChildPIDCell = Atomic<pid_t>(0)
 
 /// 受けた終わりの合図の番号。**受けていなければ 0。**
-nonisolated(unsafe) var runStopSignal: sig_atomic_t = 0
+nonisolated var runStopSignal: Int32 {
+    get { runStopSignalCell.load(ordering: .relaxed) }
+    set { runStopSignalCell.store(newValue, ordering: .relaxed) }
+}
+
+/// ``runStopSignal`` の実体。受け口 (任意のスレッドで走る) が書き、main が読む (#4416)。受け口はこの実体を直に触る。
+nonisolated let runStopSignalCell = Atomic<Int32>(0)
 
 /// スケッチを作って走らせる。
 enum RunCommand {
@@ -924,8 +930,15 @@ enum RunCommand {
                 let saved = errno
                 defer { errno = saved }
                 // **期限を持つ合図を受けた後は、番号を替えない。** 続けて届いた合図 (Control + \ の後の Control + C) で
-                // 期限が消えると、応えないスケッチを待ち続ける
-                if runStopSignal != SIGALRM, runStopSignal != SIGQUIT { runStopSignal = received }
+                // 期限が消えると、応えないスケッチを待ち続ける。受け口は 2 つのスレッドで同時に走りうるので、
+                // 読んでから書くまでの間に番号が替わっていたら、読み直して決める
+                var held = runStopSignalCell.load(ordering: .relaxed)
+                while held != SIGALRM, held != SIGQUIT {
+                    let (exchanged, original) = runStopSignalCell.compareExchange(
+                        expected: held, desired: received, ordering: .relaxed)
+                    if exchanged { break }
+                    held = original
+                }
                 // **宛先を確かめてから撃つ。** `kill(0, …)` は自分のプロセスグループごと
                 // 落とす (`WatchSession` の強制終了と同じ注意)
                 let pid = runChildPIDCell.load(ordering: .relaxed)

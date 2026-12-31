@@ -23,7 +23,7 @@ nonisolated struct SignalState: @unchecked Sendable {
     static let numbers: [Int32] = [SIGINT, SIGTERM, SIGHUP, SIGALRM, SIGQUIT, SIGPIPE]
 
     private let receivers: [(number: Int32, previous: sigaction)]
-    private let sketchStop: sig_atomic_t
+    private let sketchStop: Int32
 
     private init() {
         receivers = StopSignals.snapshot(Self.numbers)

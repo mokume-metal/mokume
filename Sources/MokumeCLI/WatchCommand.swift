@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import Synchronization
 import mokume
 
 /// 終わりの合図を受けたか。
@@ -13,7 +14,13 @@ import mokume
 ///
 /// `private` にしないのは検査から読むため。合図は 1 プロセスに 1 つしかないので、
 /// 置き場も 1 つにする。
-nonisolated(unsafe) var watchStopRequested: sig_atomic_t = 0
+nonisolated var watchStopRequested: Int32 {
+    get { watchStopRequestedCell.load(ordering: .relaxed) }
+    set { watchStopRequestedCell.store(newValue, ordering: .relaxed) }
+}
+
+/// ``watchStopRequested`` の実体。受け口 (任意のスレッドで走る) が書き、巡回が読む (#4416)。受け口はこの実体を直に触る。
+nonisolated let watchStopRequestedCell = Atomic<Int32>(0)
 
 /// 保存したら作り直して差し替える。
 enum WatchCommand {
@@ -845,8 +852,9 @@ enum WatchCommand {
         signal(SIGPIPE, SIG_IGN)
         watchStopRequested = 0
         // 無視で継いだ合図は受け流す (`nohup` と背面の起動の約束。`run` と同じ規則)
+        // `@Sendable` を外すと受け口が main actor に縛られ、ほかのスレッドで走ったときに道具ごと落ちる (#4416)
         for number in RunCommand.stopSignals() {
-            signal(number, { _ in watchStopRequested = 1 })
+            signal(number, { @Sendable _ in watchStopRequestedCell.store(1, ordering: .relaxed) })
         }
     }
 

@@ -30,10 +30,10 @@ nonisolated struct SignalState: @unchecked Sendable {
 
     private let receivers: [(number: Int32, previous: sigaction)]
     private let childPID: pid_t
-    private let runStop: sig_atomic_t
-    private let watchStop: sig_atomic_t
+    private let runStop: Int32
+    private let watchStop: Int32
     private let teardownDone: Bool
-    private let sketchStop: sig_atomic_t
+    private let sketchStop: Int32
 
     private init() {
         receivers = StopSignals.snapshot(Self.numbers)
