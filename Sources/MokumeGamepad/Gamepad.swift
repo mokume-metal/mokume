@@ -55,7 +55,7 @@ import MokumeCore
 /// フレームまで変わらない。
 ///
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class Gamepad: Inlet, StatefulInlet {
+public final class Gamepad: Inlet, @MainActor StatefulInlet {
     /// 識別子。``Sketch/gamepads()`` が「機種名 #番号」の形で割り当てる (`"Xbox Wireless Controller #1"`)。
     ///
     /// **再接続しても同じ値になる。** 再接続したパッドには、同じ機種名で切断中の番号のうち

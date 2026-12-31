@@ -112,7 +112,7 @@ import MokumeDiagnostics
 /// [ADR-0018]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0018-observation-and-control-surface.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class OSCPort: Inlet, StatefulInlet {
+public final class OSCPort: Inlet, @MainActor StatefulInlet {
     /// 受信しているポート。記録した列を流している・送信だけ (``Sketch/createOSC(send:)``) なら `nil`。
     public let port: Int?
     /// このフレームの前に届いたメッセージ。届いた順。何も届いていなければ空。

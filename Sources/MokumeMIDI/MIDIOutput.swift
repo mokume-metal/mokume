@@ -42,7 +42,7 @@ import MokumeDiagnostics
 /// フレームまで変わらない。
 ///
 /// 許可は要らない。
-public final class MIDIOutput: Inlet, StatefulInlet {
+public final class MIDIOutput: Inlet, @MainActor StatefulInlet {
     let id: String
     private let hub: MIDIHub
     private let now: () -> UInt64

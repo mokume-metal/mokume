@@ -96,7 +96,7 @@ nonisolated struct MIDIDeviceRecord: Codable, Equatable, Sendable {
 /// (アクティブセンシングなど、デバイスが絶えず送るものは数えずに無視する)。
 ///
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public final class MIDIPort: Inlet, StatefulInlet {
+public final class MIDIPort: Inlet, @MainActor StatefulInlet {
     /// 前のフレームの後に届いたメッセージ。届いた順で、無ければ空。
     ///
     /// **1 つも落とさない。** 1 フレームに押して離したキーも、全部入る。キューには上限があり、読まれないまま溜まりすぎると

@@ -99,7 +99,7 @@ import MokumeDiagnostics
 /// [ADR-0018]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0018-observation-and-control-surface.md
 /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
 /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
-public class TextPort: Inlet, StatefulInlet {
+public class TextPort: Inlet, @MainActor StatefulInlet {
     /// 受けているポート。記録した列を流している・繋ぎに行く入力ソース (``TCPClient``・``WebSocketClient``) なら `nil`。
     public let port: Int?
     /// このフレームの前に届いた文字列。届いた順。何も届いていなければ空。
