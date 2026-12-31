@@ -290,7 +290,8 @@ extension [SwiftSetting] {
     /// - 検査のターゲットだけに掛ける。製品のターゲットは WMO のまま組む
     static var mokumeTests: [SwiftSetting] {
         guard Context.environment["MOKUME_TESTS_WITHOUT_WMO"] == "1" else { return mokume }
-        return mokume + [.unsafeFlags(["-no-whole-module-optimization"], .when(configuration: .release))]
+        let batch = Context.environment["MOKUME_TESTS_BATCH"] == "1" ? ["-enable-batch-mode"] : []
+        return mokume + [.unsafeFlags(["-no-whole-module-optimization"] + batch, .when(configuration: .release))]
     }
 
     /// ビルドの間だけ走るコードの言語設定 (macro の実装)。
