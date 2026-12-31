@@ -139,7 +139,7 @@ struct ResourceOutsideRunTests {
                 let message = log.message(for: "loadImage(_:)")
                 #expect(message?.hasPrefix("loadImage(_:) needs a running sketch") == true)
                 #expect(message?.contains("It threw an error instead of returning anything.") == true)
-                #expect(message?.hasSuffix("Call it from setup(), or as a method of the sketch itself") == true)
+                #expect(message?.hasSuffix("Call it from setup(), or as a method of the running sketch itself") == true)
                 // 標準エラーへは 1 行しか流せない
                 #expect(message?.contains("\n") == false)
                 #expect(Diagnostics.takeUnreported() == message.map { [$0] })
@@ -224,12 +224,12 @@ struct ResourceOutsideRunTests {
         let synchronous = ImageFailure.notRunning(call: "loadImage(_:)").description
         #expect(synchronous.hasPrefix("loadImage(_:) needs a running sketch to make what it returns on, and none could be found here."))
         #expect(!synchronous.contains("Task"))
-        #expect(synchronous.hasSuffix("\nCall it from setup(), or as a method of the sketch itself"))
+        #expect(synchronous.hasSuffix("\nCall it from setup(), or as a method of the running sketch itself"))
 
         let waiting = ImageFailure.notRunning(call: "requestImage(_:)").description
         #expect(waiting.hasPrefix("requestImage(_:) needs a running sketch to make what it returns on, and none could be found here."))
         #expect(waiting.contains("Task.detached"))
-        #expect(waiting.hasSuffix("\nCall it from a Task started in setup(), or as a method of the sketch itself"))
+        #expect(waiting.hasSuffix("\nCall it from a Task started in setup(), or as a method of the running sketch itself"))
 
         // **「走っていない」「面が無い」とは言わない** (#1322)。`draw()` が回っている最中に、そこで
         // 起こした `Task` から部品として同期の口を呼んでもこの文面になり、そのとき面はある
@@ -237,7 +237,7 @@ struct ResourceOutsideRunTests {
             #expect(!text.contains("no surface"), "面が無いと言い切っている: \(text)")
             #expect(!text.lowercased().contains("not running"), "走っていないと言い切っている: \(text)")
             for situation in [
-                "an initialiser of a sketch made outside a run", "after the sketch ended",
+                "before the run starts (such as in an initialiser of a sketch made outside a run)", "after the sketch ended",
                 "in a part while not exactly one sketch is shown", "through the sketch's type (Self)",
             ] {
                 #expect(text.contains(situation), "「\(situation)」を言っていない: \(text)")

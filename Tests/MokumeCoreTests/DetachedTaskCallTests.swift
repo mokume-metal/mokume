@@ -55,6 +55,15 @@ struct DetachedTaskCallTests {
         #expect(log.messages.isEmpty, "\(log.messages)")
     }
 
+    /// 走らせる前の実体には結ばれた実行が無い。自分のメソッドとして呼んでも引けないので、文面は「走っている」スケッチと言う。
+    @Test("まだ走らせていないスケッチの実体から呼ぶと、実行が見つからない")
+    func aSketchThatHasNotStartedFindsNoRun() async throws {
+        let log = try await detached { _ in
+            #expect(Plain().width == 0)
+        }
+        #expect(log.messageForRead(of: "width")?.contains("before the run starts") == true, "\(log.messages)")
+    }
+
     /// 型から呼ぶと、結ばれた実行を引ける実体が無い。文面が挙げる場合の 1 つ。
     @Test("スケッチの型から呼ぶと、実行が見つからない")
     func theTypeSideFindsNoRun() async throws {
@@ -116,6 +125,6 @@ struct DetachedTaskCallTests {
         let log = try await detached { _ in
             #expect(Countdown(seconds: 2).remaining == 2)
         }
-        #expect(log.messageForRead(of: "Countdown.remaining")?.hasSuffix("Read it inside draw()") == true)
+        #expect(log.messageForRead(of: "Countdown.remaining")?.hasSuffix("Use it inside draw()") == true)
     }
 }

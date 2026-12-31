@@ -108,8 +108,8 @@ public nonisolated struct Countdown: Sendable, Hashable, Codable {
 
     /// 残り時間 (秒)。0 を下回らない。
     ///
-    /// 走っているスケッチの外 (プロパティの初期値・`Task` の中など) で読むと、長さそのものを返し、
-    /// 1 度だけ警告する。
+    /// 走っているスケッチの外 (`Task` の中など) では、映しているスケッチがちょうど 1 つならそれで数える。そうでなければ
+    /// 長さそのものを返し、1 度だけ警告する。
     @MainActor
     public var remaining: Float {
         guard let elapsed = Self.elapsed("Countdown.remaining", returning: "the full length") else {
@@ -120,7 +120,7 @@ public nonisolated struct Countdown: Sendable, Hashable, Codable {
 
     /// 決めた秒数が経ったか。
     ///
-    /// 走っているスケッチの外で読むと `false` を返し、1 度だけ警告する。
+    /// 走っているスケッチの外では、``remaining`` と同じ規則で読む。読めなければ `false` を返し、1 度だけ警告する。
     @MainActor
     public var isFinished: Bool {
         guard let elapsed = Self.elapsed("Countdown.isFinished", returning: "false") else {
@@ -168,11 +168,7 @@ public nonisolated struct Countdown: Sendable, Hashable, Codable {
     /// 走っているスケッチの積み上げ。外なら 1 度だけ警告して `nil`。
     @MainActor
     private static func elapsed(_ call: String, returning value: String) -> Double? {
-        guard let runtime = activeRun(for: .read) else {
-            OutsideRun.log.warn(call, .readFromValue(returning: value))
-            return nil
-        }
-        return runtime.elapsed
+        ValueTypeRun.runtime(calledAs: call, using: value)?.elapsed
     }
 
     /// 長さに受け取れない値を渡されたことを、プロセスで 1 度だけ言った印。作る口はどこからでも

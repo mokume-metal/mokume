@@ -179,7 +179,7 @@ extension SketchPart {
     ///   置けないときに ``ImageFailure``。URL から受け取れなかったとき (繋がらない・時間切れ・2xx 以外の状態)
     ///   は ``ImageFailure/unreachable(url:reason:)`` で、受け取った本文が画像でなければ
     ///   ``ImageFailure/undecodable(path:)``。
-    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     ///
     /// [#886]: https://github.com/mokume-metal/mokume/issues/886
@@ -256,8 +256,7 @@ extension SketchPart {
     /// フレームとフレームの間で、届いた次のフレームから置かれる。
     ///
     /// **置くのは ``Sketch/draw()`` の中で、`Task` の中ではない。** `Task` の中から描く API
-    /// (``image(_:_:_:)-(Image,_,_)`` や ``width``) を呼んでも、そこからは描画先を取れないので描かれず、
-    /// 0 が返る (API ごとに 1 度だけ警告する)。`Task` がするのは、届いたものを持っておくところまでである。
+    /// (``image(_:_:_:)-(Image,_,_)`` など) を呼んでも、何も描かれない (API ごとに 1 度だけ警告する)。`Task` がするのは、届いたものを持っておくところまでである。
     ///
     /// 起動するのは ``Sketch/draw()`` や入力のコールバックの中でもよい。そこで起動した `Task` も
     /// 呼べる (実行が終わった後に呼んでも、その実行で読む)。``Sketch`` に準拠したスケッチ自身のメソッドとして
@@ -404,7 +403,7 @@ extension SketchPart {
     ///
     /// - Throws: 幅・高さのどちらかが 1 を割るか描画先の上限を越えるときに
     ///   ``ImageFailure/unplaceable(width:height:)``。1 を割る指定を 1×1 へ丸めない。
-    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=687277ab
     public func createImage(_ width: Int, _ height: Int) throws(ImageFailure) -> Image {

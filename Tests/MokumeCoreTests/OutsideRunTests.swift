@@ -54,7 +54,7 @@ struct OutsideRunTests {
             #expect(message?.contains("0 was returned instead") == true)
             #expect(message?.contains("Make anything that depends on it inside setup()") == true)
             // スケッチ自身から読めば `Task` からでも読めるので、`Task` のせいにしない (#4228)
-            #expect(message?.hasSuffix("or read it on the sketch itself") == true)
+            #expect(message?.hasSuffix("or read it on the running sketch itself") == true)
             #expect(message?.contains("Task") == false)
             #expect(log.messageForRead(of: "height") != nil)
         }

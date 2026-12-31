@@ -83,7 +83,7 @@ public nonisolated struct ArcadeBody: Sendable {
     /// 呼ぶ 1 回で 1 歩。刻みは呼んだときの `deltaTime` を読む。
     @MainActor
     public mutating func step(gravity: Vector2, solids: [Rect]) {
-        advance(by: StepLength().value, gravity: gravity, solids: solids)
+        advance(by: ValueTypeRun.deltaTime(calledAs: "ArcadeBody.step(gravity:solids:)"), gravity: gravity, solids: solids)
     }
 
     // MARK: - 刻みを渡して進める (検査と上の口が使う)
@@ -148,12 +148,4 @@ public nonisolated struct ArcadeBody: Sendable {
     private func standsOn(_ solid: Rect) -> Bool {
         overlapsHorizontally(solid) && rect.top == solid.top - rect.height
     }
-}
-
-/// 走っている実行の刻みを、``SketchPart/deltaTime`` と同じ規則で読む。
-///
-/// ``ArcadeBody`` 自身は ``SketchPart`` を名乗らない (名乗ると `player.circle(…)` のような描く語彙まで生える)。
-private struct StepLength: SketchPart {
-    @MainActor
-    var value: Float { deltaTime }
 }

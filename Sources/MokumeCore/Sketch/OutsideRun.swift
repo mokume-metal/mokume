@@ -41,7 +41,7 @@ package final class OutsideRun {
         case act
         /// 読み取りの口。代わりに `value` (人が読む綴り: `0`・`.wallClock` など) を返した。
         case read(returning: String)
-        /// 読み取りの口のうち、スケッチの実体を知らない値の型が持つもの (``Countdown/remaining`` など)。代わりに `value` を返した。
+        /// 読み取りの口のうち、スケッチの実体を知らない値の型が持つもの (``Countdown/remaining`` など。``ValueTypeRun`` が使う)。代わりに `value` を使った。
         /// `self` から実行を引けず、フレームの外では映しているスケッチがちょうど 1 つのときだけ読めるので、``read(returning:)`` の
         /// 直し方「スケッチ自身から読む」を勧めない。
         case readFromValue(returning: String)
@@ -178,14 +178,14 @@ package final class OutsideRun {
                 + "it did nothing. Call it from setup() or draw()"
         case .read(let value):
             "\(call) is read from a running sketch, and none could be found here, so \(value) was "
-                + "returned instead. Outside setup(), draw() and input callbacks, none is found in an "
-                + "initialiser of a sketch made outside a run, after the sketch ended, in a part while not "
-                + "exactly one sketch is shown, or through the sketch's type (Self). Make anything that "
-                + "depends on it inside setup(), or read it on the sketch itself"
+                + "returned instead. Outside setup(), draw() and input callbacks, none is found before the "
+                + "run starts (such as in an initialiser of a sketch made outside a run), after the sketch "
+                + "ended, in a part while not exactly one sketch is shown, or through the sketch's type "
+                + "(Self). Make anything that depends on it inside setup(), or read it on the running sketch itself"
         case .readFromValue(let value):
-            "\(call) is read from a running sketch, and none could be found here, so \(value) was "
-                + "returned instead. Outside setup(), draw() and input callbacks, it is only found while "
-                + "exactly one sketch is shown. Read it inside draw()"
+            "\(call) reads from a running sketch, and none could be found here, so \(value) was "
+                + "used instead. Outside setup(), draw() and input callbacks, one is only found while "
+                + "exactly one sketch is shown. Use it inside draw()"
         case .readLast(let value):
             "\(call) is only known while the sketch is running (inside setup(), draw() or an input "
                 + "callback). It was read outside — from an initialiser, a Task, or a SwiftUI view body — so "
@@ -268,15 +268,15 @@ package final class OutsideRun {
         } else if waitingLoads.contains(call) {
             "\(call) needs a running sketch to make what it returns on, and none could be found here. "
                 + "Outside setup(), draw(), input callbacks and a Task started in them (not Task.detached), "
-                + "none is found in an initialiser of a sketch made outside a run, after the sketch ended, "
-                + "in a part while not exactly one sketch is shown, or through the sketch's type (Self)."
-                + "\nCall it from a Task started in setup(), or as a method of the sketch itself"
+                + "none is found before the run starts (such as in an initialiser of a sketch made outside "
+                + "a run), after the sketch ended, in a part while not exactly one sketch is shown, or through the sketch's type (Self)."
+                + "\nCall it from a Task started in setup(), or as a method of the running sketch itself"
         } else {
             "\(call) needs a running sketch to make what it returns on, and none could be found here. "
-                + "Outside setup(), draw() and input callbacks, none is found in an initialiser of a sketch "
-                + "made outside a run, after the sketch ended, in a part while not exactly one sketch is "
+                + "Outside setup(), draw() and input callbacks, none is found before the run starts (such as "
+                + "in an initialiser of a sketch made outside a run), after the sketch ended, in a part while not exactly one sketch is "
                 + "shown, or through the sketch's type (Self)."
-                + "\nCall it from setup(), or as a method of the sketch itself"
+                + "\nCall it from setup(), or as a method of the running sketch itself"
         }
     }
 
