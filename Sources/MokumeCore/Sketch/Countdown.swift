@@ -169,7 +169,7 @@ public nonisolated struct Countdown: Sendable, Hashable, Codable {
     @MainActor
     private static func elapsed(_ call: String, returning value: String) -> Double? {
         guard let runtime = activeRun(for: .read) else {
-            OutsideRun.log.warn(call, .read(returning: value))
+            OutsideRun.log.warn(call, .readFromValue(returning: value))
             return nil
         }
         return runtime.elapsed

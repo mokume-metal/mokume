@@ -41,6 +41,10 @@ package final class OutsideRun {
         case act
         /// 読み取りの口。代わりに `value` (人が読む綴り: `0`・`.wallClock` など) を返した。
         case read(returning: String)
+        /// 読み取りの口のうち、スケッチの実体を知らない値の型が持つもの (``Countdown/remaining`` など)。代わりに `value` を返した。
+        /// `self` から実行を引けず、フレームの外では映しているスケッチがちょうど 1 つのときだけ読めるので、``read(returning:)`` の
+        /// 直し方「スケッチ自身から読む」を勧めない。
+        case readFromValue(returning: String)
         /// 値を作って返す口のうち、投げない口。代わりに `value` (人が読む綴り: `an empty shape` など) を返した。
         /// ``SketchPart/createShape(_:)`` と、音・通信・シリアル・ゲームパッド・MIDI の投げない作る口 (合成音の `createSinOsc()` など・
         /// `createAudioIn(device:)`・記録を流す `messages:` の 4 口と `createSerial(lines:)`・`gamepads()`・
@@ -68,7 +72,7 @@ package final class OutsideRun {
         /// ``RunPurpose/release(_:)`` で引くので、ここを通さない。
         var purpose: RunPurpose {
             switch self {
-            case .read, .readLast: .read
+            case .read, .readFromValue, .readLast: .read
             case .act: .act
             case .make, .thrown: .make
             case .thrownUnattached: .attach
@@ -135,7 +139,7 @@ package final class OutsideRun {
     /// その口について、まだ言っていなければ 1 度だけ言う。
     package func warn(_ call: String, _ use: Use) {
         switch use {
-        case .read, .readLast:
+        case .read, .readFromValue, .readLast:
             say(Key(call: call, reading: true), Self.notice(call, use))
         case .act, .make, .thrown, .thrownUnattached:
             say(Key(call: call, reading: false), Self.notice(call, use))
@@ -159,8 +163,13 @@ package final class OutsideRun {
     /// 読んだ口について言った文面。まだ言っていなければ `nil`。**検査が読む。**
     func messageForRead(of call: String) -> String? { said.message(for: Key(call: call, reading: true)) }
 
-    /// 言う中身。**2 通りを完全な文として持つ** (ADR-0038 決定 3)。差し込むのは口の名前と
+    /// 言う中身。**倒し方ごとに完全な文として持つ** (ADR-0038 決定 3)。差し込むのは口の名前と
     /// 返した値だけで、どちらも語順に関わらない識別子である。
+    ///
+    /// **呼べる場所は、その口が実行を引く目的 (``Use/purpose``) に合わせて言う** (#4228)。読み取りは、スケッチ自身のメソッドなら
+    /// `Task` からでも読めるので、「`Task` からは読めない」とは言わず、実行が見つからない場合を挙げる。描く口・足す口は
+    /// 差している実行だけを見るので、`Task` からは働かないと言う。``SketchPart/createShape(_:)`` は `Task` からも
+    /// 呼べるが、中の描く口が何もせず空の形になるので、同じく `Task` を勧めない。
     static func notice(_ call: String, _ use: Use) -> String {
         switch use {
         case .act:
@@ -168,9 +177,15 @@ package final class OutsideRun {
                 + "outside them — from an initialiser, after the sketch ended, or from a Task — so "
                 + "it did nothing. Call it from setup() or draw()"
         case .read(let value):
-            "\(call) is only known inside setup(), draw() or an input callback. It was read "
-                + "outside them — from an initialiser, after the sketch ended, or from a Task — so "
-                + "\(value) was returned instead. Make anything that depends on it inside setup()"
+            "\(call) is read from a running sketch, and none could be found here, so \(value) was "
+                + "returned instead. Outside setup(), draw() and input callbacks, none is found in an "
+                + "initialiser of a sketch made outside a run, after the sketch ended, in a part while not "
+                + "exactly one sketch is shown, or through the sketch's type (Self). Make anything that "
+                + "depends on it inside setup(), or read it on the sketch itself"
+        case .readFromValue(let value):
+            "\(call) is read from a running sketch, and none could be found here, so \(value) was "
+                + "returned instead. Outside setup(), draw() and input callbacks, it is only found while "
+                + "exactly one sketch is shown. Read it inside draw()"
         case .readLast(let value):
             "\(call) is only known while the sketch is running (inside setup(), draw() or an input "
                 + "callback). It was read outside — from an initialiser, a Task, or a SwiftUI view body — so "
@@ -191,8 +206,8 @@ package final class OutsideRun {
         }
     }
 
-    /// 待つ読み込みの口の名前。走っている実行の中で起こした `Task` からも呼べる (``LaunchingSketch``)
-    /// ので、``notRunningNotice(_:)`` が呼べる場所をそう言い分ける。名前は口の `#function` である。
+    /// 待つ読み込みの口の名前。走っている実行の中で起こした `Task` からは、呼んだ `self` に依らず
+    /// 呼べる (``LaunchingSketch``) ので、``notRunningNotice(_:)`` が呼べる場所をそう言い分ける。名前は口の `#function` である。
     nonisolated static let waitingLoads: Set<String> = [
         "requestImage(_:)", "requestModel(_:normalize:)", "requestShape(_:)",
     ]
@@ -226,9 +241,14 @@ package final class OutsideRun {
     /// `notRunning` と、その前に 1 度言う警告)。返す値そのものを面からしか作れないので、既定へ
     /// 倒せない ([#2683])。
     ///
-    /// **2 通りを完全な文として持つ** (ADR-0038 決定 3)。待つ読み込みの口 (``waitingLoads``) だけが、
-    /// 走っている実行の中で起こした `Task` から呼べる。同期の口をそこから呼ぶと投げるので、同じ文面で
-    /// 「`Task` から呼べる」と言うと、呼んだ場所そのものを勧めることになる。
+    /// **2 通りを完全な文として持つ** (ADR-0038 決定 3)。待つ読み込みの口 (``waitingLoads``) は、走っている
+    /// 実行の中で起こした `Task` からなら、部品からでも必ず呼べる。同期の口をそこから部品として呼ぶと、映している
+    /// スケッチがちょうど 1 つでなければ投げるので、「`Task` から呼べる」とは言わない。
+    ///
+    /// **投げる場合 (使う実行が決まらない場合) だけを挙げる** (#4228)。スケッチ自身のメソッドなら、どちらの口も
+    /// `Task`・`Task.detached`・ホストのコードから働く (``activeRun(for:from:)``) ので、`Task` を理由に挙げず、
+    /// 直し方にそれを挙げる。`init()` は直し方に挙げない — 実行の外で作った実体の `init` は投げる場合の 1 つで、
+    /// 呼んだ場所そのものを勧めることになる。
     ///
     /// 1 行目が起きたこと、2 行目が次にすることで、走っている最中の警告の 1 行 (``RenderFailure``
     /// の `headline`) は 1 行目になる。
@@ -236,8 +256,8 @@ package final class OutsideRun {
     /// 面の上に作って足す口 (``surfaceAttaches``) には、足す口の文面 (``notAttachedNotice(_:)``) を返す。
     ///
     /// **「走っていない」「面が無い」とは言わない** (上の冒頭と同じく [#1322])。`draw()` が回っている
-    /// 最中に、そこで起こした `Task` から同期の口を呼んでもここへ来る。そのとき面はあるが、そこからは
-    /// 取れない。どちらでも事実である「どこからなら面を取れるか」を言う。場合の名前 (`notRunning`) は
+    /// 最中に、そこで起こした `Task` から部品として同期の口を呼んでもここへ来る。そのとき面はあるが、どの実行の
+    /// 面かが決まらない。どの場合でも事実である「ここからは見つからなかった」を言う。場合の名前 (`notRunning`) は
     /// #2683 の完了条件が決めたもので、この言い方とずれる。
     ///
     /// [#1322]: https://github.com/mokume-metal/mokume/issues/1322
@@ -246,16 +266,17 @@ package final class OutsideRun {
         if surfaceAttaches.contains(call) {
             notAttachedNotice(call)
         } else if waitingLoads.contains(call) {
-            "\(call) only works inside setup(), draw() or an input callback, or in a Task started "
-                + "there, because it makes what it returns on the sketch's surface, which can only be "
-                + "reached from those places. It was called from somewhere else — an initialiser, "
-                + "after the sketch ended, or Task.detached — so the surface could not be reached."
-                + "\nCall it from a Task started in setup()"
+            "\(call) needs a running sketch to make what it returns on, and none could be found here. "
+                + "Outside setup(), draw(), input callbacks and a Task started in them (not Task.detached), "
+                + "none is found in an initialiser of a sketch made outside a run, after the sketch ended, "
+                + "in a part while not exactly one sketch is shown, or through the sketch's type (Self)."
+                + "\nCall it from a Task started in setup(), or as a method of the sketch itself"
         } else {
-            "\(call) only works inside setup(), draw() or an input callback, because it makes what "
-                + "it returns on the sketch's surface, which can only be reached there. It was called "
-                + "outside them — from an initialiser, after the sketch ended, or from a Task — so the "
-                + "surface could not be reached.\nCall it from setup()"
+            "\(call) needs a running sketch to make what it returns on, and none could be found here. "
+                + "Outside setup(), draw() and input callbacks, none is found in an initialiser of a sketch "
+                + "made outside a run, after the sketch ended, in a part while not exactly one sketch is "
+                + "shown, or through the sketch's type (Self)."
+                + "\nCall it from setup(), or as a method of the sketch itself"
         }
     }
 

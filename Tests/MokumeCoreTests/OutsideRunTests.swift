@@ -50,9 +50,12 @@ struct OutsideRunTests {
             // 2 つ作っても、width と height の 1 行ずつで止まる
             #expect(log.messages.count == 2)
             let message = log.messageForRead(of: "width")
-            #expect(message?.hasPrefix("width is only known inside setup()") == true)
+            #expect(message?.hasPrefix("width is read from a running sketch, and none could be found here") == true)
             #expect(message?.contains("0 was returned instead") == true)
             #expect(message?.contains("Make anything that depends on it inside setup()") == true)
+            // スケッチ自身から読めば `Task` からでも読めるので、`Task` のせいにしない (#4228)
+            #expect(message?.hasSuffix("or read it on the sketch itself") == true)
+            #expect(message?.contains("Task") == false)
             #expect(log.messageForRead(of: "height") != nil)
         }
     }
