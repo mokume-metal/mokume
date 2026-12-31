@@ -4,9 +4,9 @@ name: Host scheduled
 
 # GitHub ホストの macOS で、**merge の前には重すぎる検査**を定期に回す置き場 (#3220)。
 # 検査ごとに「走らせる job」と「結果を発信する job」の 2 本を置く (tsan と tsan-report、
-# 変異の mutation と mutation-report #3221)。後から足す検査も、同じ形の 2 本をこのファイルへ足す —
+# 変異の mutation と mutation-report #3221、下限の Swift の swift-floor と swift-floor-report #4279)。後から足す検査も、同じ形の 2 本をこのファイルへ足す —
 # workflow を検査ごとに増やさない (起動の時刻・権限の分け方・起票の形を 1 箇所で読めるようにするため)。
-# tsan-report は赤の回だけ起票し、mutation-report は緑の回も点数を置く。
+# tsan-report と swift-floor-report は赤の回だけ起票し、mutation-report は緑の回も点数を置く。
 #
 # **専用機 (render.yml) には載せない。** 専用機の定期は描画の検査のためのもので、schedule で
 # 起動する専用機の job は scheduled-debug / scheduled-release に限っている (ADR-0019 決定 7・
@@ -106,6 +106,53 @@ jobs:
           xml=$(find_one record test-results-tsan-swift-testing.xml)
           log=$(find_one record test-log-tsan.txt)
           bash scripts/report-tsan.sh "$RESULT" "${xml:-record/none.xml}" "${log:-record/none.txt}"
+
+  # 宣言した下限の Swift (Package.swift の swift-tools-version) で本体を組む (#4279)。ci-check と
+  # release-check はイメージの既定の Xcode で組むので、それより古い下限で組めるかはここだけが見る。
+  # Xcode の選び方と、選べなかった回を赤にする条件は scripts/build-with-floor-swift.sh が持つ。
+  # 代償: 下限で組めない変更に気付くのは merge の翌日になる (PR ごとの macOS の枠は使わない)。
+  # **continue-on-error を付けない** — 赤が success に化けると起票の job が走らない。
+  swift-floor:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: 下限の Swift で組む
+        run: |
+          mkdir -p .build
+          bash scripts/build-with-floor-swift.sh 2>&1 | tee .build/swift-floor-log.txt
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: swift-floor-record
+          path: .build/swift-floor-log.txt
+          if-no-files-found: ignore
+          include-hidden-files: true
+          retention-days: 14
+
+  # 緑で終わらなかった swift-floor を起票する。拾う結末と権限の分け方は tsan-report と同じ
+  swift-floor-report:
+    needs: swift-floor
+    if: >-
+      always()
+      && !contains(fromJSON('["success", "skipped"]'), needs.swift-floor.result)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # checkout
+      issues: write # 赤のときの起票 (#4279)
+    steps:
+      - uses: actions/checkout@v7
+      # 始まらなかった回は artifact が無い。それでも起票する
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: swift-floor-record
+          path: record
+      - name: 赤を発信する
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.swift-floor.result }}
+        run: bash scripts/report-swift-floor.sh "$RESULT" record/swift-floor-log.txt
 
   # 検査の検証力を測る (#3221)。実装を 1 か所ずつ壊し、関連の検査が赤になるかを見る
   # (scripts/mutate.py)。塞ぐ実害は #3207 — 検査の提案を一括で入れても、どれが効いたかが
