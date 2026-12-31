@@ -341,22 +341,51 @@ public nonisolated struct Path: Sendable, Hashable {
     ///
     /// 塗りの形どうしが重なる所を形として得るのは ``intersection(_:)`` で、こちらは線どうしが交わる点を返す。
     ///
-    /// どちらかが空のパスなら空の配列を返す。数でない座標を端に持つ辺は数えない (弧長の順にも数えない)。1 回の問いは、
-    /// 2 つのパスの辺の数の積に比例する。
+    /// どちらかが空のパスなら空の配列を返す。数でない座標を端に持つ辺は数えない (弧長の順にも数えない)。
+    ///
+    /// 1 回の問いは、外接する矩形が重なるサブパスの組ごとに、辺の数の積に比例する。矩形が離れたサブパスの組は調べない
+    /// ので、離れた 2 つのパスや、一部だけ重なる字の輪郭どうしは、その分だけ速い。
     // shot: 撮れない 値を返すだけで、描く結果が無い
     public func intersections(with other: Path) -> [Vector2] {
         let theirs = Self.crossingEdges(of: other.subpaths)
-        guard !theirs.isEmpty else { return [] }
+        guard !theirs.edges.isEmpty else { return [] }
         let mine = Self.crossingEdges(of: subpaths)
+        return Self.crossings(of: mine.edges, with: theirs.edges, among: Self.nearbyRanges(mine, theirs))
+    }
+
+    /// 調べる辺の範囲の組。`mine` の範囲ごとに、矩形の離れていない `theirs` の範囲を並びの順に持つ (相手が無い範囲は
+    /// 入れない)。
+    static func nearbyRanges(_ mine: CrossingEdges, _ theirs: CrossingEdges) -> [(mine: Range<Int>, theirs: [Range<Int>])] {
+        guard !mine.bounds.isApart(from: theirs.bounds) else { return [] }
+        var ranges: [(mine: Range<Int>, theirs: [Range<Int>])] = []
+        for part in mine.parts where !part.bounds.isApart(from: theirs.bounds) {
+            let near = theirs.parts.compactMap { part.bounds.isApart(from: $0.bounds) ? nil : $0.edges }
+            if !near.isEmpty { ranges.append((part.edges, near)) }
+        }
+        return ranges
+    }
+
+    /// 辺の並び `mine` と `theirs` の交点。`ranges` の組だけを調べる (``nearbyRanges(_:_:)``)。
+    static func crossings(
+        of mine: [CrossingEdge], with theirs: [CrossingEdge], among ranges: [(mine: Range<Int>, theirs: [Range<Int>])]
+    ) -> [Vector2] {
+        guard !ranges.isEmpty else { return [] }
         // 辺の組を回す繰り返しでは、交わった組の番号と位置だけを集める (幅と鍵はその後で求める。繰り返しの中で
         // 求めると、交わらない組ごとの仕事まで重くなる)
         var meetings: [(mine: Int, their: Int, meeting: Meeting, arc: Double)] = []
+        meetings.reserveCapacity(16)
+        // 弧長は、調べない辺の長さも足して数える (丸めが変わると、ごく近い交点の並びが入れ替わりうる)
         var walked: Double = 0
+        var next = 0
         for (mineIndex, edge) in mine.enumerated() {
             defer { walked += edge.length }
-            for (theirIndex, their) in theirs.enumerated() {
-                guard let meeting = Self.meeting(edge, their, mine: mine, theirs: theirs) else { continue }
-                meetings.append((mineIndex, theirIndex, meeting, walked + meeting.t * edge.length))
+            while next < ranges.count, ranges[next].mine.upperBound <= mineIndex { next += 1 }
+            guard next < ranges.count, ranges[next].mine.contains(mineIndex) else { continue }
+            for theirRange in ranges[next].theirs {
+                for theirIndex in theirRange {
+                    guard let meeting = Self.meeting(edge, theirs[theirIndex], mine: mine, theirs: theirs) else { continue }
+                    meetings.append((mineIndex, theirIndex, meeting, walked + meeting.t * edge.length))
+                }
             }
         }
         var found: [Crossing] = []
@@ -370,7 +399,8 @@ public nonisolated struct Path: Sendable, Hashable {
                 Crossing(
                     arc: meeting.arc, order: found.count, point: edge.start + edge.delta * t,
                     widthX: width.x, widthY: width.y,
-                    keys: CrossingKey.all(mine: edge.places(at: t, within: width), theirs: their.places(at: u, within: width))))
+                    keys: CrossingKey.all(
+                        mine: edge.ends(at: t, within: width), of: edge, theirs: their.ends(at: u, within: width), of: their)))
         }
         found.sort { $0.arc != $1.arc ? $0.arc < $1.arc : $0.order < $1.order }
         // 同じ頂点 (と相手の同じ頂点か辺) で数えた交わりは、隣り合う辺から数えた同じ交わり。弧長の順で先のものを残す
@@ -406,7 +436,7 @@ public nonisolated struct Path: Sendable, Hashable {
         // 隣り合う辺が重ならないなら、丸めで外れた交わりはその辺が数える
         // 端の点の相手の直線からの隔たり (外れ × |分母| / 相手の長さ) が丸めの幅に届かない組 (ほとんどの組) は、幅を
         // 求める前に除く。辺の上へ下りる点の幅は、相手の両端と点の刻みの最大の和の 2 倍を越えない
-        let reach = 2 * (edge.coarseSpacing + their.coarseSpacing)
+        let reach = crossingReach(edge.coarseSpacing, their.coarseSpacing)
         if t < 0 || t > 1 {
             let atStart = t < 0
             if (atStart ? -t : t - 1) * abs(denominator) <= reach * their.length,
@@ -485,30 +515,66 @@ public nonisolated struct Path: Sendable, Hashable {
         var mine: CrossingPlace
         var theirs: CrossingPlace
 
-        /// 両方の側の候補の組のうち、少なくとも一方が頂点のもの (どちらも辺の中なら、同じ組の辺は 1 度しか交わらない)。
-        static func all(mine: [CrossingPlace], theirs: [CrossingPlace]) -> [CrossingKey] {
-            var keys: [CrossingKey] = []
-            for place in mine {
-                for other in theirs where place.isVertex || other.isVertex {
-                    keys.append(CrossingKey(mine: place, theirs: other))
-                }
-            }
-            return keys
+        /// 両方の側の候補の組。`mine`・`theirs` は辺 `edge`・`their` の、交点と同じ所とみなす端 (``CrossingEdge/ends(at:within:)``)
+        /// で、無い側は辺の中とする。どちらの側も辺の中なら空 (同じ組の辺は 1 度しか交わらない)。
+        static func all(
+            mine: [CrossingPlace], of edge: CrossingEdge, theirs: [CrossingPlace], of their: CrossingEdge
+        ) -> [CrossingKey] {
+            if mine.isEmpty, theirs.isEmpty { return [] }
+            let mine = mine.isEmpty ? [.inside(edge: edge.index)] : mine
+            let theirs = theirs.isEmpty ? [.inside(edge: their.index)] : theirs
+            return mine.flatMap { place in theirs.map { CrossingKey(mine: place, theirs: $0) } }
         }
     }
 
-    private enum CrossingPlace: Hashable {
+    enum CrossingPlace: Hashable {
         case vertex(Int)
         case inside(edge: Int)
+    }
 
-        var isVertex: Bool {
-            if case .vertex = self { return true }
-            return false
+    /// 交わりを求める辺の並びと、サブパスごとの範囲。
+    struct CrossingEdges {
+        var edges: [CrossingEdge] = []
+        /// サブパスごとの辺の範囲 (辺を持たないサブパスは入れない) と、その外接矩形。
+        var parts: [(edges: Range<Int>, bounds: CrossingBounds)] = []
+        /// 全部の辺の外接矩形。
+        var bounds = CrossingBounds()
+    }
+
+    /// 辺の集まりの外接矩形。
+    struct CrossingBounds {
+        var low = SIMD2<Double>(repeating: .infinity)
+        var high = SIMD2<Double>(repeating: -.infinity)
+        /// 辺の端の座標の、Float の刻み (ulp) の最大。
+        var coarseSpacing: Double = 0
+
+        mutating func include(_ edge: CrossingEdge) {
+            low = pointwiseMin(low, pointwiseMin(edge.start, edge.end))
+            high = pointwiseMax(high, pointwiseMax(edge.start, edge.end))
+            coarseSpacing = max(coarseSpacing, edge.coarseSpacing)
+        }
+
+        mutating func include(_ other: CrossingBounds) {
+            low = pointwiseMin(low, other.low)
+            high = pointwiseMax(high, other.high)
+            coarseSpacing = max(coarseSpacing, other.coarseSpacing)
+        }
+
+        /// 2 つの集まりの辺が、どの組でも ``Path/meeting(_:_:mine:theirs:)`` で交わらないと言えるほど離れているか。
+        /// 端の点を相手の辺へ下ろして拾う角は、点と辺の隔たりが刻みの最大の和の √2 倍まで離れうるので、その 2 倍までを
+        /// 離れていないとみなす。
+        func isApart(from other: CrossingBounds) -> Bool {
+            let margin = Path.crossingReach(coarseSpacing, other.coarseSpacing)
+            return low.x - other.high.x > margin || other.low.x - high.x > margin || low.y - other.high.y > margin
+                || other.low.y - high.y > margin
         }
     }
 
+    /// 交わりうる 2 本の辺 (両端の刻みの最大が `a` と `b`) の隔たりの上限。
+    private static func crossingReach(_ a: Double, _ b: Double) -> Double { 2 * (a + b) }
+
     /// 交わりを求める辺 1 本。頂点の番号は、同じ座標が続く点と、閉じたサブパスの閉じる辺の終点 (始点へ戻る) で同じになる。
-    private struct CrossingEdge {
+    struct CrossingEdge {
         var start: SIMD2<Double>
         var end: SIMD2<Double>
         var delta: SIMD2<Double>
@@ -525,14 +591,14 @@ public nonisolated struct Path: Sendable, Hashable {
         var previous: Int? = nil
         var next: Int? = nil
 
-        /// 辺の上の `t` の所の候補。端からの隔たりが軸ごとに `width` 以内の頂点 (辺が短ければ両端とも)、無ければ辺の中。
-        func places(at t: Double, within width: SIMD2<Double>) -> [CrossingPlace] {
+        /// 辺の上の `t` の所からの隔たりが、軸ごとに `width` 以内の端の頂点 (辺が短ければ両端とも)。無ければ空。
+        func ends(at t: Double, within width: SIMD2<Double>) -> [CrossingPlace] {
             var places: [CrossingPlace] = []
             if abs(delta.x * t) <= width.x, abs(delta.y * t) <= width.y { places.append(.vertex(startVertex)) }
             if abs(delta.x * (1 - t)) <= width.x, abs(delta.y * (1 - t)) <= width.y, endVertex != startVertex {
                 places.append(.vertex(endVertex))
             }
-            return places.isEmpty ? [.inside(edge: index)] : places
+            return places
         }
 
         /// `point` (座標の軸ごとの刻み `spacing`) が、この辺を延ばした直線に丸めの幅で乗っているか。幅は、両端と `point` の
@@ -601,7 +667,8 @@ public nonisolated struct Path: Sendable, Hashable {
 
     /// 交わりを求める辺を、サブパスを並べた順・辺の順に並べる。開いたサブパスは閉じる辺を持たない。数でない座標を端に
     /// 持つ辺と長さ 0 の辺は入れない (弧長にも数えない)。
-    private static func crossingEdges(of subpaths: [Subpath]) -> [CrossingEdge] {
+    static func crossingEdges(of subpaths: [Subpath]) -> CrossingEdges {
+        var all = CrossingEdges()
         var result: [CrossingEdge] = []
         var nextVertex = 0
         for subpath in subpaths {
@@ -628,6 +695,7 @@ public nonisolated struct Path: Sendable, Hashable {
             let edgeCount = subpath.isClosed ? points.count : points.count - 1
             result.reserveCapacity(result.count + edgeCount)
             let first = result.count
+            var bounds = CrossingBounds()
             // 端で隣り合う辺を繋ぐ (飛ばした辺を挟むと頂点の番号が違うので繋がない)
             defer {
                 for index in first..<result.count {
@@ -655,9 +723,15 @@ public nonisolated struct Path: Sendable, Hashable {
                         index: result.count, startVertex: vertices[index], endVertex: vertices[next],
                         startSpacing: startSpacing, endSpacing: endSpacing,
                         coarseSpacing: max(startSpacing.max(), endSpacing.max())))
+                bounds.include(result[result.count - 1])
+            }
+            if first < result.count {
+                all.parts.append((first..<result.count, bounds))
+                all.bounds.include(bounds)
             }
         }
-        return result
+        all.edges = result
+        return all
     }
 
     /// `point` の回り数。``contains(_:)`` と ``clipped(to:)`` が共有する数え方。
