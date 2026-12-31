@@ -24,12 +24,96 @@ import Foundation
 /// 空のパス (頂点を置かなかった `createPath { }`) は、``length`` が 0、``contains(_:)`` は常に `false`、
 /// ``point(at:)`` は原点、``nearestPoint(to:)`` は `nil`、``intersections(with:)`` は空の配列を返す。読み取りで落ちることはない。
 ///
+/// **問いに答えるのはパス自身の座標で、描いたときの変換も視点も知らない。** 平行移動・回転・拡大だけで描いたなら、
+/// 問う点を逆に変換すれば当たる。``SketchPart/rotateX(_:)`` のような奥行きのある変換や
+/// ``SketchPart/camera(_:_:_:_:_:_:_:_:_:)`` の視点の下で描いたパスは、画面の座標とは食い違うので、マウスの座標を
+/// そのまま渡すと見た目と違う答えが返る。見た目どおりに当てるには、描いたときと同じ変換の中で角を
+/// ``SketchPart/screenX(_:_:)`` と ``SketchPart/screenY(_:_:)`` に通し、画面へ写した点でパスを作り直して問う。
+///
+/// 下は、奥へ倒した正方形に、画面の 2 点で問うたもの。上の点は見た目では外にあるのに、元のパス (`tile`) は `true` を
+/// 返す。画面へ写したパス (`onScreen`) は `false` を返す。
+///
+/// @Row {
+///   @Column(size: 3) {
+///     ```swift
+///     background(23, 26, 31)
+///     let corners: [Vector2] = [[140, 90], [260, 90], [260, 210], [140, 210]]
+///     let tile = createPath {
+///         beginShape()
+///         for corner in corners { vertex(corner.x, corner.y) }
+///         endShape(.close)
+///     }
+///     var projected: [Vector2] = []
+///     push {
+///         translate(200, 150)
+///         rotateX(1.1)  // 奥へ倒す
+///         translate(-200, -150)
+///         noStroke()
+///         fill(89, 97, 115)
+///         shape(tile)
+///         // 描いたときと同じ変換の中で、角を画面へ写す
+///         for corner in corners {
+///             projected.append(
+///                 Vector2(screenX(corner.x, corner.y), screenY(corner.x, corner.y)))
+///         }
+///     }
+///     let onScreen = createPath {
+///         beginShape()
+///         for corner in projected { vertex(corner.x, corner.y) }
+///         endShape(.close)
+///     }
+///     noStroke()
+///     textSize(13)
+///     for probe in [Vector2(200, 105), Vector2(200, 150)] {
+///         fill(242, 115, 64)
+///         circle(probe.x, probe.y, 10)
+///         fill(235)
+///         let answers = "tile: \(tile.contains(probe))  onScreen: \(onScreen.contains(probe))"
+///         text(answers, probe.x + 12, probe.y + 4)
+///     }
+///     ```
+///   }
+///   @Column {
+///     <!-- shot: 奥へ倒れて台形に見える灰色の正方形と、橙色の点が 2 つ。台形の上に外れた点には tile: true と onScreen: false、台形の中の点にはどちらも true と添えてある -->
+///     <!-- /shot -->
+///   }
+/// }
+///
+/// **曲線を含むパスは、近似でしか画面へ写せない。** 刻んだ点は読めないので、``point(at:)`` に等間隔の `t` を渡して
+/// 引いた点で作り直す (間隔より細かい形は落ち、角は丸まる)。``point(at:)`` は全部のサブパスを続けて辿るので、
+/// 穴や離れた形を持つパスでは、1 つずつ別のパスにして写す。
+///
+/// 近似を避けるなら、パスはそのままにして、問う点のほうをパスの座標へ戻す。描いたときと同じ変換の中で、画面の点を
+/// ``SketchPart/spacePosition(screenX:screenY:depth:)`` で手前 (`depth: 0`) と奥 (`depth: 1`) の 2 点に戻し、結んだ線が
+/// パスを描いた平面 (z = 0) と交わる所を取る。
+///
+/// ```swift
+/// let disc = Path(Circle(x: 200, y: 150, radius: 60))
+/// push {
+///     translate(200, 150)
+///     rotateX(1.1)
+///     translate(-200, -150)
+///     let near = spacePosition(screenX: mouseX, screenY: mouseY, depth: 0)
+///     let far = spacePosition(screenX: mouseX, screenY: mouseY, depth: 1)
+///     let t = near.z / (near.z - far.z)
+///     // 平面が視線と平行なときや、見えている奥行きの外で交わるときは、当たりとしない
+///     if t >= 0 && t <= 1 {
+///         let hit = near + (far - near) * t
+///         fill(disc.contains(Vector2(hit.x, hit.y)) ? 255 : 120)
+///     }
+///     shape(disc)
+/// }
+/// ```
+///
+/// この点は ``nearestPoint(to:)`` にも渡せる。返る点も、そこまでの距離も、画面の画素ではなくパスの座標で測ったものになる。
+///
 /// **SwiftUI の `Path` と名前が重なる。** SwiftUI を import したファイルでは、`Path` だけでは曖昧になる。
 /// そのファイルでは `mokume.Path` と書く。
 ///
 /// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点・交点を問うのは、どこからでもできる。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
+// shot: 後で撮る
 public nonisolated struct Path: Sendable, Hashable {
     /// 部分道 1 つ。折れ線として持つ。
     struct Subpath: Sendable, Hashable {
@@ -189,6 +273,9 @@ public nonisolated struct Path: Sendable, Hashable {
     ///
     /// 全部のサブパスを 1 つの形とみなし、回り数が 0 でない所を内側とする。開いたサブパスは閉じた形として扱う。
     /// 辺の上は、どちらとも決めない。数でない点は `false`。
+    ///
+    /// **答えるのはパス自身の座標。** 奥行きのある変換や視点の下で描いたパスは、画面の座標とは食い違うので、マウスの座標を
+    /// そのまま渡すと、見た目では外の点に `true` が返ることがある。見た目どおりに当てる方法は ``Path`` の説明にある。
     // shot: 撮れない 値を返すだけで、描く結果が無い
     public func contains(_ point: Vector2) -> Bool {
         let probe = point.simd
@@ -213,6 +300,10 @@ public nonisolated struct Path: Sendable, Hashable {
     ///     circle(near.x, near.y, 9)  // 線に当たった所に印
     /// }
     /// ```
+    ///
+    /// **答えるのはパス自身の座標。** 奥行きのある変換や視点の下で描いたパスは、画面の座標とは食い違う。マウスの座標を
+    /// そのまま渡すと見た目と違う所が選ばれ、返った点に印を描いても、見た目の線から外れた所に出る。見た目どおりに当てる
+    /// 方法は ``Path`` の説明にある。
     ///
     /// 辿るのは ``length`` と同じ辺で、**開いたサブパスは閉じる辺を数えない** (`endShape()` で開いたままの L 字は、
     /// 閉じる辺の側から問うても端の点を返す)。点が 1 つだけのサブパスは、その点を候補にする。曲線は刻んだ折れ線の上の
@@ -324,6 +415,11 @@ public nonisolated struct Path: Sendable, Hashable {
     ///     circle(x.x, x.y, 10)
     /// }
     /// ```
+    ///
+    /// **答えるのはパス自身の座標。** 奥行きのある変換や視点の下で描いたパスは、画面の座標とは食い違う。2 本を同じ変換と
+    /// 視点で描いたなら、交点は正しく求まる (返った点も同じ変換の中で描けば、見た目の交わりに重なる)。別々の変換で
+    /// 描いた 2 本では、画面で交わって見える所と返る交点が一致しない。画面での交わりは、2 本とも画面へ写してから問う
+    /// (写し方は ``Path`` の説明にある)。
     ///
     /// 返す点は `self` の弧長の順 (``point(at:)`` の `t` の小さい順) に並ぶ。辿るのは ``length`` と同じ辺で、
     /// **開いたサブパスは閉じる辺を数えない** (``contains(_:)`` のように閉じた形とはみなさない)。`self` 自身の交差は

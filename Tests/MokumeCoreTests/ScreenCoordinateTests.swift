@@ -259,6 +259,80 @@ struct ScreenCoordinateTests {
         }
     }
 
+    // MARK: - 奥へ倒したパスの当たり (``Path`` の説明文の 2 つの方法。#4289)
+
+    /// (200, 150) を軸に奥へ倒す。``Path`` の説明文の例と同じ変換。
+    private func tilt(_ canvas: Canvas) {
+        canvas.translate(200, 150)
+        canvas.rotateX(1.1)
+        canvas.translate(-200, -150)
+    }
+
+    @Test("奥へ倒したパスにそのまま問うと見た目の外でも当たり、角を画面へ写したパスは見た目どおりに答える")
+    func aTiltedPathAnswersInItsOwnCoordinates() throws {
+        let canvas = try makeCanvas(width: 400, height: 300)
+        let corners: [SIMD2<Float>] = [[140, 90], [260, 90], [260, 210], [140, 210]]
+        func closed(_ points: [SIMD2<Float>]) -> Path {
+            Path(subpaths: [
+                Path.Subpath(points: points, isClosed: true, isCurveStep: points.map { _ in false })
+            ])
+        }
+        let tile = closed(corners)
+        var projected: [SIMD2<Float>] = []
+        try canvas.draw {
+            canvas.background(black)
+            canvas.push()
+            tilt(canvas)
+            canvas.noStroke()
+            canvas.fill(red)
+            canvas.shape(tile)
+            projected = corners.map { SIMD2(canvas.screenX($0.x, $0.y), canvas.screenY($0.x, $0.y)) }
+            canvas.pop()
+        }
+        let image = try canvas.target.encodeForDisplay()
+        let onScreen = closed(projected)
+        #expect(tile.contains([200, 105]) && !onScreen.contains([200, 105]))
+        #expect(tile.contains([200, 150]) && onScreen.contains([200, 150]))
+        #expect(image[200, 105].red < 40 && image[200, 150].red > 40, "見た目: 上の点は外、下の点は中")
+    }
+
+    @Test("画面の点を手前と奥の 2 点に戻して z = 0 と交わらせると、曲線のパスも描いた画素のとおりに答える")
+    func aPointReturnedToThePlaneHitsACurvedPath() throws {
+        let canvas = try makeCanvas(width: 400, height: 300)
+        let disc = Path(Circle(x: 200, y: 150, radius: 60))
+        var answers: [(x: Int, y: Int, isInside: Bool)] = []
+        try canvas.draw {
+            canvas.background(black)
+            canvas.push()
+            tilt(canvas)
+            canvas.noStroke()
+            canvas.fill(red)
+            canvas.shape(disc)
+            for y in stride(from: 2, to: 300, by: 7) {
+                for x in stride(from: 2, to: 400, by: 7) {
+                    let (centerX, centerY) = (Float(x) + 0.5, Float(y) + 0.5)
+                    let near = canvas.spacePosition(screenX: centerX, screenY: centerY, depth: 0)
+                    let far = canvas.spacePosition(screenX: centerX, screenY: centerY, depth: 1)
+                    let t = near.z / (near.z - far.z)
+                    guard t >= 0 && t <= 1 else {
+                        answers.append((x, y, false))
+                        continue
+                    }
+                    let hit = near + (far - near) * t
+                    let point = Vector2(hit.x, hit.y)
+                    // 縁の画素は混ざった色になるので、縁に近い点は見ない
+                    guard let edge = disc.nearestPoint(to: point), edge.distance(to: point) > 5 else { continue }
+                    answers.append((x, y, disc.contains(point)))
+                }
+            }
+            canvas.pop()
+        }
+        let image = try canvas.target.encodeForDisplay()
+        #expect(answers.contains { $0.isInside } && answers.contains { !$0.isInside })
+        let wrong = answers.filter { (image[$0.x, $0.y].red > 40) != $0.isInside }
+        #expect(wrong.isEmpty, "画素と食い違う点: \(wrong.prefix(5))")
+    }
+
     // MARK: - 落ちない (ADR-0020 決定 5)
 
     @Test("潰れた変換の下でも落ちず、空が返る")
