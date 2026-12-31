@@ -871,14 +871,17 @@ class ExpiryRecordTest(SlotHarness):
 class StopSignalTest(SlotHarness):
     """包みを止める合図が子にも届き、子が枠の外に残らないことを見る (#4401)。"""
 
-    # 自分の pid を名乗ってから眠る。`exec` した先と同じく、合図の扱いは起こされたときのまま。残っても 60 秒で消える
+    # 別のプロセスグループの孫を起こし (SwiftPM と同じ形)、自分と孫の pid を名乗ってから眠る。孫は畳まずに終わる。
+    # 残っても 60 秒で消える
     SLEEPER = (
-        "import os, pathlib, sys, time; mark = pathlib.Path(sys.argv[1]);"
-        " draft = mark.with_suffix('.draft'); draft.write_text(str(os.getpid())); draft.rename(mark); time.sleep(60)"
+        "import os, pathlib, subprocess, sys, time; mark = pathlib.Path(sys.argv[1]);"
+        " grand = subprocess.Popen(['sleep', '60'], start_new_session=True);"
+        " draft = mark.with_suffix('.draft'); draft.write_text(f'{os.getpid()} {grand.pid}'); draft.rename(mark);"
+        " time.sleep(60)"
     )
 
     def _start_sleeper(self, ignored=()):
-        """眠る子を包みに通して起こし、(包み, 子の pid) を返す。`ignored` は包みに無視で継がせる合図。"""
+        """眠る子を包みに通して起こし、(包み, 子と孫の pid) を返す。`ignored` は包みに無視で継がせる合図。"""
         mark = self.root / "sleeper.pid"
 
         def ignore():
@@ -892,9 +895,10 @@ class StopSignalTest(SlotHarness):
         )
         self.running.append(wrapper)
         self.assertTrue(_wait_for(mark.exists), "子が始まらない")
-        child = int(mark.read_text())
-        self.addCleanup(self._kill, child)
-        return wrapper, child
+        family = [int(pid) for pid in mark.read_text().split()]
+        for pid in family:
+            self.addCleanup(self._kill, pid)
+        return wrapper, family
 
     @staticmethod
     def _kill(pid):
@@ -911,23 +915,23 @@ class StopSignalTest(SlotHarness):
         for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM):
             with self.subTest(number.name):
                 (self.root / "sleeper.pid").unlink(missing_ok=True)
-                wrapper, child = self._start_sleeper()
+                wrapper, family = self._start_sleeper()
                 wrapper.send_signal(number)
                 code = wrapper.wait(timeout=10)
-                self.assertFalse(self._alive(child), "子が枠の外に残った")
+                self.assertTrue(_wait_for(lambda: not any(map(self._alive, family))), "子か孫が枠の外に残った")
                 self.assertEqual(code, 128 + number)
                 self.assertEqual(self._entries()[-1]["event"], "release")
 
     def test_a_signal_inherited_as_ignored_stays_ignored(self):
         # 背面の起動 (`&`) は SIGINT を、nohup は SIGHUP を、無視にして継がせる
         ignored = (signal.SIGINT, signal.SIGHUP)
-        wrapper, child = self._start_sleeper(ignored=ignored)
+        wrapper, family = self._start_sleeper(ignored=ignored)
         # 子の側の合図の扱いに隠れないよう、受け口を置いていないことを包みの側で見る
         for number in ignored:
             wrapper.send_signal(number)
         time.sleep(0.3)
         self.assertIsNone(wrapper.poll())
-        self.assertTrue(self._alive(child))
+        self.assertTrue(all(map(self._alive, family)))
         wrapper.send_signal(signal.SIGTERM)
         self.assertEqual(wrapper.wait(timeout=10), 128 + signal.SIGTERM)
 

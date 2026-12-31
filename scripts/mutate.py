@@ -36,7 +36,7 @@ robin) にする — 全体の期限で打ち切ったとき、先頭のファ�
 置換 → `swift build --build-tests` → 関連の suite を `swift test --skip-build --filter` →
 **原文へ書き戻す**。書き戻しは `finally` で行い、止める合図 (`STOP_SIGNALS`) でもそこを通す。始める前に
 `Sources/` に手元の変更が無いことを見る (書き戻しで人の変更を消さないため)。build と test を合わせて
-1 件ごとに期限 (`--timeout`) を持ち、越えたらプロセスグループごと殺して `timeout` と数える —
+1 件ごとに期限 (`--timeout`) を持ち、越えたら子孫ごと殺して `timeout` と数える —
 ループの終わりの条件を反転した変異が、全体の期限を食い潰さないため。
 
 **関連の suite は 2 段で選ぶ。** (1) 変異したファイルのモジュールの test target
@@ -117,6 +117,9 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import process_tree  # noqa: E402
 
 VERSION = 1
 OUTCOMES = ("killed", "survived", "timeout", "invalid", "unevaluated", "unrun")
@@ -583,6 +586,12 @@ class Interrupted(Exception):
     pass
 
 
+def say(text):
+    """経過を stderr へ出す。端末が閉じていて書けなくても、結果の記録まで進む。"""
+    with contextlib.suppress(OSError):
+        print(f"mutate: {text}", file=sys.stderr, flush=True)
+
+
 @contextlib.contextmanager
 def stop_signals_held():
     """この間に届いた STOP_SIGNALS を received_stops に積む。無視で継いだ合図は無視のままにする。"""
@@ -608,7 +617,7 @@ def git(repo, *args):
 
 
 def run_limited(command, cwd, seconds, log):
-    """期限つきで走らせる。"ok" / "failed" / "timeout"。越えたらプロセスグループごと殺す。
+    """期限つきで走らせる。"ok" / "failed" / "timeout"。越えたら子孫ごと殺す。
     止める合図を受けていたら、同じく殺して Interrupted を投げる。"""
     if received_stops:
         raise Interrupted
@@ -625,7 +634,9 @@ def run_limited(command, cwd, seconds, log):
             except subprocess.TimeoutExpired:
                 if not received_stops and remaining > STOP_POLL_SECONDS:
                     continue
-                os.killpg(process.pid, signal.SIGKILL)
+                process_tree.Tree(process.pid).kill()
+                with contextlib.suppress(OSError):  # 親から離れてグループに残った者も落とす
+                    os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
                 if received_stops:
                     raise Interrupted from None
@@ -746,7 +757,7 @@ def evaluate(runner, package, mutant, wide_only):
         except BaselineFailed as failure:
             # その filter は測れない。名乗って次の段へ進む (毎日同じ所で全体を止めない)
             unmeasured.append(str(failure))
-            print(f"mutate: {failure}", file=sys.stderr)
+            say(failure)
             continue
         mutant["stages"].append(result)
         if result["outcome"] not in ("survived", "unevaluated"):
@@ -802,8 +813,7 @@ def run(args):
             except Interrupted:
                 mutant.update({"outcome": "unrun", "reason": "止められた", "killers": []})
             mutant["seconds"] = round(time.monotonic() - begun, 1)
-            print(f"mutate: {mutant['id']} {mutant['file']}:{mutant.get('line')} {mutant['outcome']}",
-                  file=sys.stderr)
+            say(f"{mutant['id']} {mutant['file']}:{mutant.get('line')} {mutant['outcome']}")
         interrupted = bool(received_stops)
     catalog_path = repo / args.catalog
     catalog_state, catalog = read_catalog(catalog_path)
@@ -826,7 +836,7 @@ def run(args):
         "mutants": mutants,
     }
     Path(args.out).write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"mutate: 結果を {args.out} へ書いた。材料は {runner.log}", file=sys.stderr)
+    say(f"結果を {args.out} へ書いた。材料は {runner.log}")
     return 130 if interrupted else (1 if runner.baseline_failures else 0)
 
 

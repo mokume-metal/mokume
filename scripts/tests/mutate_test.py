@@ -69,7 +69,7 @@ LIBRARY = textwrap.dedent("""\
 #   いつでも               → BrokenTests/always が赤 (もとから赤い検査)
 FAKE_SWIFT = textwrap.dedent("""\
     #!/usr/bin/env python3
-    import json, os, re, sys, time
+    import json, os, re, subprocess, sys, time
     from pathlib import Path
     args = sys.argv[1:]
     source = Path("Sources/Lib/Lib.swift").read_text()
@@ -81,7 +81,8 @@ FAKE_SWIFT = textwrap.dedent("""\
     if args[0] == "build":
         if "HANG" in source and "FAKE_SWIFT_PID" in os.environ:
             mark = Path(os.environ["FAKE_SWIFT_PID"])  # 眠る直前に pid を名乗る。書きかけを読ませないよう改名で置く
-            mark.with_suffix(".draft").write_text(str(os.getpid()))
+            grand = subprocess.Popen(["sleep", "60"], start_new_session=True)  # SwiftPM と同じく別のグループの孫
+            mark.with_suffix(".draft").write_text("%d %d" % (os.getpid(), grand.pid))
             mark.with_suffix(".draft").rename(mark)
         if "HANG" in source or "SLOWBASE" in source:
             time.sleep(60)
@@ -712,8 +713,8 @@ class StopSignalTest(unittest.TestCase):
 
     STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM)
 
-    def _start(self, package, ignored=()):
-        """`HANG` の変異で build が眠っている回を起こし、(mutate, 眠っている swift の pid) を返す。"""
+    def _start(self, package, ignored=(), stderr=subprocess.DEVNULL):
+        """`HANG` の変異で build が眠っている回を起こし、(mutate, 眠っている swift とその孫の pid) を返す。"""
         mark = package.root / "swift.pid"
         bundle = package.bundle([mutant("hang", "x.isFinite, x >= 0", "HANG"),
                                  mutant("next", "x.isFinite, x >= 0", "x > 0")])
@@ -726,7 +727,7 @@ class StopSignalTest(unittest.TestCase):
         process = subprocess.Popen(
             [sys.executable, str(SCRIPT), *package.arguments("--bundle", bundle)],
             env=dict(os.environ, MOKUME_MUTATE_SWIFT=str(package.swift), FAKE_SWIFT_PID=str(mark)),
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=dispositions)
+            stdout=subprocess.DEVNULL, stderr=stderr, preexec_fn=dispositions)
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         deadline = time.monotonic() + 30
@@ -734,8 +735,9 @@ class StopSignalTest(unittest.TestCase):
             self.assertIsNone(process.poll(), "変異を当てた build の前に終わった")
             self.assertLess(time.monotonic(), deadline, "変異を当てた build が始まらない")
             time.sleep(0.02)
-        swift = int(mark.read_text())
-        self.addCleanup(self._kill, swift)
+        swift = [int(pid) for pid in mark.read_text().split()]
+        for pid in swift:
+            self.addCleanup(self._kill, pid)
         self.assertIn("HANG", package.library.read_text())
         return process, swift
 
@@ -753,7 +755,10 @@ class StopSignalTest(unittest.TestCase):
     def _assert_stopped_cleanly(self, package, process, swift):
         code = process.wait(timeout=20)
         self.assertEqual(package.library.read_text(), LIBRARY)
-        self.assertFalse(self._alive(swift), "swift が残った")
+        deadline = time.monotonic() + 10  # SIGKILL で消えるのは非同期
+        while any(map(self._alive, swift)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(any(map(self._alive, swift)), "swift か孫が残った")
         self.assertEqual(code, 130)
         self.assertEqual([m["outcome"] for m in package.result()["mutants"]], ["unrun", "unrun"])
 
@@ -764,6 +769,19 @@ class StopSignalTest(unittest.TestCase):
                 process, swift = self._start(package)
                 process.send_signal(number)
                 self._assert_stopped_cleanly(package, process, swift)
+
+    def test_a_closed_terminal_does_not_lose_the_record(self):
+        # 端末が閉じた後の stderr への書き込みは失敗する。読み手の居ないパイプで同じ形を作る
+        reader, writer = os.pipe()
+        os.close(reader)
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                package = Package(root)
+                process, swift = self._start(package, stderr=writer)
+                process.send_signal(signal.SIGHUP)
+                self._assert_stopped_cleanly(package, process, swift)
+        finally:
+            os.close(writer)
 
     def test_a_second_signal_does_not_cut_the_restore_short(self):
         # 端末を閉じると、シェルと端末の両方から SIGHUP が届きうる
@@ -782,7 +800,7 @@ class StopSignalTest(unittest.TestCase):
             process.send_signal(signal.SIGHUP)
             time.sleep(0.5)
             self.assertIsNone(process.poll())
-            self.assertTrue(self._alive(swift))
+            self.assertTrue(all(map(self._alive, swift)))
             process.send_signal(signal.SIGTERM)
             self._assert_stopped_cleanly(package, process, swift)
 
