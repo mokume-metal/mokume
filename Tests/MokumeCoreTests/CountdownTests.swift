@@ -204,7 +204,11 @@ struct CountdownTests {
             #expect(countdown.remaining == 2)
             #expect(!countdown.isFinished)
         }
-        #expect(log.messageForRead(of: "Countdown.remaining") != nil)
+        // 値の型はスケッチの実体を知らないので、「スケッチ自身から読む」とは勧めない (#4228)
+        let message = log.messageForRead(of: "Countdown.remaining")
+        #expect(message?.contains("none could be found here") == true, "\(message ?? "")")
+        #expect(message?.contains("on the running sketch itself") == false, "\(message ?? "")")
+        #expect(message?.hasSuffix("Use it inside draw()") == true, "\(message ?? "")")
     }
 
     @Test("実時間の時計では、足した秒だけ減る")

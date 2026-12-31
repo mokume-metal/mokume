@@ -150,6 +150,22 @@ struct ArcadeBodyTableTests {
         let body = await Task.detached { ArcadeBody(Rect(left: 1, top: 2, width: 3, height: 4)) }.value
         #expect(body.rect.left == 1)
     }
+
+    @MainActor
+    @Test("走っている実行が無い所で進めると、動かず、呼んだ API の名前で 1 度だけ警告する")
+    func steppingOutsideARunWarnsByName() {
+        let log = OutsideRun()
+        OutsideRun.$current.withValue(log) {
+            var body = ArcadeBody(Rect(left: 1, top: 2, width: 3, height: 4))
+            body.step(gravity: Vector2(0, 900), solids: [])
+            body.step(gravity: Vector2(0, 900), solids: [])
+            #expect(body.rect.top == 2)
+        }
+        #expect(log.messages.count == 1, "\(log.messages)")
+        let message = log.messageForRead(of: "ArcadeBody.step(gravity:solids:)")
+        #expect(message?.contains("a time step of 0 was used instead") == true)
+        #expect(message?.hasSuffix("Use it inside draw()") == true)
+    }
 }
 
 /// `ArcadeBody` を走っているスケッチの中で回す (#3589)。GPU を要する。
