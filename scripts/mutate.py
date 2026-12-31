@@ -588,8 +588,13 @@ class Interrupted(Exception):
 
 def say(text):
     """経過を stderr へ出す。端末が閉じていて書けなくても、結果の記録まで進む。"""
-    with contextlib.suppress(OSError):
+    try:
         print(f"mutate: {text}", file=sys.stderr, flush=True)
+    except OSError:
+        # 書けなかった分はバッファに残り、Python の終わりの書き出しがまた失敗して終了コードを 120 に変える。捨て先へ替える
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stderr.fileno())
+        os.close(devnull)
 
 
 @contextlib.contextmanager
