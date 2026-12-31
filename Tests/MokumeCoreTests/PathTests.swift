@@ -272,6 +272,29 @@ nonisolated struct PathValueTests {
         #expect(circle.nearestPoint(to: [100, 100]) == fromCentre)
     }
 
+    @Test("Float の引き算で打ち消した頂点か問う点では、説明文のとおり最初の辺でない点を返しうる。どちらも 1 度だけ丸めれば最初の辺")
+    func nearestPointTieAfterCancellation() throws {
+        /// `centre` を中心に作った半径 1 の正 64 角形。座標は Double で求めて 1 度だけ丸める
+        func ring(_ x: Double, _ y: Double) -> [SIMD2<Float>] {
+            (0..<64).map { index in
+                let turn = 2 * Double.pi * Double(index) / 64
+                return SIMD2(Float(x + cos(turn)), Float(y + sin(turn)))
+            }
+        }
+        func nearestEdge(_ points: [SIMD2<Float>], from centre: Vector2) throws -> Int? {
+            let near = try #require(polyline(points, closed: true).nearestPoint(to: centre))
+            return points.indices.first { index in
+                polyline([points[index], points[(index + 1) % points.count]]).nearestPoint(to: centre) == near
+            }
+        }
+        #expect(try nearestEdge(ring(1000, 1000), from: [1000, 1000]) == 0, "その場で問えば最初の辺")
+        #expect(try nearestEdge(ring(1000, 1000).map { $0 - SIMD2(1000, 1000) }, from: [0, 0]) == 5, "頂点を引き算で動かす")
+        #expect(try nearestEdge(ring(0, 0), from: [0, 0]) == 0, "初めから原点に作る")
+        // 問う点だけを引き算で作る (マウスの座標から置き場を引く形)
+        #expect(try nearestEdge(ring(0.3, 0.7), from: Vector2(Float(0.3), Float(0.7))) == 0)
+        #expect(try nearestEdge(ring(0.3, 0.7), from: Vector2(Float(1000.3) - 1000, Float(1000.7) - 1000)) != 0)
+    }
+
     @Test("同点とみなす幅は Float の刻みの数個ぶんで、座標が大きくても本当に近いほうを返す", arguments: [Float(0), 1e3, 1e6])
     func nearestPointTieMarginFollowsFloatSpacing(offset: Float) throws {
         // 0.5 上と 0.3 下に平行な 2 本。下の線のほうが 0.2 近い (1e6 では Float の刻みが 0.0625 なので、
@@ -621,12 +644,28 @@ nonisolated struct PathValueTests {
         #expect(beside.intersections(with: steep).count == 2, "\(beside.intersections(with: steep))")
     }
 
+    @Test("ごく浅い平行四辺形を小さく作って半分ずらして重ねると、説明文のとおり角を落としうる。大きく作るか原点の近くに作れば 4 点とも返す", arguments: [false, true])
+    func shallowTinyOverlapMayMissCorners(roundedOnce: Bool) {
+        // 高さ 10 に対し上の辺を 1000 ずらした形 (下の辺と隣の辺の隔たりが 0.6°)。Double で求めて 1 度だけ丸めても抜ける
+        func corners(size: Double, scale: Double = 1) -> [Int] {
+            let found = Self.floatAddedTiles(
+                angle: 0.5686568203574077, size: size, origin: SIMD2(-133.974848867513, -276.5806823818808) * scale,
+                place: [50, 0], lean: 1000, roundedOnce: roundedOnce)
+            return [found.forward.count, found.backward.count]
+        }
+        #expect(corners(size: 0.0002676156825605613) == [3, 3], "一辺 0.027")
+        #expect(corners(size: 0.01) == [4, 4], "一辺 1")
+        #expect(corners(size: 0.0002676156825605613, scale: 0.1) == [4, 4], "一辺 0.027 を原点の近くに")
+    }
+
     /// 辺を共有する 2 つの四角 (一辺 100 × `size` を `angle` 回して `origin` に置く) の交点を、両方の向きから問う。右の
     /// 四角は、回した形と回した置き場 (`place`。既定は辺を共有する `[100, 0]`) を別々に Float に丸めて Float で足す
     /// (スケッチで Float の座標をずらすのと同じ) ので、共有する辺の端は 1 度丸めたより大きくずれる。`lean` を与えると、
-    /// 高さ 10 で上の辺を `lean` ずらした平行四辺形にする (角が浅い)。
+    /// 高さ 10 で上の辺を `lean` ずらした平行四辺形にする (角が浅い)。`roundedOnce` なら、右の四角も Double で求めて
+    /// 1 度だけ丸める。
     private static func floatAddedTiles(
-        angle: Double, size: Double, origin: SIMD2<Double>, place offset: SIMD2<Double> = [100, 0], lean: Double? = nil
+        angle: Double, size: Double, origin: SIMD2<Double>, place offset: SIMD2<Double> = [100, 0], lean: Double? = nil,
+        roundedOnce: Bool = false
     ) -> (forward: [Vector2], backward: [Vector2]) {
         let local: [SIMD2<Double>] = lean.map { [[0, 0], [100, 0], [100 + $0, 10], [$0, 10]] } ?? [[0, 0], [100, 0], [100, 100], [0, 100]]
         let (sine, cosine) = (sin(angle), cos(angle))
@@ -643,7 +682,11 @@ nonisolated struct PathValueTests {
         let right = Path(
             subpaths: [
                 Path.Subpath(
-                    points: local.map { SIMD2(Float(turn($0).x) + Float(place.x), Float(turn($0).y) + Float(place.y)) },
+                    points: local.map {
+                        roundedOnce
+                            ? SIMD2(Float(turn($0).x + place.x), Float(turn($0).y + place.y))
+                            : SIMD2(Float(turn($0).x) + Float(place.x), Float(turn($0).y) + Float(place.y))
+                    },
                     isClosed: true, isCurveStep: [Bool](repeating: false, count: 4))
             ])
         return (left.intersections(with: right), right.intersections(with: left))
