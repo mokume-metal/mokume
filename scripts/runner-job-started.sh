@@ -62,7 +62,7 @@ fi
 deadline=${JOB_STARTED_DEADLINE_SEC:-60}
 interval=${JOB_STARTED_RETRY_SEC:-2}
 ceiling=${JOB_STARTED_CEILING_SEC:-300}
-# 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof +D) にかかる時間を含めない。壁時計で
+# 期限は打ち直しの間に眠る秒の合計で数え、1 周 (rm・find・lsof) にかかる時間を含めない。壁時計で
 # 数えると、1 周目が期限より長くかかっただけで 1 度も眠らずに打ち直し 0 回の赤になる (#3798・#4205)。
 # 眠りの合計が期限に届く回数 ceil(期限 / 間隔) まで打ち直す。bash 3.2 は小数を扱えないので awk で求める。
 # 数の形は sleep が受ける 10 進 (`5`・`0.5`・`.5`・`5.`) に限る (指数・空白は弾く)
@@ -82,19 +82,27 @@ case "$ceiling" in
     ;;
 esac
 
-# 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid を writers に入れる。lsof +D は
-# 作業ディレクトリが作業場所そのもの (または下) のプロセスも拾う。自分と親 (runner) は除く。
+# 作業場所の下を開いている・作業ディレクトリに置いているプロセスの pid を writers に入れる。自分と親 (runner) は除く。
+# 見えるのは job と同じユーザーのプロセスだけ。
+#
+# lsof +D は使わない。残っている木としか照合しないので、いま消した下位のディレクトリに居る書き手が見えない。
+# 全部を挙げさせて、パスの前置きで選ぶ (lsof は、消えたものも元のパスで答える)。-nP を外すと、通信の相手の
+# 名前を引いて何十秒も待つ
 #
 # lsof は「見つからなかった」でも落ちても 1 で終わるので、終了コードでは区別できない。このシェルが作業場所の
 # ディレクトリを開いておき、lsof の答えに自分の pid が居るかで、働いたか (verified) を決める。ファイルは
-# 置かないので、作業場所に残るものは無い。lsof 自身が同じ fd を持つと書き手に見えるので、閉じてから起こす
+# 置かないので、作業場所に残るものは無い。exec で起こすのは、途中のシェルが同じ fd を持って書き手に見えるため
 find_writers() {
   local pids
   exec 9<"$ws"
   lsof_status=0
-  pids=$(exec 9<&-; exec "$lsof_bin" -Fp +D "$ws" 2>/dev/null) || lsof_status=$?
+  pids=$(exec "$lsof_bin" -nP -u "$(id -u)" -Fpn 2>/dev/null) || lsof_status=$?
   exec 9<&-
-  pids=$(printf '%s\n' "$pids" | sed -n 's/^p//p' | sort -u)
+  # lsof が答えるのは symlink を解いたパス。awk へは環境で渡す (-v は `\` を読み替える)
+  pids=$(printf '%s\n' "$pids" | WS_REAL=$(cd "$ws" && pwd -P) awk '
+    /^p/ { pid = substr($0, 2) }
+    /^n/ { path = substr($0, 2); if (path == ENVIRON["WS_REAL"] || index(path, ENVIRON["WS_REAL"] "/") == 1) print pid }
+  ' | sort -u)
   verified=no
   if grep -qx -e "$$" <<<"$pids"; then
     verified=yes
@@ -170,7 +178,7 @@ while :; do
     elif [ "$verified" != yes ]; then
       echo "runner-job-started: 作業場所に前の job の書き手が残っていないか確かめられない (${why})。${lsof_bin} が働いていない (開いているはずのこのフック自身を返さない・終了コード ${lsof_status})。${left:+作業場所も空にできていない。}何も止めていない。専用機の lsof を人が確かめる: $ws" >&2
     else
-      echo "runner-job-started: 作業場所を空にできなかった (${why})。書き手は見つからなかった (lsof +D で開いているファイルも作業ディレクトリも無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
+      echo "runner-job-started: 作業場所を空にできなかった (${why})。書き手は見つからなかった (lsof で、作業場所の下を開いている・作業ディレクトリに置いているプロセスは無い)。何も止めていない。出所を確かめて人が止める: $ws" >&2
     fi
     exit 1
   fi

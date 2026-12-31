@@ -198,6 +198,12 @@ owner_hint() { # $1=slug $2=session → 手掛かりの 1 行
 
 # --- 一覧 ---------------------------------------------------------------------
 
+# ps が落ちた回を「孤児は居ない」と読まない (#4381)。プロセス置換の中で落ちると終了コードが捨てられる
+if ! processes="$(ps -Ao pid=,ppid=,etime=,comm=)"; then
+  echo "プロセスの一覧 (ps) を読めないので、孤児が居るか確かめられない" >&2
+  exit 1
+fi
+
 found=0
 while IFS= read -r line; do
   [ -n "$line" ] || continue
@@ -254,7 +260,7 @@ while IFS= read -r line; do
   found=$(( found + 1 ))
   printf '%-8s %-11s %-20s %s — %s\n' \
     "$pid" "$etime" "$(basename "$command")" "$origin" "$(owner_hint "$slug" "$session")"
-done < <(ps -Ao pid=,ppid=,etime=,comm=)
+done <<<"$processes"
 
 if [ "$found" -eq 0 ]; then
   echo "スケッチ由来の孤児 (ppid=1) は見つからなかった"

@@ -64,7 +64,7 @@ fi
 exec /bin/rm "$@"
 """
 
-# 作業場所の下を開いているプロセスの一覧 (`lsof -Fp +D <dir>` の形)。作業場所を開いているフック自身 (親) と、
+# 開いているものの一覧 (`lsof -Fpn` の形)。作業場所の外 (名前が似た隣) の pid 777、作業場所を開いているフック自身 (親)、
 # FAKE_WRITERS の pid を返す。FAKE_WRITERS_UNTIL があれば、rm が呼ばれた回数がそれ以下のあいだだけ
 # 書き手が見える (途中で止まる形)。FAKE_LSOF_FAILS があれば、呼ばれた初めのその回数は何も返さず 1 で落ちる
 FAKE_LSOF = """#!/bin/sh
@@ -73,10 +73,12 @@ if [ -n "${FAKE_LSOF_FAILS:-}" ]; then
   echo x >> "$FAKE_RM_COUNT.lsof"
   [ "$(wc -l < "$FAKE_RM_COUNT.lsof")" -gt "$FAKE_LSOF_FAILS" ] || exit 1
 fi
-printf 'p%s\\nf9\\nn%s\\n' "$PPID" "$FAKE_WORKSPACE"
+ws=$(cd "$FAKE_WORKSPACE" && pwd -P)
+printf 'p777\\nfcwd\\nn%sshop/x\\n' "$ws"
+printf 'p%s\\nf9\\nn%s\\n' "$PPID" "$ws"
 [ "$n" -le "${FAKE_WRITERS_UNTIL:-999999}" ] || exit 1
 for pid in $FAKE_WRITERS; do
-  printf 'p%s\\nfcwd\\nn%s\\n' "$pid" "$FAKE_WORKSPACE"
+  printf 'p%s\\nfcwd\\nn%s\\n' "$pid" "$ws"
 done
 """
 
@@ -112,10 +114,10 @@ class RunnerJobStartedTest(unittest.TestCase):
         (ws / "Sources").mkdir()
         return ws
 
-    def start_writer(self, ws):
-        """作業場所に作業ディレクトリを置く本物のプロセス。自分からはフックの期限より先に終わらない。
+    def start_writer(self, cwd, stdout=None):
+        """cwd に作業ディレクトリを置く本物のプロセス。自分からはフックの期限より先に終わらない。
         Popen は子が作業ディレクトリを移して exec した後に返るので、返った時点で lsof から見える"""
-        writer = subprocess.Popen(["/bin/sleep", str(HOOK_TIMEOUT_SEC * 2)], cwd=ws)
+        writer = subprocess.Popen(["/bin/sleep", str(HOOK_TIMEOUT_SEC * 2)], cwd=cwd, stdout=stdout)
         self.addCleanup(writer.wait)
         self.addCleanup(writer.terminate)
         return writer
@@ -451,6 +453,24 @@ class RunnerJobStartedTest(unittest.TestCase):
         self.assertIn("sleep", message)
         self.assertIn("何も止めていない", message)
         self.assertIsNone(writer.poll(), "書き手を止めてはならない")
+
+    @unittest.skipUnless(shutil.which("lsof"), "lsof が無い")
+    def test_a_real_process_left_in_a_deleted_subdirectory_is_named(self):
+        # 書き手が居るのは作業場所の下位で、フックがそこを消す。残った木としか照合しないと、居ないと読む
+        for name in ("cwd", "open-file"):
+            with self.subTest(name):
+                ws = self.root / name / "_work" / "mokume" / "mokume"
+                (ws / "sub").mkdir(parents=True)
+                if name == "cwd":
+                    writer = self.start_writer(ws / "sub")
+                else:
+                    with open(ws / "sub" / "log", "w") as log:
+                        writer = self.start_writer("/", stdout=log)
+                proc = self.run_hook(ws, JOB_STARTED_DEADLINE_SEC="1", JOB_STARTED_RETRY_SEC="0.5")
+                self.assertNotEqual(proc.returncode, 0, proc.stdout)
+                self.assertIn(f"sleep (pid {writer.pid}", proc.stderr)
+                self.assertEqual(list(ws.iterdir()), [])
+                self.assertIsNone(writer.poll(), "書き手を止めてはならない")
 
 
 if __name__ == "__main__":
