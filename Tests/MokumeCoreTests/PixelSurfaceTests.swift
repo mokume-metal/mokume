@@ -396,9 +396,9 @@ struct PixelSurfaceDecodeTests {
         texels.map { unsafeBitCast($0, to: UInt64.self) }
     }
 
-    @Test("640×480・行に詰め物のある 13×7・1×1 の面で、書き先へ戻す形も確保して返す形も、8 bit の並びを経た値とビットまで同じ")
+    @Test("640×480・1280×720・行に詰め物のある 13×7・1×1 の面で、書き先へ戻す形も確保して返す形も、8 bit の並びを経た値とビットまで同じ")
     func matchesTheEightBitRoute() throws {
-        for (width, height) in [(640, 480), (13, 7), (1, 1)] {
+        for (width, height) in [(640, 480), (1280, 720), (13, 7), (1, 1)] {
             let surface = try Self.cameraFrame(width: width, height: height)
             if width == 13 { #expect(surface.lease.surface.bytesPerRow > width * 4, "行の詰め物が無く、行の間隔を確かめられない") }
             let expected = Self.bits(OutputStage.decode(surface.converted()))
