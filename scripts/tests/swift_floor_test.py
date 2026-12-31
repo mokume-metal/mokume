@@ -108,6 +108,7 @@ class ReportSwiftFloorTest(unittest.TestCase):
             "[12/345] Compiling MokumeCore A.swift",
             "/w/Sources/MokumeCore/A.swift:3:1: error: unknown attribute 'c'",
             "/w/Sources/MokumeCore/A.swift:3:1: error: unknown attribute 'c'",
+            "  |  `- error: unknown attribute 'c'",
             "error: fatalError",
             "",
         ]

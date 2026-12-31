@@ -29,12 +29,12 @@ enum SolidVertexSharing {
 
         /// 鍵を 1 つの数にまぜる。成分ごとに別の奇数を掛けて足し、桁をかき混ぜる。
         var hash: Int {
-            let sum =
-                (a &* SIMD4(0x9E37_79B1, 0x85EB_CA77, 0xC2B2_AE3D, 0x27D4_EB2F))
-                &+ (b &* SIMD4(0x1656_67B1, 0x9E37_79B9, 0x7F4A_7C15, 0x94D0_49BB))
-                &+ (c &* SIMD4(0xBF58_476D, 0x1CE4_E5B9, 0x2545_F491, 0x4F6C_DD1D))
-                &+ (d &* SIMD4(0xD6E8_FEB8, 0x6C8E_9CF5, 0x7FB5_D329, 0xA136_AAAD))
-                &+ (e &* SIMD4(0x1B87_3593, 0xCC9E_2D51, 0xE654_6B65, 0x5BD1_E995))
+            // 1 つの式にすると、Swift 6.2 が型を決めきれずに諦める
+            var sum: SIMD4<UInt32> = a &* SIMD4<UInt32>(0x9E37_79B1, 0x85EB_CA77, 0xC2B2_AE3D, 0x27D4_EB2F)
+            sum = sum &+ (b &* SIMD4<UInt32>(0x1656_67B1, 0x9E37_79B9, 0x7F4A_7C15, 0x94D0_49BB))
+            sum = sum &+ (c &* SIMD4<UInt32>(0xBF58_476D, 0x1CE4_E5B9, 0x2545_F491, 0x4F6C_DD1D))
+            sum = sum &+ (d &* SIMD4<UInt32>(0xD6E8_FEB8, 0x6C8E_9CF5, 0x7FB5_D329, 0xA136_AAAD))
+            sum = sum &+ (e &* SIMD4<UInt32>(0x1B87_3593, 0xCC9E_2D51, 0xE654_6B65, 0x5BD1_E995))
             var mixed = UInt64(sum.wrappedSum())
             mixed = (mixed ^ (mixed >> 15)) &* 0x2C1B_3C6D
             mixed = mixed ^ (mixed >> 12)

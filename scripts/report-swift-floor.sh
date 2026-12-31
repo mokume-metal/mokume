@@ -40,7 +40,8 @@ trap 'rm -f "$body" "$log" "$key"' EXIT
 
 errors() {
   [ -s "$LOG" ] || return 0
-  grep -E '(^|[[:space:]])error: ' "$LOG" | sort -u || true
+  # 図の中の写し (`- error:) は拾わない
+  grep -E '^(/.*:[0-9]+:[0-9]+: )?error: ' "$LOG" | sort -u || true
 }
 
 # 端末出力の末尾。上限は report-check-failure.sh の 200 行に収める

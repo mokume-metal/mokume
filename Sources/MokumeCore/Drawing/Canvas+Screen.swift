@@ -92,7 +92,9 @@ extension Canvas {
     /// 置いても捕まる場所は増えず、消しても検査が緑のままの番人になる。
     private func screenPosition(_ x: Float, _ y: Float, _ z: Float) -> SIMD3<Float> {
         noteTransformRead()
-        let clip = viewProjection * transform.matrix * SIMD4<Float>(x, y, z, 1)
+        // 1 つの式にすると、Swift 6.2 が行列の積の型を決められない
+        let toClip: simd_float4x4 = viewProjection * transform.matrix
+        let clip = toClip * SIMD4<Float>(x, y, z, 1)
         let inside = SIMD4<Float>(SIMD3(clip.x, clip.y, clip.z) / clip.w, 1)
         let screen = Self.makeProjection(width: width, height: height).inverse * inside
         guard Camera.isDrawable(screen.x, screen.y, screen.z) else { return .zero }
