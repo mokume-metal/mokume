@@ -154,7 +154,7 @@ CPUだけで判定する図形の全探索のうち、#3338で列挙した座標
 この決定は次の前提の上に立つ。**どれかが外れたら、この決定も外れる。**
 
 - **fork の PR を弾く条件式が、専用機のジョブに付いている** — `github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name == github.repository`
-- **fork の PR のワークフローは、外部の人なら毎回承認を要する** (リポジトリの設定 `approval_policy: all_external_contributors`)。fork の PR はワークフロー自体を書き換えて `runs-on` に専用機を指定できる。上の条件式はこちらのワークフローの中にしか効かないので、その経路を止めるのはこの設定である。この関門は fork に限らず、コラボレータでない bot (`github-merge-queue[bot]` など) が起こした `pull_request` の run にも掛かる ([#1951](https://github.com/mokume-metal/mokume/issues/1951) で実測)。bot が起こすイベントで走らせたいワークフローは、ベース側の定義で走る `pull_request_target` で受け、PR の中身を checkout しない
+- **fork の PR のワークフローは、外部の人なら毎回承認を要する** (リポジトリの設定 `approval_policy: all_external_contributors`)。fork の PR はワークフロー自体を書き換えて `runs-on` に専用機を指定できる。上の条件式はこちらのワークフローの中にしか効かないので、その経路を止めるのはこの設定である。この関門は fork に限らず、コラボレータでない bot (`github-merge-queue[bot]` など) が起こした `pull_request` の run にも掛かる ([#1951](https://github.com/mokume-metal/mokume/issues/1951) で実測)。bot が起こすイベントで走らせたいワークフローは、PR のイベントではなく、既定ブランチの定義で走るイベント (`delete` など) で受ける (下の「改訂 (2027-01-01)」)
 - **専用機に秘密を置かない。** runner はリポジトリ単位で 1 度だけ登録する常駐のもので、残る秘密は runner 自身の資格情報 (その 1 台としてジョブを受け取る権限) だけである。ジョブごとに登録し直す形 (`--ephemeral`) は、登録の発行に App の秘密鍵を専用機へ置くことになるので採らない。ジョブは secrets を持たず、`permissions: contents: read` で走る
 - **専用機は LAN から切り離し、ジョブの間でビルドの成果物を持ち越さない** (ジョブ開始時に作業ディレクトリを消す)。**ネットワークで隔離するのは LAN の側だけで、外向きの通信は開けてある。** 専用機の job から外へ HTTPS が通る ([#2009](https://github.com/mokume-metal/mokume/issues/2009) で `api.github.com` などへの到達を実測) のは想定どおりで、この前提の外れではない。下の mokume-syphon の検査も、外の GitHub から clone と Release の資産を引く (下の「「ネットワークで隔離」は LAN の側だけで、外向きの通信は開けてある」)
 - **`issues: write` を持つのは GitHub ホストの後続ジョブだけで、専用機のジョブは `contents: read`・秘密なしのまま** (D の起票)。後続ジョブは専用機のジョブの結論と記録の artifact を読むだけで、Issue を立てる手続きは既存の `scripts/report-check-failure.sh` が持つ (`ruleset-drift.yml` と同じ形)
@@ -351,6 +351,14 @@ group が期限内に終わる条件は「前の group の render (最大 30 分
 拾われる直前に専用機の job の中で判定し直す案 (#2064 の案 A) は退けたままである。結論は、token を渡せないこと (権限も秘密も持たない) と、token なしの API の回数の制限で支えられる。決定の意味は変えていない — 専用機に届くコードの線 (段階 A・B・D) と、ジョブが権限も秘密も持たないことは、外向きの通信を閉じることに依っていない。
 
 **代償**: 専用機の job が走らせるコードは外へ出られる。持ち出されうるものを小さく保つのは、届くコードを write 権限を持つ人のものに限ることと、専用機に秘密を置かないこと (上の前提) である。外向きを絞るなら、mokume-syphon の検査の取り方 (clone と Release の資産) も一緒に変わる。
+
+#### 改訂 (2027-01-01) — bot が起こすイベントは `pull_request_target` では受けない ([#4430](https://github.com/mokume-metal/mokume/issues/4430))
+
+当初は、コラボレータでない bot が起こすイベントを、承認の関門に掛からない `pull_request_target` で受けると決めていた ([#1951](https://github.com/mokume-metal/mokume/issues/1951))。GitHub は 2026-12-02 から、公開リポジトリの `pull_request_target` を既定で止めている ([GitHub Changelog](https://blog.github.com/changelog/2026-12-02-github-actions-will-block-pull-request-target-by-default-in-affected-public-repo/))。`queue-sweep` の `dequeued` は 1 度も起動しなくなった。
+
+`queue-sweep` は、merge queue が捨てた group の ref の `delete` で受ける。既定ブランチの定義とコードで走るので、PR の中身を権限付きで走らせない点は変わらない。
+
+**退けた案**: Actions のポリシーで `queue-sweep.yml` の `pull_request_target` だけを許す — GitHub が既定で閉じた口を開け直し、掃除がリポジトリの外の設定に依存する。`delete` で足りるので要らない。
 
 ## 影響
 

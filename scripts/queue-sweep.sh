@@ -69,7 +69,7 @@
 # 今の group は、yield と違って keep と判定した run だけを数える (捨てられた group の run はここで
 # cancel するので、枠を取り続けない)。
 #
-# render.yml の今のグループの run が無いとき (後ろにグループが居ない PR が外れた dequeued・
+# render.yml の今のグループの run が無いとき (後ろにグループが居ない PR が外れてグループの ref が消えた・
 # 残った group が ci.yml だけを走らせている) は触らない。待たせる相手が居ないので、退かせても
 # 得るものが無い。門番 (render-turn.sh の yield) が見送りに使うのと同じ範囲で見る — ci.yml の
 # run も数えると、門番が正しく通した render-pr を退かせてしまう。**イベントの種類では分けない** — 上と同じく、
