@@ -223,7 +223,8 @@ GPU は画面の描画 (WindowServer) と共有なので、全テストが重な
 `"mode": "exclusive"` の行で載る (上の「## ウィンドウつきの計測」)。
 
 終了コードは、子のものをそのまま返す。ラッパー自身が返すのは、使い方の誤り (2)・枠を待つタイムアウト (75)・
-期限切れの記録で止まったとき (76) である。SIGINT / SIGTERM は子へ渡す。取り直しの間隔
+期限切れの記録で止まったとき (76) である。包みを止める合図 (`STOP_SIGNALS`) は子へ
+渡し、子が終わるのを待つ (包みだけが終わると、子が枠の外で走り続ける)。無視で継いだ合図は受けない。取り直しの間隔
 (`$MOKUME_GPU_SLOT_POLL` 秒) と表示する間隔 (`$MOKUME_GPU_SLOT_REPORT` 秒) は、テストが短く回す
 ための手段である。テストは scripts/tests/gpu_slot_test.py。
 """
@@ -242,6 +243,8 @@ DEFAULT_SLOTS = 3
 DEFAULT_WAIT_SECONDS = 5400
 EXIT_TIMED_OUT = 75
 EXIT_USAGE = 2
+# 包みを止める合図。端末を閉じると SIGHUP、Ctrl-C は SIGINT、Ctrl-\ は SIGQUIT が届く
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM)
 # 期限切れの記録があって、起こさずに止まった (上の「## 期限切れの記録」)
 EXIT_GPU_STUCK = 76
 
@@ -686,13 +689,23 @@ def _run(command, exclusive=False, own=True):
         # 子とその孫に「計測の内側で走っている」と知らせる。自分で包み直すスクリプトは、これを見て
         # 包み直さない。見ずに包み直すと、自分の親が握る枠を待ち続ける
         environment[EXCLUSIVE_VARIABLE] = str(os.getpid())
-    child = subprocess.Popen(command, env=environment)
+    child = None
+    early = []
 
     def forward(signum, _frame):
-        child.send_signal(signum)
+        if child is None:
+            early.append(signum)
+        else:
+            child.send_signal(signum)
 
-    signal.signal(signal.SIGINT, forward)
-    signal.signal(signal.SIGTERM, forward)
+    # 受け口は子を起こす前に置く。起こす間に届いた合図は、起こした後で渡す
+    for signum in STOP_SIGNALS:
+        # 無視で継いだ合図 (背面の起動の SIGINT・nohup の SIGHUP) は、子にも無視のまま継がせる
+        if signal.getsignal(signum) != signal.SIG_IGN:
+            signal.signal(signum, forward)
+    child = subprocess.Popen(command, env=environment)
+    for signum in early:
+        child.send_signal(signum)
     code = child.wait()
     return 128 - code if code < 0 else code
 

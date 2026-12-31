@@ -34,8 +34,8 @@ robin) にする — 全体の期限で打ち切ったとき、先頭のファ�
 ## 1 件の回し方
 
 置換 → `swift build --build-tests` → 関連の suite を `swift test --skip-build --filter` →
-**原文へ書き戻す**。書き戻しは `finally` と SIGTERM / SIGINT の両方で行う。始める前に `Sources/`
-に手元の変更が無いことを見る (書き戻しで人の変更を消さないため)。build と test を合わせて
+**原文へ書き戻す**。書き戻しは `finally` で行い、止める合図 (`STOP_SIGNALS`) でもそこを通す。始める前に
+`Sources/` に手元の変更が無いことを見る (書き戻しで人の変更を消さないため)。build と test を合わせて
 1 件ごとに期限 (`--timeout`) を持ち、越えたらプロセスグループごと殺して `timeout` と数える —
 ループの終わりの条件を反転した変異が、全体の期限を食い潰さないため。
 
@@ -105,6 +105,7 @@ suite・段は JSON に残す。
 """
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import os
@@ -570,8 +571,31 @@ def counts_of(mutants):
 
 # ------------------------------------------------------------------ 実行
 
+# 途中で止める合図。端末を閉じると SIGHUP、Ctrl-C は SIGINT、Ctrl-\ は SIGQUIT が届く
+STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM)
+# 受けた止める合図。受け口はここに足すだけで、例外を投げない — 投げると、書き戻しや子の起動の
+# 最中に届いた合図がそこを断ち切る。止まるのは run_limited と、次の変異へ進む前
+received_stops = []
+STOP_POLL_SECONDS = 0.2
+
+
 class Interrupted(Exception):
     pass
+
+
+@contextlib.contextmanager
+def stop_signals_held():
+    """この間に届いた STOP_SIGNALS を received_stops に積む。無視で継いだ合図は無視のままにする。"""
+    received_stops.clear()
+    previous = {number: signal.getsignal(number) for number in STOP_SIGNALS}
+    held = [number for number in STOP_SIGNALS if previous[number] != signal.SIG_IGN]
+    try:
+        for number in held:
+            signal.signal(number, lambda signum, frame: received_stops.append(signum))
+        yield
+    finally:
+        for number in held:
+            signal.signal(number, previous[number])
 
 
 class BaselineFailed(Exception):
@@ -584,23 +608,32 @@ def git(repo, *args):
 
 
 def run_limited(command, cwd, seconds, log):
-    """期限つきで走らせる。"ok" / "failed" / "timeout"。越えたらプロセスグループごと殺す。"""
+    """期限つきで走らせる。"ok" / "failed" / "timeout"。越えたらプロセスグループごと殺す。
+    止める合図を受けていたら、同じく殺して Interrupted を投げる。"""
+    if received_stops:
+        raise Interrupted
     if seconds <= 0:
         return "timeout"
+    deadline = time.monotonic() + seconds
     with open(log, "ab") as out:
         process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
                                    start_new_session=True)
-        try:
-            code = process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            return "timeout"
-        except BaseException:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-            raise
-    return "ok" if code == 0 else "failed"
+        while True:
+            remaining = deadline - time.monotonic()
+            try:
+                code = process.wait(timeout=max(0, min(STOP_POLL_SECONDS, remaining)))
+            except subprocess.TimeoutExpired:
+                if not received_stops and remaining > STOP_POLL_SECONDS:
+                    continue
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+                if received_stops:
+                    raise Interrupted from None
+                return "timeout"
+            # 端末の合図は子にも届きうる。止められて終わった子の終了コードを、検査の結末に数えない
+            if received_stops:
+                raise Interrupted
+            return "ok" if code == 0 else "failed"
 
 
 class Runner:
@@ -670,8 +703,8 @@ def stage(runner, path, original, mutated, pattern, related, gpu_hint, scope):
             runner.baseline_failures.append({"filter": pattern, "reason": reason})
         raise BaselineFailed(f"{reason} (--filter {pattern})。材料は {runner.log}")
     started = time.monotonic()
-    path.write_text(mutated, encoding="utf-8")
     try:
+        path.write_text(mutated, encoding="utf-8")
         build, test, state, cases = runner.once(pattern, started + runner.timeout)
     finally:
         path.write_text(original, encoding="utf-8")
@@ -751,16 +784,10 @@ def run(args):
     started = time.monotonic()
     deadline = started + args.budget if args.budget is not None else None
 
-    def interrupt(signum, frame):
-        raise Interrupted(signum)
-
-    signal.signal(signal.SIGTERM, interrupt)
-    signal.signal(signal.SIGINT, interrupt)
-    interrupted = False
     plans_per_mutant = 1 if wide_only else 2
-    try:
+    with stop_signals_held():
         for mutant in mutants:
-            if interrupted:
+            if received_stops:
                 mutant.update({"outcome": "unrun", "reason": "止められた", "killers": []})
                 continue
             # 次の 1 件の最悪が残りに収まるときだけ始める (始めて期限を越えると、job の期限に切られて
@@ -773,14 +800,11 @@ def run(args):
             try:
                 evaluate(runner, package, mutant, wide_only)
             except Interrupted:
-                interrupted = True
                 mutant.update({"outcome": "unrun", "reason": "止められた", "killers": []})
             mutant["seconds"] = round(time.monotonic() - begun, 1)
             print(f"mutate: {mutant['id']} {mutant['file']}:{mutant.get('line')} {mutant['outcome']}",
                   file=sys.stderr)
-    finally:
-        signal.signal(signal.SIGTERM, signal.SIG_DFL)
-        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        interrupted = bool(received_stops)
     catalog_path = repo / args.catalog
     catalog_state, catalog = read_catalog(catalog_path)
     attribution = attribute(mutants, catalog_state, catalog)
