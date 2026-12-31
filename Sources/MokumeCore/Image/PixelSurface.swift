@@ -85,15 +85,18 @@ public nonisolated struct PixelSurface: Sendable {
         defer { surface.unlock(options: .readOnly, seed: nil) }
         let base = UnsafePointer(surface.baseAddress.assumingMemoryBound(to: UInt8.self))
         let output = destination.baseAddress!
-        OutputStage.decodeLinear.withUnsafeBufferPointer { linear in
-            for y in 0..<height {
-                let row = base + y * rowBytes
-                let out = output + y * width
-                for x in 0..<width {
-                    // BGRA の並び
-                    let pixel = row + x * 4
-                    let (r, g, b) = conversion.convert(red: pixel[2], green: pixel[1], blue: pixel[0])
-                    out[x] = SIMD4(Float16(linear[Int(r)]), Float16(linear[Int(g)]), Float16(linear[Int(b)]), 1)
+        // 表は画素のループの外で 1 度だけ開く。画素ごとに `convert` を呼ぶと、呼び出しと配列の境界検査が画素ごとに残る
+        conversion.withLookup { lookup in
+            OutputStage.decodeLinear.withUnsafeBufferPointer { linear in
+                for y in 0..<height {
+                    let row = base + y * rowBytes
+                    let out = output + y * width
+                    for x in 0..<width {
+                        // BGRA の並び
+                        let pixel = row + x * 4
+                        let (r, g, b) = lookup.convert(red: pixel[2], green: pixel[1], blue: pixel[0])
+                        out[x] = SIMD4(Float16(linear[Int(r)]), Float16(linear[Int(g)]), Float16(linear[Int(b)]), 1)
+                    }
                 }
             }
         }
@@ -198,11 +201,40 @@ public nonisolated struct PixelSurface: Sendable {
 
         /// 1 色を引く。
         public func convert(red: UInt8, green: UInt8, blue: UInt8) -> (red: UInt8, green: UInt8, blue: UInt8) {
-            let (r, g, b) = (Int(red), Int(green), Int(blue))
-            let pair = (g * 256 + r) * 2
-            let block = (b * 256 + g) * 8 + r / 32
-            let below = blueSteps[block] & ((UInt32(1) << UInt32(r % 32)) &- 1)
-            return (redGreen[pair], redGreen[pair + 1], blueBase[block] &+ UInt8(below.nonzeroBitCount))
+            withLookup { $0.convert(red: red, green: green, blue: blue) }
+        }
+
+        /// 3 つの表を開いて `body` に渡す。多くの画素を引くときは、ループの外で 1 度だけ開く。
+        /// `body` の外へ持ち出してはならない。
+        @inline(__always)
+        func withLookup<Result>(_ body: (Lookup) -> Result) -> Result {
+            redGreen.withUnsafeBufferPointer { redGreen in
+                blueBase.withUnsafeBufferPointer { blueBase in
+                    blueSteps.withUnsafeBufferPointer { blueSteps in
+                        body(Lookup(redGreen: redGreen, blueBase: blueBase, blueSteps: blueSteps))
+                    }
+                }
+            }
+        }
+
+        /// 開いた表。
+        ///
+        /// 添字は 8 bit の値だけから作るので、どの色でも表の長さ (``sliceCount`` の 2 倍と 8 倍) に収まる。
+        /// release では境界を検査しない。
+        nonisolated struct Lookup {
+            let redGreen: UnsafeBufferPointer<UInt8>
+            let blueBase: UnsafeBufferPointer<UInt8>
+            let blueSteps: UnsafeBufferPointer<UInt32>
+
+            /// 1 色を引く。
+            @inline(__always)
+            func convert(red: UInt8, green: UInt8, blue: UInt8) -> (red: UInt8, green: UInt8, blue: UInt8) {
+                let (r, g, b) = (Int(red), Int(green), Int(blue))
+                let pair = (g * 256 + r) * 2
+                let block = (b * 256 + g) * 8 + r / 32
+                let below = blueSteps[block] & ((UInt32(1) << UInt32(r % 32)) &- 1)
+                return (redGreen[pair], redGreen[pair + 1], blueBase[block] &+ UInt8(below.nonzeroBitCount))
+            }
         }
 
         /// GPU が読む並び (2,752,512 バイト)。赤と緑・青の頭・青の段差の印 (32 bit・リトルエンディアン) を
