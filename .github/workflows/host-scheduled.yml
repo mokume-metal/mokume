@@ -20,11 +20,6 @@ name: Host scheduled
 # 分け合う。PR の少ない時間帯に置き、各 job に timeout-minutes を持たせて枠を塞がない。
 
 on:
-  schedule:
-    # 日次 19:29 UTC (≒ 04:29 JST)。毎時 0 分を外し、他の定期 (release の 01:41・
-    # ruleset-drift の 03:17・publication の 04:23・render の 2,8,14,20 時 13 分・
-    # stall-watch の 7,22,37,52 分) とも重ねない
-    - cron: "29 19 * * *"
   workflow_dispatch:
 
 permissions:
@@ -36,12 +31,6 @@ defaults:
     shell: bash
 
 jobs:
-  # ThreadSanitizer で組んだ CPU の suite を回す (#3220)。塞ぐ実害は #2916 — SampleRing の
-  # データ競合を、値の整合しか見ない検査が緑のまま通した。範囲の正本は Makefile の test-tsan。
-  #
-  # **runs-on は macos-26 (ADR-0009 の下限) にする。** ホストでは RenderDevice.isAvailable が
-  # 偽で描画の検査が飛び、Metal の内部での TSan の誤報 (#1772 の懸念) も避けられる。
-  # **continue-on-error を付けない** — 赤が success に化けると起票の job が走らない。
   tsan:
     runs-on: macos-26
     # 実測は 31.6 分と 40 分 (組み立て 8〜12 分・実行 25〜30 分・#3220 の PR)。揺れの上に余裕を
@@ -73,238 +62,35 @@ jobs:
           include-hidden-files: true
           retention-days: 14
 
-  # 緑で終わらなかった tsan を起票する (または開いた Issue へ追記する)。
-  # **issues: write を持つのはこのジョブだけ**で、検査のコードを走らせる tsan には持たせない
-  # (release.yml の release-check-report と同じ分け方)。落ちた (failure) 回に加え、切れた
-  # (cancelled) 回と、枠が取れず始まらなかった (abandoned) 回も起票する。拾う値でなく拾わない値を
-  # 並べる: 並べ漏れた値の回が黙って抜ける (#4352)。always() を外さない: 暗黙の success() が
-  # 足され、赤の回に skipped になる
-  tsan-report:
-    needs: tsan
-    if: >-
-      always()
-      && !contains(fromJSON('["success", "skipped"]'), needs.tsan.result)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read # checkout
-      issues: write # 赤のときの起票 (#3220)
-    steps:
-      - uses: actions/checkout@v7
-      # ビルドで落ちて記録が上がらなかった回も起票する。artifact が無くても止まらない
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          name: tsan-record
-          path: record
-      # 置き場所は上げたファイルの共通の親で決まるので、名前で探す (release.yml と同じ)
-      - name: 赤を発信する
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.tsan.result }}
-        run: |
-          find_one() { find "$1" -name "$2" -print -quit 2>/dev/null || true; }
-          xml=$(find_one record test-results-tsan-swift-testing.xml)
-          log=$(find_one record test-log-tsan.txt)
-          bash scripts/report-tsan.sh "$RESULT" "${xml:-record/none.xml}" "${log:-record/none.txt}"
-
-  # 宣言した下限の Swift (Package.swift の swift-tools-version) で本体を組む (#4279)。ci-check と
-  # release-check はイメージの既定の Xcode で組むので、それより古い下限で組めるかはここだけが見る。
-  # Xcode の選び方と、選べなかった回を赤にする条件は scripts/build-with-floor-swift.sh が持つ。
-  # 代償: 下限で組めない変更に気付くのは merge の翌日になる (PR ごとの macOS の枠は使わない)。
-  # **continue-on-error を付けない** — 赤が success に化けると起票の job が走らない。
-  swift-floor:
+  # 使い捨て: 合図を扱う検査だけを繰り返し、競合の再現の頻度を直す前と比べる (#4357)
+  repeat:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: fixed, ref: ef0049142e467da75fc20b8f7261e7342b1247d4 }
+          - { name: before, ref: 395dd1bf65ab5477410440963bb081edd79dc8d4 }
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: 下限の Swift で組む
-        run: |
-          mkdir -p .build
-          bash scripts/build-with-floor-swift.sh 2>&1 | tee .build/swift-floor-log.txt
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: swift-floor-record
-          path: .build/swift-floor-log.txt
-          if-no-files-found: ignore
-          include-hidden-files: true
-          retention-days: 14
-
-  # 緑で終わらなかった swift-floor を起票する。拾う結末と権限の分け方は tsan-report と同じ
-  swift-floor-report:
-    needs: swift-floor
-    if: >-
-      always()
-      && !contains(fromJSON('["success", "skipped"]'), needs.swift-floor.result)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read # checkout
-      issues: write # 赤のときの起票 (#4279)
-    steps:
-      - uses: actions/checkout@v7
-      # 始まらなかった回は artifact が無い。それでも起票する
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          name: swift-floor-record
-          path: record
-      - name: 赤を発信する
+        with: { ref: "${{ matrix.ref }}" }
+      - name: 組む
+        run: swift build --build-tests --sanitize=thread --scratch-path "$PWD/.build/tsan" 2>&1 | tail -3
+      - name: 繰り返す
         env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.swift-floor.result }}
-        run: bash scripts/report-swift-floor.sh "$RESULT" record/swift-floor-log.txt
-
-  # 検査の検証力を測る (#3221)。実装を 1 か所ずつ壊し、関連の検査が赤になるかを見る
-  # (scripts/mutate.py)。塞ぐ実害は #3207 — 検査の提案を一括で入れても、どれが効いたかが
-  # 後から引けない。固定の束 (Tests/mutation-bundle.json) と、前回の点数の commit から HEAD までに
-  # 変わった行を、全体の期限の内側で回し、回しきれなかった数を名乗る。
-  #
-  # **点数の低下では赤にしない** (測るための job で、止める関門ではない)。赤にするのは、記録が
-  # 読めない回 (`mutate.py summary` が unreadable を返す・build が組めない) だけ — 読めない回を
-  # 緑に読ませると、検査の検証力が落ちても誰も気付かない。点数・帰属・新しい生き残りを追跡用の
-  # Issue へ置くのは mutation-report (scripts/report-mutation.py)。
-  #
-  # **GPU の suite はホストで飛ぶ** (RenderDevice.isAvailable が偽)。その分の変異は `未評価` と名乗り、
-  # 殺せなかったとは数えない (2026-10-30 の決定・#3221)。
-  #
-  # **前回の点数の commit は追跡用の Issue の本文から読む** (`issues: read` だけを持つ)。履歴は
-  # fetch-depth 0 で取る。起点が読めない・HEAD の祖先でない回は範囲を回さず、理由 (`reason`) を
-  # 報告へ渡す — 報告は `first` 以外の理由では起点を動かさない。**continue-on-error を付けない**:
-  # 赤が success に化けると報告が読み違える。
-  mutation:
-    runs-on: macos-26
-    # 同じ時間に 2 本は回さない (schedule と dispatch の重なり)。待たせるだけで、走っている run は切らない
-    concurrency:
-      group: mutation
-      cancel-in-progress: false
-    # mutate.py は「次の 1 件の最悪が --budget の残りに収まるときだけ」始めるので、走る時間は予算を
-    # 越えない: 束 150 分 + 範囲 60 分 + 組み立てと要約の余裕。束の予算は実測 (2026-10-31・run
-    # 41169853173) から: 1 件目が cold build 込みで 1382 秒、以降は 1 件の中央値 157 秒で、33 件は
-    # 約 130 分。90 分では 11 件が回らなかった
-    timeout-minutes: 270
-    permissions:
-      contents: read
-      issues: read # 前回の点数の commit を追跡用の Issue から読む
-    outputs:
-      since: ${{ steps.previous.outputs.since }}
-      reason: ${{ steps.previous.outputs.reason }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      # 範囲を回す起点。読めない・祖先でないときは範囲を回さず、理由を出力に残す (終了コードは束を
-      # 回すために握る。理由が ok / first / missing-commit でなければ、下の「状態を確かめる」の段が
-      # job を赤にする。missing-commit は報告が名乗って起点を置き直すので赤にしない)
-      - name: 前回の点数の commit を読む
-        id: previous
-        env:
-          GH_TOKEN: ${{ github.token }}
+          MOKUME_GEOMETRY_EXPLORATION: 1
         run: |
-          mkdir -p .build
-          python3 scripts/mutation_state.py previous \
-            --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY" || true
-      - name: 固定の束を回す
-        run: |
-          python3 scripts/mutate.py run --bundle Tests/mutation-bundle.json \
-            --out .build/mutation-bundle.json --work .build/mutation-bundle-work \
-            --budget 9000 --timeout 600 --baseline-timeout 1800
-      - name: 前回の点数の commit からの範囲を回す
-        if: ${{ !cancelled() && steps.previous.outputs.since != '' }}
-        env:
-          SINCE: ${{ steps.previous.outputs.since }}
-        run: |
-          python3 scripts/mutate.py run --since "$SINCE" \
-            --out .build/mutation-range.json --work .build/mutation-range-work \
-            --budget 3600 --timeout 600 --baseline-timeout 600
-      # 読めない記録は unreadable と名乗って赤になる。job の要約にも載る
-      - name: 要約 (固定の束)
-        if: ${{ !cancelled() }}
-        run: python3 scripts/mutate.py summary .build/mutation-bundle.json
-      - name: 要約 (範囲)
-        if: ${{ !cancelled() && steps.previous.outputs.since != '' }}
-        run: python3 scripts/mutate.py summary .build/mutation-range.json
-      # 追跡用の Issue の状態を読めなかった回 (gh の失敗・区画の破損) は赤にする。
-      # 束は回し終えてから落とすので、点数は報告に載る
-      - name: 状態を確かめる
-        if: ${{ !cancelled() && steps.previous.outputs.reason != 'ok' && steps.previous.outputs.reason != 'first' && steps.previous.outputs.reason != 'missing-commit' }}
-        env:
-          REASON: ${{ steps.previous.outputs.reason }}
-        run: |
-          echo "追跡用の Issue の状態を読めなかった回: reason='${REASON}'" >&2
-          exit 1
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: mutation-record
-          path: |
-            .build/mutation-bundle.json
-            .build/mutation-range.json
-            .build/mutation-bundle-work/mutate-log.txt
-            .build/mutation-range-work/mutate-log.txt
-          if-no-files-found: ignore
-          # .build は隠しディレクトリで、v4.4 以降の既定では中身が 1 つも上がらない
-          include-hidden-files: true
-          retention-days: 14
-
-  # 変異の点数・帰属・新しい生き残りを、固定タイトルの追跡用 Issue に置く (#3221)。
-  # 本文の機械の区画を書き換える (通知しない)。コメントするのは新しい生き残りと、記録が読めなく
-  # なった回だけ。**緑の回も走る** (点数を置くのが仕事なので) — `always()` を外さない:
-  # 暗黙の success() が足され、mutation が赤の回に skipped になって、読めない回が黙る。
-  # **issues: write を持つのはこのジョブだけ**で、検査のコードを走らせる mutation には持たせない。
-  #
-  # **Issue を書くのは main の run だけ**。他の ref の workflow_dispatch (計測の run など) は、共有の
-  # 追跡 Issue をブランチの版が書き換えないよう、区画を job の要約に出すだけにする (--dry-run)。
-  # **concurrency で直列にする**: schedule と dispatch が重なると、同じ本文を読んだ 2 つの run が
-  # 互いの更新を消し、Issue が二重に立つ。待たせるだけで、走っている run は切らない。
-  mutation-report:
-    needs: mutation
-    if: always()
-    runs-on: ubuntu-latest
-    concurrency:
-      group: mutation-report
-      cancel-in-progress: false
-    permissions:
-      contents: read # checkout
-      issues: write # 追跡用 Issue の起票・本文の書き換え・コメント (#3221)
-    steps:
-      # 履歴を取る: 報告は自分の HEAD が区画の起点の祖先かを見て、古い run が起点を巻き戻さないようにする
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      # 組み立てで落ちて記録が上がらなかった回も報告する。artifact が無くても止まらない
-      - uses: actions/download-artifact@v8
-        continue-on-error: true
-        with:
-          name: mutation-record
-          path: record
-      # 置き場所は上げたファイルの共通の親で決まるので、名前で探す (tsan-report と同じ)
-      - name: 点数を追跡用の Issue に置く
-        if: ${{ github.ref == 'refs/heads/main' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.mutation.result }}
-          SINCE: ${{ needs.mutation.outputs.since }}
-          REASON: ${{ needs.mutation.outputs.reason }}
-        run: |
-          find_one() { find "$1" -name "$2" -print -quit 2>/dev/null || true; }
-          bundle=$(find_one record mutation-bundle.json)
-          range=$(find_one record mutation-range.json)
-          python3 scripts/report-mutation.py --result "$RESULT" \
-            --bundle "${bundle:-record/none-bundle.json}" \
-            --range "${range:-record/none-range.json}" --range-since "$SINCE" \
-            --range-reason "${REASON:-unknown}"
-      - name: 点数を job の要約に出す (main 以外の run は Issue に書かない)
-        if: ${{ github.ref != 'refs/heads/main' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ needs.mutation.result }}
-          SINCE: ${{ needs.mutation.outputs.since }}
-          REASON: ${{ needs.mutation.outputs.reason }}
-        run: |
-          find_one() { find "$1" -name "$2" -print -quit 2>/dev/null || true; }
-          bundle=$(find_one record mutation-bundle.json)
-          range=$(find_one record mutation-range.json)
-          python3 scripts/report-mutation.py --dry-run --result "$RESULT" \
-            --bundle "${bundle:-record/none-bundle.json}" \
-            --range "${range:-record/none-range.json}" --range-since "$SINCE" \
-            --range-reason "${REASON:-unknown}"
+          mkdir -p logs
+          args=()
+          for t in $(make -pn test-tsan 2>/dev/null | sed -n 's/^TSAN_SKIP := //p'); do args+=(--skip "$t"); done
+          end=$(( $(date +%s) + 900 ))
+          for i in $(seq 1 20); do
+            [ "$(date +%s)" -lt "$end" ] || break
+            code=0
+            swift test --skip-build --sanitize=thread --scratch-path "$PWD/.build/tsan" "${args[@]}" \
+              --filter 'RunCommandTests|WatchCommandTests|RenderCommandTests|StopSignalsTests|EarlyStopTests' > "logs/$i.txt" 2>&1 || code=$?
+            echo "REPEAT $i code=$code races=$(grep -c 'WARNING: ThreadSanitizer: data race' "logs/$i.txt" || true) $(grep -E 'Test run with' "logs/$i.txt" | tail -1)"
+          done
+          echo "SUMMARY"; cat logs/*.txt | grep -E '^SUMMARY: ThreadSanitizer' | sort | uniq -c || true
+          echo "FAILED"; cat logs/*.txt | grep -E '✘ Test .* (failed|recorded)' | cut -c1-200 | sort | uniq -c | head -40 || true
