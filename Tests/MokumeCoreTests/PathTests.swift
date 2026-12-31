@@ -289,10 +289,14 @@ nonisolated struct PathValueTests {
         }
         #expect(try nearestEdge(ring(1000, 1000), from: [1000, 1000]) == 0, "その場で問えば最初の辺")
         #expect(try nearestEdge(ring(1000, 1000).map { $0 - SIMD2(1000, 1000) }, from: [0, 0]) == 5, "頂点を引き算で動かす")
+        // いちど Float に丸めた頂点は、引き算だけを Double にしても外れたまま
+        let movedInDouble = ring(1000, 1000).map { SIMD2(Float(Double($0.x) - 1000), Float(Double($0.y) - 1000)) }
+        #expect(try nearestEdge(movedInDouble, from: [0, 0]) == 5, "引き算だけを Double にする")
         #expect(try nearestEdge(ring(0, 0), from: [0, 0]) == 0, "初めから原点に作る")
         // 問う点だけを引き算で作る (マウスの座標から置き場を引く形)
         #expect(try nearestEdge(ring(0.3, 0.7), from: Vector2(Float(0.3), Float(0.7))) == 0)
         #expect(try nearestEdge(ring(0.3, 0.7), from: Vector2(Float(1000.3) - 1000, Float(1000.7) - 1000)) != 0)
+        #expect(try nearestEdge(ring(1000.3, 1000.7), from: Vector2(1000.3, 1000.7)) == 0, "引き算をせず、置いた場所のまま問う")
     }
 
     @Test("同点とみなす幅は Float の刻みの数個ぶんで、座標が大きくても本当に近いほうを返す", arguments: [Float(0), 1e3, 1e6])
