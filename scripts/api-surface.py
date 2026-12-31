@@ -687,6 +687,7 @@ UNSHOWN = {
     "detach": "attach と同じ理由",
     "captureDevices": "一覧は繋がっている機材に依り、絵にならない",
     "audioInputDevices": "captureDevices と同じ理由",
+    "fontNames": "一覧は Mac に入っている書体に依り、--render と台帳で同じ絵を回せない (captureDevices と同じ)",
     "soundTime": "音の時計の秒を返す口で、--render は音を鳴らさず、予約が標本のどこで効くかは絵に出ない。16 分音符のシーケンサーの作例は Env.play の説明文が持ち (make examples が組む)、標本の位置はテストが見る (#2465)",
     "clock": "時刻の出どころを名乗る口で、--render では片方 (frameIndex) しか絵に出ない (usesFrameHistory と同じ)。正しさはテストが見る",
     "authorTime": "入り口・部品が状態を進めるのに読む秒で、観測の枚でないと time と同じ値になり、--render の絵では time と違いが出ない。観測の枚での違いはテストが見る (#2900)",
@@ -1081,6 +1082,7 @@ PORT_KINDS: dict[str, str | tuple[str, str]] = {
     "audioInputDevices": (READING, "繋がっている音の入力の機材の一覧を値で返す"),
     "soundTime": (READING, "音の時計の秒を値で返す。予約 (`at:`) を置くのは作者"),
     "displays": (READING, "繋がっているディスプレイの一覧を値で返す"),
+    "fontNames": (READING, "この環境で引ける書体の名前の一覧を値で返す。いまの描き方には触れない"),
     "serialPorts": (READING, "繋がっているシリアルポートの一覧を値で返す"),
     "assetURL": (READING, "資材の在処を値で返す。読むのは作者"),
     # 資源

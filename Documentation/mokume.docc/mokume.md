@@ -809,6 +809,7 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``SketchPart/text(_:in:)``
 - ``SketchPart/textSize(_:)``
 - ``SketchPart/textFont(_:)-(String)``
+- ``SketchPart/fontNames()``
 - ``SketchPart/textFont(_:)-(Font)``
 - ``SketchPart/noTextFont()``
 - ``SketchPart/textStyle(_:)``
