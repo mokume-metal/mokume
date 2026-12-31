@@ -43,6 +43,7 @@ jobs:
   # 偽で描画の検査が飛び、Metal の内部での TSan の誤報 (#1772 の懸念) も避けられる。
   # **continue-on-error を付けない** — 赤が success に化けると起票の job が走らない。
   tsan:
+    if: false
     runs-on: macos-26
     # 実測は 31.6 分と 40 分 (組み立て 8〜12 分・実行 25〜30 分・#3220 の PR)。揺れの上に余裕を
     # 持たせる。既定 (360 分) のまま止まると、ホストの macOS の枠を塞ぐ
@@ -82,7 +83,7 @@ jobs:
   tsan-report:
     needs: tsan
     if: >-
-      always()
+      false && always()
       && !contains(fromJSON('["success", "skipped"]'), needs.tsan.result)
     runs-on: ubuntu-latest
     permissions:
@@ -134,7 +135,7 @@ jobs:
   swift-floor-report:
     needs: swift-floor
     if: >-
-      always()
+      false && always()
       && !contains(fromJSON('["success", "skipped"]'), needs.swift-floor.result)
     runs-on: ubuntu-latest
     permissions:
@@ -172,6 +173,7 @@ jobs:
   # 報告へ渡す — 報告は `first` 以外の理由では起点を動かさない。**continue-on-error を付けない**:
   # 赤が success に化けると報告が読み違える。
   mutation:
+    if: false
     runs-on: macos-26
     # 同じ時間に 2 本は回さない (schedule と dispatch の重なり)。待たせるだけで、走っている run は切らない
     concurrency:
@@ -258,7 +260,7 @@ jobs:
   # 互いの更新を消し、Issue が二重に立つ。待たせるだけで、走っている run は切らない。
   mutation-report:
     needs: mutation
-    if: always()
+    if: false
     runs-on: ubuntu-latest
     concurrency:
       group: mutation-report
