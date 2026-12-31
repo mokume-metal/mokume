@@ -99,10 +99,11 @@ def load_symbols(graphs: pathlib.Path, module: str) -> list[dict]:
             symbols.append(symbol)
     # プロトコルの要件と既定の実装は同じ名前で 2 度出る。一覧では 1 つに畳む。
     # **引数の型まで見て畳む** — 名前だけで畳むと、同名で引数型の違う宣言が 1 本に
-    # 潰れる。潰れたぶんは一覧から落ち、説明文の検査からも隠れる (#315)
-    unique: dict[tuple[str, str, tuple[str, ...]], dict] = {}
+    # 潰れる。潰れたぶんは一覧から落ち、説明文の検査からも隠れる (#315)。
+    # **型の側かどうかも見る** — `Self.loadImage(_:)` と `loadImage(_:)` は名前も引数の型も同じ (#4292)
+    unique: dict[tuple[str, str, tuple[str, ...], bool], dict] = {}
     for symbol in symbols:
-        unique.setdefault((owner(symbol), title(symbol), signature(symbol)), symbol)
+        unique.setdefault((owner(symbol), title(symbol), signature(symbol), on_type(symbol)), symbol)
     return list(unique.values())
 
 
@@ -185,7 +186,12 @@ def signature(symbol: dict) -> tuple[str, ...]:
     return tuple(types)
 
 
-def order(symbol: dict) -> tuple[str, tuple[str, ...]]:
+def on_type(symbol: dict) -> bool:
+    """型の側のメンバ (`static`・`class`) か。"""
+    return symbol.get("kind", {}).get("identifier", "").startswith("swift.type.")
+
+
+def order(symbol: dict) -> tuple[str, tuple[str, ...], bool]:
     """一覧に並べる順 (#880)。
 
     **`title` だけを鍵にすると、同名オーバーロードは全部同じ鍵になる。** Python の
@@ -196,7 +202,7 @@ def order(symbol: dict) -> tuple[str, tuple[str, ...]]:
     割るのは `signature` — 引数の型の並びで、同名の宣言を見分ける鍵として既に
     畳み込みの判定が使っているものである。
     """
-    return (title(symbol), signature(symbol))
+    return (title(symbol), signature(symbol), on_type(symbol))
 
 
 def doc(symbol: dict) -> str:
@@ -423,7 +429,9 @@ def check_forwarding(symbols: list[dict], requirements: set[str]) -> list[str]:
     entry = {
         title(s): s
         for s in symbols
-        if layer(s) == ENTRY_TYPE and s["identifier"]["precise"] not in requirements
+        if layer(s) == ENTRY_TYPE
+        and not on_type(s)
+        and s["identifier"]["precise"] not in requirements
     }
     lower = {title(s): s for s in symbols if owner(s) == LOWER_TYPE}
     lower_bases: dict[str, set[str]] = {}
@@ -450,8 +458,15 @@ def check_doc_canon(symbols: list[dict]) -> list[str]:
 
     突き合わせは名前だけでなく引数の型まで見る。名前だけで組にすると、同名の宣言が
     複数あるとき (`background(_:)`) どれと比べたかが行き当たりばったりになる (#315)。
+
+    型の側の API (`Self.loadImage(_:)`) は比べない。正本はインスタンスの側で、型の側はそこを指す
+    短い説明だけを持つ (ADR-0051 決定 2・#4292)。
     """
-    entry = {(title(s), signature(s)): s for s in symbols if layer(s) == ENTRY_TYPE}
+    entry = {
+        (title(s), signature(s)): s
+        for s in symbols
+        if layer(s) == ENTRY_TYPE and not on_type(s)
+    }
     lower = {(title(s), signature(s)): s for s in symbols if owner(s) == LOWER_TYPE}
 
     problems = []

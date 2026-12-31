@@ -88,6 +88,25 @@ struct HostCallTests {
         #expect(log.messages.isEmpty, "警告は出ない: \(log.messages)")
     }
 
+    /// スケッチの型には結ばれた実行が無い。映しているのが同じ型の別の実体でも、その実行を代わりに使わない (#4292)。
+    @Test("映している実行が 1 つのとき、部品の型の Self.width はそれを読み、スケッチの型の Self.width は拾わずに 0 を返す")
+    func theTypeSideReadsTheSolePresentedRunOnlyFromAPart() throws {
+        let log = OutsideRun()
+        try OutsideRun.$current.withValue(log) {
+            try presenting(Host()) {
+                #expect(Player.width == 640)
+                let graphics = try Player.createGraphics(8, 4)
+                #expect(graphics.height == 4)
+                #expect(log.messages.isEmpty, "警告は出ない: \(log.messages)")
+                #expect(Host.width == 0)
+                #expect(throws: RenderFailure.notRunning(call: "createGraphics(_:_:)")) {
+                    try Host.createGraphics(8, 4)
+                }
+            }
+        }
+        #expect(log.messageForRead(of: "width")?.contains("0 was returned instead") == true, "\(log.messages)")
+    }
+
     @Test("映している実行が無いとき、部品の init() で読んだ width はいまどおり 0 で、警告が 1 行出る")
     func readingBeforeAnyRunStillReturnsZero() {
         let log = OutsideRun()

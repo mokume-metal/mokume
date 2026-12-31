@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 採用 (2026-11-29)
 
-決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 はランタイムの側を実装済み ([#4183](https://github.com/mokume-metal/mokume/issues/4183))。決定 2 の例の `let` で資源を持つ形は Swift の初期化の規則で組めないと分かり (決定 2 の追補 2026-12-08)、書き方は [#4292](https://github.com/mokume-metal/mokume/issues/4292) で決める。それに続く参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持ち、#4292 を待つ。
+決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 はランタイムの側を実装済み ([#4183](https://github.com/mokume-metal/mokume/issues/4183))。`let` でリソースを持つ書き方は、型の側の API で実装済み ([#4292](https://github.com/mokume-metal/mokume/issues/4292)。音・カメラ・通信など、実行中のスケッチへ追加する API は [#4417](https://github.com/mokume-metal/mokume/issues/4417))。参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持つ。
 
 ## 文脈
 
@@ -61,7 +61,7 @@ final class S: Sketch {
 
 要件を `init() throws` にし、ランタイムを立てた後に、その文脈の中で実体を作る。`init` とプロパティの初期値の中で、`width`・`height`・`loadImage`・`createShader`・`createGraphics` などが `setup()` の中と同じに働く。`init` が投げたら、`setup()` が投げたときと同じ報告で止まる。
 
-> 追補 (2026-12-08・#4183): 下の例は組めない。語彙は `SketchPart` のインスタンスメンバで、呼ぶと `self` を使う。Swift は格納プロパティを全部埋める前に `self` を使うことを禁じるので、`let img: Image` を埋める式の中で `loadImage` は呼べず、`let half: Float` を埋める式の中で `width` も読めない (`'self' used before all stored properties are initialized`)。スケッチ自身のプロパティの初期値も `self` を読めない。ランタイムの側 (実体を文脈の中で作る・`init() throws`・投げたら `setup()` と同じ報告) は実装し、`init` の中で働くのは、初期値を持つプロパティへ `init` の後半で代入する形と、プロパティの初期値で作る部品の `init` の中である。`let` で資源を持つ書き方 (型の側の語彙 `Self.loadImage` など) は #4292 で決める。
+> 追補 (2026-12-08・#4183): インスタンスの側の API は `self` を使う。Swift は格納プロパティを全部埋める前に `self` を使うことを禁じるので、`let img: Image` を埋める式の中で `loadImage` は呼べず、`let half: Float` を埋める式の中で `width` も読めない (`constant 'self.img' used before being initialized`)。スケッチ自身のプロパティの初期値も `self` を読めない。`let` を埋める式には、下の「`let` を埋める式で使う、型の側の API」を使う。
 >
 > 文脈の中で作るのは、ランタイムが実体を作る経路 (`Game.main()`・`SketchView(Game())`・`HeadlessRun(Game())`) だけである。`SketchView` と `HeadlessRun` は引数を `@autoclosure` で受け、呼ぶ側の書き方は変わらない。呼ぶ側が先に作った実体 (`@State private var game = Game()` を渡す・検査) の `init` は、走っていない時点のままである。`init` の失敗は `RenderFailure.initFailed(reason:)` で運び、文面は `setup()` の失敗と同じ形で名乗りだけが違う (`init() threw, so the sketch did not start: …`)。
 
@@ -69,12 +69,35 @@ final class S: Sketch {
 final class S: Sketch {
     static var settings: SketchSettings { .size(800, 600) }
     let img: Image
-    init() throws { img = try loadImage("a.png") }
-    func draw() { image(img, 0, 0) }
+    let half: Float
+    init() throws {
+        img = try Self.loadImage("a.png")
+        half = Self.width / 2
+    }
+    func draw() { image(img, half, 0) }
 }
 ```
 
-Swift ではプロパティの初期値に `try` を書けないので、投げる読み込みは `init() throws` の中に書く。(上の例は組めない。追補を参照)
+Swift ではプロパティの初期値に `try` を書けないので、投げる読み込みは `init() throws` の中に書く。
+
+#### `let` を埋める式で使う、型の側の API (2026-12-31・#4292)
+
+**リソースを読む・作る同期の API と、`width`・`height` を、`SketchPart` の型の側 (`static`) にも置く。** 名前・引数・投げるエラーの型はインスタンスの側と同じで、付け足すのは呼ぶときの `Self.` だけである。
+
+- **範囲。** `loadImage` (2 つの形)・`createImage`・`createGraphics`・`loadShape`・`loadModel`・`loadFont`・`createShader`・`loadShader`・`makeEffect`・`loadEffect`・`makeNumbers`・`makeComputation`・`loadComputation`・`makeParticles`・`loadBytes`・`loadStrings`・`loadTable`・`loadJSONObject`・`loadJSONArray`・`loadXML`・`width`・`height`。音・カメラ・通信など、作ったものを実行中のスケッチへ追加する API は #4417 で扱う
+- **例外。** `createShape { }` と `createPath { }` は置かない。渡すクロージャの中で `vertex` などを呼ぶこと自体が `self` を使うので、型の側に置いても `let` を埋められない。`var` に書き、`setup()` で代入する
+- **本体は 1 つ。** 型の側は、インスタンスの側の本体を呼ぶだけにする。エラー・警告・記録に残るものが、2 つの側で食い違わないようにするためである
+- **説明の正本はインスタンスの側に置く** (ADR-0020 決定 4)。型の側は、そこを指す短い説明だけを持つ
+- **実行の外から呼んだとき。** スケッチの型から呼んだときは、いま `init`・`setup()`・`draw()` などを呼んでいる実行だけを使う。インスタンスの側は自分に結ばれた実行を使えるが、型にはそれが無く、ウィンドウに映している別の実体の実行を代わりに使うと、別のスケッチのリソースを作ることになる。部品の型から呼んだときは、部品のインスタンスと同じ引き方 (ADR-0020 決定 7) にする。使う実行が決まらなければ、投げる API は `notRunning` を投げ、`width`・`height` は 0 を返して 1 度だけ警告する
+
+代償: 同じ名前の API が 2 つの側に並び、補完と一覧が長くなる。`static var settings` の中に `width` と書いても、以前のようにコンパイルが止まらず、0 が返って警告が出る。
+
+退けた案:
+
+- **リソースの型に初期化子を置く (`img = try Image("a.png")`)。** Swift で最も普通の形だが、同じことをする名前が `loadImage` と `Image(_:)` の 2 つになる。`width` は読めないままで、走っていない所から呼ばれうる初期化子が増える
+- **API を持つ値を公開する (`img = try stage.loadImage("a.png")`)。** 足す公開 API は 1 つで済むが、新しい概念と名前を覚えることになり、どこからでも呼べる値になる
+- **公開 API を足さず、部品の型を自分で書いてもらう (`struct Loader: SketchPart {}` を置き、`img = try load.loadImage("a.png")`)。** 使う人が毎回 1 行の型を書く。音・カメラ・通信の API は部品から使えないので、その分は解けない
+- **`var img: Image!` のままにする。** この決定の基準 (不変なリソースは `let` で持つ) を満たせない
 
 ### 3. `setup()` は残す。呼ぶ順は `init` → `setup()` → `draw()`
 
