@@ -55,6 +55,38 @@ nonisolated struct MIDIControllers: Sendable, Equatable {
     }
 }
 
+/// 押されているノートの集まり。チャンネル (1〜16) × ノート (0〜127) を 1 ビットずつ、値の中に持つ。
+///
+/// 受けるスレッドで 1 件ごとに出し入れするので、伸びる置き場 (確保) を持たない。
+nonisolated struct MIDIHeldNotes: Sendable {
+    private var bits = InlineArray<32, UInt64>(repeating: 0)
+
+    /// `channel` は 1〜16、`note` は 0〜127 (呼ぶ側が確かめる)。
+    mutating func insert(channel: Int, note: Int) {
+        let key = (channel - 1) * 128 + note
+        bits[key / 64] |= 1 << UInt64(key % 64)
+    }
+
+    mutating func remove(channel: Int, note: Int) {
+        let key = (channel - 1) * 128 + note
+        bits[key / 64] &= ~(1 << UInt64(key % 64))
+    }
+
+    mutating func removeAll() { bits = InlineArray(repeating: 0) }
+
+    /// 押されているノートを、チャンネル・ノートの小さい順に渡す。
+    func forEach(_ body: (_ channel: Int, _ note: Int) -> Void) {
+        for index in bits.indices {
+            var rest = bits[index]
+            while rest != 0 {
+                let key = index * 64 + rest.trailingZeroBitCount
+                body(key / 128 + 1, key % 128)
+                rest &= rest - 1
+            }
+        }
+    }
+}
+
 /// 入り口 1 つぶんの入れ物。**届き方の違う 2 種を分けて持つ** ([ADR-0028] 決定 2)。
 ///
 /// - ノートの押し離しとコントロールチェンジの出来事は取りこぼさないキュー (``ExternalQueue``)。1 フレームに
@@ -82,8 +114,7 @@ nonisolated final class MIDIInbox: Sendable {
     private struct Memory: Sendable {
         var controllers = MIDIControllers()
         var clock = MIDIClock()
-        /// 押されているノート。(チャンネル, ノート) を 1 つの数にして持つ。
-        var held: Set<Int> = []
+        var held = MIDIHeldNotes()
     }
     private let memory = Mutex(Memory())
 
@@ -111,8 +142,8 @@ nonisolated final class MIDIInbox: Sendable {
         memory.withLock { memory in
             guard state != .disconnected else { return }
             switch message {
-            case .noteOn(let channel, let note, _): memory.held.insert(Self.key(channel, note))
-            case .noteOff(let channel, let note, _): memory.held.remove(Self.key(channel, note))
+            case .noteOn(let channel, let note, _): memory.held.insert(channel: channel, note: note)
+            case .noteOff(let channel, let note, _): memory.held.remove(channel: channel, note: note)
             case .controlChange(let channel, let controller, let value):
                 memory.controllers.set(channel: channel, controller: controller, value: value)
                 controllers.send(memory.controllers, hostTime: hostTime)
@@ -158,8 +189,8 @@ nonisolated final class MIDIInbox: Sendable {
     /// 残す (つまみは、抜いても動いていない)。
     func unplug(hostTime: UInt64 = mach_absolute_time()) {
         memory.withLock { memory in
-            for key in memory.held.sorted() {
-                messages.send(.noteOff(channel: key / 128 + 1, note: key % 128, velocity: 0), hostTime: hostTime)
+            memory.held.forEach { channel, note in
+                messages.send(.noteOff(channel: channel, note: note, velocity: 0), hostTime: hostTime)
             }
             memory.held.removeAll()
             // 離す出来事を入れた同じ錠の内側で名乗る。この後に届くものは ``receive(_:hostTime:)`` が捨てる
@@ -220,8 +251,6 @@ nonisolated final class MIDIInbox: Sendable {
         let latest = arrivals.max { ($0.frame, $0.hostTime) < ($1.frame, $1.hostTime) }
         return SourceReport(name: name, state: state, lastArrival: latest)
     }
-
-    private static func key(_ channel: Int, _ note: Int) -> Int { (channel - 1) * 128 + note }
 }
 
 nonisolated extension MIDIControllers: Codable {

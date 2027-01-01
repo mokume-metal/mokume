@@ -18,8 +18,6 @@ import Synchronization
 ///
 /// [ADR-0042]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0042-camera-and-audio-standard.md
 final class CoreMIDIBackend: MIDIBackend {
-    typealias Handler = @Sendable (_ words: [UInt32], _ hostTime: UInt64) -> Void
-
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private var outputPort = MIDIPortRef()
@@ -51,7 +49,7 @@ final class CoreMIDIBackend: MIDIBackend {
             guard let handler = table.handler(for: tag) else { return }
             for packet in list.unsafeSequence() {
                 let stamp = packet.pointee.timeStamp
-                handler(Array(packet.words()), stamp == 0 ? mach_absolute_time() : stamp)
+                handler(Self.words(of: packet), stamp == 0 ? mach_absolute_time() : stamp)
             }
         }
         guard created == noErr else {
@@ -66,6 +64,15 @@ final class CoreMIDIBackend: MIDIBackend {
         }
         outputReady = true
     }
+
+    /// パケットの語の並び。写さずにパケットの中を指すので、パケットが有効な間だけ使う。
+    nonisolated static func words(of packet: UnsafePointer<MIDIEventPacket>) -> UnsafeBufferPointer<UInt32> {
+        let start = UnsafeRawPointer(packet).advanced(by: wordsOffset).assumingMemoryBound(to: UInt32.self)
+        return UnsafeBufferPointer(start: start, count: Int(packet.pointee.wordCount))
+    }
+
+    /// `MIDIEventPacket` の語の並びの位置。時刻 (8 バイト) と語の数 (4 バイト) の後に続く (詰めて並ぶ C の構造体)。
+    private nonisolated static let wordsOffset = 12
 
     func sources() -> [MIDISourceInfo] {
         guard ready else { return [] }
@@ -129,7 +136,7 @@ final class CoreMIDIBackend: MIDIBackend {
             endpoint: endpoint)
     }
 
-    func connect(_ source: MIDISourceInfo, handler: @escaping Handler) -> Bool {
+    func connect(_ source: MIDISourceInfo, handler: @escaping MIDIWordHandler) -> Bool {
         guard ready else { return false }
         let tag = nextTag
         nextTag += 1
@@ -158,9 +165,9 @@ final class CoreMIDIBackend: MIDIBackend {
 
 /// 接続の番号から受け取り先を引く表。CoreMIDI の受け取りの口 (任意のスレッド) が読み、主の側が書く。
 private nonisolated final class HandlerTable: Sendable {
-    private let table = Mutex<[Int: CoreMIDIBackend.Handler]>([:])
+    private let table = Mutex<[Int: MIDIWordHandler]>([:])
 
-    func handler(for tag: Int) -> CoreMIDIBackend.Handler? { table.withLock { $0[tag] } }
+    func handler(for tag: Int) -> MIDIWordHandler? { table.withLock { $0[tag] } }
 
-    func set(_ handler: CoreMIDIBackend.Handler?, for tag: Int) { table.withLock { $0[tag] = handler } }
+    func set(_ handler: MIDIWordHandler?, for tag: Int) { table.withLock { $0[tag] = handler } }
 }

@@ -228,6 +228,36 @@ struct RealtimeBaselineTests {
         #expect(fingerprint(seen) == 7_163_144_702_565_642_923, "指紋 \(fingerprint(seen))")
     }
 
+    @Test(
+        "ディレイを遅れ 1 標本・整数・小数・上限で、環を何周もさせ、途中で遅れと戻す割合を変えた標本が、直す前の木と同じ",
+        arguments: [0, 0.25, 0.123_457, 5])
+    func delayTimes(time: Float) throws {
+        let rack = SynthRack(sampleRate: 8000)
+        let source = try addSource(rack, .noise(.white), [.amplitude: 0.7])
+        let delay = try #require(rack.addDelay())
+        rack.set(delay.id, .time, time)
+        rack.set(delay.id, .feedback, 0.7)
+        connect(rack, delay, to: [source])
+        var seen: [Float] = []
+        func take(_ pieces: [Int]) {
+            let heard = render(rack, pieces: pieces)
+            seen += heard.left
+            seen += heard.right
+        }
+        // 環の長さは 5 秒 (40002 標本)
+        take([1, 7, 512, 4096, 40_002, 40_001, 3000])
+        rack.set(delay.id, .time, 0.031)
+        rack.set(delay.id, .feedback, 0.99)
+        take([333, 9000])
+        rack.post(SynthCommand(op: .stop, node: UInt8(source.id)))
+        take([5000])
+        let expected: [Float: UInt64] = [
+            0: 12_319_911_122_990_639_925, 0.25: 5_725_676_981_088_563_049,
+            0.123_457: 5_741_080_630_277_064_201, 5: 3_244_274_599_539_878_341,
+        ]
+        #expect(fingerprint(seen) == expected[time], "指紋 \(fingerprint(seen))")
+    }
+
     // MARK: - マイクの畳み込みと環
 
     @Test("マイクの畳み込み (交互・分離・モノラル・3 チャンネル・-0) を小さな環へ何周も書いた標本が、直す前の木と同じ")

@@ -17,45 +17,48 @@
 /// | 2 (MIDI 1.0 チャンネルボイス) | ノートオン・ノートオフ・コントロールチェンジを読む。ほかは「読めない」 |
 /// | それ以外 (SysEx など) | 「読めない」 |
 nonisolated enum MIDIUMP {
-    /// 読んだ結果。
-    struct Decoded: Equatable {
-        /// 読めたメッセージ。語の並びの順。
-        var messages: [MIDIMessage] = []
-        /// 読めずに捨てた数。
-        var unreadable = 0
+    /// 語の並びから読み出したもの 1 つ。
+    enum Item: Equatable {
+        case message(MIDIMessage)
+        /// 読めずに捨てたもの 1 件。
+        case unreadable
     }
 
-    /// 語の並びを読む。途中で切れた末尾は「読めない」1 件と数える。
-    static func decode(_ words: [UInt32]) -> Decoded {
-        var result = Decoded()
-        var index = 0
-        while index < words.count {
-            let word = words[index]
-            let size = wordCount(ofType: Int(word >> 28))
-            guard index + size <= words.count else {
-                result.unreadable += 1
-                break
-            }
-            index += size
-            switch word >> 28 {
-            case 0:
-                continue
-            case 1:
-                if let message = system(word) { result.messages.append(message) }
-            case 2:
-                if let message = channelVoice(word) {
-                    result.messages.append(message)
-                } else {
-                    result.unreadable += 1
+    /// 語の並びを、前から 1 つずつ読む。受けるスレッドで使うので、結果を配列に溜めない (確保しない)。
+    ///
+    /// 語の並びは写さない。`words` が有効な間だけ使う。
+    struct Reader {
+        private let words: UnsafeBufferPointer<UInt32>
+        private var index = 0
+
+        init(_ words: UnsafeBufferPointer<UInt32>) { self.words = words }
+
+        /// 次の 1 つ。数えずに読み飛ばすものは飛ばし、終わりなら `nil`。途中で切れた末尾は「読めない」1 件と数える。
+        mutating func next() -> Item? {
+            while index < words.count {
+                let word = words[index]
+                let size = MIDIUMP.wordCount(ofType: Int(word >> 28))
+                guard index + size <= words.count else {
+                    index = words.count
+                    return .unreadable
                 }
-            default:
-                result.unreadable += 1
+                index += size
+                switch word >> 28 {
+                case 0:
+                    continue
+                case 1:
+                    if let message = MIDIUMP.system(word) { return .message(message) }
+                case 2:
+                    return MIDIUMP.channelVoice(word).map(Item.message) ?? .unreadable
+                default:
+                    return .unreadable
+                }
             }
+            return nil
         }
-        return result
     }
 
-    /// メッセージ 1 つを、MIDI 1.0 の写像の UMP 1 語 (group 0) へ書く。``decode(_:)`` の逆。
+    /// メッセージ 1 つを、MIDI 1.0 の写像の UMP 1 語 (group 0) へ書く。``Reader`` の逆。
     ///
     /// 範囲に収まらないメッセージ (``MIDIMessage/isValid`` が `false`) は `nil`。
     static func encode(_ message: MIDIMessage) -> UInt32? {

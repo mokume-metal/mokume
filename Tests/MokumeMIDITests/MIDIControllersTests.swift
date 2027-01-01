@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 mokume-metal
 // SPDX-License-Identifier: MIT
 
+import CoreMIDI
 import MokumeTestSupport
 import Testing
 
@@ -97,5 +98,97 @@ struct MIDIControllersTests {
         #expect(taken.controllers?.value(controller: 999 % 128, channel: 999 % 16 + 1) == 999 % 128)
         #expect(taken.messages.count == 16)
         #expect(inbox.messages.overflowed == 64 + 1000 - 16)
+    }
+}
+
+/// 押されているノートの集まり (``MIDIHeldNotes``)。
+@Suite("押されているノートの集まり")
+struct MIDIHeldNotesTests {
+    private func listed(_ held: MIDIHeldNotes) -> [[Int]] {
+        var seen: [[Int]] = []
+        held.forEach { seen.append([$0, $1]) }
+        return seen
+    }
+
+    @Test("端のチャンネルとノートも別々に持ち、入れた順によらずチャンネル・ノートの小さい順に渡す")
+    func keepsEachNoteInOrder() {
+        var held = MIDIHeldNotes()
+        #expect(listed(held).isEmpty)
+        for (channel, note) in [(16, 127), (2, 0), (1, 64), (1, 127), (1, 0), (1, 63), (16, 0), (1, 64)] {
+            held.insert(channel: channel, note: note)
+        }
+        #expect(listed(held) == [[1, 0], [1, 63], [1, 64], [1, 127], [2, 0], [16, 0], [16, 127]])
+        held.remove(channel: 1, note: 127)
+        held.remove(channel: 16, note: 127)
+        held.remove(channel: 5, note: 5)
+        #expect(listed(held) == [[1, 0], [1, 63], [1, 64], [2, 0], [16, 0]])
+        held.removeAll()
+        #expect(listed(held).isEmpty)
+    }
+}
+
+/// CoreMIDI のパケットから入れ物まで (#4280)。
+@Suite("MIDI の受信の口")
+struct MIDIReceivingTests {
+    /// 1 つのパケットに `words` を入れたリストを作り、そのパケットを `body` へ渡す。
+    private func withPacket(_ words: [UInt32], _ body: (UnsafePointer<MIDIEventPacket>) -> Void) {
+        var list = MIDIEventList()
+        let first = MIDIEventListInit(&list, ._1_0)
+        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, first, 7, words.count, words)
+        withUnsafePointer(to: &list) { list in
+            for packet in list.unsafeSequence() { body(packet) }
+        }
+    }
+
+    @Test("パケットの中を直に指した語の並びは、CoreMIDI が写して返す語の並びと同じ", arguments: [1, 2, 64])
+    func wordsPointIntoThePacket(count: Int) {
+        let words = (0..<count).map { 0x2090_0001 + UInt32($0) << 8 }
+        var seen: [[UInt32]] = []
+        withPacket(words) { packet in
+            seen.append(Array(CoreMIDIBackend.words(of: packet)))
+            seen.append(Array(packet.words()))
+        }
+        #expect(seen == [words, words])
+    }
+
+    @Test("パケットの語を読んで 2 つの入れ物へ配るまで (ノート・CC・クロック・読めない語)、受けるスレッドで確保が起きない")
+    @MainActor
+    func receivingPacketsDoesNotAllocate() throws {
+        let feed = MIDIFeed()
+        let inboxes = (0..<2).map { MIDIInbox(name: "midi \($0)", state: .running, capacity: 16) }
+        for inbox in inboxes { feed.add(inbox) }
+        // 1 周ごとに違うノートを押す語の並びを、先に全部作っておく。離すのは半分だけで、押されたままのノートが増える
+        let notes = (0..<1000).map { index -> [UInt32] in
+            let channel = UInt32(index / 128 % 16) << 16
+            let note = UInt32(index % 128) << 8
+            return [
+                0x2090_0064 | channel | note, 0x20B0_0001 | channel | note, 0x10F8_0000, 0x20E0_0040,
+                index % 2 == 0 ? 0x2080_0000 | channel | note : 0x10FE_0000,
+            ]
+        }
+        let words = notes.flatMap { $0 }
+        // 出来事の列は上限まで伸びると確保しないので、先に上限まで埋める
+        words.withUnsafeBufferPointer { feed.receive(UnsafeBufferPointer(rebasing: $0[0..<100]), hostTime: 1) }
+        let allocations = try #require(
+            words.withUnsafeBufferPointer { words in
+                ThreadAllocations.count {
+                    // 範囲の for-in は、最適化しない組み立てでは 1 周ごとに確保するので、while で回す
+                    var start = 0
+                    while start < words.count {
+                        feed.receive(
+                            UnsafeBufferPointer(start: words.baseAddress! + start, count: 5), hostTime: UInt64(start))
+                        start += 5
+                    }
+                }
+            }, "確保を数える口が無い")
+        #expect(allocations == 0, "確保 \(allocations) 回")
+        for inbox in inboxes {
+            #expect(inbox.messages.unreadable == 20 + 1000)
+            let taken = inbox.take()
+            #expect(taken.messages.last == .controlChange(channel: 8, controller: 999 % 128, value: 1))
+            // 離していない奇数のノートが、抜いたときに全部離される (列の上限は 16 なので最後の 16 個が残る)
+            inbox.unplug()
+            #expect(inbox.take().messages.last == .noteOff(channel: 8, note: 999 % 128, velocity: 0))
+        }
     }
 }

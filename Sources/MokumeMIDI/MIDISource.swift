@@ -117,9 +117,7 @@ final class ReplayedMIDISource: MIDISource {
 final class InertMIDIBackend: MIDIBackend {
     func start(changed: @escaping @Sendable () -> Void) {}
     func sources() -> [MIDISourceInfo] { [] }
-    func connect(
-        _ source: MIDISourceInfo, handler: @escaping @Sendable (_ words: [UInt32], _ hostTime: UInt64) -> Void
-    ) -> Bool { false }
+    func connect(_ source: MIDISourceInfo, handler: @escaping MIDIWordHandler) -> Bool { false }
     func disconnect(_ source: MIDISourceInfo) {}
     func destinations() -> [MIDISourceInfo] { [] }
     func send(_ events: [MIDIScheduledWord], to destination: MIDISourceInfo) -> Bool { false }

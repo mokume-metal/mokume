@@ -6,6 +6,31 @@ import Testing
 
 @testable import MokumeMIDI
 
+nonisolated extension MIDIUMP {
+    /// 読んだ結果。
+    struct Decoded: Equatable {
+        /// 読めたメッセージ。語の並びの順。
+        var messages: [MIDIMessage] = []
+        /// 読めずに捨てた数。
+        var unreadable = 0
+    }
+
+    /// 語の並びを ``Reader`` で終わりまで読む。
+    static func decode(_ words: [UInt32]) -> Decoded {
+        words.withUnsafeBufferPointer { words in
+            var result = Decoded()
+            var reader = Reader(words)
+            while let item = reader.next() {
+                switch item {
+                case .message(let message): result.messages.append(message)
+                case .unreadable: result.unreadable += 1
+                }
+            }
+            return result
+        }
+    }
+}
+
 /// メッセージの型と、UMP の語からの読み。CoreMIDI にも機材にも触れない。
 nonisolated struct MIDIMessageTests {
     @Test("3 種のメッセージは JSON へ書いて読み戻すと等しい (#2603 の記録に載せる)")

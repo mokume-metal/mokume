@@ -14,7 +14,7 @@ final class FakeMIDIBackend: MIDIBackend {
     private(set) var started = 0
     private(set) var changed: (@Sendable () -> Void)?
     /// いま受けている機材の、一意な番号ごとの受け取り先。
-    private(set) var handlers: [Int32: @Sendable ([UInt32], UInt64) -> Void] = [:]
+    private(set) var handlers: [Int32: MIDIWordHandler] = [:]
 
     func start(changed: @escaping @Sendable () -> Void) {
         started += 1
@@ -27,7 +27,7 @@ final class FakeMIDIBackend: MIDIBackend {
     var failing: Set<Int32> = []
     private(set) var connectAttempts = 0
 
-    func connect(_ source: MIDISourceInfo, handler: @escaping @Sendable ([UInt32], UInt64) -> Void) -> Bool {
+    func connect(_ source: MIDISourceInfo, handler: @escaping MIDIWordHandler) -> Bool {
         connectAttempts += 1
         guard !failing.contains(source.uniqueID) else { return false }
         handlers[source.uniqueID] = handler
@@ -58,7 +58,7 @@ final class FakeMIDIBackend: MIDIBackend {
 
     /// 機材 `uniqueID` から、語が届いたことにする。
     func deliver(_ uniqueID: Int32, _ words: [UInt32]) {
-        handlers[uniqueID]?(words, mach_absolute_time())
+        words.withUnsafeBufferPointer { handlers[uniqueID]?($0, mach_absolute_time()) }
     }
 
     static func source(_ uniqueID: Int32, _ name: String, endpoint: UInt32 = 1) -> MIDISourceInfo {
@@ -347,7 +347,7 @@ struct MIDIHubTests {
         hub.refresh()
         port.supply()
         // 抜いた後に、古い接続の callback が遅れて届く
-        late([Self.on60], mach_absolute_time())
+        [Self.on60].withUnsafeBufferPointer { late($0, mach_absolute_time()) }
         port.supply()
         #expect(port.messages.isEmpty)
         // 挿し直して抜く。遅れて届いた noteOn が押しっぱなしとして残っていれば、ここで noteOff が出る
