@@ -16,6 +16,11 @@ nonisolated struct MIDISourceInfo: Sendable, Equatable {
     var endpoint: UInt32
 }
 
+/// 届いた UMP の語と host time の受け取り先。任意のスレッドから呼ばれる。
+///
+/// **`words` は呼び出しの間だけ有効。** 受けるスレッドで写しの配列を作らないよう、届いたパケットの中を指す。
+typealias MIDIWordHandler = @Sendable (_ words: UnsafeBufferPointer<UInt32>, _ hostTime: UInt64) -> Void
+
 /// CoreMIDI への継ぎ目。**係 (``MIDIHub``) が CoreMIDI に触れるのはここだけ**で、検査は偽の実装で
 /// 抜き差しと届く語を直に渡す (実機の MIDI 機材は要らない・[ADR-0028] 決定 6)。
 ///
@@ -27,9 +32,7 @@ protocol MIDIBackend: AnyObject {
     func sources() -> [MIDISourceInfo]
     /// 受け始める。届いた UMP の語と host time を `handler` へ渡す (**任意のスレッドから**呼ばれる)。
     /// 繋げたか (`false` なら受け取り先を持たない。係が次の ``MIDIHub/refresh()`` で繋ぎ直す)。
-    func connect(
-        _ source: MIDISourceInfo, handler: @escaping @Sendable (_ words: [UInt32], _ hostTime: UInt64) -> Void
-    ) -> Bool
+    func connect(_ source: MIDISourceInfo, handler: @escaping MIDIWordHandler) -> Bool
     /// 受けるのをやめる。
     func disconnect(_ source: MIDISourceInfo)
 
@@ -281,11 +284,20 @@ nonisolated final class MIDIFeed: Sendable {
     }
 
     /// 届いた語を読んで、表と拍を更新し、入れ物へ入れる。入れ物が無くても表と拍は更新する。
-    func receive(_ words: [UInt32], hostTime: UInt64) {
-        let decoded = MIDIUMP.decode(words)
-        guard !decoded.messages.isEmpty || decoded.unreadable > 0 else { return }
+    ///
+    /// CoreMIDI が受けるスレッドで呼ぶので、途中の配列を作らない。代わりに、表と拍の更新と入れ物ごとの配りで、語を
+    /// 1 度ずつ読み直す。弱い参照は、入れ物 1 つにつき 1 度だけ読む (語を読み直すより重い)。
+    func receive(_ words: UnsafeBufferPointer<UInt32>, hostTime: UInt64) {
         state.withLock { state in
-            for message in decoded.messages {
+            var readable = false
+            var unreadable = 0
+            var reader = MIDIUMP.Reader(words)
+            while let item = reader.next() {
+                guard case .message(let message) = item else {
+                    unreadable += 1
+                    continue
+                }
+                readable = true
                 if case .controlChange(let channel, let controller, let value) = message, message.isValid {
                     state.controllers.set(channel: channel, controller: controller, value: value)
                 }
@@ -293,10 +305,18 @@ nonisolated final class MIDIFeed: Sendable {
                 var counted = state.clock ?? MIDIClock()
                 if counted.apply(message) { state.clock = counted }
             }
-            for entry in state.entries {
-                guard let inbox = entry.inbox else { continue }
-                for message in decoded.messages { inbox.receive(message, hostTime: hostTime) }
-                if decoded.unreadable > 0 { inbox.discardUnreadable(decoded.unreadable) }
+            guard readable || unreadable > 0 else { return }
+            // 配列の for-in は、最適化しない組み立てでは確保するので、添字で回す
+            var index = 0
+            while index < state.entries.count {
+                if let inbox = state.entries[index].inbox {
+                    var reader = MIDIUMP.Reader(words)
+                    while let item = reader.next() {
+                        if case .message(let message) = item { inbox.receive(message, hostTime: hostTime) }
+                    }
+                    if unreadable > 0 { inbox.discardUnreadable(unreadable) }
+                }
+                index += 1
             }
         }
     }

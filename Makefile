@@ -576,6 +576,7 @@ TSAN_SKIP := SecondRunTests/ \
 	SketchPresencePolicyTests/ \
 	MIDIControllersTests/settingAndSendingDoesNotAllocate \
 	MIDIControllersTests/receivingControlChangesDoesNotAllocate \
+	MIDIReceivingTests/receivingPacketsDoesNotAllocate \
 	StandardInputEventsTests/readingAnIdlePipeDoesNotAllocate \
 	SerialTests/drainingDoesNotAllocate
 
