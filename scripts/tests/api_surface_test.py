@@ -850,7 +850,8 @@ class 参照スケッチからの呼び出し(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(len(api.check_sketch_coverage(symbols, source, {})), 1)
         for source in ["requestModel(path)", "self.requestModel(path)", "let m = try await requestModel(path)",
-                       "sketch.requestModel(path)", "{ $0.requestModel(path) }"]:
+                       "sketch.requestModel(path)", "{ $0.requestModel(path) }",
+                       "init() throws { m = try Self.requestModel(path) }"]:
             with self.subTest(source=source):
                 self.assertEqual(api.check_sketch_coverage(symbols, source, {}), [])
 
