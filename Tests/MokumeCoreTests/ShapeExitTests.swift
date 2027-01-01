@@ -382,7 +382,7 @@ extension ShapeExit {
         let recording = "保存と録り。形に焼き付く値を生まない (Sketch+Save)"
         let observation = "観測 (差し出した値・測った値)。形に焼き付く値を生まない (Sketch+Expose)"
         let untouched: [String: String] = [
-            "sketch": construction, "canvas": construction, "declaredFrameRate": construction,
+            "made": construction, "standIn": construction, "isMaking": construction, "canvas": construction, "declaredFrameRate": construction,
             "settings": construction, "sketchType": construction,
             "windowScale": construction, "fullScreenDisplay": construction, "isEmbedded": construction,
             "launchFrameRate": construction, "isOnScreen": construction, "observer": construction,

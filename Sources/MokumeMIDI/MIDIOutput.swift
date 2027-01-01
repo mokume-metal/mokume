@@ -97,7 +97,8 @@ public final class MIDIOutput: Inlet, @MainActor StatefulInlet {
 
     /// メッセージを 1 つ、すぐに送る。
     ///
-    /// <!-- example: 文脈 var out: MIDIOutput! -->
+    /// <!-- example: 文脈 let out: MIDIOutput -->
+    /// <!-- example: 文脈 init() { out = Self.createMIDIOutput(Self.midiOutputs()[0]) } -->
     /// ```swift
     /// out.send(.noteOn(channel: 1, note: 60, velocity: 100))      // 真ん中の C を押す
     /// out.send(.noteOff(channel: 1, note: 60, velocity: 0))       // 離す
@@ -138,7 +139,8 @@ public final class MIDIOutput: Inlet, @MainActor StatefulInlet {
     /// MIDI クロックを送り始める。開始 (``MIDIMessage/start``) を送り、続けて **1 拍に 24 個** のクロックを
     /// `bpm` のテンポで送る。DAW の「外部の MIDI クロックに同期」を入れると、DAW がこのテンポで再生する。
     ///
-    /// <!-- example: 文脈 var out: MIDIOutput! -->
+    /// <!-- example: 文脈 let out: MIDIOutput -->
+    /// <!-- example: 文脈 init() { out = Self.createMIDIOutput(Self.midiOutputs()[0]) } -->
     /// ```swift
     /// out.startClock(bpm: 120)
     /// ```

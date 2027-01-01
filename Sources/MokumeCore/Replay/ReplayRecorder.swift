@@ -337,7 +337,10 @@ package final class ReplayRecorder: ExternalTaker {
     func clearExposed() { exposed.removeAll(keepingCapacity: true) }
 
     /// ウィンドウに出しながら録っているか (``noteStart(seed:params:frameRate:width:height:window:)`` の `window`)。
-    var soundRunsInRealTime: Bool { start?.window ?? false }
+    /// 開始の状態を受け取る前 (`init` の中) は ``isWindowed`` で答える。
+    var soundRunsInRealTime: Bool { start?.window ?? isWindowed }
+    /// ウィンドウに出す実行か。記録を始めたときに実行が入れる。
+    var isWindowed = false
 
     /// 書き終えたか (``isFinished``)。
     var hasEnded: Bool { isFinished }

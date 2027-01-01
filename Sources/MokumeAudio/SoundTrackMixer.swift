@@ -64,7 +64,7 @@ final class SoundTrackMixer: Inlet, SoundSource {
     /// 音声トラックの流れを作った直後に呼ぶ手 (検査)。流れを受けつけなくするなど、流れの状況を作る。
     var flowMadeForTesting: ((SoundFlow) -> Void)?
 
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     /// 音声トラックが始まったとき作る、機材に出さない流れ。始まるまで `nil`。
     private(set) var track: TrackFlow?
     /// 音声トラックが始まったときの流れ。始まるまで `nil`。
@@ -88,8 +88,10 @@ final class SoundTrackMixer: Inlet, SoundSource {
     /// (ウィンドウを描いてから、音源が値を更新する)。
     static func mixer(for sketch: any Sketch) -> SoundTrackMixer? {
         let key = ObjectIdentifier(sketch)
-        if let existing = mixers[key]?.mixer, !existing.isClosed, existing.owner === sketch {
-            return existing
+        // 鍵でなく持ち主で探す (``SynthStage/existing(for:)`` と同じ理由)
+        let owner = sketch.asOwner
+        for entry in mixers.values {
+            if let existing = entry.mixer, !existing.isClosed, existing.owner === owner { return existing }
         }
         mixers = mixers.filter { $0.value.mixer != nil }
         let mixer = SoundTrackMixer(owner: sketch)

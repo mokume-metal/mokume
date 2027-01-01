@@ -9,7 +9,7 @@ SPDX-License-Identifier: MIT
 
 採用 (2026-11-29)
 
-決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 はランタイムの側を実装済み ([#4183](https://github.com/mokume-metal/mokume/issues/4183))。`let` でリソースを持つ書き方は、型の側の API で実装済み ([#4292](https://github.com/mokume-metal/mokume/issues/4292)。音・カメラ・通信など、実行中のスケッチへ追加する API は [#4417](https://github.com/mokume-metal/mokume/issues/4417))。参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持つ。
+決定 1・4 は実装済み ([#4182](https://github.com/mokume-metal/mokume/issues/4182))。決定 2 はランタイムの側を実装済み ([#4183](https://github.com/mokume-metal/mokume/issues/4183))。`let` でリソースを持つ書き方は、型の側の API で実装済み ([#4292](https://github.com/mokume-metal/mokume/issues/4292)、音・カメラ・通信など、実行中のスケッチへ追加する API は [#4417](https://github.com/mokume-metal/mokume/issues/4417))。参照スケッチと説明文の例の書き換えは [#4184](https://github.com/mokume-metal/mokume/issues/4184) が持つ。
 
 ## 文脈
 
@@ -84,7 +84,9 @@ Swift ではプロパティの初期値に `try` を書けないので、投げ�
 
 **リソースを読む・作る同期の API と、`width`・`height` を、`SketchPart` の型の側 (`static`) にも置く。** 名前・引数・投げるエラーの型はインスタンスの側と同じで、付け足すのは呼ぶときの `Self.` だけである。
 
-- **範囲。** `loadImage` (2 つの形)・`createImage`・`createGraphics`・`loadShape`・`loadModel`・`loadFont`・`createShader`・`loadShader`・`makeEffect`・`loadEffect`・`makeNumbers`・`makeComputation`・`loadComputation`・`makeParticles`・`loadBytes`・`loadStrings`・`loadTable`・`loadJSONObject`・`loadJSONArray`・`loadXML`・`width`・`height`。音・カメラ・通信など、作ったものを実行中のスケッチへ追加する API は #4417 で扱う
+- **範囲。** `loadImage` (2 つの形)・`createImage`・`createGraphics`・`loadShape`・`loadModel`・`loadFont`・`createShader`・`loadShader`・`makeEffect`・`loadEffect`・`makeNumbers`・`makeComputation`・`loadComputation`・`makeParticles`・`loadBytes`・`loadStrings`・`loadTable`・`loadJSONObject`・`loadJSONArray`・`loadXML`・`width`・`height`。音・カメラ・通信など、作ったものを実行中のスケッチへ追加する API は下の「実行中のスケッチへ追加する API」にある
+- **実行中のスケッチへ追加する API (#4417)。** `loadSound`・合成音とエフェクトの `create…`・`createAudioIn`・`createCapture`・`createVideo`・`createHandPose`・`createOSC`・`createTCPServer`・`createTCPClient`・`createUDP`・`createWebSocketServer`・`createWebSocketClient`・`createMIDI`・`createMIDIOutput`・`createSerial`・`createGamepad` を、`Sketch` の型の側に置く。インスタンスの側が部品に無いので、型の側も部品には置かない (#2671)。デバイスを選ぶ一覧 (`captureDevices`・`audioInputDevices`・`serialPorts`・`midiDevices`・`midiOutputs`) も置く。`createMIDI(_:)`・`createMIDIOutput(_:)` に渡すデバイスは一覧からしか得られず、一覧が無ければ `let` を埋められない
+- **`init` の中で追加したものの持ち主。** `init` の最中は実体を参照できないので、実行が持つ代理を持ち主にし、実体ができたら持ち主をその実体にする。`init` で作ったものと `setup()` で作ったものは、時計・音のミックス・停止・記録と再生での扱いが同じになる
 - **例外。** `createShape { }` と `createPath { }` は置かない。渡すクロージャの中で `vertex` などを呼ぶこと自体が `self` を使うので、型の側に置いても `let` を埋められない。`var` に書き、`setup()` で代入する
 - **本体は 1 つ。** 型の側は、インスタンスの側の本体を呼ぶだけにする。エラー・警告・記録に残るものが、2 つの側で食い違わないようにするためである
 - **説明の正本はインスタンスの側に置く** (ADR-0020 決定 4)。型の側は、そこを指す短い説明だけを持つ

@@ -14,7 +14,7 @@ import MokumeCore
 public nonisolated enum SerialFailure: Error, Equatable, Sendable {
     /// ボーレートが 1 より小さい。
     case invalidBaudRate(Int)
-    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
+    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 実行の外で作ったスケッチの初期化子の中・
     /// 終了処理の後・`Task` の中) で ``Sketch/createSerial(_:baudRate:)`` を呼んだ。`call` は呼んだ API の名前
     /// (`"createSerial(_:baudRate:)"`)。追加しないとポートは開かれず (開くのは追加したときの `open()`)、
     /// ``Serial/state`` は ``SourceState/unavailable`` のまま変わらない — 「接続されたら・空けば受信を始める」と

@@ -3,7 +3,8 @@
 
 /// 届いた MIDI メッセージ 1 件。``MIDIPort/messages`` が、届いた順に返す。
 ///
-/// <!-- example: 文脈 var midi: MIDIPort! -->
+/// <!-- example: 文脈 let midi: MIDIPort -->
+/// <!-- example: 文脈 init() { midi = Self.createMIDI(messages: []) } -->
 /// ```swift
 /// for message in midi.messages {
 ///     if case .noteOn(_, let note, let velocity) = message {

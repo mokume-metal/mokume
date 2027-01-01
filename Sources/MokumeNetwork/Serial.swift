@@ -85,7 +85,7 @@ public final class Serial: Inlet, @MainActor StatefulInlet {
 
     let input: ExternalQueue<String>
     let source: any MessageSource<String>
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private var stoppedByUser = false
     /// 記録か再生をしている実行で、スケッチへ見せる状態。記録した行を流す出どころでは `nil`。
@@ -124,7 +124,7 @@ public final class Serial: Inlet, @MainActor StatefulInlet {
     /// いない) なら、``SketchPart/attach(_:)-(Inlet)`` で追加し直せば、また受信を始める。実行が終わったものは追加し直す先が無い。
     ///
     /// `setup()`・`draw()`・入力のコールバックの中から呼ぶ (``SketchPart/detach(_:)-(Inlet)`` と同じ)。
-    /// 実行中のスケッチの中で開始した `Task` からも止まる。外 (初期化子の中・終了処理の後) で呼ぶと何もせず、`Serial.stop()` のように型名を付けた名前で 1 度だけ警告する。
+    /// 実行中のスケッチの中で開始した `Task` からも止まる。外 (実行の外で作ったスケッチの初期化子の中・終了処理の後) で呼ぶと何もせず、`Serial.stop()` のように型名を付けた名前で 1 度だけ警告する。
     public func stop() {
         // 印は、外す頼みが実行に届いたときだけ立てる。外で呼んで警告だけ出した回に立てると、走っているポートが止まる
         if owner?.detach(self, calledAs: "Serial.stop()") == true { stoppedByUser = true }

@@ -57,7 +57,10 @@ public protocol Sketch: AnyObject, SketchPart {
     ///
     /// `Self.` で呼べるのは、``SketchPart/width``・``SketchPart/height`` と、画像・オフスクリーンバッファ・図形・モデル・
     /// フォント・シェーダ・効果・計算・粒子・データを読む・作る API である。部品 (``SketchPart`` を名乗った型) の `init` でも
-    /// 同じに書ける。
+    /// 同じに書ける。**スケッチの型からは、音・カメラ・動画・手の関節点・通信・MIDI・シリアル・ゲームパッドを作る API も
+    /// 呼べる** (デバイスを選ぶための一覧 `captureDevices()`・`audioInputDevices()`・`serialPorts()`・`midiDevices()`・
+    /// `midiOutputs()` も)。`init` で作ったものは、``setup()`` で作ったものと同じに実行中のスケッチへ追加され、
+    /// 実行の終わりに止まる。
     ///
     /// **``SketchPart/createShape(_:)`` と ``SketchPart/createPath(_:)`` は `Self.` で呼べない。** 渡すクロージャの中で
     /// ``SketchPart/vertex(_:_:)`` などを呼ぶこと自体が `self` を使うので、型から呼ぶ形を用意しても `let` は埋められない。

@@ -67,7 +67,7 @@ public final class AudioIn: Inlet {
 
     let input: ExternalInput<AudioSpan>
     private let source: any AudioSource
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     /// 利用者が ``stop()`` を呼んだ。**足し直しの ``open()`` でも戻さない** (利用者の意思として粘る)。
     private var stoppedByUser = false
     private let now: () -> TimeInterval
@@ -215,7 +215,7 @@ public final class AudioIn: Inlet {
     /// スケッチには追加し直せない。
     ///
     /// `setup()`・`draw()`・入力のコールバックの中から呼ぶ (``SketchPart/detach(_:)-(Inlet)`` と同じ)。
-    /// 実行中のスケッチの中で生成した `Task` からも停止できる。それ以外 (初期化子の中・終了処理の後) で呼ぶと何もせず、`AudioIn.stop()` のように型名を付けた名前で 1 度だけ警告する。
+    /// 実行中のスケッチの中で生成した `Task` からも停止できる。それ以外 (実行の外で作ったスケッチの初期化子の中・終了処理の後) で呼ぶと何もせず、`AudioIn.stop()` のように型名を付けた名前で 1 度だけ警告する。
     public func stop() {
         // 印は、外す頼みが実行に届いたときだけ立てる。外で呼んで警告だけ出した回に立てると、走っている機材が止まる
         if owner?.detach(self, calledAs: "AudioIn.stop()") == true { stoppedByUser = true }

@@ -899,6 +899,27 @@ struct ClockHandoverRuntimeTests {
         #expect(plain.setupTime == 0)
     }
 
+    /// `init` と `setup()` で、作者の時計を読むスケッチ。
+    final class ReadsClockInInit: Sketch {
+        private(set) var inInit: Double = -1
+        private(set) var inSetup: Double = -2
+        init() { inInit = authorSeconds }
+        static var settings: SketchSettings { SketchSettings(width: 8, height: 4) }
+        func setup() { inSetup = authorSeconds }
+        func draw() { background(0) }
+    }
+
+    @Test("渡された秒は init でも読め、setup() と同じになる (#4417)")
+    func initSeesTheHandedSecond() throws {
+        let runtime = try SketchRuntime(
+            sketchType: ReadsClockInInit.self, making: { ReadsClockInInit() }, gpu: RenderDevice(), clock: nil,
+            now: { 500 }, onScreen: true, handover: handover(held(8)))
+        try runtime.advance()
+        let sketch = try #require(runtime.sketch as? ReadsClockInInit)
+        #expect(sketch.inInit == 8)
+        #expect(sketch.inSetup == 8)
+    }
+
     @Test("前の世代が止めていても、setup() の jumpTime(_:) は 2 枚目以降も勝つ")
     func aJumpInSetupWinsOnEveryFrame() throws {
         var now = 500.0

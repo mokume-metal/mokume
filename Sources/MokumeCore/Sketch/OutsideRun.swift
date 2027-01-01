@@ -300,13 +300,13 @@ package final class OutsideRun {
         if waitingAttaches.contains(call) {
             return "\(call) only works inside setup(), draw() or an input callback, or in a Task started "
                 + "there, because what it returns has to join the running sketch, which can only happen "
-                + "there. It was called from somewhere else — an initialiser, after the sketch ended, or "
-                + "Task.detached — so it stopped before reading or opening anything."
+                + "there. It was called from somewhere else — an initialiser of a sketch made outside a run, "
+                + "after the sketch ended, or Task.detached — so it stopped before reading or opening anything."
                 + "\nCall it from a Task started in setup()"
         }
         return "\(call) only works inside setup(), draw() or an input callback, because what it returns has "
             + "to join the running sketch, which can only happen there. It was called outside them — "
-            + "from an initialiser, after the sketch ended, or from a Task — so it stopped before "
-            + "reading or opening anything.\nCall it from setup()"
+            + "from an initialiser of a sketch made outside a run, after the sketch ended, or from a Task — so it "
+            + "stopped before reading or opening anything.\nCall it from setup()"
     }
 }

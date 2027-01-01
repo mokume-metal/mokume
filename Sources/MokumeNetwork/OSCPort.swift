@@ -131,7 +131,7 @@ public final class OSCPort: Inlet, @MainActor StatefulInlet {
     /// 送り手が見たことの跡。送り手が跡を持たなければ (記録するだけの送り手・送り先の無い入り口) `nil`。
     /// 検査が、送ったものが受け口で読まれなかった回の名乗りに載せる (#3001)。読むだけで、振る舞いを決めない。
     var sendTrace: SendTrace? { (outbound as? SendTracing)?.sendTrace }
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     private let warn: (String) -> Void
     /// 知らせた送れない理由。同じものは 2 度言わない。
     private var toldSending: Set<String> = []
@@ -233,7 +233,7 @@ public final class OSCPort: Inlet, @MainActor StatefulInlet {
     /// 実行が終わったものは追加し直す先が無い。
     ///
     /// `setup()`・`draw()`・入力のコールバックの中から呼ぶ (``SketchPart/detach(_:)-(Inlet)`` と同じ)。
-    /// 実行中のスケッチの中で開始した `Task` からも止まる。外 (初期化子の中・終了処理の後) で呼ぶと何もせず、`OSCPort.stop()` のように型名を付けた名前で 1 度だけ警告する。
+    /// 実行中のスケッチの中で開始した `Task` からも止まる。外 (実行の外で作ったスケッチの初期化子の中・終了処理の後) で呼ぶと何もせず、`OSCPort.stop()` のように型名を付けた名前で 1 度だけ警告する。
     public func stop() {
         // 印は、外す頼みが実行に届いたときだけ立てる。外で呼んで警告だけ出した回に立てると、走っているポートが止まる
         if owner?.detach(self, calledAs: "OSCPort.stop()") == true { stoppedByUser = true }

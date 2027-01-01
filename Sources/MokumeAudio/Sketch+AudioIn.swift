@@ -34,7 +34,7 @@ extension Sketch {
     /// - 初めて使うときは OS が許可を求める。アプリにバンドルせずに実行している間は、許可はスケッチを
     ///   起動したターミナルのアプリに付く。バンドルするときは `mokume-app.json` に `microphoneUsage` を書く
     ///
-    /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。それ以外 (初期化子の中・終了処理の後・`Task` の中) で
+    /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。それ以外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で
     /// 呼ぶと、デバイスを開かずに何も受け取らない入力を返し、この関数の名前を添えて 1 度だけ警告する。
     ///
     /// - Parameter device: 使うデバイス (``audioInputDevices()`` から選ぶ)。省略すると既定の入力。
@@ -76,7 +76,7 @@ extension Sketch {
     ///   AAC/M4A・FLAC など。動画のコンテナ (`.mov`・`.mp4`) は音声トラックを読む)。
     /// - Throws: 見つからない・見つかったが開けない (ディレクトリだった・読み取り権限が無い。解決した場所が入る
     ///   ``AudioFailure/unopenable(path:location:reason:)``)・音声として読めない・サンプルが 1 つも無いとき。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
+    ///   `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
     ///   ファイルを読む前に ``AudioFailure/notRunning(call:)`` を投げる (プロセスはクラッシュしない)。
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
@@ -117,7 +117,7 @@ extension Sketch {
     ///   - samples: サンプル (-1〜1 がフルスケール)。1 チャンネル。
     ///   - sampleRate: サンプルレート (1 秒あたりのサンプル数)。
     /// - Throws: サンプルが 1 つも無いか、サンプルレートが正でないとき。使えるサンプル列を `setup()`・`draw()`・入力の
-    ///   コールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと ``AudioFailure/notRunning(call:)`` を投げる
+    ///   コールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと ``AudioFailure/notRunning(call:)`` を投げる
     ///   (プロセスはクラッシュしない)。
     public func createAudioIn(samples: [Float], sampleRate: Float) throws(AudioFailure) -> AudioIn {
         guard !samples.isEmpty else { throw .empty }

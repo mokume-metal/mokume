@@ -15,7 +15,7 @@
 ///
 /// [#3152]: https://github.com/mokume-metal/mokume/issues/3152
 package struct DetachedFrames {
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     /// 外されたときのフレーム番号。まだ外されていなければ (最初の `open()`) `nil`。
     private var closedAt: Int?
 
