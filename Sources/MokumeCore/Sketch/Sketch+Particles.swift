@@ -62,7 +62,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 半透明の橙色のパーティクルが 2 つの円盤に溜まっていく。左は重なるほど明るく黄色く光り、右は重なっても橙色より明るくならない | frames=30 -->
-    ///     ![半透明の橙色のパーティクルが 2 つの円盤に溜まっていく。左は重なるほど明るく黄色く光り、右は重なっても橙色より明るくならない](https://i.gyazo.com/e36721dbdd4a4b68a57915f83b598a88.gif)
+    ///     ![半透明の橙色のパーティクルが 2 つの円盤に溜まっていく。左は重なるほど明るく黄色く光り、右は重なっても橙色より明るくならない](https://i.gyazo.com/5b82e497a21a3d3c3c85f70b7c24a59e.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -162,7 +162,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 下から真上へ噴き上がる橙色の柱が 3 本。右ほど高く、左の 2 本は途中で切れて短い | frames=90 -->
-    ///     ![下から真上へ噴き上がる橙色の柱が 3 本。右ほど高く、左の 2 本は途中で切れて短い](https://i.gyazo.com/dc98c4714ee07d04afdd30a33ee2583d.gif)
+    ///     ![下から真上へ噴き上がる橙色の柱が 3 本。右ほど高く、左の 2 本は途中で切れて短い](https://i.gyazo.com/5cc417509334cb978abf70d804899083.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -176,8 +176,8 @@ extension SketchPart {
     ///   (``RenderFailure/invalidCount(_:)``) に ``RenderFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``RenderFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=0e79847d
-    // shot: 2 snippet=a7e250e1
+    // shot: 1 snippet=0e79847d image=9ff98238ae045453
+    // shot: 2 snippet=a7e250e1 image=ba57ec2097aad264
     public func makeParticles(count: Int) throws(RenderFailure) -> Particles {
         try resourceCanvas(RenderFailure.self).makeParticles(count: count)
     }
@@ -230,7 +230,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 か所から橙色のパーティクルが広がる。右は数百個、中は数十個で、左もまばらながら 1 個ずつ増えていく | frames=60 -->
-    ///     ![3 か所から橙色のパーティクルが広がる。右は数百個、中は数十個で、左もまばらながら 1 個ずつ増えていく](https://i.gyazo.com/0b45ed9e65971837e4bfe67f6bc43cd7.gif)
+    ///     ![3 か所から橙色のパーティクルが広がる。右は数百個、中は数十個で、左もまばらながら 1 個ずつ増えていく](https://i.gyazo.com/9666de648fbb7d6e481c8f7d917b66d3.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -279,7 +279,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色のパーティクルが、左は 1 本の縦線、中は横に広い幕、右は円の幅の柱になって、どれも真上へ昇っていく | frames=60 -->
-    ///     ![橙色のパーティクルが、左は 1 本の縦線、中は横に広い幕、右は円の幅の柱になって、どれも真上へ昇っていく](https://i.gyazo.com/4ea36ecfd8e732ea68acbf9e1017a461.gif)
+    ///     ![橙色のパーティクルが、左は 1 本の縦線、中は横に広い幕、右は円の幅の柱になって、どれも真上へ昇っていく](https://i.gyazo.com/3a012fd545436dbd49cedb7cb637b81c.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -311,7 +311,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 真横から見ると、上の橙色のパーティクルは縦 1 本の線に並び、下の水色のパーティクルは丸く広がっていく | frames=60 symmetric=x -->
-    ///     ![真横から見ると、上の橙色のパーティクルは縦 1 本の線に並び、下の水色のパーティクルは丸く広がっていく](https://i.gyazo.com/2c70d221f4cc955ca8d00fc0dbd728c1.gif)
+    ///     ![真横から見ると、上の橙色のパーティクルは縦 1 本の線に並び、下の水色のパーティクルは丸く広がっていく](https://i.gyazo.com/0f749fe63102ef59464ba0178e301337.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -346,7 +346,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色のパーティクルの円盤が 3 つ広がっていく。左から右へ広がる速さが倍々で、右がいちばん大きい | frames=60 -->
-    ///     ![橙色のパーティクルの円盤が 3 つ広がっていく。左から右へ広がる速さが倍々で、右がいちばん大きい](https://i.gyazo.com/f90af94de214433322ff10d90317143b.gif)
+    ///     ![橙色のパーティクルの円盤が 3 つ広がっていく。左から右へ広がる速さが倍々で、右がいちばん大きい](https://i.gyazo.com/25077d34b3f2449dc0b54df84c14fe67.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -379,7 +379,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色のパーティクルの円盤が 3 つ、同じ速さで広がり、左から順に小さいところで広がるのを止める。右は左の 4 倍の大きさで止まる | frames=90 -->
-    ///     ![橙色のパーティクルの円盤が 3 つ、同じ速さで広がり、左から順に小さいところで広がるのを止める。右は左の 4 倍の大きさで止まる](https://i.gyazo.com/99e44d2eb5d0e93a5fb9372d0ce049f5.gif)
+    ///     ![橙色のパーティクルの円盤が 3 つ、同じ速さで広がり、左から順に小さいところで広がるのを止める。右は左の 4 倍の大きさで止まる](https://i.gyazo.com/ba0f715cca928bcc327725cae1f2cc9e.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -406,7 +406,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 か所から橙色の四角いパーティクルが広がる。左は点のように小さく、中はその 3 倍、右はさらに倍の大きさ | frames=60 -->
-    ///     ![3 か所から橙色の四角いパーティクルが広がる。左は点のように小さく、中はその 3 倍、右はさらに倍の大きさ](https://i.gyazo.com/e78af632f6dde800ec61bd4597aa3da3.gif)
+    ///     ![3 か所から橙色の四角いパーティクルが広がる。左は点のように小さく、中はその 3 倍、右はさらに倍の大きさ](https://i.gyazo.com/5617e0a417ec95adb368fe8d738b9e5a.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -440,13 +440,12 @@ extension SketchPart {
     /// どれも 0 以上の量である。負の `rate` は 0 (出さない) として、`life`・`size` は引いた
     /// 値の 0 より下を 0 として、`from` の円・球の負の半径は絶対値として扱い、引数ごとに
     /// 1 度だけ警告する。
-    // shot: 1 snippet=2a198641
-    // shot: 2 snippet=da72b046
-    // shot: 3 snippet=6b64360d
-    // shot: 4 snippet=7b1e1b92
-    // shot: 5 snippet=7998306b
-    // shot: 6 snippet=90be3e77
-    // shot: 後で撮る
+    // shot: 1 snippet=fc02064b image=49d99953330c1c20
+    // shot: 2 snippet=01e3dcda image=ff8af5ba846596cd
+    // shot: 3 snippet=c1b54efc image=bd2cbef9deb71492
+    // shot: 4 snippet=e738638f image=7a65a1ebeb753144
+    // shot: 5 snippet=566968e8 image=1568e0fe0f941f3b
+    // shot: 6 snippet=4a3071ae image=a7c2424833f65a28
     public func emit(
         _ particles: Particles, from source: Emitter,
         toward heading: Heading = .plane(0...(2 * Float.pi)),
@@ -511,7 +510,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つのエミッターから橙色のパーティクルが真上へ出る。左はまっすぐ昇り続け、中は低い弧を描いて落ち、右は同じ弧が右へ流される | frames=90 -->
-    ///     ![3 つのエミッターから橙色のパーティクルが真上へ出る。左はまっすぐ昇り続け、中は低い弧を描いて落ち、右は同じ弧が右へ流される](https://i.gyazo.com/5ef417b6c5d92bdfc720cd38d4c309a8.gif)
+    ///     ![3 つのエミッターから橙色のパーティクルが真上へ出る。左はまっすぐ昇り続け、中は低い弧を描いて落ち、右は同じ弧が右へ流される](https://i.gyazo.com/943b66821ca6724c626dab5a78281453.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -551,7 +550,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左から右へ 2 本のパーティクルの流れ。上の橙色は弧を描いて下へ曲がり、下の水色はまっすぐ横へ伸びる | frames=72 -->
-    ///     ![左から右へ 2 本のパーティクルの流れ。上の橙色は弧を描いて下へ曲がり、下の水色はまっすぐ横へ伸びる](https://i.gyazo.com/952d48468671afc269df94d188ef3917.gif)
+    ///     ![左から右へ 2 本のパーティクルの流れ。上の橙色は弧を描いて下へ曲がり、下の水色はまっすぐ横へ伸びる](https://i.gyazo.com/0aee4979d1d6fb3c864546dd60935063.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -570,9 +569,8 @@ extension SketchPart {
     ///
     /// 有限の力でも、足し合わせや積分が `Float` で溢れるほど大きければ、**溢れるフレームは
     /// パーティクルを動かさない** — パーティクルの位置と速度が数でなくなることは無い。
-    // shot: 1 snippet=cb617257
-    // shot: 2 snippet=bf8728e5
-    // shot: 後で撮る
+    // shot: 1 snippet=eec9cba1 image=845f3bff4e045453
+    // shot: 2 snippet=cb9da262 image=47bb2f5b0b8caaa1
     public func force(_ particles: Particles, _ forces: Force...) {
         guard let canvas = liveCanvas() else { return }
         canvas.force(particles, forces)
@@ -667,7 +665,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左の橙色の円盤 1 つと、右の水色の円盤 2 つが広がる。水色は橙色の倍の速さで広がって先に止まり、パーティクルもまばら | frames=75 -->
-    ///     ![左の橙色の円盤 1 つと、右の水色の円盤 2 つが広がる。水色は橙色の倍の速さで広がって先に止まり、パーティクルもまばら](https://i.gyazo.com/4c4d31ea679ecc3530a358791b0a91d9.gif)
+    ///     ![左の橙色の円盤 1 つと、右の水色の円盤 2 つが広がる。水色は橙色の倍の速さで広がって先に止まり、パーティクルもまばら](https://i.gyazo.com/a295a7dba75ee027f90e74abae6240a8.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -733,12 +731,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の枠が 3 つ。左は傾き、中は縦の軸で回って横に縮み、遠近で片側が大きい台形になり、右は 2 倍に大きい。枠の中の橙色の四角いパーティクルは 3 つずつで、どれも傾かず痩せず、右だけが 2 倍の大きさ -->
-    ///     ![水色の枠が 3 つ。左は傾き、中は縦の軸で回って横に縮み、遠近で片側が大きい台形になり、右は 2 倍に大きい。枠の中の橙色の四角いパーティクルは 3 つずつで、どれも傾かず痩せず、右だけが 2 倍の大きさ](https://i.gyazo.com/e2f4356f93806e5b695e684a90f46c49.png)
+    ///     ![水色の枠が 3 つ。左は傾き、中は縦の軸で回って横に縮み、遠近で片側が大きい台形になり、右は 2 倍に大きい。枠の中の橙色の四角いパーティクルは 3 つずつで、どれも傾かず痩せず、右だけが 2 倍の大きさ](https://i.gyazo.com/01310e7dd4ab56832ee0f049c0e82107.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=04c7e4d7 image=37028854409f1620
-    // shot: 2 snippet=dc653019 image=6a59a5899fc2d899
-    // shot: 後で撮る
+    // shot: 1 snippet=ae870210 image=c0428ea96f92368f
+    // shot: 2 snippet=9c0a0d3b image=925cfe6f78c847d3
     public func particles(_ particles: Particles) { liveCanvas()?.particles(particles) }
 }

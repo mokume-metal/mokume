@@ -93,7 +93,7 @@ extension SketchPart {
     ///
     /// [ADR-0024]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0024-extension-seams.md
     /// [ADR-0042]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0042-camera-and-audio-standard.md
-    // shot: 1 snippet=5e96e124
+    // shot: 1 snippet=5e96e124 image=bbde8c211323d361
     @discardableResult
     public func attach(_ inlet: any Inlet) -> Bool {
         guard let runtime = activeRun(for: .act) else {
@@ -142,7 +142,7 @@ extension SketchPart {
     /// }
     ///
     /// - Returns: 並びに居るか。
-    // shot: 1 snippet=88bc7e3f
+    // shot: 1 snippet=88bc7e3f image=3a7dad9f71b54a6e
     @discardableResult
     public func attach(_ outlet: any Outlet) -> Bool {
         guard let runtime = activeRun(for: .act) else {
@@ -202,7 +202,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=56e84096
+    // shot: 1 snippet=56e84096 image=1c14820de6c5582f
     public func detach(_ inlet: any Inlet) {
         guard let runtime = activeRun(for: .release(inlet)) else {
             return OutsideRun.log.warn(.detach)
@@ -253,11 +253,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上の灰色の目盛りは最後まで増え続ける。下の橙色の目盛りは少し遅れて増えるが、40 フレーム目で外されると増えなくなり、閉じたので水色に変わる | size=400x150 frames=60 -->
-    ///     ![上の灰色の目盛りは最後まで増え続ける。下の橙色の目盛りは少し遅れて増えるが、40 フレーム目で外されると増えなくなり、閉じたので水色に変わる](https://i.gyazo.com/b35dabb2e53fb4763078c902e889a127.gif)
+    ///     ![上の灰色の目盛りは最後まで増え続ける。下の橙色の目盛りは少し遅れて増えるが、40 フレーム目で外されると増えなくなり、閉じたので水色に変わる](https://i.gyazo.com/cba7e7599b00ba48938f1d828fa20631.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=463f1630
+    // shot: 1 snippet=463f1630 image=77ec5b6d6615e7e8
     public func detach(_ outlet: any Outlet) {
         guard let runtime = activeRun(for: .release(outlet)) else {
             return OutsideRun.log.warn(.detach)

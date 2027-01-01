@@ -184,9 +184,9 @@ extension SketchPart {
     ///
     /// [#886]: https://github.com/mokume-metal/mokume/issues/886
     /// [#3715]: https://github.com/mokume-metal/mokume/issues/3715
-    // shot: 1 snippet=d21cd07f
-    // shot: 2 snippet=75a302ec
-    // shot: 3 snippet=1417ff4a
+    // shot: 1 snippet=d21cd07f image=afb96c457f1a20aa
+    // shot: 2 snippet=75a302ec image=c9cf17ef5064189f
+    // shot: 3 snippet=1417ff4a image=f15213d705e85c13
     public func loadImage(_ path: String) throws(ImageFailure) -> Image {
         noticeBlockingLoad("loadImage(_:)", instead: "requestImage(_:)")
         return try withReplayReceiver { () throws(ImageFailure) in
@@ -405,8 +405,7 @@ extension SketchPart {
     ///   ``ImageFailure/unplaceable(width:height:)``。1 を割る指定を 1×1 へ丸めない。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=687277ab
-    // shot: 後で撮る
+    // shot: 1 snippet=9c90b5aa image=be5c818365701c00
     public func createImage(_ width: Int, _ height: Int) throws(ImageFailure) -> Image {
         try resourceCanvas(ImageFailure.self).createImage(width, height)
     }
@@ -447,8 +446,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=cbfaab04
-    // shot: 後で撮る
+    // shot: 1 snippet=7b4609c4 image=c96d14ebbbe3767c
     public func image(_ image: Image, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -487,8 +485,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=03eb840b
-    // shot: 後で撮る
+    // shot: 1 snippet=e14a8856 image=2069c5bb4c01a152
     public func image(_ image: Image, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -534,8 +531,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=2a1a23bd
-    // shot: 後で撮る
+    // shot: 1 snippet=b9677e32 image=449297ef0871e8e5
     public func image(
         _ image: Image, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ sourceX: some ScalarConvertible, _ sourceY: some ScalarConvertible, _ sourceWidth: some ScalarConvertible, _ sourceHeight: some ScalarConvertible
@@ -617,7 +613,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い点が画像の左上の角にあり、画像は点から右下へ広がっている -->
-    ///     ![白い点が画像の左上の角にあり、画像は点から右下へ広がっている](https://i.gyazo.com/cb23740489cca038b2c0f40a7d3a0bde.png)
+    ///     ![白い点が画像の左上の角にあり、画像は点から右下へ広がっている](https://i.gyazo.com/62b92196f815b16de692ee291753df64.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -649,7 +645,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い点が 2 つあり、それぞれ画像の右下と左上の角になっている -->
-    ///     ![白い点が 2 つあり、それぞれ画像の右下と左上の角になっている](https://i.gyazo.com/ca4178b45a0ec96fb4c086c0ad31c6ba.png)
+    ///     ![白い点が 2 つあり、それぞれ画像の右下と左上の角になっている](https://i.gyazo.com/9352b974b9ff73be585fa33aab97dd49.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -680,7 +676,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い点が画像のまん中にある -->
-    ///     ![白い点が画像のまん中にある](https://i.gyazo.com/e186e51267c5ef1f42f837a311ee4e61.png)
+    ///     ![白い点が画像のまん中にある](https://i.gyazo.com/1319450ea41a603c1922634f1b32d324.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -711,7 +707,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い点が画像のまん中にあり、画像は center のときの縦横 2 倍になっている -->
-    ///     ![白い点が画像のまん中にあり、画像は center のときの縦横 2 倍になっている](https://i.gyazo.com/ad043294ff7ed30837fe0446961b468b.png)
+    ///     ![白い点が画像のまん中にあり、画像は center のときの縦横 2 倍になっている](https://i.gyazo.com/d6b796465a6b0b706e130e683722e7b3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -721,11 +717,10 @@ extension SketchPart {
     /// 中心かだけである。
     ///
     /// - Note: 座標の読み方は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=5cd997ad
-    // shot: 2 snippet=5313d2ba
-    // shot: 3 snippet=c541dbbc
-    // shot: 4 snippet=5b4df7b6
-    // shot: 後で撮る
+    // shot: 1 snippet=59a2be03 image=ddf20aea5d3df77f
+    // shot: 2 snippet=038f4d57 image=8aedb47ae51da502
+    // shot: 3 snippet=ecfc9e04 image=62ae6b8ec5862a68
+    // shot: 4 snippet=3cc30094 image=3dd910d02477a15e
     public func imageMode(_ mode: ShapeMode) { liveCanvas()?.imageMode(mode) }
 
     /// 画像に掛ける色。**掛け算なので、白は何も変えない。**
@@ -794,9 +789,8 @@ extension SketchPart {
     /// 警告する。
     ///
     /// - Note: 画像に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=02205f1c
-    // shot: 2 snippet=4729e607
-    // shot: 後で撮る
+    // shot: 1 snippet=c8d57c10 image=18647eb07157e859
+    // shot: 2 snippet=b656039d image=28dacf453e8ecbd0
     public func tint(_ color: Color) { liveCanvas()?.tint(color) }
 
     /// 色掛けをやめる。
@@ -835,7 +829,6 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 画像に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=88558c99
-    // shot: 後で撮る
+    // shot: 1 snippet=777f6437 image=246eb42c5b950c06
     public func noTint() { liveCanvas()?.noTint() }
 }

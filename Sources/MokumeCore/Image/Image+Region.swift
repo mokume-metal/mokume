@@ -38,6 +38,7 @@ extension Image {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に元の絵。その右に、元の絵の右下 4 分の 1 を切り出した小さな絵と、右端の帯を切り出してはみ出した右半分が透明な絵 -->
+    ///     ![左に元の絵。その右に、元の絵の右下 4 分の 1 を切り出した小さな絵と、右端の帯を切り出してはみ出した右半分が透明な絵](https://i.gyazo.com/1fb0ca2ef0557a22360552dda4289daf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -60,7 +61,7 @@ extension Image {
     /// - Returns: `width` x `height` の新しい `Image`。
     /// - Throws: 幅・高さのどちらかが 1 を割るかテクスチャの上限を越えるとき ``ImageFailure/unplaceable(width:height:)``。
     ///   1 を割る指定を 1×1 へ丸めない (`createImage(_:_:)` と同じ)。
-    // shot: 後で撮る
+    // shot: 1 snippet=da134616 image=ac8f46d0eb021ed8
     public func cropped(x: Int, y: Int, width: Int, height: Int) throws(ImageFailure) -> Image {
         try Self.refuseUnplaceable(width: width, height: height)
         let source = workingPixels
@@ -109,6 +110,7 @@ extension Image {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に白黒の細い縞、その右に半分の大きさへ縮めた明るめの灰色の四角、右に横へ 4 倍に引き伸ばした縞。下に比べるための暗めの灰色の四角 -->
+    ///     ![左に白黒の細い縞、その右に半分の大きさへ縮めた明るめの灰色の四角、右に横へ 4 倍に引き伸ばした縞。下に比べるための暗めの灰色の四角](https://i.gyazo.com/fe53692583b3defc548cff542e022dc7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -134,7 +136,7 @@ extension Image {
     /// - Returns: `width` x `height` の新しい `Image`。大きさが同じなら ``copy()`` と同じ画素になる。
     /// - Throws: 幅・高さのどちらかが 1 を割るかテクスチャの上限を越えるとき ``ImageFailure/unplaceable(width:height:)``。
     ///   1 を割る指定を 1×1 へ丸めない (`createImage(_:_:)` と同じ)。
-    // shot: 後で撮る
+    // shot: 1 snippet=154a5b49 image=d3a3a8e805b364d5
     public func resized(width: Int, height: Int) throws(ImageFailure) -> Image {
         try Self.refuseUnplaceable(width: width, height: height)
         let pixels = ImageResampling.resample(

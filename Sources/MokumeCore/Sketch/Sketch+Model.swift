@@ -113,7 +113,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 大きさが 30 倍違う 2 つのファイルから読んだ橙色の角錐が、同じ大きさで左右に並ぶ。どちらも頂点が上を向き、置いた高さを示す灰色の横線が形の途中を横切る -->
-    ///     ![大きさが 30 倍違う 2 つのファイルから読んだ橙色の角錐が、同じ大きさで左右に並ぶ。どちらも頂点が上を向き、置いた高さを示す灰色の横線が形の途中を横切る](https://i.gyazo.com/2ed814ad0eed26cda63fe5391ad47390.png)
+    ///     ![大きさが 30 倍違う 2 つのファイルから読んだ橙色の角錐が、同じ大きさで左右に並ぶ。どちらも頂点が上を向き、置いた高さを示す灰色の横線が形の途中を横切る](https://i.gyazo.com/fecb37a31abfa3ad297b5de89d477d7b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -164,7 +164,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ 2 つのファイルを整えずに読むと、左は横線のすぐ下の 2 画素ほどの点にしかならず、右は頂点が下を向いて横線から垂れ下がる -->
-    ///     ![同じ 2 つのファイルを整えずに読むと、左は横線のすぐ下の 2 画素ほどの点にしかならず、右は頂点が下を向いて横線から垂れ下がる](https://i.gyazo.com/c94b3d123abd773211e3644da9f6aefa.png)
+    ///     ![同じ 2 つのファイルを整えずに読むと、左は横線のすぐ下の 2 画素ほどの点にしかならず、右は頂点が下を向いて横線から垂れ下がる](https://i.gyazo.com/299bd0a8be21074d45075596c9a61db3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -198,8 +198,8 @@ extension SketchPart {
     ///   形式のときに ``ModelFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ModelFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=15a796b3 image=172473c3a049fd1c
-    // shot: 2 snippet=8e989fd9 image=a0443fbf8215c644
+    // shot: 1 snippet=15a796b3 image=4902e0d2d649edc0
+    // shot: 2 snippet=8e989fd9 image=2bfa8ca73bc44a8d
     public func loadModel(_ path: String, normalize: Bool = true) throws(ModelFailure) -> Model {
         noticeBlockingLoad("loadModel(_:normalize:)", instead: "requestModel(_:normalize:)")
         return try withReplayReceiver { () throws(ModelFailure) in
@@ -310,11 +310,10 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 下から見上げた同じ角錐が 3 つ並ぶ。左は橙色の塗りだけ、中は塗りに白い線、右は白い線だけ。線は角錐の稜線だけを通り、中にも右にも、底の四角を割る対角線は出ていない -->
-    ///     ![下から見上げた同じ角錐が 3 つ並ぶ。左は橙色の塗りだけ、中は塗りに白い線、右は白い線だけ。線は角錐の稜線だけを通り、中にも右にも、底の四角を割る対角線は出ていない](https://i.gyazo.com/4210828318f8942f99a32979660a7e55.png)
+    ///     ![下から見上げた同じ角錐が 3 つ並ぶ。左は橙色の塗りだけ、中は塗りに白い線、右は白い線だけ。線は角錐の稜線だけを通り、中にも右にも、底の四角を割る対角線は出ていない](https://i.gyazo.com/3ed0f7781b206015fa96433545eeef4d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=64b4eaac image=dade448ce712c53f
-    // shot: 後で撮る
+    // shot: 1 snippet=9d97a3a9 image=b179e75c67c43d0a
     public func model(_ model: Model) { liveCanvas()?.model(model) }
 }

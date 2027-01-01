@@ -282,7 +282,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に橙色の四角、右に傾けた橙色の箱があり、どちらにも同じ間隔の縦縞が入っている。箱は面ごとに明るさが違い、その上に縞が乗っている -->
-    ///     ![左に橙色の四角、右に傾けた橙色の箱があり、どちらにも同じ間隔の縦縞が入っている。箱は面ごとに明るさが違い、その上に縞が乗っている](https://i.gyazo.com/f730e945ac60e80ff6ed6bc14123e7a1.png)
+    ///     ![左に橙色の四角、右に傾けた橙色の箱があり、どちらにも同じ間隔の縦縞が入っている。箱は面ごとに明るさが違い、その上に縞が乗っている](https://i.gyazo.com/32463086eb033415c9a44670d67859be.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -348,7 +348,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上に横長の帯、下に四角と円。上の帯は左から橙・黄・水色・灰の 4 色に分かれ、下の四角と円には黄と紺の市松が入り、市松の升目は四角と円にまたがって揃っている -->
-    ///     ![上に横長の帯、下に四角と円。上の帯は左から橙・黄・水色・灰の 4 色に分かれ、下の四角と円には黄と紺の市松が入り、市松の升目は四角と円にまたがって揃っている](https://i.gyazo.com/0eb28d2707fac7a75caf13c8a3d3c505.png)
+    ///     ![上に横長の帯、下に四角と円。上の帯は左から橙・黄・水色・灰の 4 色に分かれ、下の四角と円には黄と紺の市松が入り、市松の升目は四角と円にまたがって揃っている](https://i.gyazo.com/00dfb5337608d3bf559325634448b1f7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -396,11 +396,10 @@ extension SketchPart {
     /// - Throws: ビルドできないとき・値やサーフェスや並びが多すぎるときに ``ShaderFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=bf971035
-    // shot: 2 snippet=5f5357c8 image=e93c134eeb4344b4
-    // shot: 3 snippet=935650ae
-    // shot: 4 snippet=94dcd4a6
-    // shot: 後で撮る
+    // shot: 1 snippet=df6747bd image=77d937c8f3cf8656
+    // shot: 2 snippet=a86d3099 image=02158df76a9197e6
+    // shot: 3 snippet=92c40e23 image=22acde1074321d79
+    // shot: 4 snippet=78d02a7b image=cb034c242a1e7cb5
     public func createShader(
         _ body: String, name: String = "shader", values: [String: ShaderValue] = [:],
         surfaces: [String: ShaderSurface] = [:], numbers: [String: Numbers] = [:]
@@ -495,15 +494,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に橙色の四角、右に水色の円があり、どちらも縦縞で塗られている | symmetric=y -->
-    ///     ![左に橙色の四角、右に水色の円があり、どちらも縦縞で塗られている](https://i.gyazo.com/465f126a31198c102e6b22deca558512.png)
+    ///     ![左に橙色の四角、右に水色の円があり、どちらも縦縞で塗られている](https://i.gyazo.com/3630a2edea4f490f29cbfca4b215656e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: シェーダは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=705d4ba0
-    // shot: 2 snippet=4dbe0e9e
-    // shot: 後で撮る
+    // shot: 1 snippet=82f260e6 image=ff074805f22540f8
+    // shot: 2 snippet=fe53a7c4 image=82450b5b24219417
     public func shader(_ shader: Shader) { liveCanvas()?.shader(shader) }
 
     /// 組み込みの塗りへ戻す。
@@ -545,7 +543,6 @@ extension SketchPart {
     /// }
     ///
     /// - Note: シェーダは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=17eacaa6
-    // shot: 後で撮る
+    // shot: 1 snippet=6d0549fa image=d59e56ac26086e1e
     public func resetShader() { liveCanvas()?.resetShader() }
 }

@@ -42,6 +42,7 @@ extension Image {
     ///   }
     ///   @Column {
     ///     <!-- shot: 明るい灰色の地の中央に、赤から青への色が中心ほど濃く、縁へ向かって地へ溶けていく丸 -->
+    ///     ![明るい灰色の地の中央に、赤から青への色が中心ほど濃く、縁へ向かって地へ溶けていく丸](https://i.gyazo.com/21a7d14a460eedba647739521253cfb3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -78,7 +79,7 @@ extension Image {
     /// - Parameter mask: 明るさを不透明度に使う画像。この画像と同じ大きさ。
     ///
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
-    // shot: 後で撮る
+    // shot: 1 snippet=e6b4f060 image=d8b3674ef6d06887
     public func mask(_ mask: Image) {
         guard mask.width == width, mask.height == height else {
             warnMaskMismatchOnce(width: mask.width, height: mask.height)

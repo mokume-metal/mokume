@@ -37,7 +37,7 @@
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-// shot: 1 snippet=6f1653fc
+// shot: 1 snippet=6f1653fc image=09fa35e0fea5d237
 public nonisolated struct Rect: Sendable, Hashable, Codable {
     /// 左の辺の横の位置。
     ///
@@ -59,7 +59,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=4d0b540d
+    // shot: 1 snippet=4d0b540d image=a769f9306fec86f2
     public var left: Float
     /// 上の辺の縦の位置。下向きが正である。
     ///
@@ -81,7 +81,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=2283b665
+    // shot: 1 snippet=2283b665 image=7f23e46662cea2eb
     public var top: Float
     /// 幅。0 以下の矩形は何も含まず、何とも当たらず、描いても何も出ない。
     ///
@@ -104,7 +104,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=bc264ebb
+    // shot: 1 snippet=bc264ebb image=97a98d6dc54a58cb
     public var width: Float
     /// 高さ。0 以下の矩形は何も含まず、何とも当たらず、描いても何も出ない。
     ///
@@ -127,7 +127,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=9d853510
+    // shot: 1 snippet=9d853510 image=ed319e042cb8d39e
     public var height: Float
     /// この矩形の塗り。`nil` なら、描いた時点の ``SketchPart/fill(_:)-(Color)`` に従う。
     ///
@@ -156,7 +156,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     /// }
     ///
     /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-    // shot: 1 snippet=039f7c7e
+    // shot: 1 snippet=039f7c7e image=a808a19ed344d9f8
     public var fill: Color?
 
     /// 左上の角と、幅と高さから作る。
@@ -178,7 +178,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f81c2d48
+    // shot: 1 snippet=f81c2d48 image=dacac572d0ab9a99
     public init(
         left: some ScalarConvertible, top: some ScalarConvertible,
         width: some ScalarConvertible, height: some ScalarConvertible, fill: Color? = nil
@@ -207,7 +207,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=ce3dcac6
+    // shot: 1 snippet=ce3dcac6 image=ac6782d93696e190
     public init(
         center: Vector2, width: some ScalarConvertible, height: some ScalarConvertible,
         fill: Color? = nil
@@ -235,7 +235,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=15e70745
+    // shot: 1 snippet=15e70745 image=146957d077f4d0d0
     public var right: Float { left + width }
 
     /// 下の辺の縦の位置 (`top + height`)。
@@ -255,7 +255,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=86140f0b
+    // shot: 1 snippet=86140f0b image=ec7109ba2688df6b
     public var bottom: Float { top + height }
 
     /// 中心。
@@ -272,11 +272,11 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の矩形のちょうど中心に、白い小さな円 | symmetric=xy -->
-    ///     ![橙色の矩形のちょうど中心に、白い小さな円](https://i.gyazo.com/1b8fcbee385f9343e524b6508faa156b.png)
+    ///     ![橙色の矩形のちょうど中心に、白い小さな円](https://i.gyazo.com/957fed64dbdd97b33b7a24301cf73e93.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=a6e07d6a
+    // shot: 1 snippet=a6e07d6a image=35de7aacb0b5f397
     public var center: Vector2 { Vector2(left + width / 2, top + height / 2) }
 
     /// その場で動かす。
@@ -299,7 +299,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=14dd496c
+    // shot: 1 snippet=14dd496c image=6c7eb4159c758e8c
     public mutating func move(by offset: Vector2) {
         left += offset.x
         top += offset.y
@@ -324,7 +324,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=38b9027c
+    // shot: 1 snippet=38b9027c image=8302958dc6b87d95
     public func moved(by offset: Vector2) -> Rect {
         var moved = self
         moved.move(by: offset)
@@ -358,7 +358,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     /// }
     ///
     /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-    // shot: 1 snippet=396ecbb3
+    // shot: 1 snippet=396ecbb3 image=ef991053e0e1ee8a
     public func intersects(_ other: Rect) -> Bool {
         guard hasArea, other.hasArea else { return false }
         return left <= other.right && other.left <= right
@@ -385,11 +385,11 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色のブロックの下に並ぶボールのうち、ブロックに触れるものだけが赤い | symmetric=x -->
-    ///     ![橙色のブロックの下に並ぶボールのうち、ブロックに触れるものだけが赤い](https://i.gyazo.com/9ccea8246b448d2f2e6bbb69b64e9705.png)
+    ///     ![橙色のブロックの下に並ぶボールのうち、ブロックに触れるものだけが赤い](https://i.gyazo.com/7a71c684fc0b5f6ac0b71977786b4f63.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f97fa44c
+    // shot: 1 snippet=f97fa44c image=d92e6c17f21c85d3
     public func intersects(_ circle: Circle) -> Bool {
         guard hasArea, circle.radius > 0 else { return false }
         let nearest = SIMD2(
@@ -418,11 +418,11 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の枠の内側の点だけが赤く、外の点は灰色 -->
-    ///     ![橙色の枠の内側の点だけが赤く、外の点は灰色](https://i.gyazo.com/5c5179e12e076aabe65abb2f12238144.png)
+    ///     ![橙色の枠の内側の点だけが赤く、外の点は灰色](https://i.gyazo.com/efdf2cf7dd2c2948a37a13a3ccbb153e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=c73a7177
+    // shot: 1 snippet=c73a7177 image=e5c9f76361f4a866
     public func contains(_ point: Vector2) -> Bool {
         guard hasArea else { return false }
         return left <= point.x && point.x <= right && top <= point.y && point.y <= bottom
@@ -453,7 +453,7 @@ public nonisolated struct Rect: Sendable, Hashable, Codable {
     /// }
     ///
     /// **呼べるのはスケッチが走っている間**で、外から呼ぶと 1 度だけ警告して何もしない。
-    // shot: 1 snippet=19350776
+    // shot: 1 snippet=19350776 image=2de9aa7f9d460b0d
     @MainActor
     public func draw() {
         guard let canvas = shapeValueCanvas("Rect.draw()") else { return }

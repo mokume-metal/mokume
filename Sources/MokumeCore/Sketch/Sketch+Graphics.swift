@@ -145,8 +145,7 @@ extension SketchPart {
     /// [ADR-0021]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0021-solid-space-and-frame-assembly.md
     /// [ADR-0023]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0023-frame-stages-and-outputs.md
     /// [#1834]: https://github.com/mokume-metal/mokume/issues/1834
-    // shot: 1 snippet=a1f4852e
-    // shot: 後で撮る
+    // shot: 1 snippet=167d9755 image=f1a6b2ce1ce5089b
     public func createGraphics(_ width: Int, _ height: Int) throws(RenderFailure) -> Canvas {
         try resourceCanvas(RenderFailure.self).createGraphics(width, height)
     }
@@ -328,9 +327,8 @@ extension SketchPart {
     /// - Parameters:
     ///   - graphics: 描く先のグラフィックス。
     ///   - body: 中の呼び出しが `graphics` へ向くクロージャ。
-    // shot: 1 snippet=52cdbef4
-    // shot: 2 snippet=ba1fde9c
-    // shot: 後で撮る
+    // shot: 1 snippet=34812e1e image=f23a9f443fce94c5
+    // shot: 2 snippet=6131ea0a image=f7666c17e454cc13
     public func draw(into graphics: Canvas, _ body: () -> Void) {
         guard let runtime = liveRuntime() else { return }
         // 本体の面のフレームを約束するのはランタイム。ここで開くと、`setup()` の中から呼んだときに
@@ -387,12 +385,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 120 画素四方のグラフィックスが等倍で置かれ、白い 2 本の線が外からその左上の角を指している -->
-    ///     ![120 画素四方のグラフィックスが等倍で置かれ、白い 2 本の線が外からその左上の角を指している](https://i.gyazo.com/cee09c7f5e6322052d5f2457c5207368.png)
+    ///     ![120 画素四方のグラフィックスが等倍で置かれ、白い 2 本の線が外からその左上の角を指している](https://i.gyazo.com/84c7b0188f22ee0d384db9306c0680da.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=423340e2
-    // shot: 後で撮る
+    // shot: 1 snippet=5a4d3281 image=b13c97b166bb5094
     public func image(_ graphics: Canvas, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -427,12 +424,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に大きく、右に小さく同じグラフィックス。右は赤が抑えられて青緑に寄っている -->
-    ///     ![左に大きく、右に小さく同じグラフィックス。右は赤が抑えられて青緑に寄っている](https://i.gyazo.com/5dd046b52d65cfbbfe205be1b52eb955.png)
+    ///     ![左に大きく、右に小さく同じグラフィックス。右は赤が抑えられて青緑に寄っている](https://i.gyazo.com/3339b5cbe2b4837f5228a449f94cb341.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=d40247f8
-    // shot: 後で撮る
+    // shot: 1 snippet=d7391fcc image=5152ad009878f3b4
     public func image(_ graphics: Canvas, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -470,12 +466,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左にグラフィックスの全体、右はその左上 4 分の 1 だけを同じ大きさへ引き伸ばしたもの -->
-    ///     ![左にグラフィックスの全体、右はその左上 4 分の 1 だけを同じ大きさへ引き伸ばしたもの](https://i.gyazo.com/415dd5a9f368feb579a7a5cf2d59ab21.png)
+    ///     ![左にグラフィックスの全体、右はその左上 4 分の 1 だけを同じ大きさへ引き伸ばしたもの](https://i.gyazo.com/09ee50b9db9a9dec10e36ba35df66717.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=9f3f2df0
-    // shot: 後で撮る
+    // shot: 1 snippet=d25bd7ea image=a68d482d2a6200dc
     public func image(
         _ graphics: Canvas, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ sourceX: some ScalarConvertible, _ sourceY: some ScalarConvertible, _ sourceWidth: some ScalarConvertible, _ sourceHeight: some ScalarConvertible
@@ -569,7 +564,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左から四角・箱・球。どれにも同じ市松模様が貼られ、四角には 1 枚、箱には面ごとに 1 枚、球には経度と緯度に沿って巻かれている -->
-    ///     ![左から四角・箱・球。どれにも同じ市松模様が貼られ、四角には 1 枚、箱には面ごとに 1 枚、球には経度と緯度に沿って巻かれている](https://i.gyazo.com/bfd4070f53054b218b620aa82513f01b.png)
+    ///     ![左から四角・箱・球。どれにも同じ市松模様が貼られ、四角には 1 枚、箱には面ごとに 1 枚、球には経度と緯度に沿って巻かれている](https://i.gyazo.com/73381c26af3163f5ddfd6aaa2b4eea2e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -607,7 +602,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ描画結果を貼った四角が 2 つ。左は太い黄色の縁があり、縁には画像が貼られていない。右は縁が無く、画像が四角の端まで続いている -->
-    ///     ![同じ描画結果を貼った四角が 2 つ。左は太い黄色の縁があり、縁には画像が貼られていない。右は縁が無く、画像が四角の端まで続いている](https://i.gyazo.com/63f28fb64415257df422a70b9888c4c7.png)
+    ///     ![同じ描画結果を貼った四角が 2 つ。左は太い黄色の縁があり、縁には画像が貼られていない。右は縁が無く、画像が四角の端まで続いている](https://i.gyazo.com/81263a5ca2fbe658b6d060495e16c067.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -659,10 +654,9 @@ extension SketchPart {
     ///
     /// **描き方なのでフレームを越える** — 塗りや線と同じく、一度書けば
     /// ``noTexture()`` を呼ぶまで続き、``push(fileID:line:)`` / ``pop(fileID:line:)`` で積める。
-    // shot: 1 snippet=56054e65 image=592a9bcf077af6ce
-    // shot: 2 snippet=8457adaf
-    // shot: 3 snippet=17433594
-    // shot: 後で撮る
+    // shot: 1 snippet=c51926c0 image=7a3bb0c49b0f17d5
+    // shot: 2 snippet=9c6788d6 image=b1e0262d0e88c12c
+    // shot: 3 snippet=8cbdfb37 image=38aed8ae409a3939
     public func texture(_ image: Image) { liveCanvas()?.texture(image) }
 
     /// これから置く塗りにグラフィックスを貼る。
@@ -704,7 +698,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左の四角と右の箱の面に、青灰色の地に橙色の円を描いた同じグラフィックスが貼られている。箱は陰影が付き、面ごとに円がある -->
-    ///     ![左の四角と右の箱の面に、青灰色の地に橙色の円を描いた同じグラフィックスが貼られている。箱は陰影が付き、面ごとに円がある](https://i.gyazo.com/fbf158869e8ae93c6d64d9288cab0770.png)
+    ///     ![左の四角と右の箱の面に、青灰色の地に橙色の円を描いた同じグラフィックスが貼られている。箱は陰影が付き、面ごとに円がある](https://i.gyazo.com/d03792235c0e10e2d9ebf68f4d00167c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -746,15 +740,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ四角が 2 つ。左は橙色の円、右は描き換えた後の緑の円で、左は描き換えに引きずられていない -->
-    ///     ![同じ四角が 2 つ。左は橙色の円、右は描き換えた後の緑の円で、左は描き換えに引きずられていない](https://i.gyazo.com/6301586b325c43f92706a48b342ca800.png)
+    ///     ![同じ四角が 2 つ。左は橙色の円、右は描き換えた後の緑の円で、左は描き換えに引きずられていない](https://i.gyazo.com/6714e316c0ac225afb9ba70544f355e4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 貼る画像は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=f7249143 image=74746e0b7fc5a93d
-    // shot: 2 snippet=a78d202e
-    // shot: 後で撮る
+    // shot: 1 snippet=dd944988 image=e8ccb64e354eb06b
+    // shot: 2 snippet=bb5e219b image=7fc00eb0529e1449
     public func texture(_ graphics: Canvas) { liveCanvas()?.texture(graphics) }
 
     /// 画像を貼るのをやめる。
@@ -838,9 +831,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 貼る画像は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=3d8912c0
-    // shot: 2 snippet=cd9091a0 image=6f8d871270ab0592
-    // shot: 後で撮る
+    // shot: 1 snippet=6de755d7 image=a8ccfe2d8965d99d
+    // shot: 2 snippet=9b0dcd00 image=6f8d871270ab0592
     public func noTexture() { liveCanvas()?.noTexture() }
 
     /// ``vertex(_:_:_:_:)`` の読み取り位置 `u`・`v` の単位を選ぶ。Processing の `textureMode()` に当たる。
@@ -876,6 +868,7 @@ extension SketchPart {
     /// }
     /// ```
     /// <!-- shot: 同じ画像を貼った四角が 2 つ。左は赤と青の階調が四角いっぱいに広がり、右は 1 色に塗られている -->
+    /// ![同じ画像を貼った四角が 2 つ。左は赤と青の階調が四角いっぱいに広がり、右は 1 色に塗られている](https://i.gyazo.com/c479b59b018c5c23c694200b17607302.png)
     /// <!-- /shot -->
     ///
     /// **単位は `vertex()` を呼んだ時点の設定で決まる** (Processing と同じ)。頂点を置いた後、`endShape()` の
@@ -884,7 +877,7 @@ extension SketchPart {
     ///
     /// **描き方なのでフレームを越える** — ``texture(_:)-(Image)`` と同じく、一度書けば書き換えるまで続き、
     /// ``push(fileID:line:)`` / ``pop(fileID:line:)`` で積める。
-    // shot: 後で撮る
+    // shot: 1 snippet=9a381109 image=9153f3b9b7120f53
     public func textureMode(_ mode: TextureMode) { liveCanvas()?.textureMode(mode) }
 
     /// 貼る画像の端の外の読み方を選ぶ。Processing の `textureWrap()` に当たる。
@@ -920,6 +913,7 @@ extension SketchPart {
     /// }
     /// ```
     /// <!-- shot: 横長の四角が上下に 2 つ。上は左半分に階調、右半分が右端の色で延び、下は同じ階調が横に 2 回並ぶ -->
+    /// ![横長の四角が上下に 2 つ。上は左半分に階調、右半分が右端の色で延び、下は同じ階調が横に 2 回並ぶ](https://i.gyazo.com/84293f1d9ac36d85ea36a4c83b79b831.png)
     /// <!-- /shot -->
     ///
     /// **塗りを置いた時点の設定で読む** — 同じ画像を、繰り返す形と延ばす形に並べて貼れる。内側の読み方
@@ -930,7 +924,7 @@ extension SketchPart {
     /// `.repeat` の下でも端の色で延ばしたまま読む (シェーダの読み方は組み込みと揃えてあるが、これだけが例外)。
     ///
     /// **描き方なのでフレームを越え**、``push(fileID:line:)`` / ``pop(fileID:line:)`` で積める。
-    // shot: 後で撮る
+    // shot: 1 snippet=fa93202d image=eb29472769181a89
     public func textureWrap(_ wrap: TextureWrap) { liveCanvas()?.textureWrap(wrap) }
 }
 

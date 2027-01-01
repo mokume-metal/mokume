@@ -48,13 +48,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 金属の球が 3 つ。左は青みがかり、中央は白っぽく、右は橙色を帯びている -->
-    ///     ![金属の球が 3 つ。左は青みがかり、中央は白っぽく、右は橙色を帯びている](https://i.gyazo.com/741cbc634351a19a5445ab5d79c669c6.png)
+    ///     ![金属の球が 3 つ。左は青みがかり、中央は白っぽく、右は橙色を帯びている](https://i.gyazo.com/417cc20f1abeadc5f4c7bd42becdde20.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 周囲は**フレームを越えない**。`draw()` の中で毎フレーム置く。
-    // shot: 1 snippet=f605a576 image=877c954eb76fbfd2
+    // shot: 1 snippet=f605a576 image=2a1a2bc301c5c27d
     public func surroundings(_ surroundings: Surroundings) {
         guard let canvas = liveCanvas() else { return }
         canvas.surroundings(surroundings)
@@ -95,11 +95,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 青白い空を背にした金属の球。球に映っているのは空ではなく、橙色の夕暮れ | symmetric=x -->
-    ///     ![青白い空を背にした金属の球。球に映っているのは空ではなく、橙色の夕暮れ](https://i.gyazo.com/a915899439f47fc6b3954a28f1e7e9a2.png)
+    ///     ![青白い空を背にした金属の球。球に映っているのは空ではなく、橙色の夕暮れ](https://i.gyazo.com/3d00698065864f2c8a6a43f0b42ac74d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=16b05fe5 image=d615b3a85c13674f
+    // shot: 1 snippet=16b05fe5 image=8a68b3f572e6ed8d
     public func background(_ surroundings: Surroundings) {
         guard let canvas = liveCanvas() else { return }
         canvas.background(surroundings)

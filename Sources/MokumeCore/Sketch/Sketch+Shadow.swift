@@ -85,14 +85,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 見下ろした灰色の床の上に橙色の球が浮かび、床の左奥にその影が落ちている -->
-    ///     ![見下ろした灰色の床の上に橙色の球が浮かび、床の左奥にその影が落ちている](https://i.gyazo.com/6ad2eba7dd78eb4ade8ed2e6fd2318b9.png)
+    ///     ![見下ろした灰色の床の上に橙色の球が浮かび、床の左奥にその影が落ちている](https://i.gyazo.com/a26d8505aae5d92e4da78949b72b70c3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。毎フレーム
     ///   書いても焼き付け先は作り直さないので、繰り返しの負担にはならない。
-    // shot: 1 snippet=bf04d9b0 image=a9cb98156acb92ed
+    // shot: 1 snippet=bf04d9b0 image=e48f0ac4fadb74b6
     public func shadows(_ enabled: Bool) { liveCanvas()?.shadows(enabled) }
 
     /// 影を焼き付ける範囲の一辺 (世界の長さ)。
@@ -138,13 +138,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ場面だが、床の影の縁がくっきりせず、粗い段を残してぼやけている -->
-    ///     ![同じ場面だが、床の影の縁がくっきりせず、粗い段を残してぼやけている](https://i.gyazo.com/8cae2d87f53c47f6987a0173de4024fb.png)
+    ///     ![同じ場面だが、床の影の縁がくっきりせず、粗い段を残してぼやけている](https://i.gyazo.com/b8a2a8265b269d7ceaf576fd29ae985a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=43739575 image=623cb5aed45c4033
+    // shot: 1 snippet=43739575 image=4e9b8edb94c57c8d
     public func shadowRange(_ size: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let size = size.asFloat
@@ -192,14 +192,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 床の影は範囲を広げた絵と同じぼやけ方で、球の上には等高線のような粗い段が浮いている -->
-    ///     ![床の影は範囲を広げた絵と同じぼやけ方で、球の上には等高線のような粗い段が浮いている](https://i.gyazo.com/071512be9a228e49ceed900ebdb89e14.png)
+    ///     ![床の影は範囲を広げた絵と同じぼやけ方で、球の上には等高線のような粗い段が浮いている](https://i.gyazo.com/4ded063bd60bac34a7f84240a2f56fcf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。毎フレーム
     ///   同じ数を書いても焼き付け先は作り直さないので、繰り返しの負担にはならない。
-    // shot: 1 snippet=b96fdb99 image=2b60dd163540d495
+    // shot: 1 snippet=b96fdb99 image=5ca8bdc26aad0970
     public func shadowDetail(_ size: Int) { liveCanvas()?.shadowDetail(size) }
 
     /// 影の縁の破綻を抑える量。既定は `0.0025`。
@@ -239,13 +239,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ場面だが、球の明るい側に細かい縞状の汚れが浮いている -->
-    ///     ![同じ場面だが、球の明るい側に細かい縞状の汚れが浮いている](https://i.gyazo.com/a8fe6d43fc26553bc0e544ab40034312.png)
+    ///     ![同じ場面だが、球の明るい側に細かい縞状の汚れが浮いている](https://i.gyazo.com/bd5cba81d407cb0e1b2854460e2c5142.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=0e1f79e7 image=f1fae51318cac318
+    // shot: 1 snippet=0e1f79e7 image=55e545acb12e047a
     public func shadowBias(_ amount: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let amount = amount.asFloat
@@ -287,13 +287,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 床の上に橙色の球が 2 つ並び、影は左の球の下にだけ落ちている -->
-    ///     ![床の上に橙色の球が 2 つ並び、影は左の球の下にだけ落ちている](https://i.gyazo.com/ee21abbe275fd278b4c50b4fa975bac1.png)
+    ///     ![床の上に橙色の球が 2 つ並び、影は左の球の下にだけ落ちている](https://i.gyazo.com/01aeffbd4cc4ee3809a83e3eae71d8df.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=9655f2ff image=285835f143b26b0e
+    // shot: 1 snippet=9655f2ff image=bc51cbd13ac39b50
     public func castShadow(_ enabled: Bool) { liveCanvas()?.castShadow(enabled) }
 
     /// これから置く形が、影を受ける側か。既定は受ける。
@@ -333,12 +333,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 2 枚に割れた床の上に橙色の球が 2 つ。影が出ているのは左の床だけで、右の床は継ぎ目から先が一様に明るい -->
-    ///     ![2 枚に割れた床の上に橙色の球が 2 つ。影が出ているのは左の床だけで、右の床は継ぎ目から先が一様に明るい](https://i.gyazo.com/583979b71c7f9830bbb4c7a661f0cfa9.png)
+    ///     ![2 枚に割れた床の上に橙色の球が 2 つ。影が出ているのは左の床だけで、右の床は継ぎ目から先が一様に明るい](https://i.gyazo.com/80320a7fbb7f1109b737a9d12845412d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=2200c66c image=af7451af594f9721
+    // shot: 1 snippet=2200c66c image=d326596749120731
     public func receiveShadow(_ enabled: Bool) { liveCanvas()?.receiveShadow(enabled) }
 }

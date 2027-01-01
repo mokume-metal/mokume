@@ -36,7 +36,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える | symmetric=y -->
-    ///     ![橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える](https://i.gyazo.com/961cd444cb061b1845e8ea025f5e4f83.png)
+    ///     ![橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える](https://i.gyazo.com/32599e5ddd9b2396dbc7092bc8a63934.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -47,7 +47,7 @@ extension SketchPart {
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。初期化の
     ///   ときや、止まっている間の入力のコールバックで置いた光はどのフレームにも
     ///   属さないので、警告して無視される。
-    // shot: 1 snippet=1d22246a image=c0cd4941abcb5738
+    // shot: 1 snippet=1d22246a image=74bd9c9f09f88bae
     public func ambientLight(_ color: Color) { liveCanvas()?.ambientLight(color) }
 
     /// 向きだけを持つ光を置く (無限に遠くから差す光)。
@@ -83,7 +83,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。明るい側が左・上・右下と移り、反対側が暗く落ちている -->
-    ///     ![橙色の球が 3 つ。明るい側が左・上・右下と移り、反対側が暗く落ちている](https://i.gyazo.com/f3638cc2359cd84286d8933f1a11d6b8.png)
+    ///     ![橙色の球が 3 つ。明るい側が左・上・右下と移り、反対側が暗く落ちている](https://i.gyazo.com/bb8889ca450390f5c4659907fbc3779e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -92,7 +92,7 @@ extension SketchPart {
     /// 初回だけ理由を通知する。
     ///
     /// - Note: 光は**フレームを越えない**。`draw()` の中で毎フレーム置く。
-    // shot: 1 snippet=77beef0a image=a39f22343af63399
+    // shot: 1 snippet=77beef0a image=3372e9b22a3f0e24
     public func directionalLight(_ color: Color, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -331,7 +331,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。左は陰影の無い円板、中央は右下が黒く落ちた球、右はその 2 つを重ねたように暗い側も残った球 -->
-    ///     ![橙色の球が 3 つ。左は陰影の無い円板、中央は右下が黒く落ちた球、右はその 2 つを重ねたように暗い側も残った球](https://i.gyazo.com/3133eeac5e44cdcde3ffa705ee198cf6.png)
+    ///     ![橙色の球が 3 つ。左は陰影の無い円板、中央は右下が黒く落ちた球、右はその 2 つを重ねたように暗い側も残った球](https://i.gyazo.com/75bccdc2e1a53267347464816767ec69.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -348,7 +348,7 @@ extension SketchPart {
     ///   ならない (``directionalLight(_:_:_:_:_:_:)``)。
     ///
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
-    // shot: 1 snippet=3f7ffdb4 image=ea2fe19603c892b4
+    // shot: 1 snippet=3f7ffdb4 image=cdd657f5db00e634
     public func lights() { liveCanvas()?.lights() }
 
     /// 置いた光をすべて取り除く。以降の立体は塗り 1 色で描かれる。
@@ -378,7 +378,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左は陰影の付いた橙色の球、右は同じ大きさだが影も艶も無い、のっぺりした橙色の円 -->
-    ///     ![左は陰影の付いた橙色の球、右は同じ大きさだが影も艶も無い、のっぺりした橙色の円](https://i.gyazo.com/e0d57e15bad105eda962d4f3d3b13a42.png)
+    ///     ![左は陰影の付いた橙色の球、右は同じ大きさだが影も艶も無い、のっぺりした橙色の円](https://i.gyazo.com/094486c2233d0c77d3f481241908961e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -391,6 +391,6 @@ extension SketchPart {
     ///
     /// - Note: 光は**フレームを越えない**ので、フレームの外 (初期化のときなど) には取り除く
     ///   光が無い。そこで呼ぶと、光を置く API と同じく警告して無視される。
-    // shot: 1 snippet=05c32aa3 image=b8562b9be32ca929
+    // shot: 1 snippet=05c32aa3 image=733ca68c646e0778
     public func noLights() { liveCanvas()?.noLights() }
 }

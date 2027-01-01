@@ -67,8 +67,7 @@ extension SketchPart {
     ///   1 個へ丸めない) に ``RenderFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``RenderFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=c489c9db
-    // shot: 後で撮る
+    // shot: 1 snippet=9caf7cc3 image=f255becaa3c3169b
     public func makeNumbers(count: Int) throws(RenderFailure) -> Numbers {
         try resourceCanvas(RenderFailure.self).makeNumbers(count: count)
     }
@@ -227,9 +226,8 @@ extension SketchPart {
     /// - Throws: 構築できないときに ``ShaderFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=7edab337
-    // shot: 2 snippet=5fbcf78e
-    // shot: 後で撮る
+    // shot: 1 snippet=2c71cae9 image=1ac6f52015fe89a8
+    // shot: 2 snippet=e26b465e image=16a5e9675e121c79
     public func makeComputation(
         _ body: String, name: String = "computation", values: [String: ShaderValue] = [:]
     ) throws(ShaderFailure) -> Computation {
@@ -475,10 +473,9 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=34962788
-    // shot: 2 snippet=b971e8ce
-    // shot: 3 snippet=12f91dc7
-    // shot: 後で撮る
+    // shot: 1 snippet=1951e293 image=e11d5ad9307f773c
+    // shot: 2 snippet=7f94c6a9 image=9af07534c850411e
+    // shot: 3 snippet=84aaee58 image=c7c75fd6591eb743
     public func compute(
         _ computation: Computation, over count: Int,
         reads: [Numbers] = [], writes: [Numbers] = []
@@ -648,10 +645,9 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 並びは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=4debea82
-    // shot: 2 snippet=dd1220ac
-    // shot: 3 snippet=df83e98e
-    // shot: 後で撮る
+    // shot: 1 snippet=645dbb37 image=a4f1cbc0ae0fbcc6
+    // shot: 2 snippet=ebb45554 image=53b409f886426883
+    // shot: 3 snippet=dc59790d image=85daabea8174e2bd
     public func numbers(_ numbers: Numbers) { liveCanvas()?.numbers(numbers) }
 
     /// 並びを読まない状態へ戻す。
@@ -738,15 +734,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 青みの灰色の下地の真ん中の円が、明るくなったり暗くなったりを繰り返したあと黒くなり、そのまま黒い | frames=60 symmetric=xy -->
-    ///     ![青みの灰色の下地の真ん中の円が、明るくなったり暗くなったりを繰り返したあと黒くなり、そのまま黒い](https://i.gyazo.com/e8552ac1108eb45e52dde74e55f922f2.gif)
+    ///     ![青みの灰色の下地の真ん中の円が、明るくなったり暗くなったりを繰り返したあと黒くなり、そのまま黒い](https://i.gyazo.com/4bacc73b084782bb3db3317f89e0da95.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 並びは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=f95765cd
-    // shot: 2 snippet=a6332d37
-    // shot: 後で撮る
+    // shot: 1 snippet=e57d29e6 image=19129257dac0b3f4
+    // shot: 2 snippet=2ab26bd0 image=97398fe5bfdd441d
     public func resetNumbers() { liveCanvas()?.resetNumbers() }
 
     /// 描く前に計算させる (2 次元)。
@@ -818,8 +813,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=364be025
-    // shot: 後で撮る
+    // shot: 1 snippet=b953672d image=82e26c8f12bc3bff
     public func compute(
         _ computation: Computation, over width: Int, by height: Int,
         reads: [Numbers] = [], writes: [Numbers] = []
@@ -868,7 +862,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の小さな円が 12 個、左から右へ間を空けて並び、上下に波打っている -->
-    ///     ![橙色の小さな円が 12 個、左から右へ間を空けて並び、上下に波打っている](https://i.gyazo.com/56ae8538953d09380396e18c5d8156c6.png)
+    ///     ![橙色の小さな円が 12 個、左から右へ間を空けて並び、上下に波打っている](https://i.gyazo.com/3d909f4f345e4cb24916c0f0eb79a840.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -955,8 +949,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=2835ba04
-    // shot: 2 snippet=3c337d6d
-    // shot: 後で撮る
+    // shot: 1 snippet=c60d9c03 image=e31657524ba38f4b
+    // shot: 2 snippet=c6bcfd2e image=1b6894c6d94290af
     public func read(_ numbers: Numbers) -> [Float] { liveCanvas(.read(returning: "[]"))?.read(numbers) ?? [] }
 }

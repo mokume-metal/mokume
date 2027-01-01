@@ -28,7 +28,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、同じ中心で右へ傾いた橙色の正方形が重なっている -->
-    ///     ![灰色の枠の正方形に、同じ中心で右へ傾いた橙色の正方形が重なっている](https://i.gyazo.com/0321ffd32c4b3427c7591ddf21530801.png)
+    ///     ![灰色の枠の正方形に、同じ中心で右へ傾いた橙色の正方形が重なっている](https://i.gyazo.com/966da06d1d93ef1bb83a79d18b011f26.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -57,14 +57,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下から右へ、少しずつ小さく傾きながら弧を描いて並ぶ 6 つの正方形。色は水色から桃色へ移る -->
-    ///     ![左下から右へ、少しずつ小さく傾きながら弧を描いて並ぶ 6 つの正方形。色は水色から桃色へ移る](https://i.gyazo.com/4dcce38af24106b0e9d0f1cf7dbab4f1.png)
+    ///     ![左下から右へ、少しずつ小さく傾きながら弧を描いて並ぶ 6 つの正方形。色は水色から桃色へ移る](https://i.gyazo.com/b0b26e13e8528fb2cacc8935b6abf40f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=9c067b7f
-    // shot: 2 snippet=ad0cc1bf
+    // shot: 1 snippet=9c067b7f image=30af5972643c4661
+    // shot: 2 snippet=ad0cc1bf image=44d0692750ede142
     public func applyMatrix(_ matrix: Transform) { liveCanvas()?.applyMatrix(matrix) }
 
     /// 積み重ねた変換を捨てて、何も変換しない状態へ戻す。
@@ -90,13 +90,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央に傾いた橙色の正方形があり、左上の隅にまっすぐな水色の正方形がある -->
-    ///     ![中央に傾いた橙色の正方形があり、左上の隅にまっすぐな水色の正方形がある](https://i.gyazo.com/d8e7dd66f1bb13b48214ce892ce55963.png)
+    ///     ![中央に傾いた橙色の正方形があり、左上の隅にまっすぐな水色の正方形がある](https://i.gyazo.com/aaf58a75ea43f7c6636f8f2c0df4d6fa.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=a95c28ee
+    // shot: 1 snippet=a95c28ee image=f1b8302ef7529782
     public func resetMatrix() { liveCanvas()?.resetMatrix() }
 
     /// いまの変換を積んでおく。
@@ -122,7 +122,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 45 度傾いた橙色の正方形の中央に、傾いていない水色の小さな正方形が重なっている | symmetric=xy -->
-    ///     ![45 度傾いた橙色の正方形の中央に、傾いていない水色の小さな正方形が重なっている](https://i.gyazo.com/cf9ab55af58faad86e938f53f5152aa0.png)
+    ///     ![45 度傾いた橙色の正方形の中央に、傾いていない水色の小さな正方形が重なっている](https://i.gyazo.com/8c0de89f54e1b7d236217106b6cc6b30.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -157,8 +157,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 積んだ変換も**フレームを越えない** (`setup()` と止まっている間の入力のコールバックでも積めるが、その呼び出しを抜けるときに戻す)。フレームの頭で空に戻るので、戻し忘れても次のフレームへは残らない。
-    // shot: 1 snippet=ec08da66
-    // shot: 2 snippet=f32daf1c
+    // shot: 1 snippet=ec08da66 image=ae9d72f0ae0b53d6
+    // shot: 2 snippet=f32daf1c image=87fb644fa0b39665
     public func pushMatrix(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "pushMatrix()")?.pushMatrix(fileID: fileID, line: line)
     }
@@ -187,13 +187,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 45 度傾いた橙色の正方形の中央に、同じく傾いた水色の小さな正方形が重なっている | symmetric=xy -->
-    ///     ![45 度傾いた橙色の正方形の中央に、同じく傾いた水色の小さな正方形が重なっている](https://i.gyazo.com/46a67b65366b6e8d8d4dfea6c9fad5b0.png)
+    ///     ![45 度傾いた橙色の正方形の中央に、同じく傾いた水色の小さな正方形が重なっている](https://i.gyazo.com/e76c062f9662d51dfb71ab334dfcd342.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 積んだ変換も**フレームを越えない** (`setup()` と止まっている間の入力のコールバックでも積めるが、その呼び出しを抜けるときに戻す)。フレームの頭で空に戻る。
-    // shot: 1 snippet=2d914404
+    // shot: 1 snippet=2d914404 image=086044bb45b6bea7
     public func popMatrix(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "popMatrix()")?.popMatrix(fileID: fileID, line: line)
     }
@@ -241,7 +241,7 @@ extension SketchPart {
     ///   ``pop(fileID:line:)`` を忘れると、``push(fileID:line:)`` の後に変えた塗りや混ぜ方が次のフレームへ持ち越される
     ///   (たとえば `push(); blendMode(.add)` のまま終えると、次のフレームの頭から
     ///   加算が効き続ける)。変換だけは頭で戻る。
-    // shot: 1 snippet=2665a2c3
+    // shot: 1 snippet=2665a2c3 image=f44937caa478c1f5
     public func push(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "push()")?.push(fileID: fileID, line: line)
     }
@@ -288,7 +288,7 @@ extension SketchPart {
     ///   ``push(fileID:line:)`` の後に変えた塗りや混ぜ方は、``pop(fileID:line:)`` を忘れると次のフレームへ持ち越される
     ///   (たとえば `push(); blendMode(.add)` のまま終えると、次のフレームの頭から加算が効き続ける)。
     ///   変換だけは頭で戻る。
-    // shot: 1 snippet=45e99a0e
+    // shot: 1 snippet=45e99a0e image=4fa9a5c53d848d6e
     public func pop(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "pop()")?.pop(fileID: fileID, line: line)
     }
@@ -333,7 +333,7 @@ extension SketchPart {
     ///   閉じ、こちらはフレームを開かず、いま描いているキャンバスの状態を閉包の範囲で戻すだけである。グラフィックスの
     ///   `draw { }` の中でも、そのグラフィックスの `push { }` として使える。`setup()` と止まっている間の入力の
     ///   コールバックの中でも、同じく閉包の範囲で変換とスタイルを戻す。
-    // shot: 1 snippet=720a4372
+    // shot: 1 snippet=720a4372 image=1f99c6f1d804c4ba
     public func push(_ body: () throws -> Void) rethrows {
         guard let canvas = liveCanvas(.act, "push()") else { return try body() }
         try canvas.push(body)

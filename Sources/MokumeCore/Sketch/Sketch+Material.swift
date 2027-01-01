@@ -41,7 +41,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。左は艶が無く、中央は広くぼやけた白い光沢、右は小さく鋭い光沢が乗っている -->
-    ///     ![橙色の球が 3 つ。左は艶が無く、中央は広くぼやけた白い光沢、右は小さく鋭い光沢が乗っている](https://i.gyazo.com/7fe0187145abf2ba234d1222e49b46c2.png)
+    ///     ![橙色の球が 3 つ。左は艶が無く、中央は広くぼやけた白い光沢、右は小さく鋭い光沢が乗っている](https://i.gyazo.com/0f454ea75e383c1ec5b5b8d9f5f9627c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -49,7 +49,7 @@ extension SketchPart {
     /// - Note: 材質は**フレームを越えない**。`draw()` の中で毎フレーム書く。
     ///   **光を 1 つも置かなければ立体は塗り 1 色で出る**ので、材質はどれも効かない
     ///   (書いてあれば警告が出る)。
-    // shot: 1 snippet=ef37adf4 image=68f42c0259980584
+    // shot: 1 snippet=ef37adf4 image=01f382f161cc286e
     public func shininess(_ amount: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let amount = amount.asFloat
@@ -89,13 +89,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。右へ行くほど上下の明暗の差がはっきりし、色みも濃い黄土色へ寄っていく -->
-    ///     ![球が 3 つ。右へ行くほど上下の明暗の差がはっきりし、色みも濃い黄土色へ寄っていく](https://i.gyazo.com/d84e90ae7968f56d4466a147d02a741e.png)
+    ///     ![球が 3 つ。右へ行くほど上下の明暗の差がはっきりし、色みも濃い黄土色へ寄っていく](https://i.gyazo.com/92aa14a7c9d9660ff2ef0c1db616acfd.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 材質は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=83243899 image=bce6ac9996474075
+    // shot: 1 snippet=83243899 image=1446b1dc1d3cfef2
     public func metalness(_ amount: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let amount = amount.asFloat
@@ -140,7 +140,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。明るい側はほとんど変わらないまま、陰の側が左から右へ暗く沈んでいく -->
-    ///     ![橙色の球が 3 つ。明るい側はほとんど変わらないまま、陰の側が左から右へ暗く沈んでいく](https://i.gyazo.com/79d030a0158bb72f378c184a395fc0a9.png)
+    ///     ![橙色の球が 3 つ。明るい側はほとんど変わらないまま、陰の側が左から右へ暗く沈んでいく](https://i.gyazo.com/a8822147a5f682a85e08cfb5f2303fb0.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -149,7 +149,7 @@ extension SketchPart {
     /// 材質に効かないので見ない。初回だけ理由を報告する。
     ///
     /// - Note: 材質は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=dd0b994f image=0b6534ec9100d8b5
+    // shot: 1 snippet=dd0b994f image=4cb2319d35773f01
     public func ambient(_ color: Color) { liveCanvas()?.ambient(color) }
 
     /// 自ら出す光。光が当たっていない側にも同じだけ出る。
@@ -184,7 +184,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。左から右へ、陰の側から先に明るくなり、陰影が浅く平らになっていく -->
-    ///     ![橙色の球が 3 つ。左から右へ、陰の側から先に明るくなり、陰影が浅く平らになっていく](https://i.gyazo.com/6708bf93afc3085cc4019c705f9bfcbb.png)
+    ///     ![橙色の球が 3 つ。左から右へ、陰の側から先に明るくなり、陰影が浅く平らになっていく](https://i.gyazo.com/786b0d9b8347dd7e32784eaf4d7eac78.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -193,6 +193,6 @@ extension SketchPart {
     /// 材質に効かないので見ない。初回だけ理由を報告する。
     ///
     /// - Note: 材質は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=86fb7447 image=0f20e258a621253b
+    // shot: 1 snippet=86fb7447 image=1c842d18e38d18d4
     public func emissive(_ color: Color) { liveCanvas()?.emissive(color) }
 }

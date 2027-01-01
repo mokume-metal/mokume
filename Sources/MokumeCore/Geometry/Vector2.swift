@@ -23,7 +23,7 @@ import Foundation
 ///   }
 ///   @Column {
 ///     <!-- shot: 左下から右上へ、等しい間隔で斜めに並ぶ 10 個の橙色の円 -->
-///     ![左下から右上へ、等しい間隔で斜めに並ぶ 10 個の橙色の円](https://i.gyazo.com/d45aba0eca738a432b69d7d5692b76a6.png)
+///     ![左下から右上へ、等しい間隔で斜めに並ぶ 10 個の橙色の円](https://i.gyazo.com/863b7e5f9b0d17d6265254476397512c.png)
 ///     <!-- /shot -->
 ///   }
 /// }
@@ -52,7 +52,7 @@ import Foundation
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0035]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0035-numeric-reception.md
-// shot: 1 snippet=c3124a0b
+// shot: 1 snippet=c3124a0b image=566bd756f94e685b
 public nonisolated struct Vector2: Sendable, Hashable {
     /// SIMD の値としての表現。Metal のシェーダへ渡すときなどに使う。
     ///
@@ -71,11 +71,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上に小さな円、その 2 倍の位置に 2 倍の大きさの円 -->
-    ///     ![左上に小さな円、その 2 倍の位置に 2 倍の大きさの円](https://i.gyazo.com/33b8a5921d1ba11dc704e789ef1dbcfe.png)
+    ///     ![左上に小さな円、その 2 倍の位置に 2 倍の大きさの円](https://i.gyazo.com/c47e67664a9fb826d1926ff25f676e0b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=b804ff9a
+    // shot: 1 snippet=b804ff9a image=fabe5014424ce8fc
     public var simd: SIMD2<Float>
 
     /// 横の成分。
@@ -94,11 +94,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中ほどの高さに、横一列に並ぶ 5 個の円 | symmetric=xy -->
-    ///     ![中ほどの高さに、横一列に並ぶ 5 個の円](https://i.gyazo.com/81c3af4a6d25d35f2152ce1b1268c4ab.png)
+    ///     ![中ほどの高さに、横一列に並ぶ 5 個の円](https://i.gyazo.com/abdbd0683686eb18ba8350272c5d5ad9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=73089cbf
+    // shot: 1 snippet=73089cbf image=36c3d2ad0286b7b2
     public var x: Float {
         get { simd.x }
         set { simd.x = newValue }
@@ -120,11 +120,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央の列に、上から縦一列に並ぶ 4 個の円 | symmetric=x -->
-    ///     ![中央の列に、上から縦一列に並ぶ 4 個の円](https://i.gyazo.com/3101d5a70df380a6a109a6d2fc9d9947.png)
+    ///     ![中央の列に、上から縦一列に並ぶ 4 個の円](https://i.gyazo.com/171136571f7d4d3d604230eff4584f77.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=25ae9188
+    // shot: 1 snippet=25ae9188 image=1aca2edec0efd60d
     public var y: Float {
         get { simd.y }
         set { simd.y = newValue }
@@ -147,11 +147,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 60 ずつ離れて横一列に並ぶ 6 個の円 | symmetric=xy -->
-    ///     ![60 ずつ離れて横一列に並ぶ 6 個の円](https://i.gyazo.com/148215c304d355b9ab325cda2a192182.png)
+    ///     ![60 ずつ離れて横一列に並ぶ 6 個の円](https://i.gyazo.com/5dd8a2064ebeee3baca4904f11ad574b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=7a48090c
+    // shot: 1 snippet=7a48090c image=846e71b77a387582
     public init(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         simd = SIMD2(x.asFloat, y.asFloat)
     }
@@ -169,11 +169,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 画面の中央に、直径 120 の円 | symmetric=xy -->
-    ///     ![画面の中央に、直径 120 の円](https://i.gyazo.com/aa8fc445a01d367ad9247726734f9006.png)
+    ///     ![画面の中央に、直径 120 の円](https://i.gyazo.com/3b0f7caf84f3e28157bc527677eea942.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=5af85501
+    // shot: 1 snippet=5af85501 image=d67d2730ad952f64
     public init(_ simd: SIMD2<Float>) {
         self.simd = simd
     }
@@ -202,11 +202,11 @@ public nonisolated struct Vector2: Sendable, Hashable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中心から右下へ伸びる橙色の線と先端の点、その先端を通る水色の円 -->
-    ///     ![中心から右下へ伸びる橙色の線と先端の点、その先端を通る水色の円](https://i.gyazo.com/9148f5e699c5bb45bc94d76c6d6c7e7c.png)
+    ///     ![中心から右下へ伸びる橙色の線と先端の点、その先端を通る水色の円](https://i.gyazo.com/eb9f99d45c53b847da415eff3280598b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=26b58a86
+    // shot: 1 snippet=26b58a86 image=23cf927036a4508f
     public var length: Float {
         Vector2.measuredLength(of: simd)
     }
@@ -236,11 +236,11 @@ nonisolated extension Vector2: ExpressibleByArrayLiteral {
     ///   }
     ///   @Column {
     ///     <!-- shot: 三角形の頂点の位置に置いた 3 個の円 | symmetric=x -->
-    ///     ![三角形の頂点の位置に置いた 3 個の円](https://i.gyazo.com/e078d98d4c9a65d79d41fa79f6d6f7a1.png)
+    ///     ![三角形の頂点の位置に置いた 3 個の円](https://i.gyazo.com/b51f644508d9f34547afde1d0480a9ba.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=2f2591aa
+    // shot: 1 snippet=2f2591aa image=36a7c8f9ec9cb0c1
     public init(arrayLiteral elements: Float...) {
         precondition(
             elements.count == 2,
@@ -296,11 +296,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上から右下へ、同じ歩幅で並ぶ 3 個の円 -->
-    ///     ![左上から右下へ、同じ歩幅で並ぶ 3 個の円](https://i.gyazo.com/7ca037c57ff9cdc7467692f17dea177e.png)
+    ///     ![左上から右下へ、同じ歩幅で並ぶ 3 個の円](https://i.gyazo.com/4a48f82b11fd069d960b1fb30eeba992.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=77dfc474
+    // shot: 1 snippet=77dfc474 image=b9db69588d41dc45
     public static func + (lhs: Vector2, rhs: Vector2) -> Vector2 {
         Vector2(lhs.simd + rhs.simd)
     }
@@ -325,11 +325,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下と右上の 2 つの水色の円を、橙色の線が結ぶ -->
-    ///     ![左下と右上の 2 つの水色の円を、橙色の線が結ぶ](https://i.gyazo.com/e30b550999b7e27f6bdf38c25ebf4206.png)
+    ///     ![左下と右上の 2 つの水色の円を、橙色の線が結ぶ](https://i.gyazo.com/87944ddb3fb6eb8748c78620212df814.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=a14408e1
+    // shot: 1 snippet=a14408e1 image=09de954ff1538eb2
     public static func - (lhs: Vector2, rhs: Vector2) -> Vector2 {
         Vector2(lhs.simd - rhs.simd)
     }
@@ -351,11 +351,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中心から右上へ伸びる橙色の線と、反対の左下へ伸びる水色の線 -->
-    ///     ![中心から右上へ伸びる橙色の線と、反対の左下へ伸びる水色の線](https://i.gyazo.com/5e1dffb16d1c0a17bec063b6b6964fb1.png)
+    ///     ![中心から右上へ伸びる橙色の線と、反対の左下へ伸びる水色の線](https://i.gyazo.com/ab2d4d0956d1278285d63c1388615709.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=5fc04afd
+    // shot: 1 snippet=5fc04afd image=3a305322241fd3d5
     public static prefix func - (vector: Vector2) -> Vector2 {
         Vector2(-vector.simd)
     }
@@ -376,11 +376,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上から右下へ、離れるほど大きくなる 4 個の円 -->
-    ///     ![左上から右下へ、離れるほど大きくなる 4 個の円](https://i.gyazo.com/e4ac61d19ee36e3480babd07fd6fea52.png)
+    ///     ![左上から右下へ、離れるほど大きくなる 4 個の円](https://i.gyazo.com/6d53d78b6dcffbdc752b2dd263485fa7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=4df2ce9e
+    // shot: 1 snippet=4df2ce9e image=140bccbac76d1e8a
     public static func * (lhs: Vector2, rhs: some ScalarConvertible) -> Vector2 {
         Vector2(lhs.simd * rhs.asFloat)
     }
@@ -409,11 +409,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下と右上の水色の円の、ちょうど真ん中に橙色の円 -->
-    ///     ![左下と右上の水色の円の、ちょうど真ん中に橙色の円](https://i.gyazo.com/5a706f5d9015eb03db05215e1c449bf6.png)
+    ///     ![左下と右上の水色の円の、ちょうど真ん中に橙色の円](https://i.gyazo.com/6d888618facd9e1c78f53e7255215415.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=dd132798
+    // shot: 1 snippet=dd132798 image=0400821740221571
     public static func / (lhs: Vector2, rhs: some ScalarConvertible) -> Vector2 {
         Vector2(lhs.simd / rhs.asFloat)
     }
@@ -475,11 +475,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下の小さな円から右上の水色の円へ向かう、長さ 100 の橙色の線。線は右上の円まで届かない -->
-    ///     ![左下の小さな円から右上の水色の円へ向かう、長さ 100 の橙色の線。線は右上の円まで届かない](https://i.gyazo.com/2d89ba039e95fc1fc72781ecc6da8387.png)
+    ///     ![左下の小さな円から右上の水色の円へ向かう、長さ 100 の橙色の線。線は右上の円まで届かない](https://i.gyazo.com/9b6da28e03b24ee14c97761a87d40c62.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=d4ed6bb5
+    // shot: 1 snippet=d4ed6bb5 image=5dd3fbeee937aa1e
     public func normalized() -> Vector2 {
         let magnitude = length
         guard magnitude > 0 else { return self }
@@ -521,11 +521,11 @@ nonisolated extension Vector2 {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下から右上の水色の円へ向かって、はじめは詰まり、やがて等しい間隔で並ぶ橙色の点の列 -->
-    ///     ![左下から右上の水色の円へ向かって、はじめは詰まり、やがて等しい間隔で並ぶ橙色の点の列](https://i.gyazo.com/411de8eef950b9b7b6151a38feb76395.png)
+    ///     ![左下から右上の水色の円へ向かって、はじめは詰まり、やがて等しい間隔で並ぶ橙色の点の列](https://i.gyazo.com/fc90b5a93c96049efb14fa09af41a6a7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=91efd0d7
+    // shot: 1 snippet=91efd0d7 image=a6afde56a06728f1
     public func limited(to maximum: some ScalarConvertible) -> Vector2 {
         let limit = maximum.asFloat
         guard limit > 0 else { return Vector2(0, 0) }
@@ -645,7 +645,7 @@ nonisolated extension Vector2 {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=eade7c59
+    // shot: 1 snippet=eade7c59 image=41c7f7b9b26c91b6
     public init(angle: some ScalarConvertible, length: some ScalarConvertible = 1) {
         let (angle, length) = (angle.asFloat, length.asFloat)
         self.init(SIMD2(RuntimeMath.cos(angle), RuntimeMath.sin(angle)) * length)
@@ -677,7 +677,7 @@ nonisolated extension Vector2 {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=bdf11bb3
+    // shot: 1 snippet=bdf11bb3 image=5317ee438e5d4981
     public var angle: Float {
         RuntimeMath.atan2(simd.y, simd.x)
     }
@@ -705,7 +705,7 @@ nonisolated extension Vector2 {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=5d1ac7b7
+    // shot: 1 snippet=5d1ac7b7 image=b2628b08114843a1
     public func rotated(by angle: some ScalarConvertible) -> Vector2 {
         let angle = angle.asFloat
         let (cosine, sine) = (RuntimeMath.cos(angle), RuntimeMath.sin(angle))
@@ -784,7 +784,7 @@ nonisolated extension Vector2 {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=56e2c36f
+    // shot: 1 snippet=56e2c36f image=695d0af296050c79
     public func interpolated(to target: Vector2, amount: some ScalarConvertible) -> Vector2 {
         let amount = amount.asFloat
         return Vector2(SIMD2(interpolate(simd.x, target.simd.x, amount), interpolate(simd.y, target.simd.y, amount)))

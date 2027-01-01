@@ -31,6 +31,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が左下から右下へ弧を描き、灰色の細い線が 2 つの制御点へ伸びている -->
+    ///     ![橙色の曲線が左下から右下へ弧を描き、灰色の細い線が 2 つの制御点へ伸びている](https://i.gyazo.com/63fb78871f86235d5cf1a981bd135357.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -62,6 +63,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の細い曲線が左下から右上へ S 字に伸び、その上に白い小さな三角形が曲線の向きへ頭を向けて乗っている -->
+    ///     ![灰色の細い曲線が左下から右上へ S 字に伸び、その上に白い小さな三角形が曲線の向きへ頭を向けて乗っている](https://i.gyazo.com/65469acb5781d607978bca1db148efd2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -69,7 +71,8 @@ extension SketchPart {
     /// 塗りの色が有効なら、Processing と同じく、始点と終点を結ばない開いた形のまま塗る。曲線だけを
     /// 引きたいときは ``noFill()`` を呼ぶ。``beginShape(_:)`` と ``endShape(_:)`` の間で呼んでも、
     /// 構築中の形には点を追加せず、その形と別の 1 本として引く。
-    // shot: 後で撮る
+    // shot: 1 snippet=f5027e6c image=2c105af36f53ad2e
+    // shot: 2 snippet=c16fdd7c image=51d3fd60059cf1c6
     public func bezier(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ x2: some ScalarConvertible, _ y2: some ScalarConvertible,
         _ x3: some ScalarConvertible, _ y3: some ScalarConvertible, _ x4: some ScalarConvertible, _ y4: some ScalarConvertible
@@ -124,6 +127,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が手前の左右の端から、奥へ弧を描いてふくらんでいる -->
+    ///     ![橙色の曲線が手前の左右の端から、奥へ弧を描いてふくらんでいる](https://i.gyazo.com/1a452df7450cd01ed0b1326406e7de0d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -132,7 +136,7 @@ extension SketchPart {
     /// 順に呼んだのと**同じ絵**になる。線の色・太さ・端の形、``curveDetail(_:)`` の刻みも平面の曲線と同じに効く。
     /// 塗りの色が有効なら、始点と終点を結ばない開いた形のまま塗る。``beginShape(_:)`` と ``endShape(_:)`` の間で
     /// 呼んでも、構築中の形には点を追加せず、その形と別の 1 本として引く。
-    // shot: 後で撮る
+    // shot: 1 snippet=186fca12 image=db136ed2e8bcdd82
     public func bezier(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ z1: some ScalarConvertible,
         _ x2: some ScalarConvertible, _ y2: some ScalarConvertible, _ z2: some ScalarConvertible,
@@ -194,6 +198,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が 2 つの灰色の点の間ではなく、その内側の 2 点の間に S 字を描いている -->
+    ///     ![橙色の曲線が 2 つの灰色の点の間ではなく、その内側の 2 点の間に S 字を描いている](https://i.gyazo.com/bb58c334ac5b77f00509ef895fe32d98.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -204,7 +209,7 @@ extension SketchPart {
     /// 塗りの色が有効なら、``bezier(_:_:_:_:_:_:_:_:)`` と同じく、始点と終点を結ばない開いた形のまま塗る。
     /// 曲線だけを引きたいときは ``noFill()`` を呼ぶ。``beginShape(_:)`` と ``endShape(_:)`` の間で呼んでも、
     /// 構築中の形には点を追加せず、その形と別の 1 本として引く。
-    // shot: 後で撮る
+    // shot: 1 snippet=56edd5e8 image=282e1e8da732d83d
     public func curve(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ x2: some ScalarConvertible, _ y2: some ScalarConvertible,
         _ x3: some ScalarConvertible, _ y3: some ScalarConvertible, _ x4: some ScalarConvertible, _ y4: some ScalarConvertible
@@ -265,6 +270,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 4 つの灰色の点のうち、内側の 2 点の間にだけ、手前の左下から奥の右上へ橙色の曲線が引かれている -->
+    ///     ![4 つの灰色の点のうち、内側の 2 点の間にだけ、手前の左下から奥の右上へ橙色の曲線が引かれている](https://i.gyazo.com/5607b1f266c5c67e2c83c41f1187799c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -272,7 +278,7 @@ extension SketchPart {
     /// ``beginShape(_:)`` と ``curveVertex(_:_:_:)`` を同じ 4 点で 4 回と ``endShape(_:)`` を順に呼んだのと
     /// **同じ絵**になる — ``curveDetail(_:)`` の刻み、``curveTightness(_:)`` の張りも同じに効く。塗り方・
     /// 構築中の形の中での扱いは 8 つの数の形と同じである。
-    // shot: 後で撮る
+    // shot: 1 snippet=5a455d6d image=d644ff80944af72a
     public func curve(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ z1: some ScalarConvertible,
         _ x2: some ScalarConvertible, _ y2: some ScalarConvertible, _ z2: some ScalarConvertible,
@@ -340,7 +346,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が左下から右下へ弧を描き、灰色の細い線が 2 つの制御点へ伸びている -->
-    ///     ![橙色の曲線が左下から右下へ弧を描き、灰色の細い線が 2 つの制御点へ伸びている](https://i.gyazo.com/8a5460d54759da1fc0e18fcfb77fee43.png)
+    ///     ![橙色の曲線が左下から右下へ弧を描き、灰色の細い線が 2 つの制御点へ伸びている](https://i.gyazo.com/63fb78871f86235d5cf1a981bd135357.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -362,7 +368,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の、木の葉のようにふくらんだ閉じた形 -->
-    ///     ![水色の、木の葉のようにふくらんだ閉じた形](https://i.gyazo.com/da4538c0ccbca62b1dee799af9c52cbf.png)
+    ///     ![水色の、木の葉のようにふくらんだ閉じた形](https://i.gyazo.com/81e383e5cf125f6c7a131273108f2259.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -375,8 +381,8 @@ extension SketchPart {
     /// ものである。手前の点が奥行きを持てば (`vertex(4, 50, -30)` の後など)、曲線はその点から `z` = 0 の終点へ
     /// 滑らかに戻る。奥行きを持つ点が 1 つも無い形では平面の曲線のままである。制御点や終点に奥行きを持たせるなら
     /// 9 つの数の形で書く。
-    // shot: 1 snippet=0439d7b3
-    // shot: 2 snippet=74fd9077
+    // shot: 1 snippet=0439d7b3 image=2c105af36f53ad2e
+    // shot: 2 snippet=74fd9077 image=5ed422ad9628ebdd
     public func bezierVertex(
         _ cx1: some ScalarConvertible, _ cy1: some ScalarConvertible, _ cx2: some ScalarConvertible, _ cy2: some ScalarConvertible, _ x: some ScalarConvertible, _ y: some ScalarConvertible
     ) {
@@ -435,6 +441,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の線が奥と手前へふくらみ、斜め上から見た輪のような閉じた線になっている -->
+    ///     ![水色の線が奥と手前へふくらみ、斜め上から見た輪のような閉じた線になっている](https://i.gyazo.com/e2d897fed97969af4f6c67f805861765.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -443,7 +450,7 @@ extension SketchPart {
     /// 手前が ``vertex(_:_:)`` で置いた点なら、始点の `z` は 0 になる。6 つの数の ``bezierVertex(_:_:_:_:_:_:)`` は、
     /// この形に `z` = 0 を渡したのと同じ絵になる。刻み (``curveDetail(_:)``)・
     /// 手前に点が無いときの扱い・``curveVertex(_:_:)`` の並びを切ることは、6 つの数の形と同じ。
-    // shot: 後で撮る
+    // shot: 1 snippet=01648f51 image=a8bbe2e834ad1c1b
     public func bezierVertex(
         _ cx1: some ScalarConvertible, _ cy1: some ScalarConvertible, _ cz1: some ScalarConvertible,
         _ cx2: some ScalarConvertible, _ cy2: some ScalarConvertible, _ cz2: some ScalarConvertible,
@@ -506,7 +513,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色の曲線が 1 つの制御点へ引き寄せられ、灰色の細い線が両端からその点へ伸びている -->
-    ///     ![黄色の曲線が 1 つの制御点へ引き寄せられ、灰色の細い線が両端からその点へ伸びている](https://i.gyazo.com/310a9d70f01cb35a28faedfa2c4b8fc6.png)
+    ///     ![黄色の曲線が 1 つの制御点へ引き寄せられ、灰色の細い線が両端からその点へ伸びている](https://i.gyazo.com/64ee6f6b327e28f77b25f91a54c67e9f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -515,7 +522,7 @@ extension SketchPart {
     /// (``vertex(_:_:)`` が `vertex(x, y, 0)` と同じなのと同じ)。制御点と終点は `z` = 0 の点で、始点は手前の点その
     /// ものである。手前の点が奥行きを持てば、曲線はその点から `z` = 0 の終点へ滑らかに戻る。奥行きを持つ点が 1 つも
     /// 無い形では平面の曲線のままである。制御点や終点に奥行きを持たせるなら 6 つの数の形で書く。
-    // shot: 1 snippet=03aa6a6a
+    // shot: 1 snippet=03aa6a6a image=9bc5902b26758302
     public func quadraticVertex(_ cx: some ScalarConvertible, _ cy: some ScalarConvertible, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (cx, cy, x, y) = (cx.asFloat, cy.asFloat, x.asFloat, y.asFloat)
@@ -567,12 +574,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色の曲線が手前の左右の端から、奥に置いた 1 つの制御点へ引き寄せられて弧を描いている -->
+    ///     ![黄色の曲線が手前の左右の端から、奥に置いた 1 つの制御点へ引き寄せられて弧を描いている](https://i.gyazo.com/f109af6fc7a2932725cb97dbd6b73255.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// 始点の読み方・刻み・手前に点が無いときの扱いは、9 つの数の ``bezierVertex(_:_:_:_:_:_:_:_:_:)`` と同じ。
-    // shot: 後で撮る
+    // shot: 1 snippet=79e15ddb image=86788a84bd31d717
     public func quadraticVertex(
         _ cx: some ScalarConvertible, _ cy: some ScalarConvertible, _ cz: some ScalarConvertible,
         _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible
@@ -632,7 +640,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の点が 4 つ散らばり、橙色の曲線は真ん中の 2 点の間にだけ引かれている -->
-    ///     ![灰色の点が 4 つ散らばり、橙色の曲線は真ん中の 2 点の間にだけ引かれている](https://i.gyazo.com/b0dd6cfa6094c41d29fe328081a74c4b.png)
+    ///     ![灰色の点が 4 つ散らばり、橙色の曲線は真ん中の 2 点の間にだけ引かれている](https://i.gyazo.com/c8200b6ff0514b0566a2e64c8c4da598.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -665,7 +673,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ 4 点を通る水色の曲線が、左下の端から右上の端まで引かれている -->
-    ///     ![同じ 4 点を通る水色の曲線が、左下の端から右上の端まで引かれている](https://i.gyazo.com/9bf5b3d7afbf9be64520c51289452550.png)
+    ///     ![同じ 4 点を通る水色の曲線が、左下の端から右上の端まで引かれている](https://i.gyazo.com/2f9f0b09865b94eb47c4cea0b2311cd1.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -689,8 +697,8 @@ extension SketchPart {
     /// `vertex(x, y, 0)` と同じなのと同じ)。通過点は `z` = 0 の点で、手前の点の奥行きを引き継がない — 奥行きを持つ点の
     /// 後でも、並びの最初の区間の始点 (2 つ目に置いた点) は `z` = 0 に置かれ、手前の点からそこまで直線で繋がる。
     /// 奥行きを持たせるなら ``curveVertex(_:_:_:)`` で書く。
-    // shot: 1 snippet=398e30fc
-    // shot: 2 snippet=794ad9dd
+    // shot: 1 snippet=398e30fc image=b74aeb8ff79028ba
+    // shot: 2 snippet=794ad9dd image=f597c7bde47aa8df
     public func curveVertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -723,13 +731,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が手前と奥を行き来しながら、左から右へ折り返して通っている -->
+    ///     ![橙色の曲線が手前と奥を行き来しながら、左から右へ折り返して通っている](https://i.gyazo.com/816570a3e8b12791ce7c3ad03896d10b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// 平面の点 (2 つの数の ``curveVertex(_:_:)``) と混ぜてよい。**平面の点は、この形に `z` = 0 を渡したのと同じに読む** (``vertex(_:_:)`` と同じ)。
     /// 1 区間の 4 点がどれも平面の点なら、その区間は平面の曲線として刻む。
-    // shot: 後で撮る
+    // shot: 1 snippet=1292e896 image=1a20a0d283707964
     public func curveVertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -773,7 +782,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 刻みが粗く、黄色の曲線が数本の直線に折れて見える -->
-    ///     ![刻みが粗く、黄色の曲線が数本の直線に折れて見える](https://i.gyazo.com/86f681d0bfd3513dcda3cc20a81f5b04.png)
+    ///     ![刻みが粗く、黄色の曲線が数本の直線に折れて見える](https://i.gyazo.com/85fe1a89ab9d4332f66816ef3ac21d40.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -804,12 +813,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 刻みが細かく、同じ黄色の曲線がなめらかな弧に見える -->
-    ///     ![刻みが細かく、同じ黄色の曲線がなめらかな弧に見える](https://i.gyazo.com/c836357e59633ec5e6efdb06dc128e6e.png)
+    ///     ![刻みが細かく、同じ黄色の曲線がなめらかな弧に見える](https://i.gyazo.com/6611590baf804bdb7895cd7d3aadb0b7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=73597f78
-    // shot: 2 snippet=04b76040
+    // shot: 1 snippet=73597f78 image=b45ccf23708490e9
+    // shot: 2 snippet=04b76040 image=21f18e55adab2762
     public func curveDetail(_ steps: Int) { liveCanvas()?.curveDetail(steps) }
 
     /// 通過点を結ぶ曲線の張り具合。**0 が既定で、1 にすると点と点が直線で結ばれる。**
@@ -844,7 +853,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が、点と点の間で既定よりも深くふくらんでいる -->
-    ///     ![橙色の曲線が、点と点の間で既定よりも深くふくらんでいる](https://i.gyazo.com/661b1092f045a19eaa3c1095d6fa1ed5.png)
+    ///     ![橙色の曲線が、点と点の間で既定よりも深くふくらんでいる](https://i.gyazo.com/102921d1494d3bf26770f7126c4d944f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -875,7 +884,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の曲線が 4 つの点をなめらかに通っている (既定) -->
-    ///     ![橙色の曲線が 4 つの点をなめらかに通っている (既定)](https://i.gyazo.com/da9335c289414c8f00a580fc98451842.png)
+    ///     ![橙色の曲線が 4 つの点をなめらかに通っている (既定)](https://i.gyazo.com/ff95684f4f4d620954e83120dbd285d9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -906,13 +915,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の線が点と点を直線で結び、曲がりの無い折れ線になっている -->
-    ///     ![橙色の線が点と点を直線で結び、曲がりの無い折れ線になっている](https://i.gyazo.com/d4884d2919dae64ebab3f8775a41f772.png)
+    ///     ![橙色の線が点と点を直線で結び、曲がりの無い折れ線になっている](https://i.gyazo.com/8ad21305cbcb4ed86442b39fd22c2609.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=37de9468
-    // shot: 2 snippet=a33d48f9
-    // shot: 3 snippet=6f809d80
+    // shot: 1 snippet=37de9468 image=3a1fc4beb0580df9
+    // shot: 2 snippet=a33d48f9 image=6c0811be398f3c07
+    // shot: 3 snippet=6f809d80 image=b5e4576d707523b7
     public func curveTightness(_ amount: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let amount = amount.asFloat
@@ -947,6 +956,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の細い曲線が左上から右下へ弧を描き、その途中に白い小さな三角形が曲線の向きへ頭を向けて乗っている -->
+    ///     ![灰色の細い曲線が左上から右下へ弧を描き、その途中に白い小さな三角形が曲線の向きへ頭を向けて乗っている](https://i.gyazo.com/6fbff447cacff9d386d57036b5068cd9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -965,7 +975,7 @@ extension SketchPart {
     /// 数でない値・無限の値が混じったときは `b` を返し (`b` も数でないときは 0)、注意は 1 度だけ言う。
     /// `setup()`・`draw()`・入力のコールバックの外 (部品の `init()` など) で呼ぶと、張りを読む先が無いので、
     /// 1 度だけ通知して既定の張り 0 で求めた値を返す。
-    // shot: 後で撮る
+    // shot: 1 snippet=f2a15808 image=60c9f6037f9306ce
     public func curvePoint(
         _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ t: some ScalarConvertible

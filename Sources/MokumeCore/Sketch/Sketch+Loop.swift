@@ -30,7 +30,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上に 1 と出て、橙色の円が左端に描かれたまま、どの枚も変わらない | frames=60 still="setup() で止めたので、1 度だけ描いた 1 枚目が続くのが正しい" -->
-    ///     ![左上に 1 と出て、橙色の円が左端に描かれたまま、どの枚も変わらない](https://i.gyazo.com/02542072177299907cc659b432f82179.gif)
+    ///     ![左上に 1 と出て、橙色の円が左端に描かれたまま、どの枚も変わらない](https://i.gyazo.com/77330c067eedd56051faf2f9a63841b1.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -57,7 +57,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円が左から右へ進み、左上の数が 30 になったところで円も数も止まる | frames=60 -->
-    ///     ![橙色の円が左から右へ進み、左上の数が 30 になったところで円も数も止まる](https://i.gyazo.com/c164a40b7e8a58f7a4fb4a199c057d1c.gif)
+    ///     ![橙色の円が左から右へ進み、左上の数が 30 になったところで円も数も止まる](https://i.gyazo.com/8b459b9bf7c752e86487723bad2a0d6a.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -123,8 +123,8 @@ extension SketchPart {
     ///
     /// ホストが `SketchRuntime.pause()` / `resume()` で止めて再開しても、ここで止めた
     /// スケッチは止まったままである。理由は `SketchRuntime.resume()` の説明にある。
-    // shot: 1 snippet=0c47b4c6
-    // shot: 2 snippet=61f798db
+    // shot: 1 snippet=0c47b4c6 image=d1d0961c740a4d89
+    // shot: 2 snippet=61f798db image=b9f88709da447cea
     public func noLoop() {
         guard let runtime = activeRun(for: .act) else {
             return OutsideRun.log.warn(.noLoop)

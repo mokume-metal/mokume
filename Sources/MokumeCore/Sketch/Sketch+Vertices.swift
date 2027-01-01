@@ -34,7 +34,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色に塗られた、角が 6 つのいびつな面が 1 つ -->
-    ///     ![水色に塗られた、角が 6 つのいびつな面が 1 つ](https://i.gyazo.com/f11eac2a044027332a628621bbfd96f8.png)
+    ///     ![水色に塗られた、角が 6 つのいびつな面が 1 つ](https://i.gyazo.com/63fb3ef26105f03777aa9f0bc145ad74.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -60,7 +60,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の丸い点が 6 つ、輪を描くように散らばっている -->
-    ///     ![水色の丸い点が 6 つ、輪を描くように散らばっている](https://i.gyazo.com/938c3841e3244abf710301391e813db7.png)
+    ///     ![水色の丸い点が 6 つ、輪を描くように散らばっている](https://i.gyazo.com/ad5fb93aeb137d0795ee6526272bae03.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -86,7 +86,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の太い線分が 3 本、互いに繋がらず離れて並んでいる -->
-    ///     ![水色の太い線分が 3 本、互いに繋がらず離れて並んでいる](https://i.gyazo.com/43babe9e0a028dce9524881c3fbd651e.png)
+    ///     ![水色の太い線分が 3 本、互いに繋がらず離れて並んでいる](https://i.gyazo.com/0d8706b40332f8735749dc92470d3de2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -111,7 +111,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の平たい三角形が 2 つ、上と下に離れて並んでいる -->
-    ///     ![水色の平たい三角形が 2 つ、上と下に離れて並んでいる](https://i.gyazo.com/e26218b371b16febedbe13fe2ec629a5.png)
+    ///     ![水色の平たい三角形が 2 つ、上と下に離れて並んでいる](https://i.gyazo.com/69999dfccc690e125f027cbd19bcdece.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -142,7 +142,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の三角形が 4 枚、辺を共有しながら左右へ折り返して繋がっている -->
-    ///     ![水色の三角形が 4 枚、辺を共有しながら左右へ折り返して繋がっている](https://i.gyazo.com/4686ec47506a561c90a104919fa03d9c.png)
+    ///     ![水色の三角形が 4 枚、辺を共有しながら左右へ折り返して繋がっている](https://i.gyazo.com/1bc817ff00ab37403f233e0322c2eabc.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -172,7 +172,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の面が、左上の 1 点から放射状に伸びる暗い線で 4 枚に分かれている -->
-    ///     ![水色の面が、左上の 1 点から放射状に伸びる暗い線で 4 枚に分かれている](https://i.gyazo.com/2d6146e7fc711b2153b36f2c45be1e51.png)
+    ///     ![水色の面が、左上の 1 点から放射状に伸びる暗い線で 4 枚に分かれている](https://i.gyazo.com/ca83092990be11f838a415dabbb83faf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -206,7 +206,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の四角が 1 枚。下地と同じ色の線は縁にだけあり、中に切れ目は無い -->
-    ///     ![水色の四角が 1 枚。下地と同じ色の線は縁にだけあり、中に切れ目は無い](https://i.gyazo.com/4d9c3b0f38ed4a8d109ea7b15af3b2be.png)
+    ///     ![水色の四角が 1 枚。下地と同じ色の線は縁にだけあり、中に切れ目は無い](https://i.gyazo.com/a4f238478f646a8b53c2b4b0e45bc8df.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -263,7 +263,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙・水色・黄の 3 色が、1 つの三角形の中でなめらかに混ざっている -->
-    ///     ![橙・水色・黄の 3 色が、1 つの三角形の中でなめらかに混ざっている](https://i.gyazo.com/4967067760885632c68afe2cf6224e26.png)
+    ///     ![橙・水色・黄の 3 色が、1 つの三角形の中でなめらかに混ざっている](https://i.gyazo.com/07a36bfa15d6403a8885194e9675429f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -277,14 +277,14 @@ extension SketchPart {
     /// `beginShape()` をもう一度呼んだときも、前の形は描かれずに捨てられ、注意が 1 度だけ出る。
     ///
     /// [ADR-0021]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0021-solid-space-and-frame-assembly.md
-    // shot: 1 snippet=445ca5af
-    // shot: 2 snippet=c3c942c1
-    // shot: 3 snippet=603b8a4f
-    // shot: 4 snippet=67509c80
-    // shot: 5 snippet=1ca6f605
-    // shot: 6 snippet=6500dbc8
-    // shot: 7 snippet=02f0807a
-    // shot: 8 snippet=1eefdc11
+    // shot: 1 snippet=445ca5af image=55fb325b04a88f16
+    // shot: 2 snippet=c3c942c1 image=f457c2b83ad87326
+    // shot: 3 snippet=603b8a4f image=673ed05f2fd48ceb
+    // shot: 4 snippet=67509c80 image=142735a6af5d8bee
+    // shot: 5 snippet=1ca6f605 image=085e6ddec4c6dc6a
+    // shot: 6 snippet=6500dbc8 image=5356dfb04c4f5625
+    // shot: 7 snippet=02f0807a image=cfa5a87f0f5d6402
+    // shot: 8 snippet=1eefdc11 image=bbfaf101608d7690
     public func beginShape(_ kind: VertexKind = .polygon) { liveCanvas()?.beginShape(kind) }
 
     /// 頂点を 1 つ置く。
@@ -334,12 +334,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色の線が中央で交差し、左右に縦の辺を持つ蝶ネクタイのような形になっている -->
-    ///     ![水色の線が中央で交差し、左右に縦の辺を持つ蝶ネクタイのような形になっている](https://i.gyazo.com/f6da412267c7d29da7c2a1dd9ba45346.png)
+    ///     ![水色の線が中央で交差し、左右に縦の辺を持つ蝶ネクタイのような形になっている](https://i.gyazo.com/fe2fcaeebeda681b285c12751bf2a602.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=c25c6dcf
-    // shot: 2 snippet=be9944e2
+    // shot: 1 snippet=c25c6dcf image=fc9c6a7213abeb8f
+    // shot: 2 snippet=be9944e2 image=a959cd421a6c9c86
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -385,7 +385,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ形の橙の三角形が 3 つ。左は塗りの色のままの橙で、中央と右は光を受けて左より少し暗く、この 2 つは同じ明るさ -->
-    ///     ![同じ形の橙の三角形が 3 つ。左は塗りの色のままの橙で、中央と右は光を受けて左より少し暗く、この 2 つは同じ明るさ](https://i.gyazo.com/c4a8a3fe374bc201f170def101c07746.png)
+    ///     ![同じ形の橙の三角形が 3 つ。左は塗りの色のままの橙で、中央と右は光を受けて左より少し暗く、この 2 つは同じ明るさ](https://i.gyazo.com/76a082d576eee283a9f6ed4952d5ac5a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -413,12 +413,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 面の中心に、同じ形の三角形の輪郭が 3 つ入れ子になっている。内側ほど水色で小さく、外側ほど黄色に寄って大きい -->
-    ///     ![面の中心に、同じ形の三角形の輪郭が 3 つ入れ子になっている。内側ほど水色で小さく、外側ほど黄色に寄って大きい](https://i.gyazo.com/729bea8c26e7cc44742cab80651f738f.png)
+    ///     ![面の中心に、同じ形の三角形の輪郭が 3 つ入れ子になっている。内側ほど水色で小さく、外側ほど黄色に寄って大きい](https://i.gyazo.com/b477c4ceca564f9ce2de10ef8ed0a345.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=b771c802
-    // shot: 2 snippet=06bac7b6
+    // shot: 1 snippet=b771c802 image=edbd3f4f6c407ba9
+    // shot: 2 snippet=06bac7b6 image=561b70f9d6f7de15
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -502,8 +502,7 @@ extension SketchPart {
     /// endShape()
     /// resetShader()
     /// ```
-    // shot: 1 snippet=5f4f9da3
-    // shot: 後で撮る
+    // shot: 1 snippet=f79aec81 image=e629280198473791
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ u: some ScalarConvertible, _ v: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, u, v) = (x.asFloat, y.asFloat, u.asFloat, v.asFloat)
@@ -569,12 +568,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 手前へ倒した四角が左右に 1 つずつ。左は 3×3 の市松が揃って貼られ、右は右上の角へ向かって絵が引き伸ばされ、市松が捻れている -->
-    ///     ![手前へ倒した四角が左右に 1 つずつ。左は 3×3 の市松が揃って貼られ、右は右上の角へ向かって絵が引き伸ばされ、市松が捻れている](https://i.gyazo.com/eecebcd393abe1fac727dea4a6f7229c.png)
+    ///     ![手前へ倒した四角が左右に 1 つずつ。左は 3×3 の市松が揃って貼られ、右は右上の角へ向かって絵が引き伸ばされ、市松が捻れている](https://i.gyazo.com/8abbbf8519c503d9ee7da4df0a1d0022.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=1faf918a
-    // shot: 後で撮る
+    // shot: 1 snippet=9ba221f1 image=0b3b0c606a32aac9
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible, _ u: some ScalarConvertible, _ v: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z, u, v) = (x.asFloat, y.asFloat, z.asFloat, u.asFloat, v.asFloat)
@@ -619,7 +617,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙の三角形が 4 つ並んでいる。左端がいちばん明るく、2 つ目は少し暗く、3 つ目はずっと暗い。右端は左端と同じ明るさに戻っている -->
-    ///     ![橙の三角形が 4 つ並んでいる。左端がいちばん明るく、2 つ目は少し暗く、3 つ目はずっと暗い。右端は左端と同じ明るさに戻っている](https://i.gyazo.com/41b716f14a70a9822de86c4ddf82a354.png)
+    ///     ![橙の三角形が 4 つ並んでいる。左端がいちばん明るく、2 つ目は少し暗く、3 つ目はずっと暗い。右端は左端と同じ明るさに戻っている](https://i.gyazo.com/ace30237eb4d7a03b68511b921a69bde.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -657,15 +655,15 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ形の橙の三角形が左右に 1 つずつ。頂点を逆の順に並べているが、どちらも同じ明るさで塗られている -->
-    ///     ![同じ形の橙の三角形が左右に 1 つずつ。頂点を逆の順に並べているが、どちらも同じ明るさで塗られている](https://i.gyazo.com/51b222e25955c28b31d3d90716c6e5d3.png)
+    ///     ![同じ形の橙の三角形が左右に 1 つずつ。頂点を逆の順に並べているが、どちらも同じ明るさで塗られている](https://i.gyazo.com/5dda101495d22fdafdb3098d2b910d62.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// 数でない値・無限の値・長さ 0 の向きは向きにならないので、注意を出して「書かれて
     /// いない」状態にする。その後に置く頂点の向きは、書き直すまで形から求まる。
-    // shot: 1 snippet=dce63edf
-    // shot: 2 snippet=1de4b1da
+    // shot: 1 snippet=dce63edf image=c29c6d2c69ed6c54
+    // shot: 2 snippet=1de4b1da image=07251d7f29a402ff
     public func normal(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -709,11 +707,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色のいびつな四角形の中央に、三角形の穴が 1 つ開いている -->
-    ///     ![水色のいびつな四角形の中央に、三角形の穴が 1 つ開いている](https://i.gyazo.com/05be805aa4063628937bd47f3229c583.png)
+    ///     ![水色のいびつな四角形の中央に、三角形の穴が 1 つ開いている](https://i.gyazo.com/8a35da2c2f4028a5c4d1e89019365f00.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=aefc2c81
+    // shot: 1 snippet=aefc2c81 image=588189b2c77d3186
     public func beginContour() { liveCanvas()?.beginContour() }
 
     /// 穴を並べ終える。
@@ -748,11 +746,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色い面に、三角形の穴が 2 つ横に並んで開いている -->
-    ///     ![黄色い面に、三角形の穴が 2 つ横に並んで開いている](https://i.gyazo.com/6aa1455e9e356129d4f5dbaaaeee335d.png)
+    ///     ![黄色い面に、三角形の穴が 2 つ横に並んで開いている](https://i.gyazo.com/4427c3e75020d464f50d80980b4af7ad.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=eac40026
+    // shot: 1 snippet=eac40026 image=e8145940d145bbb8
     public func endContour() { liveCanvas()?.endContour() }
 
     /// 並べ終えて描く。
@@ -777,7 +775,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の折れ線が 4 本つながってジグザグに走り、両端は結ばれていない -->
-    ///     ![橙色の折れ線が 4 本つながってジグザグに走り、両端は結ばれていない](https://i.gyazo.com/523a2d5552f010b0e3ea92ede927130d.png)
+    ///     ![橙色の折れ線が 4 本つながってジグザグに走り、両端は結ばれていない](https://i.gyazo.com/5a40a3a0b075ccf0ae67e665025bff03.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -803,7 +801,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じジグザグの両端が 1 本の辺で結ばれ、閉じた形になっている -->
-    ///     ![同じジグザグの両端が 1 本の辺で結ばれ、閉じた形になっている](https://i.gyazo.com/c28899332f97ff59f0c85878b18f202d.png)
+    ///     ![同じジグザグの両端が 1 本の辺で結ばれ、閉じた形になっている](https://i.gyazo.com/cad738c697df0a9c8ca7a24ae9b95080.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -811,8 +809,8 @@ extension SketchPart {
     /// ``beginShape(_:)`` で始めた形が無いまま呼ぶと (書き忘れ・二重呼び)、注意を出して
     /// 何もしない。**前のフレームで開いた形も、ここでは閉じられない** — 閉じないままフレームの
     /// 境目を越えた形は、そこで捨てられている。形は同じ ``Sketch/draw()`` の中で開いて閉じる。
-    // shot: 1 snippet=ba1ee5bb
-    // shot: 2 snippet=35422e2c
+    // shot: 1 snippet=ba1ee5bb image=762565e0277d4443
+    // shot: 2 snippet=35422e2c image=9f58eadf6a10e243
     public func endShape(_ end: ShapeEnd = .open) { liveCanvas()?.endShape(end) }
 
     /// 置いた頂点を 1 つ、番号で選ぶ。
@@ -871,7 +869,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 五角形の頂点のうち 1 つおきの 3 点を結んだ、水色の三角形 -->
-    ///     ![五角形の頂点のうち 1 つおきの 3 点を結んだ、水色の三角形](https://i.gyazo.com/f196b4e7387f2c0da7fa872283964b99.png)
+    ///     ![五角形の頂点のうち 1 つおきの 3 点を結んだ、水色の三角形](https://i.gyazo.com/52593238e5bce4c6cfac0b066479a805.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -895,7 +893,7 @@ extension SketchPart {
     /// - ``bezierVertex(_:_:_:_:_:_:)`` や ``curveVertex(_:_:)`` は ``curveDetail(_:)``
     ///   の数 (範囲 1…1024 へ丸めた後の数) だけ点を増やすので、**曲線と番号を混ぜると番号が
     ///   予測できない**
-    // shot: 1 snippet=e91a5672
-    // shot: 2 snippet=06887da2
+    // shot: 1 snippet=e91a5672 image=fdf865a15517715d
+    // shot: 2 snippet=06887da2 image=b21bd2a980df27af
     public func index(_ number: Int) { liveCanvas()?.index(number) }
 }
