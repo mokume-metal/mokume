@@ -105,11 +105,8 @@ guard let name = arguments.first, let entry = catalogue.first(where: { $0.name =
 }
 
 do {
-    // スケッチの組み立て (`entry.make()`) が画面の一覧を読んでもよいように、組み立てより前に差し込む (#3804)
-    MacPlatform.install()
-    let gpu = try RenderDevice()
-    let application = try SketchApplication(sketchType: entry.type, making: entry.make, gpu: gpu)
-    application.run()
+    // 利用者の `@main` と同じ組み方を通す。実体はランタイムが立った後に作られる (``Sketch/makeApplication()``)
+    try entry.type.makeApplication().run()
 } catch {
     exitReporting("参照スケッチを起動できませんでした。", error)
 }
