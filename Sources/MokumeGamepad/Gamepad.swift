@@ -102,7 +102,8 @@ public final class Gamepad: Inlet, @MainActor StatefulInlet {
 
     /// 指定したボタンが押されているか。
     ///
-    /// <!-- example: 文脈 var pad: Gamepad! -->
+    /// <!-- example: 文脈 let pad: Gamepad -->
+    /// <!-- example: 文脈 init() { pad = Self.createGamepad(inputs: []) } -->
     /// ```swift
     /// circle(width / 2, height / 2, pad.isPressed(.a) ? 120 : 60)
     /// ```

@@ -49,7 +49,7 @@ final class SynthStage: Inlet {
     }
 
     let rack: SynthRack
-    private(set) weak var owner: (any Sketch)?
+    @OwningSketch private(set) var owner: (any Sketch)?
     private let injectedFlow: SoundFlow?
     private let now: () -> TimeInterval
     private let warn: (String) -> Void
@@ -124,10 +124,8 @@ final class SynthStage: Inlet {
         now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         warn: @escaping (String) -> Void = Diagnostics.warn, calledAs call: String = #function
     ) -> SynthStage {
+        if let made = existing(for: sketch) { return made }
         let key = ObjectIdentifier(sketch)
-        if let existing = stages[key]?.stage, !existing.isClosed, existing.owner === sketch {
-            return existing
-        }
         stages = stages.filter { $0.value.stage != nil }
         let stage = SynthStage(owner: sketch, flow: flow, now: now, warn: warn)
         stages[key] = Weak(stage: stage)
@@ -160,10 +158,12 @@ final class SynthStage: Inlet {
 
     /// `sketch` のステージ。**作らない** — まだ無い (合成した音を 1 つも作っていない) か、閉じていれば `nil`。
     static func existing(for sketch: any Sketch) -> SynthStage? {
-        guard let stage = stages[ObjectIdentifier(sketch)]?.stage, !stage.isClosed,
-            stage.owner === sketch
-        else { return nil }
-        return stage
+        // 鍵でなく持ち主で探す。`init` で型の側から作ったステージは、代理の鍵の下に居る (``OwningSketch``)
+        guard let owner = sketch.asOwner else { return nil }
+        return stages.values.first { entry in
+            guard let stage = entry.stage else { return false }
+            return !stage.isClosed && stage.owner === owner
+        }?.stage
     }
 
     /// 音の時計 (秒)。ラックが作った標本の数を標本化率で割ったもの。**フレームの数え方 (書き出し・検査) では
@@ -186,7 +186,7 @@ final class SynthStage: Inlet {
 
     /// このステージが、`sketch` のものか。
     func isOwned(by sketch: any Sketch) -> Bool {
-        owner === sketch
+        owner === sketch.asOwner
     }
 
     /// 音を数に入れる。フレームごとに解析の値を更新する。

@@ -18,7 +18,7 @@ public nonisolated enum NetworkFailure: Error, Equatable, Sendable {
     /// 送り先・接続先のホストが空 (``Sketch/createWebSocketClient(_:)`` では、`ws://` か `wss://` の
     /// URL として読めない表記)。
     case invalidHost(String)
-    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
+    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 実行の外で作ったスケッチの初期化子の中・
     /// 終了処理の後・`Task` の中) で作る API を呼んだ。`call` は呼んだ API の名前 (`"createTCPServer(_:)"` など)。
     /// 作ったものは実行中のスケッチへ追加しないと受信せず (受信するポートは追加したときに開く)、終わるときに閉じられも
     /// しないので、ポートを開く前にエラーにする。`setup()` などから呼び直す

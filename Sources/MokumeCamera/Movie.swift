@@ -183,7 +183,7 @@ public final class Movie: Inlet {
     let input: ExternalInput<VideoFrame>
     private let reader: MovieReader
     private var playhead: Playhead
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     private let warn: (String) -> Void
     private var warnedRead = false
     private var warnedJump = false
@@ -284,7 +284,8 @@ public final class Movie: Inlet {
     /// 0 以上の有限の値だけを受け付ける。**負 (逆再生)・NaN (`.nan`)・無限は受け付けず、速さを変えない**
     /// — 1 度だけ警告する。
     ///
-    /// <!-- example: 文脈 var movie: Movie! -->
+    /// <!-- example: 文脈 let movie: Movie -->
+    /// <!-- example: 文脈 init() throws { movie = try Self.createVideo("assets/clip.mov") } -->
     /// ```swift
     /// movie.speed(map(mouseX, 0, width, 0.25, 4))   // マウスの x 座標で 0.25 倍から 4 倍
     /// ```

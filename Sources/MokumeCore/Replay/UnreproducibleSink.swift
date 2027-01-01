@@ -282,7 +282,7 @@ package struct SoundReceiver {
     /// ``bound`` を控えたか (控えた受け手が終わって `nil` になっても、控え直さない)。
     private var isBound = false
     /// 音を作ったスケッチ。
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
 
     /// - Parameter owner: 音を作ったスケッチ。**検査だけが `nil` で作る** (控えた受け手だけで引く)。
     package init(owner: (any Sketch)? = nil) {

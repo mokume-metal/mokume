@@ -16,7 +16,7 @@ public nonisolated enum OSCFailure: Error, Equatable, Sendable {
     case invalidPort(Int)
     /// 送り先のホストが空。
     case invalidHost(String)
-    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
+    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 実行の外で作ったスケッチの初期化子の中・
     /// 終了処理の後・`Task` の中) で ``Sketch/createOSC(listen:send:)`` を呼んだ。`call` は呼んだ API の名前
     /// (`"createOSC(listen:send:)"`)。作ったものは実行中のスケッチへ追加しないと受信せず (受信するポートは追加したときに
     /// 開く)、終わるときに閉じられもしないので、ポートを開く前にエラーにする。`setup()` などから呼び直す

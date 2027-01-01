@@ -30,7 +30,13 @@ package final class SketchRuntime {
     ///
     /// **組み立ての最後に、この実行の文脈の中で作る** (``adopt(_:)``・#4183)。実体の `init` とプロパティの初期値は、
     /// `setup()` と同じく走っている時点になる。`init` が投げたら、何もしない実体 (``UnmadeSketch``) が残る。
-    public private(set) var sketch: any Sketch = UnmadeSketch()
+    public var sketch: any Sketch { made ?? standIn }
+    /// 作り終えた実体。
+    private var made: (any Sketch)?
+    /// 実体ができるまでの代理 (``UnmadeSketch``)。入り口がここから時計を引けるよう、実行と同じだけ生かす。
+    private let standIn = UnmadeSketch()
+    /// 実体の `init` が走っている間だけ立つ。
+    private var isMaking = false
     /// 走らせているスケッチの型。設定 (`static var settings`) はここから読む。`init` が投げて ``sketch`` が
     /// ``UnmadeSketch`` のままでも、作ろうとした型を指す。
     let sketchType: any Sketch.Type
@@ -918,17 +924,32 @@ package final class SketchRuntime {
     /// **投げたら控えて、最初のフレームが投げ直す** (``setupFailure``)。`setup()` は呼ばず、実体は
     /// ``UnmadeSketch`` のまま残る (つまみも結びも無い)。`setup()` の失敗と同じ道で、同じ形の文面で止まる。
     private func adopt(_ make: () throws -> any Sketch) {
+        // `init` で型の側から作ったものは、代理からこの実行を引く (#4417)
+        SketchHomes.record(standIn, in: self)
+        // 前の世代の作者の時計も、`init` より先に入れる。`init` で開いた入り口の起点が、`setup()` で開いたものと揃う
+        timing.beginHandover()
+        isMaking = true
+        defer { isMaking = false }
         do {
-            try withActiveRuntime { try carryingOver { sketch = try make() } }
+            try withActiveRuntime { try carryingOver { made = try make() } }
         } catch {
+            standIn.unsettle()
             // 文面は ``Diagnostics/failureText(_:)`` の読み方 1 つ (`setup()` の失敗と同じ)
             setupFailure = .initFailed(reason: Diagnostics.failureText(error))
             return
         }
+        standIn.settle(as: sketch)
         paramRegistry = ParamRegistry(of: sketch)
         // **実体から自分を引けるようにする** (ホストのコードから実体のメソッドを呼んだとき・#3847)
         SketchHomes.record(sketch, in: self)
         warnIfInstanceSettingsWereLeft(declared: settings)
+    }
+
+    /// `init` の後半で、実体の側から作る API が呼ばれた。**`init` が返るのを待たずに代理と結ぶ** — 型の側から先に作ったものと、
+    /// 持ち主が同じになる (#4417)。作っている最中の型の実体でなければ何もしない。
+    func settleStandIn(as sketch: any Sketch) {
+        guard isMaking, !standIn.isSettled, type(of: sketch) == sketchType else { return }
+        standIn.settle(as: sketch)
     }
 
     // MARK: - 進める
@@ -942,9 +963,6 @@ package final class SketchRuntime {
         // **戻すのは setup より先。** setup も最初の draw も、復元された値を見る
         // (ADR-0030 決定 6)
         let restoration = paramStore?.restore() ?? .init()
-        // **前の世代の作者の時計を入れるのも `setup()` より先** (`watch --keep-time`・#2414)。`setup()` の
-        // `pauseTime()`・`playTime()`・`jumpTime(_:)` が、前の世代の状態によらず通常どおり効く
-        timing.beginHandover()
         // 流す側は**記録の開始のつまみの値をここで当てる** — 保存を持たないので、戻しの代わりになる (#3571)
         player?.applyStart(to: paramRegistry)
         // 記録は**開始の状態をここで取る** — 保存の戻しと時計の受け渡しの後、`setup()` の前 (#3570)
@@ -1524,6 +1542,7 @@ package final class SketchRuntime {
             return false
         }
         replay = recorder
+        recorder.isWindowed = isOnScreen
         // ウィンドウへ出す経路は、拡大した字の焼きを次のフレームへ送る (``defersEnlargedGlyphBakes``)。記録している実行は
         // 送らない — ウィンドウなしで流す側と同じ手順で描くので、画素のハッシュが書き出しの道と食い違わない
         defersEnlargedGlyphBakes = false

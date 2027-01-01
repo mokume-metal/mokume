@@ -173,7 +173,7 @@ public final class SoundFile: Inlet, EffectInput, RunBoundInlet {
     private let source: URL?
     /// 渡された名前。知らせに載せる。
     private let name: String
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     /// 最後にこのファイルを開いた実行の終わり (``RunBoundInlet``)。まだ開かれていなければ `nil`。
     private var run: RunEnd?
     /// 差し替えた流れ (検査)。`nil` なら時計で決める。

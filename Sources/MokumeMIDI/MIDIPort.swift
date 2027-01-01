@@ -127,7 +127,8 @@ public final class MIDIPort: Inlet, @MainActor StatefulInlet {
 
     /// 受信したクロックから数えたビート (0 から)。何も届いていなければ 0。
     ///
-    /// <!-- example: 文脈 var midi: MIDIPort! -->
+    /// <!-- example: 文脈 let midi: MIDIPort -->
+    /// <!-- example: 文脈 init() { midi = Self.createMIDI(messages: []) } -->
     /// ```swift
     /// // ビートごとに背景の明るさが切り替わる
     /// background(midi.beat % 2 == 0 ? 30 : 200)
@@ -160,7 +161,8 @@ public final class MIDIPort: Inlet, @MainActor StatefulInlet {
 
     /// コントロールチェンジの現在値 (0〜1)。そのコントローラがまだ 1 度も届いていなければ `nil`。
     ///
-    /// <!-- example: 文脈 var midi: MIDIPort! -->
+    /// <!-- example: 文脈 let midi: MIDIPort -->
+    /// <!-- example: 文脈 init() { midi = Self.createMIDI(messages: []) } -->
     /// ```swift
     /// let volume = midi.controlChange(7, channel: 2) ?? 0
     /// circle(width / 2, height / 2, 20 + volume * 200)

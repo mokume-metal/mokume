@@ -29,7 +29,7 @@ public enum AudioFailure: Error, Equatable, Sendable {
     case empty
     /// サンプルレートが正でない。
     case invalidSampleRate(Float)
-    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 初期化子の中・
+    /// 実行中のスケッチへ追加できない場所 (`setup()`・`draw()`・入力のコールバックの外 — 実行の外で作ったスケッチの初期化子の中・
     /// 終了処理の後・`Task` の中) で、作成用の関数を呼んだ。`call` は呼んだ関数の名前 (`"loadSound(_:)"` など)。
     /// 作ったものは実行中のスケッチへ追加しないと再生も解析もされないので、ファイルを読む前にエラーにする。
     /// `setup()` などから呼び直す ([#2740](https://github.com/mokume-metal/mokume/issues/2740))。
@@ -39,7 +39,7 @@ public enum AudioFailure: Error, Equatable, Sendable {
     /// `Task` から呼んでもこの case になる (``ImageFailure/notRunning(call:)`` と同じ)。
     /// 完了を待つ非同期の関数 (``Sketch/requestSound(_:)``) は別で、実行中のスケッチの中で生成した `Task` から呼べる。
     /// ``SketchPart/selectInput(_:)`` で選んだファイルなど、`Task` の中で読むなら、``Sketch/loadSound(_:)`` ではなくこちらを使う。
-    /// 呼べないのは、`init`・終了処理の後・`Task.detached` と、待っている最中にスケッチが終了したとき。
+    /// 呼べないのは、実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task.detached` と、待っている最中にスケッチが終了したとき。
     case notRunning(call: String)
 }
 

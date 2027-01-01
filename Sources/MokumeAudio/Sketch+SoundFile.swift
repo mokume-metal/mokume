@@ -57,7 +57,7 @@ extension Sketch {
     ///   ``AudioFailure/unopenable(path:location:reason:)``)・音声として読めない (壊れている・対応して
     ///   いない形式。動画なら、音声トラックが無い・開けないコーデックのとき)・サンプルが 1 つも無いとき。**作成時だけ投げ**、再生・停止のメソッドは投げない
     ///   ([ADR-0020] 決定 5)。
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
+    ///   `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
     ///   ファイルを読む前に ``AudioFailure/notRunning(call:)`` を投げる (プロセスはクラッシュしない)。`Task` の中で読むなら
     ///   (``SketchPart/selectInput(_:)`` で選んだファイルなど) ``requestSound(_:)`` を使う。`draw()` の中で呼ぶと、
     ///   フレームをブロックする読み込みとして 1 度だけ警告し、``requestSound(_:)`` を案内する。
@@ -114,7 +114,7 @@ extension Sketch {
     ///
     /// - Parameter file: 音声ファイルの名前。``loadSound(_:)`` と同じ。
     /// - Throws: ``loadSound(_:)`` と同じ (``AudioFailure``)。
-    ///   実行中のスケッチの中で生成した `Task` 以外 (初期化子の中・終了処理の後・`Task.detached`) で
+    ///   実行中のスケッチの中で生成した `Task` 以外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task.detached`) で
     ///   呼ぶと、ファイルを読む前に ``AudioFailure/notRunning(call:)`` を投げる (プロセスはクラッシュしない)。待っている最中に
     ///   スケッチが終了したときも同じ。
     ///

@@ -50,7 +50,7 @@ extension Sketch {
     ///   (`mokume replay`) では GameController に触れず、記録した実行の同じ呼び出しが見たパッドを返し、記録した実行が
     ///   受けた入力が同じフレームに届く (``Gamepad`` の「記録と再生」)
     ///
-    /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。それ以外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
+    /// `setup()`・`draw()`・入力のコールバックの中で呼ぶ。それ以外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、
     /// 返るパッドは実行中のスケッチに追加されず、値が入らない。接続中のパッドが 0 台でも、この関数の名前を添えて 1 度だけ警告する。
     public func gamepads() -> [Gamepad] {
         GamepadRoster.roster(for: self).gamepads(for: self, from: .shared, calledAs: #function)
@@ -88,7 +88,7 @@ extension Sketch {
     /// 実機のパッドと同じ受信の仕組みを通る — スティックは最新の値を 1 つ、ボタンは前のフレームとの差分が
     /// 押下・解放のイベントとして取りこぼさないキューに入る。識別子は `"recorded #1"` の形になる。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、実行中の
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、実行中の
     /// スケッチに追加されず何も入らない ``Gamepad`` を返し、この関数の名前を添えて 1 度だけ警告する。
     ///
     /// - Parameter inputs: フレームごとの入力。切断されているフレームは `nil`。空なら
@@ -108,7 +108,7 @@ extension Sketch {
 final class GamepadRoster {
     private static var rosters: [GamepadRoster] = []
 
-    private weak var owner: (any Sketch)?
+    @OwningSketch private var owner: (any Sketch)?
     private var pads: [String: WeakPad] = [:]
     private var recordedCount = 0
 
@@ -123,7 +123,8 @@ final class GamepadRoster {
     /// `sketch` の一覧。まだ無ければ作る。
     static func roster(for sketch: any Sketch) -> GamepadRoster {
         rosters.removeAll { $0.owner == nil }
-        if let found = rosters.first(where: { $0.owner === sketch }) { return found }
+        let owner = sketch.asOwner
+        if let found = rosters.first(where: { $0.owner === owner }) { return found }
         let roster = GamepadRoster(owner: sketch)
         rosters.append(roster)
         return roster

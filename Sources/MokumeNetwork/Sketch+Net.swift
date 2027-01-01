@@ -59,7 +59,7 @@ extension Sketch {
     ///
     /// - Parameter port: 待つポート (1〜65535)。
     /// - Throws: ポートの番号が 1〜65535 に入っていないとき。使える番号を `setup()`・`draw()`・入力の
-    ///   コールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと、ポートを開く前に
+    ///   コールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと、ポートを開く前に
     ///   ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createTCPServer(_ port: Int) throws(NetworkFailure) -> TCPServer {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
@@ -122,7 +122,7 @@ extension Sketch {
     ///
     /// - Parameter port: 待つポート (1〜65535)。
     /// - Throws: ポートの番号が 1〜65535 に入っていないとき。使える番号を `setup()`・`draw()`・入力の
-    ///   コールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと、ポートを開く前に
+    ///   コールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと、ポートを開く前に
     ///   ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createWebSocketServer(_ port: Int) throws(NetworkFailure) -> WebSocketServer {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
@@ -169,7 +169,7 @@ extension Sketch {
     /// 繋いでくる相手は居ない (``TCPServer/clientCount`` は 0)。``TCPServer/write(_:)`` を呼んでも
     /// 何も出ない (1 度だけ警告する)。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
     /// ポートを返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter messages: フレームごとに届く文字列。何も届かないフレームは空の並びにする。
@@ -200,7 +200,7 @@ extension Sketch {
     /// 繋いでくる相手は居ない (``WebSocketServer/clientCount`` は 0)。``WebSocketServer/send(_:)`` を
     /// 呼んでも何も出ない (1 度だけ警告する)。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
     /// ポートを返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter messages: フレームごとに届く文字列。何も届かないフレームは空の並びにする。
@@ -259,7 +259,7 @@ extension Sketch {
     ///   - host: 繋ぐ相手のホスト (名前かアドレス。このマシンなら `"127.0.0.1"`)。
     ///   - port: 繋ぐ相手のポート (1〜65535)。
     /// - Throws: ポートの番号が 1〜65535 に入っていない・ホストが空のとき。使える値を `setup()`・`draw()`・
-    ///   入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと、繋ぐ前に
+    ///   入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと、繋ぐ前に
     ///   ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createTCPClient(_ host: String, _ port: Int) throws(NetworkFailure) -> TCPClient {
         guard Endpoint.usablePorts.contains(port) else { throw .invalidPort(port) }
@@ -329,7 +329,7 @@ extension Sketch {
     /// - Parameter url: 繋ぐ先の URL (`ws://` か `wss://` で始まる表記)。
     /// - Throws: URL が `ws://` か `wss://` の表記として読めない・ホストが空のとき
     ///   (``NetworkFailure/invalidHost(_:)``)、書かれたポートが 1〜65535 に入っていないとき。使える値を
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと、
+    ///   `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと、
     ///   繋ぐ前に ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createWebSocketClient(_ url: String) throws(NetworkFailure) -> WebSocketClient {
         guard let parsed = Endpoint.webSocketURL(url) else { throw .invalidHost(url) }
@@ -373,7 +373,7 @@ extension Sketch {
     ///
     /// 繋ぐ先は無い。``TCPClient/write(_:)`` を呼んでも何も出ない (1 度だけ警告する)。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
     /// ポートを返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter messages: フレームごとに届く文字列。何も届かないフレームは空の並びにする。
@@ -402,7 +402,7 @@ extension Sketch {
     ///
     /// 繋ぐ先は無い。``WebSocketClient/send(_:)`` を呼んでも何も出ない (1 度だけ警告する)。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
     /// ポートを返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter messages: フレームごとに届く文字列。何も届かないフレームは空の並びにする。
@@ -466,7 +466,7 @@ extension Sketch {
     ///   - port: 受けるポート (1〜65535)。
     ///   - destination: 送り先のホストとポート。省けば送らない。
     /// - Throws: ポートの番号が 1〜65535 に入っていない・送り先のホストが空のとき。使える値を
-    ///   `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で渡すと、
+    ///   `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で渡すと、
     ///   ポートを開く前に ``NetworkFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
@@ -527,7 +527,7 @@ extension Sketch {
     ///
     /// 送り先は持たない。``UDPPort/send(_:)`` を呼んでも何も出ない (1 度だけ警告する)。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、何も届かない
     /// ポートを返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter messages: フレームごとに届く文字列。何も届かないフレームは空の並びにする。

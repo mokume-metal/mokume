@@ -10,10 +10,11 @@ extension Image {
     /// ``Effect/custom(_:)`` も掛けられる。**カメラの画像にも掛けられ**、返った画像はカメラの次の 1 枚で
     /// 書き換わらない。
     ///
-    /// <!-- example: 文脈 var camera: Capture! -->
     /// ```swift
-    /// func setup() throws {
-    ///     camera = try createCapture()   // カメラが無ければ、起動の失敗として止まる
+    /// let camera: Capture
+    ///
+    /// init() throws {
+    ///     camera = try Self.createCapture()   // カメラが無ければ、起動の失敗として止まる
     /// }
     ///
     /// func draw() {

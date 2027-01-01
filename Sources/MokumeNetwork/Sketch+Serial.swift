@@ -93,7 +93,7 @@ extension Sketch {
     ///   - port: 使うポート (``serialPorts()`` から選ぶ)。
     ///   - baudRate: 1 秒に送るビットの数。相手が `Serial.begin` に渡した値と同じにする。
     /// - Throws: ボーレートが 1 より小さいとき (``SerialFailure/invalidBaudRate(_:)``)。`setup()`・`draw()`・
-    ///   入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼んだときは、ポートを開く前に
+    ///   入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼んだときは、ポートを開く前に
     ///   ``SerialFailure/notRunning(call:)`` (プロセスはクラッシュしない)。
     public func createSerial(_ port: SerialPort, baudRate: Int) throws(SerialFailure) -> Serial {
         try createSerial(port, baudRate: baudRate, opener: SerialDevice.open, calledAs: #function)
@@ -147,7 +147,7 @@ extension Sketch {
     ///
     /// ``Serial/state`` は ``SourceState/running`` のままで、切断されることはない。
     ///
-    /// `setup()`・`draw()`・入力のコールバックの外 (初期化子の中・終了処理の後・`Task` の中) で呼ぶと、実行中の
+    /// `setup()`・`draw()`・入力のコールバックの外 (実行の外で作ったスケッチの初期化子の中・終了処理の後・`Task` の中) で呼ぶと、実行中の
     /// スケッチに追加されず何も届かない ``Serial`` を返し、この API の名前で 1 度だけ警告する。
     ///
     /// - Parameter lines: フレームごとに届く行。何も届かないフレームは空の並びにする。
