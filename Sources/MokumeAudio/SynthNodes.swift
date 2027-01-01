@@ -413,6 +413,6 @@ nonisolated final class DelayNode: RackNode {
     override func render(
         frames: Int, input: UnsafePointer<Float>, output: UnsafeMutablePointer<Float>
     ) {
-        for index in 0..<frames { output[index] = kernel.process(input[index]) }
+        kernel.process(input, into: output, frames: frames)
     }
 }

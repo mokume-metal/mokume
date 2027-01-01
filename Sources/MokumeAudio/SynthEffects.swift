@@ -114,6 +114,32 @@ nonisolated final class DelayLine {
         write = write + 1 == capacity ? 0 : write + 1
     }
 
+    /// `frames` 標本の反響を重ねる。1 標本ごとに ``read(_:)`` → ``push(_:)`` を呼ぶのと同じ式・同じ順で、
+    /// 書く位置を局所に写して回す。`input` と `output` は同じ置き場でもよい。
+    func echo(
+        _ input: UnsafePointer<Float>, into output: UnsafeMutablePointer<Float>, frames: Int,
+        delay samples: Double, feedback: Float
+    ) {
+        let storage = self.storage
+        let capacity = self.capacity
+        let length = Double(capacity)
+        let delay = min(max(samples, 1), Double(capacity - 1))
+        var write = self.write
+        for offset in 0..<frames {
+            var position = Double(write) - delay
+            if position < 0 { position += length }
+            let index = Int(position)
+            let fraction = Float(position - Double(index))
+            let next = index + 1 == capacity ? 0 : index + 1
+            let echo = storage[index] * (1 - fraction) + storage[next] * fraction
+            let value = input[offset]
+            storage[write] = value + feedback * echo
+            write = write + 1 == capacity ? 0 : write + 1
+            output[offset] = value + echo
+        }
+        self.write = write
+    }
+
     func reset() {
         storage.update(repeating: 0, count: capacity)
         write = 0
@@ -155,6 +181,11 @@ nonisolated final class EchoKernel {
         let echo = line.read(delay)
         line.push(input + feedback * echo)
         return input + echo
+    }
+
+    /// `frames` 標本を処理する。``process(_:)`` を 1 標本ずつ呼ぶのと同じ値になる。
+    func process(_ input: UnsafePointer<Float>, into output: UnsafeMutablePointer<Float>, frames: Int) {
+        line.echo(input, into: output, frames: frames, delay: delay, feedback: feedback)
     }
 
     func reset() {
