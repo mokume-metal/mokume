@@ -143,10 +143,10 @@ public enum Effect {
     /// 色が残っていないので、黒の不透明になる (Processing は乗算していないので、透明な画素が持っていた色が
     /// 出る)。
     ///
-    /// <!-- example: 文脈 var glow: Image! -->
+    /// <!-- example: 文脈 let glow: Image -->
     /// ```swift
-    /// func setup() throws {
-    ///     glow = try createImage(2, 1)
+    /// init() throws {
+    ///     glow = try Self.createImage(2, 1)
     ///     glow.set(0, 0, .display(red: 1, green: 0.45, blue: 0.25, alpha: 0.3))   // 薄い橙
     ///     glow.set(1, 0, .display(red: 0.3, green: 0.6, blue: 1, alpha: 0.3))     // 薄い青
     /// }

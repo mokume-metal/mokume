@@ -341,10 +341,10 @@ extension SketchPart {
     /// - Throws: 上のどれか (``DataFailure``)。
     ///
     /// [#3031]: https://github.com/mokume-metal/mokume/issues/3031
-    // shot: 1 snippet=0a647cc6
-    // shot: 2 snippet=2487b4f6
+    // shot: 1 snippet=0a647cc6 image=5d0d58cceab68a9b
+    // shot: 2 snippet=2487b4f6 image=b0fa94b50ad3c54c
     // shot: 3 snippet=00572852 image=f055521d170c0498
-    // shot: 4 snippet=114b62b5
+    // shot: 4 snippet=114b62b5 image=4765c75795e03dde
     public func loadShape(_ path: String) throws(DataFailure) -> Shape {
         noticeBlockingLoad("loadShape(_:)", instead: "requestShape(_:)")
         return try withReplayReceiver { () throws(DataFailure) in

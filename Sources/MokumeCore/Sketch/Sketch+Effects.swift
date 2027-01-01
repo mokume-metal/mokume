@@ -25,7 +25,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 紺の地に、橙色の円・白い円・水色の四角。どれも縁がぼけ、白い円のまわりだけが明るくにじみ、四隅が暗く落ちている -->
-    ///     ![紺の地に、橙色の円・白い円・水色の四角。どれも縁がぼけ、白い円のまわりだけが明るくにじみ、四隅が暗く落ちている](https://i.gyazo.com/5cf0f3dc7350ea56b6a6d26f96c27436.png)
+    ///     ![紺の地に、橙色の円・白い円・水色の四角。どれも縁がぼけ、白い円のまわりだけが明るくにじみ、四隅が暗く落ちている](https://i.gyazo.com/9b4e54521e955328b0ce8900b492877f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -56,7 +56,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 青灰色の地に、橙色の円・白い円・紺の四角。四隅だけが暗く落ちている -->
-    ///     ![青灰色の地に、橙色の円・白い円・紺の四角。四隅だけが暗く落ちている](https://i.gyazo.com/309ecfa3ceb5b778ca04769d5f9ee335.png)
+    ///     ![青灰色の地に、橙色の円・白い円・紺の四角。四隅だけが暗く落ちている](https://i.gyazo.com/df5d222d78db97b5cf5646d031cf18f7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -78,7 +78,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが白っぽく明るい -->
-    ///     ![色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが白っぽく明るい](https://i.gyazo.com/920a8f537b341bafb64444b82a516235.png)
+    ///     ![色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが白っぽく明るい](https://i.gyazo.com/af08af286f1de8fc439db0bfd20ff798.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -100,7 +100,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが暗く落ちている -->
-    ///     ![色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが暗く落ちている](https://i.gyazo.com/fd5dc8f28caf5c408ae56cb442a3107d.png)
+    ///     ![色が反転した絵。ベージュの地に、水色の円・黒い円・白に近い四角があり、四隅だけが暗く落ちている](https://i.gyazo.com/7ebc8aec1c54c557ba313d71bd42a9bf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -135,7 +135,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円が左から右へ描き足されて帯になっていく。帯の縁は、描き始めの左端も描き足した右端も同じ幅でぼけている | frames=30 symmetric=y -->
-    ///     ![橙色の円が左から右へ描き足されて帯になっていく。帯の縁は、描き始めの左端も描き足した右端も同じ幅でぼけている](https://i.gyazo.com/8dd2690c0d22113d2e302f905c6bfe7e.gif)
+    ///     ![橙色の円が左から右へ描き足されて帯になっていく。帯の縁は、描き始めの左端も描き足した右端も同じ幅でぼけている](https://i.gyazo.com/06e6af015977c2816bcdb61688b82a3c.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -176,7 +176,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 色が反転したベージュの地に、左の水色の円と、右の同じ水色の四角が並んでいる | symmetric=y -->
-    ///     ![色が反転したベージュの地に、左の水色の円と、右の同じ水色の四角が並んでいる](https://i.gyazo.com/e3f09ab492c8ee21ae7f148be5607632.png)
+    ///     ![色が反転したベージュの地に、左の水色の円と、右の同じ水色の四角が並んでいる](https://i.gyazo.com/4c12b797e7b4fd08b4d73df181bb3510.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -196,12 +196,12 @@ extension SketchPart {
     /// - 書いた画素 (``set(_:_:_:)``・``pixels``) は値で見分ける。**効果を通した絵と同じ値
     ///   (同じビット) を書いた画素は、書かなかった扱いになる** — 読んだ値をそのまま書き戻すのと見分けられない
     ///   ためで、次のフレームではその画素は効果を通す前の値に戻る
-    // shot: 1 snippet=b6efb968
-    // shot: 2 snippet=d16153fb
-    // shot: 3 snippet=7d97214f
-    // shot: 4 snippet=d6f7db6c
-    // shot: 5 snippet=4e94538e
-    // shot: 6 snippet=d2be289c
+    // shot: 1 snippet=b6efb968 image=2feaf8905162ebce
+    // shot: 2 snippet=d16153fb image=403f899ada3017ff
+    // shot: 3 snippet=7d97214f image=6c009fe683653a45
+    // shot: 4 snippet=d6f7db6c image=9b55974684764e9b
+    // shot: 5 snippet=4e94538e image=c38f0df3bae0c26c
+    // shot: 6 snippet=d2be289c image=5f612173f32930ec
     public func effects(_ effects: [Effect]) { liveCanvas()?.effects(effects) }
 
     /// 呼んだ時点までに描いた絵に、効果を**その場で**掛ける。Processing の `filter()` に当たる。
@@ -227,6 +227,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 紺の地に、橙色の円と白い円がぼけてにじんでいる。左上の白い文字 score 120 だけはぼけず、くっきりしている -->
+    ///     ![紺の地に、橙色の円と白い円がぼけてにじんでいる。左上の白い文字 score 120 だけはぼけず、くっきりしている](https://i.gyazo.com/c56a9e0df55a0871f938a2e0dcd76708.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -255,7 +256,8 @@ extension SketchPart {
     /// の側にある** (`effects()` のようにフレームの中だけではない)。`draw()` の中のほか、`setup()` と
     /// 止まっている間 (``noLoop()``) の入力のコールバックでも掛けられる:
     ///
-    /// <!-- example: 文脈 var photo: Image! -->
+    /// <!-- example: 文脈 let photo: Image -->
+    /// <!-- example: 文脈 init() throws { photo = try Self.createImage(64, 64) } -->
     /// ```swift
     /// func setup() {
     ///     image(photo, 0, 0)
@@ -275,7 +277,7 @@ extension SketchPart {
     ///
     /// 並びは ``effects(_:)`` と同じ ``Effect`` の値で、数でない値・無限や範囲の外の扱いも同じである。
     /// 効果を通せなかったときは、絵はそのままで、理由を 1 度だけ警告する。
-    // shot: 後で撮る
+    // shot: 1 snippet=a9c77d08 image=2fb459cb256fffcf
     public func filter(_ effects: [Effect]) { liveCanvas()?.filter(effects) }
 
     /// 文字列から効果を作る。保存の拾い直しは効かない (在処が無いため)。
@@ -285,10 +287,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -322,10 +324,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -355,10 +357,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -419,9 +421,9 @@ extension SketchPart {
     /// - Throws: ビルドできないときに ``ShaderFailure``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ShaderFailure/notRunning(call:)`` (プロセスは落ちない)。
-    // shot: 1 snippet=1a47f234
-    // shot: 2 snippet=2e1bd212
-    // shot: 3 snippet=b61a0815
+    // shot: 1 snippet=94ae77a1 image=7588e92691594a4b
+    // shot: 2 snippet=d6b5bd28 image=277b207670d82326
+    // shot: 3 snippet=6ef07faa image=76c01a7d5a7e5509
     public func makeEffect(
         _ body: String, name: String = "effect", values: [String: ShaderValue] = [:]
     ) throws(ShaderFailure) -> EffectShader {

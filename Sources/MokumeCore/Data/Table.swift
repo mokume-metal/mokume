@@ -78,7 +78,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行を上から並べたもの。見出しの行は入らない。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for (i, row) in table.rows.enumerated() {
     ///     let high = row.getFloat("high") * 10
@@ -181,7 +182,8 @@ public struct Table: Equatable, Sendable {
 
     /// セルに整数を書く。`column` は 0 から数えた列の番号。見出しの無い表はこちらで書く。
     ///
-    /// <!-- example: 文脈 var counts: Table! -->
+    /// <!-- example: 文脈 var counts: Table -->
+    /// <!-- example: 文脈 init() throws { counts = try Self.loadTable("data/counts.csv", header: true) } -->
     /// ```swift
     /// func mousePressed() {
     ///     counts.setInt(0, 1, counts.getInt(0, 1) + 1)
@@ -235,7 +237,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列を 1 つ除く。`column` は列の名前で、右の列は 1 つずつ左へ詰まる。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 var table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// func setup() throws {
     ///     table.removeColumn("notes")
@@ -250,7 +253,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列を 1 つ除く。`column` は 0 から数えた列の番号。見出しの無い表はこちらで除く。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 var table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// func keyPressed() {
     ///     if key == "x", table.columnCount > 0 { table.removeColumn(table.columnCount - 1) }
@@ -264,10 +268,10 @@ public struct Table: Equatable, Sendable {
 
     /// すべてのセルの前後の空白を取り除く。空白には改行とタブも含める (`"  12 \t"` は `"12"`)。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 var table: Table -->
     /// ```swift
-    /// func setup() throws {
-    ///     table = try loadTable("data/survey.csv", header: true)
+    /// init() throws {
+    ///     table = try Self.loadTable("data/survey.csv", header: true)
     ///     table.trim()
     /// }
     /// ```
@@ -281,7 +285,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列の名前を名指して、その列のセルだけ前後の空白を取り除く。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 var table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// table.trim("name")
     /// ```
@@ -295,7 +300,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列の番号 (0 から) を名指して、その列のセルだけ前後の空白を取り除く。見出しの無い表はこちら。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 var table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// table.trim(0)
     /// ```
@@ -310,10 +316,10 @@ public struct Table: Equatable, Sendable {
     /// `tokens` に含まれるどれかの文字を、すべてのセルから除く (`removeTokens(",$ ")` は `"$1,200"` を
     /// `"1200"` にする)。
     ///
-    /// <!-- example: 文脈 var prices: Table! -->
+    /// <!-- example: 文脈 var prices: Table -->
     /// ```swift
-    /// func setup() throws {
-    ///     prices = try loadTable("data/prices.csv", header: true)
+    /// init() throws {
+    ///     prices = try Self.loadTable("data/prices.csv", header: true)
     ///     prices.removeTokens(",$ ")
     /// }
     /// ```
@@ -327,7 +333,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列の名前を名指して、その列のセルだけから `tokens` のどれかの文字を除く。
     ///
-    /// <!-- example: 文脈 var prices: Table! -->
+    /// <!-- example: 文脈 var prices: Table -->
+    /// <!-- example: 文脈 init() throws { prices = try Self.loadTable("data/prices.csv", header: true) } -->
     /// ```swift
     /// prices.removeTokens(",$", "price")
     /// ```
@@ -342,7 +349,8 @@ public struct Table: Equatable, Sendable {
 
     /// 列の番号 (0 から) を名指して、その列のセルだけから `tokens` のどれかの文字を除く。
     ///
-    /// <!-- example: 文脈 var prices: Table! -->
+    /// <!-- example: 文脈 var prices: Table -->
+    /// <!-- example: 文脈 init() throws { prices = try Self.loadTable("data/prices.csv", header: true) } -->
     /// ```swift
     /// prices.removeTokens(",$", 1)
     /// ```
@@ -375,7 +383,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の名前で、セルを文字のまま読む。`row` は 0 から数えた行の番号。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     text(table.getString(i, "date"), 20, 20 + Float(i) * 16)
@@ -396,7 +405,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の番号 (どちらも 0 から) で、セルを文字のまま読む。見出しの無い表はこちらで読む。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     text(table.getString(i, 0), 20, 20 + Float(i) * 16)
@@ -411,7 +421,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の名前で、セルを数として読む。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     let high = table.getFloat(i, "high") * 10
@@ -432,7 +443,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の番号 (どちらも 0 から) で、セルを数として読む。見出しの無い表はこちらで読む。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     point(table.getFloat(i, 0), table.getFloat(i, 1))
@@ -448,7 +460,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の名前で、セルを整数として読む。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     let count = table.getInt(i, "count")
@@ -469,7 +482,8 @@ public struct Table: Equatable, Sendable {
 
     /// 行の番号と列の番号 (どちらも 0 から) で、セルを整数として読む。見出しの無い表はこちらで読む。
     ///
-    /// <!-- example: 文脈 var table: Table! -->
+    /// <!-- example: 文脈 let table: Table -->
+    /// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
     /// ```swift
     /// for i in 0..<table.rowCount {
     ///     circle(width / 2, height / 2, Float(table.getInt(i, 0)))
@@ -513,7 +527,8 @@ public struct Table: Equatable, Sendable {
 
 /// 表の 1 行。``Table/rows`` から取り出して、列の名前か番号で値を読む。
 ///
-/// <!-- example: 文脈 var table: Table! -->
+/// <!-- example: 文脈 let table: Table -->
+/// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
 /// ```swift
 /// for (i, row) in table.rows.enumerated() where row.getString("date").hasSuffix("-01") {
 ///     line(Float(i) * 3, 0, Float(i) * 3, row.getFloat("high") * 10)
@@ -547,7 +562,8 @@ public struct TableRow: Sendable {
 
     /// 列の名前で、セルを数として読む。
     ///
-    /// <!-- example: 文脈 var row: TableRow! -->
+    /// <!-- example: 文脈 let row: TableRow -->
+    /// <!-- example: 文脈 init() throws { row = try Self.loadTable("data/weather.csv", header: true).rows[0] } -->
     /// ```swift
     /// let mean = (row.getFloat("high") + row.getFloat("low")) / 2
     /// circle(width / 2, height / 2, mean * 4)
@@ -578,7 +594,8 @@ public struct TableRow: Sendable {
 
     /// 列の名前で、セルを整数として読む。
     ///
-    /// <!-- example: 文脈 var row: TableRow! -->
+    /// <!-- example: 文脈 let row: TableRow -->
+    /// <!-- example: 文脈 init() throws { row = try Self.loadTable("data/weather.csv", header: true).rows[0] } -->
     /// ```swift
     /// let stations = row.getInt("stations")
     /// for i in 0..<stations {
@@ -602,7 +619,8 @@ public struct TableRow: Sendable {
 
     /// 列の番号 (0 から) で、セルを整数として読む。見出しの無い表はこちらで読む。
     ///
-    /// <!-- example: 文脈 var row: TableRow! -->
+    /// <!-- example: 文脈 let row: TableRow -->
+    /// <!-- example: 文脈 init() throws { row = try Self.loadTable("data/weather.csv", header: true).rows[0] } -->
     /// ```swift
     /// circle(width / 2, height / 2, Float(row.getInt(0)))
     /// ```

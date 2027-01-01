@@ -37,7 +37,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い球が 1 つ。下地も球も暗めに写り、いちばん明るい右上も白に届かず、左下から右上までなだらかに明るくなる -->
-    ///     ![白い球が 1 つ。下地も球も暗めに写り、いちばん明るい右上も白に届かず、左下から右上までなだらかに明るくなる](https://i.gyazo.com/464ddd2df23abf99e47b7e721c9a28df.png)
+    ///     ![白い球が 1 つ。下地も球も暗めに写り、いちばん明るい右上も白に届かず、左下から右上までなだらかに明るくなる](https://i.gyazo.com/d16a806e4bc5d98138b73975b6069800.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -64,7 +64,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い球が 1 つ。右上の半分ほどが一様な白に飛び、明暗は左下の側にだけ残る -->
-    ///     ![白い球が 1 つ。右上の半分ほどが一様な白に飛び、明暗は左下の側にだけ残る](https://i.gyazo.com/6ed25039ca04ab191f84a667d8212d48.png)
+    ///     ![白い球が 1 つ。右上の半分ほどが一様な白に飛び、明暗は左下の側にだけ残る](https://i.gyazo.com/91855054d62cc626802afdc22d5fccda.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -91,13 +91,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い球が 1 つ。球の 8 割ほどが一様な白に飛び、明暗は左下の縁に沿った三日月にだけ残る。下地も明るい -->
-    ///     ![白い球が 1 つ。球の 8 割ほどが一様な白に飛び、明暗は左下の縁に沿った三日月にだけ残る。下地も明るい](https://i.gyazo.com/57cdbf98c5caccbdca8c5188913020f0.png)
+    ///     ![白い球が 1 つ。球の 8 割ほどが一様な白に飛び、明暗は左下の縁に沿った三日月にだけ残る。下地も明るい](https://i.gyazo.com/9524667bf00254ae2f6a25a86dd2c26e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=a7caa890
-    // shot: 2 snippet=64e28a7d
-    // shot: 3 snippet=47e0d876
+    // shot: 1 snippet=a7caa890 image=97c6763adf2c7c11
+    // shot: 2 snippet=64e28a7d image=4f2a206b5a196e5a
+    // shot: 3 snippet=47e0d876 image=5304255c9be3b2a9
     public func exposure(_ multiplier: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         canvas.exposure(multiplier)
@@ -134,7 +134,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い球が 1 つ。右上の半分ほどが 1 色の白い塊になり、その中には明暗が無い -->
-    ///     ![白い球が 1 つ。右上の半分ほどが 1 色の白い塊になり、その中には明暗が無い](https://i.gyazo.com/6ed25039ca04ab191f84a667d8212d48.png)
+    ///     ![白い球が 1 つ。右上の半分ほどが 1 色の白い塊になり、その中には明暗が無い](https://i.gyazo.com/91855054d62cc626802afdc22d5fccda.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -163,13 +163,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い球が 1 つ。白に届くところが無く、左下から右上までなだらかに明るくなり続ける -->
-    ///     ![白い球が 1 つ。白に届くところが無く、左下から右上までなだらかに明るくなり続ける](https://i.gyazo.com/f12dd16b1ca1134e810b973d35044226.png)
+    ///     ![白い球が 1 つ。白に届くところが無く、左下から右上までなだらかに明るくなり続ける](https://i.gyazo.com/9ef70a73a0182c46bec182d6e2b7c346.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: ``exposure(_:)`` と同じく**画面の性質**で、フレームを越える。
-    // shot: 1 snippet=26a7b873
-    // shot: 2 snippet=f52b49c4
+    // shot: 1 snippet=26a7b873 image=4f2a206b5a196e5a
+    // shot: 2 snippet=f52b49c4 image=6dcead8b34e87580
     public func toneMapping(_ mode: ToneMapping) { liveCanvas()?.toneMapping(mode) }
 }

@@ -30,7 +30,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ橙色の円が 2 つ。右はそのままで、左は成分がずれて青紫になり、下地も緑がかっている | symmetric=y -->
-    ///     ![同じ橙色の円が 2 つ。右はそのままで、左は成分がずれて青紫になり、下地も緑がかっている](https://i.gyazo.com/32eba7d571e9ab97bee2bf0a756739bf.png)
+    ///     ![同じ橙色の円が 2 つ。右はそのままで、左は成分がずれて青紫になり、下地も緑がかっている](https://i.gyazo.com/179f0ce083a67370191ba7fbdb59e78d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -61,7 +61,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左が青で右が赤橙の帯が横に渡り、その下の円が帯の右端と同じ赤橙で塗られている -->
-    ///     ![左が青で右が赤橙の帯が横に渡り、その下の円が帯の右端と同じ赤橙で塗られている](https://i.gyazo.com/aed62c8b86cef8e115ecd6c049c32f3f.png)
+    ///     ![左が青で右が赤橙の帯が横に渡り、その下の円が帯の右端と同じ赤橙で塗られている](https://i.gyazo.com/9c2c54cd117621b678930f2723258a0e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -121,7 +121,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 半透明の面に同じ色の円が 2 つ。右の円は読んで書き戻したものだが、左の円と同じ色のまま -->
-    ///     ![半透明の面に同じ色の円が 2 つ。右の円は読んで書き戻したものだが、左の円と同じ色のまま](https://i.gyazo.com/2eaeedbaffab1ecd39e50e2399a10c2c.png)
+    ///     ![半透明の面に同じ色の円が 2 つ。右の円は読んで書き戻したものだが、左の円と同じ色のまま](https://i.gyazo.com/ec49ba03eb220da25916b2dca5ce0a10.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -183,10 +183,9 @@ extension SketchPart {
     /// **書き出しの倍率 (`mokume render --scale N`) の下では、``width`` / ``height`` の N 倍になる**
     /// (倍率 2 で 1920×1080 のスケッチは 3840×2160)。``width`` で画素を回すスケッチは、倍率の下で絵が変わる
     /// — 画素を回すなら ``pixelWidth`` / ``pixelHeight`` で数える。
-    // shot: 1 snippet=0617ccbc
-    // shot: 後で撮る
-    // shot: 2 snippet=ab94a2c3
-    // shot: 3 snippet=f1c90989
+    // shot: 1 snippet=d30147a8 image=dea4b2a3629063e2
+    // shot: 2 snippet=ab94a2c3 image=67ecd16b5d1293f2
+    // shot: 3 snippet=f1c90989 image=06bbcca76eab3037
     public var pixels: Pixels {
         liveCanvas(.read(returning: "a 0×0 window of pixels"))?.pixels ?? .unavailable
     }
@@ -232,7 +231,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の床の上に橙色の球が浮かび、床の左奥に球の影が落ちている -->
-    ///     ![灰色の床の上に橙色の球が浮かび、床の左奥に球の影が落ちている](https://i.gyazo.com/6ad2eba7dd78eb4ade8ed2e6fd2318b9.png)
+    ///     ![灰色の床の上に橙色の球が浮かび、床の左奥に球の影が落ちている](https://i.gyazo.com/a26d8505aae5d92e4da78949b72b70c3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -262,12 +261,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上と同じ場面だが、床に球の影が落ちておらず、床は一様に明るい -->
-    ///     ![上と同じ場面だが、床に球の影が落ちておらず、床は一様に明るい](https://i.gyazo.com/b68b982ab4bea4d84df2aa49e761b609.png)
+    ///     ![上と同じ場面だが、床に球の影が落ちておらず、床は一様に明るい](https://i.gyazo.com/b6c6735f552bbb1e1ac007cbdae4b3b3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=4d4d8899 image=a9cb98156acb92ed
-    // shot: 2 snippet=c5818c56 image=ba0ac101f13c7b4f
+    // shot: 1 snippet=4d4d8899 image=e48f0ac4fadb74b6
+    // shot: 2 snippet=c5818c56 image=8f9c4f7746fe5738
     public func loadPixels() { liveCanvas()?.loadPixels() }
 
     /// 1 画素の色。原点は左上。範囲の外は透明を返す。索引は ``pixels`` と同じ。
@@ -301,11 +300,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上に橙色の円、右下に同じ橙色で塗られた四角 -->
-    ///     ![左上に橙色の円、右下に同じ橙色で塗られた四角](https://i.gyazo.com/9b9db97c9ea5d54f29440203cc7edfa9.png)
+    ///     ![左上に橙色の円、右下に同じ橙色で塗られた四角](https://i.gyazo.com/ff3f64e246e9268d6f31fb27b6a743ec.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=6fc06851
+    // shot: 1 snippet=6fc06851 image=fd85c13f4c10fd86
     public func get(_ x: Int, _ y: Int) -> Color {
         liveCanvas(.read(returning: ".transparent"))?.get(x, y) ?? .transparent
     }
@@ -339,6 +338,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円と水色の四角を描いた画面の左上に、同じ画面を半分に縮めた写しが白い枠つきで重なる。右上の白い円は写しには無い -->
+    ///     ![橙色の円と水色の四角を描いた画面の左上に、同じ画面を半分に縮めた写しが白い枠つきで重なる。右上の白い円は写しには無い](https://i.gyazo.com/41ce016902fee046369b934857ce7e5a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -350,7 +350,7 @@ extension SketchPart {
     /// - Throws: GPU に画像を置けないとき ``ImageFailure/unplaceable(width:height:)``。
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない。返す画像を走っている画面からしか作れない)。
-    // shot: 後で撮る
+    // shot: 1 snippet=9c466783 image=b9173b3954880153
     public func get() throws(ImageFailure) -> Image {
         try readingCanvas().get()
     }
@@ -385,6 +385,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左半分に橙色の円と水色の縦長の四角、右半分に同じ絵の写し。白い小さな円は左にだけある -->
+    ///     ![左半分に橙色の円と水色の縦長の四角、右半分に同じ絵の写し。白い小さな円は左にだけある](https://i.gyazo.com/c776c1439f4b40991b4cfdd6164db06d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -397,7 +398,7 @@ extension SketchPart {
     /// - Returns: `w` × `h` の新しい `Image`。
     /// - Throws: 幅・高さのどちらかが 1 を割るかテクスチャの一辺の上限を越えるとき ``ImageFailure/unplaceable(width:height:)``
     ///   (``createImage(_:_:)`` と同じ。1 を割る指定を 1×1 へ丸めない)。走っていない所で呼んだときは ``get()`` と同じ。
-    // shot: 後で撮る
+    // shot: 1 snippet=48b74a23 image=980ee1fab9c4a83c
     public func get(_ x: Int, _ y: Int, _ w: Int, _ h: Int) throws(ImageFailure) -> Image {
         try readingCanvas().get(x, y, w, h)
     }
@@ -425,12 +426,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に橙色の円と、その中ほどを囲む白い枠。右に、枠の中を写した四角い絵 -->
+    ///     ![左に橙色の円と、その中ほどを囲む白い枠。右に、枠の中を写した四角い絵](https://i.gyazo.com/2d6d30a02e0708bd7e7af06b609ae716.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Throws: ``get(_:_:_:_:)`` と同じ。幅・高さが数でないときも ``ImageFailure/unplaceable(width:height:)``。
-    // shot: 後で撮る
+    // shot: 1 snippet=f17d39d5 image=6ff116a5de0ead1d
     public func get(in rect: Rect) throws(ImageFailure) -> Image {
         try readingCanvas().get(in: rect)
     }
@@ -475,7 +477,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=e62332bb
+    // shot: 1 snippet=e62332bb image=54bf72b2197a8325
     public func set(_ x: Int, _ y: Int, _ color: Color) { liveCanvas()?.set(x, y, color) }
 
     /// 1 画素の色を書き換える。座標と色にラベルを付けて渡す。

@@ -38,15 +38,15 @@ final class SparksAndForces: Sketch {
     /// 決めてある。
     private let ring: Float = 210
 
-    private var sparks: Particles?
+    private let sparks: Particles
 
-    func setup() throws {
+    init() throws { sparks = try Self.makeParticles(count: capacity) }
+
+    func setup() {
         randomSeed(20_260_830)
-        sparks = try makeParticles(count: capacity)
     }
 
     func draw() {
-        guard let sparks else { return }
         background(8, 10, 18)
 
         // 噴き口は 2 つ、輪の上を向かい合って回る。**出る向きはでたらめ**なので、

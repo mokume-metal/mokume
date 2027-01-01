@@ -9,13 +9,13 @@ import mokume
 /// 書き換えが先に置いたパネルへ漏れていないことも分かる。
 /// `--render /tmp/order --frames 120` は全例の連番を出す。60 fpsで2秒の同じ動きを比較する。
 final class OrderAndEffects: Sketch {
-    private var pad: Canvas!
-    private var mosaic: EffectShader!
+    private let pad: Canvas
+    private let mosaic: EffectShader
     static var settings: SketchSettings { SketchSettings(width: 1200, height: 280, title: "order and effects") }
 
-    func setup() throws {
-        pad = try createGraphics(220, 180)
-        mosaic = try makeEffect("""
+    init() throws {
+        pad = try Self.createGraphics(220, 180)
+        mosaic = try Self.makeEffect("""
             float4 effect(Pixel in, Values values) {
                 float2 cells = float2(11.0, 9.0);
                 return mokume_at(in, (floor(in.place * cells) + 0.5) / cells);

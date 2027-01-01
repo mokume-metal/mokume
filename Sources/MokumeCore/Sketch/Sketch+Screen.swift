@@ -88,7 +88,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の縦線がそれぞれの点を通っている。橙の線の右に水色の線が離れ、黄色の線はそのあいだにある -->
-    ///     ![回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の縦線がそれぞれの点を通っている。橙の線の右に水色の線が離れ、黄色の線はそのあいだにある](https://i.gyazo.com/4e65ed488899aa44d718e6466bffbec6.png)
+    ///     ![回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の縦線がそれぞれの点を通っている。橙の線の右に水色の線が離れ、黄色の線はそのあいだにある](https://i.gyazo.com/808e0c4b45031d2799877601cc0f9f1c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -130,13 +130,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 斜め上から見下ろした灰色の箱が、奥行きを変えて 3 つ並んでいる。どの箱にも、中心に橙色の輪が重なっている -->
-    ///     ![斜め上から見下ろした灰色の箱が、奥行きを変えて 3 つ並んでいる。どの箱にも、中心に橙色の輪が重なっている](https://i.gyazo.com/fdb2bf4531a34bf1b30a9769d607347c.png)
+    ///     ![斜め上から見下ろした灰色の箱が、奥行きを変えて 3 つ並んでいる。どの箱にも、中心に橙色の輪が重なっている](https://i.gyazo.com/c84e59fa29a7111c997e8ce226ab38f5.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     // shot: 1 snippet=2d2bdbd0 image=b217b93c0aa09713
-    // shot: 2 snippet=9bbf7c9f
-    // shot: 3 snippet=3d657186 image=c1861738afbee631
+    // shot: 2 snippet=9bbf7c9f image=3895650224e7f6ac
+    // shot: 3 snippet=3d657186 image=9b07d1a6a0180a5d
     public func screenX(_ x: some ScalarConvertible, _ y: some ScalarConvertible) -> Float {
         let (x, y) = (x.asFloat, y.asFloat)
         return liveCanvas(.read(returning: "0"))?.screenX(x, y) ?? 0
@@ -220,12 +220,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の横線がそれぞれの点を通っている。上から橙・水色・黄色の順に並ぶ -->
-    ///     ![回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の横線がそれぞれの点を通っている。上から橙・水色・黄色の順に並ぶ](https://i.gyazo.com/0575044ec9d66fe8d2870e94ebd7e1a6.png)
+    ///     ![回した灰色の枠の 3 つの角に橙・水色・黄色の点があり、同じ色の横線がそれぞれの点を通っている。上から橙・水色・黄色の順に並ぶ](https://i.gyazo.com/c480f42232479b96a87fbf0cb4cdcd3f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     // shot: 1 snippet=f32feae7 image=d67699aac9e6c5fb
-    // shot: 2 snippet=d464e610
+    // shot: 2 snippet=d464e610 image=309bc789922b060e
     public func screenY(_ x: some ScalarConvertible, _ y: some ScalarConvertible) -> Float {
         let (x, y) = (x.asFloat, y.asFloat)
         return liveCanvas(.read(returning: "0"))?.screenY(x, y) ?? 0
@@ -275,11 +275,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の縦線がそれぞれの球の中心を通っている -->
-    ///     ![傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の縦線がそれぞれの球の中心を通っている](https://i.gyazo.com/ae6e98ae8bd69c7da1c1ec211dbc365f.png)
+    ///     ![傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の縦線がそれぞれの球の中心を通っている](https://i.gyazo.com/91c405545246327e6d9e5a1f84932548.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=0ccb0d37 image=6a0ac36a89d506e0
+    // shot: 1 snippet=0ccb0d37 image=9d19451c20026a97
     public func screenX(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) -> Float {
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         return liveCanvas(.read(returning: "0"))?.screenX(x, y, z) ?? 0
@@ -325,11 +325,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の横線がそれぞれの球の中心を通っている -->
-    ///     ![傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の横線がそれぞれの球の中心を通っている](https://i.gyazo.com/b937aa1adcf363b532b3a4eb555b8362.png)
+    ///     ![傾けた灰色の箱のまわりに橙・水色・黄色の球が 1 つずつ浮かび、同じ色の横線がそれぞれの球の中心を通っている](https://i.gyazo.com/0e3276e2bcba95014b2b187e4899b833.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=95656753 image=5d9d537e5c172b8e
+    // shot: 1 snippet=95656753 image=a50272264142711e
     public func screenY(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) -> Float {
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         return liveCanvas(.read(returning: "0"))?.screenY(x, y, z) ?? 0
@@ -380,14 +380,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 手前の橙色から青、黄色の順に奥へ小さくなる 3 つの球。下の 0 から 1 の帯には、球と同じ色の目盛りが手前の橙色から奥の黄色へ右へ寄って並んでいる -->
-    ///     ![手前の橙色から青、黄色の順に奥へ小さくなる 3 つの球。下の 0 から 1 の帯には、球と同じ色の目盛りが手前の橙色から奥の黄色へ右へ寄って並んでいる](https://i.gyazo.com/5548089bd4d0f8986920e4cc629aabc3.png)
+    ///     ![手前の橙色から青、黄色の順に奥へ小さくなる 3 つの球。下の 0 から 1 の帯には、球と同じ色の目盛りが手前の橙色から奥の黄色へ右へ寄って並んでいる](https://i.gyazo.com/3b299cdbbee0234682b7f870c7bfc4e4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// この値がそのまま ``spacePosition(screenX:screenY:depth:)`` の `depth` になる —
     /// 前向きの 3 本が、後ろ向きの入力を過不足なく作る。
-    // shot: 1 snippet=3b9579ce image=27f84a999968c8c7
+    // shot: 1 snippet=3b9579ce image=6652afc25935d7f1
     public func screenZ(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) -> Float {
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
         return liveCanvas(.read(returning: "0"))?.screenZ(x, y, z) ?? 0
@@ -440,7 +440,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 傾けた灰色の箱のまわりに水色の小さな球が 3 つあり、どの球も橙色の立方体の枠に囲まれて、枠の中心に収まっている -->
-    ///     ![傾けた灰色の箱のまわりに水色の小さな球が 3 つあり、どの球も橙色の立方体の枠に囲まれて、枠の中心に収まっている](https://i.gyazo.com/0532fa80fbf9e6e61be6c8ea3d916321.png)
+    ///     ![傾けた灰色の箱のまわりに水色の小さな球が 3 つあり、どの球も橙色の立方体の枠に囲まれて、枠の中心に収まっている](https://i.gyazo.com/92fde9232ca1fb85c8516e06626dcc60.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -471,7 +471,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙・水色・黄色の正方形の枠が同じ中心に入れ子になっていて、外の橙から内の黄色へ小さくなっている -->
-    ///     ![橙・水色・黄色の正方形の枠が同じ中心に入れ子になっていて、外の橙から内の黄色へ小さくなっている](https://i.gyazo.com/8b17a93039e1d7d174449bf65d45988d.png)
+    ///     ![橙・水色・黄色の正方形の枠が同じ中心に入れ子になっていて、外の橙から内の黄色へ小さくなっている](https://i.gyazo.com/f4741b8132e7ea3f203fae74cf6e3542.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -488,8 +488,8 @@ extension SketchPart {
     /// ```
     ///
     /// 平行投影でも透視投影でも同じように使える (式の違いは視点の側が持つ)。
-    // shot: 1 snippet=aa3da8a5 image=0d65a01e40847ae8
-    // shot: 2 snippet=e5663892 image=fd194d2c59ae96be
+    // shot: 1 snippet=aa3da8a5 image=894583de81a7bc77
+    // shot: 2 snippet=e5663892 image=06a159100fa7b248
     public func spacePosition(screenX: some ScalarConvertible, screenY: some ScalarConvertible, depth: some ScalarConvertible) -> Vector3 {
         let (screenX, screenY, depth) = (screenX.asFloat, screenY.asFloat, depth.asFloat)
         return liveCanvas(.read(returning: "(0, 0, 0)"))?.spacePosition(screenX: screenX, screenY: screenY, depth: depth)

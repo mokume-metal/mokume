@@ -37,18 +37,18 @@ final class FieldAndFlow: Sketch {
     /// 場を引き戻す間隔 (フレーム)。**毎フレームは引かない。**
     private let readEvery = 30
 
-    private var field: Numbers?
-    private var stir: Computation?
-    private var paint: Shader?
+    private let field: Numbers
+    private let stir: Computation
+    private let paint: Shader
 
     /// 切り出す行の番号。**CPU が書き、GPU が読む** — 1 個だけの並び。
-    private var probe: Numbers?
+    private let probe: Numbers
     /// 切り出した断面。格子の 1 行ぶん。
-    private var profile: Numbers?
+    private let profile: Numbers
     /// 場から 1 行を切り出す計算。**1 次元**で、列 1 本につき 1 本走る。
-    private var slice: Computation?
+    private let slice: Computation
     /// 断面を帯に描く塗り。
-    private var graph: Shader?
+    private let graph: Shader
     /// 帯の上端と下端 (画面の高さに対する割合)。
     private let band = (top: Float(0.8), bottom: Float(0.96))
 
@@ -61,14 +61,13 @@ final class FieldAndFlow: Sketch {
     /// 印を置いている位置。頂へ滑って追いつく。
     private var shown: (x: Float, y: Float) = (480, 270)
 
-    func setup() throws {
-        let field = try makeNumbers(count: columns * rows)
+    init() throws {
+        field = try Self.makeNumbers(count: columns * rows)
         field.fill(0)
-        self.field = field
 
         // 描く前に走る側。**格子 1 マスにつき 1 本**走り、位置と時刻だけから値を決める。
         // 前のフレームの値を読まないので、どのフレームから始めても同じ場が出る
-        stir = try makeComputation(
+        stir = try Self.makeComputation(
             """
             kernel void stir(device float *field [[buffer(0)]],
                              constant Values &values [[buffer(MOKUME_VALUES)]],
@@ -105,7 +104,7 @@ final class FieldAndFlow: Sketch {
             values: ["grid": .pair(Float(columns), Float(rows))])
 
         // 場を色にする側。**格子より画素のほうが細かい**ので、隣の 4 マスから混ぜて読む
-        paint = try createShader(
+        paint = try Self.createShader(
             """
             static inline float mokume_cell(Numbers numbers, float2 grid, float2 at) {
                 float2 clamped = clamp(at, float2(0.0), grid - 1.0);
@@ -168,14 +167,13 @@ final class FieldAndFlow: Sketch {
             numbers: ["field": field])
 
         // 切り出す行は CPU が決める。**書くのはいつでもよい** — 書いた値は次の描き切りが届ける
-        probe = try makeNumbers(count: 1)
-        probe?.set(Float(peakRow), at: 0)
-        let profile = try makeNumbers(count: columns)
+        probe = try Self.makeNumbers(count: 1)
+        probe.set(Float(peakRow), at: 0)
+        profile = try Self.makeNumbers(count: columns)
         profile.fill(0)
-        self.profile = profile
 
         // **1 次元の計算。** 束ねる先は `reads + writes` の順に buffer(0), (1), … となる
-        slice = try makeComputation(
+        slice = try Self.makeComputation(
             """
             kernel void slice(device const float *field [[buffer(0)]],
                               device const float *probe [[buffer(1)]],
@@ -193,7 +191,7 @@ final class FieldAndFlow: Sketch {
             values: ["columns": .number(Float(columns))])
 
         // 断面を帯にする。**高さがそのまま値**で、帯の下から塗り上げる
-        graph = try createShader(
+        graph = try Self.createShader(
             """
             static inline float mokume_sample(Numbers numbers, float columns, float i) {
                 return numbers.profile[uint(clamp(i, 0.0, columns - 1.0))];
@@ -241,13 +239,9 @@ final class FieldAndFlow: Sketch {
     }
 
     func draw() {
-        guard let field, let stir, let paint else { return }
-
         compute(stir, over: columns, by: rows, writes: [field])
         // 場を読む計算。**`reads:` に場を書いたので、上の計算が終わってから走る**
-        if let slice, let probe, let profile {
-            compute(slice, over: columns, reads: [field, probe], writes: [profile])
-        }
+        compute(slice, over: columns, reads: [field, probe], writes: [profile])
 
         // **要るときだけ引く。** 引くとその場で走らせて完了まで待つので、
         // 毎フレーム引けば CPU と GPU が交互に動く形になる
@@ -264,11 +258,9 @@ final class FieldAndFlow: Sketch {
 
         // 断面の帯。**塗りの規約は同じで、読む並びの名前だけが違う** — 並びは作るときに渡してあるので、
         // 塗りを当てるだけでよい
-        if let graph {
-            shader(graph)
-            rect(0, height * band.top, width, height * (band.bottom - band.top))
-            resetShader()
-        }
+        shader(graph)
+        rect(0, height * band.top, width, height * (band.bottom - band.top))
+        resetShader()
 
         // CPU が置く側。**GPU が書いた数を CPU が読んで初めて置ける印**である。
         // 読み戻すのは 30 フレームに 1 度なので、印は次の頂へ滑って移る
@@ -323,6 +315,6 @@ final class FieldAndFlow: Sketch {
         peakHeight = values[best]
         peakRow = best / columns
         // 見つけた行を GPU へ返す。**待たない** — 次の描き切りが届ける
-        probe?.set(Float(peakRow), at: 0)
+        probe.set(Float(peakRow), at: 0)
     }
 }

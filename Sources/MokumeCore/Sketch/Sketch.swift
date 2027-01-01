@@ -142,10 +142,14 @@ public protocol Sketch: AnyObject, SketchPart {
     /// ``draw()`` を 1 度も呼ばずにスケッチは起動の失敗として止まり、投げた失敗の全文 (何を読めなかったかと、
     /// 次にすること) が標準エラーに出る。ウィンドウで実行しても `mokume render` で書き出しても、同じ文面で止まる。
     ///
-    /// <!-- example: 文脈 var cat: Image! -->
+    /// **作り直さないリソースは、`setup()` でなく ``Sketch/init()`` で読み、`let` で持つ。** 読めなければ、`setup()` で投げたときと
+    /// 同じように止まる。
+    ///
     /// ```swift
-    /// func setup() throws {
-    ///     cat = try loadImage("assets/cat.png")   // 無ければ、起動の失敗として止まる
+    /// let cat: Image
+    ///
+    /// init() throws {
+    ///     cat = try Self.loadImage("assets/cat.png")   // 無ければ、起動の失敗として止まる
     /// }
     ///
     /// func draw() {

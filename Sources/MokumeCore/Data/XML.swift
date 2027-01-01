@@ -63,7 +63,8 @@ public struct XML: Equatable, Sendable {
 
     /// 要素の名前 (`<star …>` なら `"star"`)。
     ///
-    /// <!-- example: 文脈 var sky: XML! -->
+    /// <!-- example: 文脈 let sky: XML -->
+    /// <!-- example: 文脈 init() throws { sky = try Self.loadXML("data/sky.xml") } -->
     /// ```swift
     /// for (i, child) in sky.getChildren().enumerated() {
     ///     text(child.getName(), 20, 30 + Float(i) * 20)
@@ -78,7 +79,8 @@ public struct XML: Equatable, Sendable {
 
     /// すべての子の要素を、書かれた順に並べる。
     ///
-    /// <!-- example: 文脈 var sky: XML! -->
+    /// <!-- example: 文脈 let sky: XML -->
+    /// <!-- example: 文脈 init() throws { sky = try Self.loadXML("data/sky.xml") } -->
     /// ```swift
     /// for child in sky.getChildren() where child.getName() == "star" {
     ///     circle(child.getFloat("x"), child.getFloat("y"), 6)
@@ -96,7 +98,8 @@ public struct XML: Equatable, Sendable {
 
     /// その名前の子の要素を、書かれた順に並べる。
     ///
-    /// <!-- example: 文脈 var sky: XML! -->
+    /// <!-- example: 文脈 let sky: XML -->
+    /// <!-- example: 文脈 init() throws { sky = try Self.loadXML("data/sky.xml") } -->
     /// ```swift
     /// let stars = sky.getChildren("star")
     /// for (i, star) in stars.enumerated() where i > 0 {
@@ -123,7 +126,8 @@ public struct XML: Equatable, Sendable {
 
     /// その名前の子の要素のうち、書かれた最初の 1 つ。
     ///
-    /// <!-- example: 文脈 var feed: XML! -->
+    /// <!-- example: 文脈 let feed: XML -->
+    /// <!-- example: 文脈 init() throws { feed = try Self.loadXML("data/feed.xml") } -->
     /// ```swift
     /// let channel = feed.getChild("channel")
     /// text(channel.getChild("title").getContent(), 20, 30)
@@ -150,7 +154,8 @@ public struct XML: Equatable, Sendable {
 
     /// 要素の直下の文字。
     ///
-    /// <!-- example: 文脈 var item: XML! -->
+    /// <!-- example: 文脈 let item: XML -->
+    /// <!-- example: 文脈 init() throws { item = try Self.loadXML("data/feed.xml").getChild("channel").getChild("item") } -->
     /// ```swift
     /// text(item.getChild("title").getContent(), 20, 30)
     /// ```
@@ -165,7 +170,8 @@ public struct XML: Equatable, Sendable {
 
     /// 要素の直下の文字を、数として読む (`<temp>-3.5</temp>` なら -3.5)。
     ///
-    /// <!-- example: 文脈 var reading: XML! -->
+    /// <!-- example: 文脈 let reading: XML -->
+    /// <!-- example: 文脈 init() throws { reading = try Self.loadXML("data/reading.xml") } -->
     /// ```swift
     /// let temp = reading.getChild("temp").getFloatContent()
     /// rect(20, height / 2, temp * 10, 20)
@@ -189,7 +195,8 @@ public struct XML: Equatable, Sendable {
 
     /// 要素の直下の文字を、整数として読む (`<count>12</count>` なら 12)。
     ///
-    /// <!-- example: 文脈 var item: XML! -->
+    /// <!-- example: 文脈 let item: XML -->
+    /// <!-- example: 文脈 init() throws { item = try Self.loadXML("data/feed.xml").getChild("channel").getChild("item") } -->
     /// ```swift
     /// let count = item.getChild("count").getIntContent()
     /// for i in 0..<count {
@@ -222,7 +229,8 @@ public struct XML: Equatable, Sendable {
 
     /// 属性を文字として読む。
     ///
-    /// <!-- example: 文脈 var star: XML! -->
+    /// <!-- example: 文脈 let star: XML -->
+    /// <!-- example: 文脈 init() throws { star = try Self.loadXML("data/sky.xml").getChild("star") } -->
     /// ```swift
     /// text(star.getString("name"), star.getFloat("x"), star.getFloat("y"))
     /// ```
@@ -245,7 +253,8 @@ public struct XML: Equatable, Sendable {
 
     /// 属性を数として読む。
     ///
-    /// <!-- example: 文脈 var star: XML! -->
+    /// <!-- example: 文脈 let star: XML -->
+    /// <!-- example: 文脈 init() throws { star = try Self.loadXML("data/sky.xml").getChild("star") } -->
     /// ```swift
     /// circle(star.getFloat("x"), star.getFloat("y"), star.getFloat("size"))
     /// ```
@@ -278,7 +287,8 @@ public struct XML: Equatable, Sendable {
 
     /// 属性を整数として読む。
     ///
-    /// <!-- example: 文脈 var star: XML! -->
+    /// <!-- example: 文脈 let star: XML -->
+    /// <!-- example: 文脈 init() throws { star = try Self.loadXML("data/sky.xml").getChild("star") } -->
     /// ```swift
     /// let rays = star.getInt("rays")
     /// for i in 0..<rays {
@@ -312,7 +322,8 @@ public struct XML: Equatable, Sendable {
 
     /// その名前の属性があるか。値が空の文字 (`name=""`) でも、あれば `true`。
     ///
-    /// <!-- example: 文脈 var star: XML! -->
+    /// <!-- example: 文脈 let star: XML -->
+    /// <!-- example: 文脈 init() throws { star = try Self.loadXML("data/sky.xml").getChild("star") } -->
     /// ```swift
     /// if star.hasAttribute("name") {
     ///     text(star.getString("name"), star.getFloat("x"), star.getFloat("y"))
@@ -326,7 +337,8 @@ public struct XML: Equatable, Sendable {
 
     /// 属性の名前の一覧。**文字の順に並べる。**
     ///
-    /// <!-- example: 文脈 var star: XML! -->
+    /// <!-- example: 文脈 let star: XML -->
+    /// <!-- example: 文脈 init() throws { star = try Self.loadXML("data/sky.xml").getChild("star") } -->
     /// ```swift
     /// for (i, name) in star.listAttributes().enumerated() {
     ///     text("\(name) = \(star.getString(name))", 20, 30 + Float(i) * 20)

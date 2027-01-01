@@ -33,7 +33,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 先に描いた大きな橙色の円は消え、濃い青の下地に黄色い小さな円だけが残っている | symmetric=xy -->
-    ///     ![先に描いた大きな橙色の円は消え、濃い青の下地に黄色い小さな円だけが残っている](https://i.gyazo.com/5fcd864ce485b6cc8d4c49c8b4481e65.png)
+    ///     ![先に描いた大きな橙色の円は消え、濃い青の下地に黄色い小さな円だけが残っている](https://i.gyazo.com/729eb571ee8c54a9707aba3442dc9580.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -53,8 +53,8 @@ extension SketchPart {
     ///
     /// 数でない成分・無限の成分を持つ色は受けず、塗り直さない (それまでに描いたものも残る)。
     /// 初回だけ理由を通知する。
-    // shot: 1 snippet=45bd9950
-    // shot: 2 snippet=f68cd749
+    // shot: 1 snippet=45bd9950 image=e4ba5032a381550b
+    // shot: 2 snippet=f68cd749 image=5064c2baea29838c
     public func background(_ color: Color) { liveCanvas()?.background(color) }
 
     /// これから描く図形の塗りの色。**塗りを止めていたら、呼んだ時点で再び塗るようになる。**
@@ -76,7 +76,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙・水色・黄の円が、少しずつ重なりながら左から順に並んでいる | symmetric=y -->
-    ///     ![橙・水色・黄の円が、少しずつ重なりながら左から順に並んでいる](https://i.gyazo.com/d7b7902117ae8137c5c761b17ddc3b32.png)
+    ///     ![橙・水色・黄の円が、少しずつ重なりながら左から順に並んでいる](https://i.gyazo.com/44207edda16579c1a207a02aa6c16732.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -96,7 +96,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円の上に半透明の水色の円が重なり、重なった部分だけ色が混ざっている | symmetric=y -->
-    ///     ![橙色の円の上に半透明の水色の円が重なり、重なった部分だけ色が混ざっている](https://i.gyazo.com/c5b1ffad45cd768c804c4e38b11bd4e2.png)
+    ///     ![橙色の円の上に半透明の水色の円が重なり、重なった部分だけ色が混ざっている](https://i.gyazo.com/38a217932488d9ea965728e4c57278f9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -115,8 +115,8 @@ extension SketchPart {
     /// 数でない成分・無限の成分を持つ色は受けず、塗りは直前のまま残る。初回だけ理由を通知する。
     ///
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=a705bbfd
-    // shot: 2 snippet=bedf025c
+    // shot: 1 snippet=a705bbfd image=72bfeb478e0cd6ec
+    // shot: 2 snippet=bedf025c image=95ea9940517ed095
     public func fill(_ color: Color) { liveCanvas()?.fill(color) }
 
     /// これから描く図形の塗りを、勾配にする。**塗りを止めていたら、呼んだ時点で再び塗るようになる。**
@@ -139,6 +139,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 紫から橙へ縦に変わる空に、淡く光る太陽が下寄りにある -->
+    ///     ![紫から橙へ縦に変わる空に、淡く光る太陽が下寄りにある](https://i.gyazo.com/0bb0ed99a86b7e72198bd14e680d5dc9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -171,7 +172,7 @@ extension SketchPart {
     /// 理由を通知する。混ぜる空間と区切りの規則は `Gradient.linearGradient(_:from:to:)` にある。
     ///
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 後で撮る
+    // shot: 1 snippet=14b78dd7 image=392fd892bcd532e9
     public func fill(_ gradient: Gradient) { liveCanvas()?.fill(gradient) }
 
     /// これから引く線の色。**線を止めていたら、呼んだ時点で再び引くようになる。**
@@ -192,7 +193,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙・水色・黄の輪郭だけの円が、少しずつ重なりながら左から順に並んでいる | symmetric=y -->
-    ///     ![橙・水色・黄の輪郭だけの円が、少しずつ重なりながら左から順に並んでいる](https://i.gyazo.com/5a11fbf1a01d6f8f8cb0bb3042325d7b.png)
+    ///     ![橙・水色・黄の輪郭だけの円が、少しずつ重なりながら左から順に並んでいる](https://i.gyazo.com/92831210b898a34641ac3ef700d4d683.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -211,7 +212,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 水色に塗られた円を、太い橙色の輪郭が囲んでいる | symmetric=xy -->
-    ///     ![水色に塗られた円を、太い橙色の輪郭が囲んでいる](https://i.gyazo.com/a16f01b7cab1deac298a2002945488bc.png)
+    ///     ![水色に塗られた円を、太い橙色の輪郭が囲んでいる](https://i.gyazo.com/c82c9116cd96015061071a863e5e7c58.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -242,8 +243,8 @@ extension SketchPart {
     /// 数でない成分・無限の成分を持つ色は受けず、線の色は直前のまま残る。初回だけ理由を通知する。
     ///
     /// - Note: 線の色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=4c4fa3bb
-    // shot: 2 snippet=fbfeb1bb
+    // shot: 1 snippet=4c4fa3bb image=3b7c4ca66e543cd4
+    // shot: 2 snippet=fbfeb1bb image=bad8926b185b7929
     public func stroke(_ color: Color) { liveCanvas()?.stroke(color) }
 
     /// これから引く線の太さ (画素)。
@@ -306,8 +307,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 線の太さは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=1f8ee8eb
-    // shot: 2 snippet=edd890f7
+    // shot: 1 snippet=1f8ee8eb image=0fefc66684250630
+    // shot: 2 snippet=edd890f7 image=e9b424affa5def8f
     public func strokeWeight(_ weight: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let weight = weight.asFloat
@@ -332,13 +333,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左は中が橙色に塗られた円、右は同じ大きさで白い輪郭だけの円 | symmetric=y -->
-    ///     ![左は中が橙色に塗られた円、右は同じ大きさで白い輪郭だけの円](https://i.gyazo.com/33eeaba03d211b96e5ba885377208023.png)
+    ///     ![左は中が橙色に塗られた円、右は同じ大きさで白い輪郭だけの円](https://i.gyazo.com/a42c0237f5828c856c9ce03bf6abfc7a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=8bdd372c
+    // shot: 1 snippet=8bdd372c image=75c1920fbe6d7187
     public func noFill() { liveCanvas()?.noFill() }
 
     /// 線を引かない。図形の輪郭も出なくなる。
@@ -359,13 +360,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左は白い輪郭のある橙色の円、右は輪郭の無い同じ橙色の円 | symmetric=y -->
-    ///     ![左は白い輪郭のある橙色の円、右は輪郭の無い同じ橙色の円](https://i.gyazo.com/5909889759476cfcaa30f35dae77a821.png)
+    ///     ![左は白い輪郭のある橙色の円、右は輪郭の無い同じ橙色の円](https://i.gyazo.com/c58c3d10050f129114ddf5804caf919d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 線の色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=ddde199c
+    // shot: 1 snippet=ddde199c image=0258ac36c3c507b4
     public func noStroke() { liveCanvas()?.noStroke() }
 
     /// 線の端の形。既定は丸。
@@ -444,9 +445,9 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 端の形は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=a8be414a
-    // shot: 2 snippet=1620a3e0
-    // shot: 3 snippet=ee04ab7c
+    // shot: 1 snippet=a8be414a image=fe5dc5749134ab6f
+    // shot: 2 snippet=1620a3e0 image=c441d04e20eefcf4
+    // shot: 3 snippet=ee04ab7c image=5f2354e188aa5142
     public func strokeCap(_ cap: StrokeCap) { liveCanvas()?.strokeCap(cap) }
 
     /// これから引く線を、破線にする。`length` が線のある長さ、`gap` が空く長さ (どちらも画素)。
@@ -468,6 +469,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 暗い下地に、灰色の細かい破線の縦線が 20 画素おきに並び、100 画素おきに白い実線の縦線が重なっている -->
+    ///     ![暗い下地に、灰色の細かい破線の縦線が 20 画素おきに並び、100 画素おきに白い実線の縦線が重なっている](https://i.gyazo.com/3fb1e68b0ea0736cbc53b890fba4b7c4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -490,6 +492,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色の破線の輪郭だけの矩形・円・三角形が、左から順に並んでいる -->
+    ///     ![黄色の破線の輪郭だけの矩形・円・三角形が、左から順に並んでいる](https://i.gyazo.com/4a43d1f920670b95b6ec284376ab06e7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -531,7 +534,8 @@ extension SketchPart {
     /// 保持した形 (``createShape(_:)``) を構築する間に指定した破線は、形の線に焼き付く。
     ///
     /// - Note: 破線は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 後で撮る
+    // shot: 1 snippet=312d1cdd image=7aa7976f5b9c9443
+    // shot: 2 snippet=b750282e image=785ac65f87e125dc
     public func strokeDash(_ length: some ScalarConvertible, _ gap: some ScalarConvertible) {
         liveCanvas()?.strokeDash(length, gap)
     }
@@ -689,7 +693,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 傾いた長方形の中だけに、橙色と灰色の縞が残っている。長方形の外は暗い下地のまま -->
-    ///     ![傾いた長方形の中だけに、橙色と灰色の縞が残っている。長方形の外は暗い下地のまま](https://i.gyazo.com/6c860e9ddd78284ce273d473175ff7dd.png)
+    ///     ![傾いた長方形の中だけに、橙色と灰色の縞が残っている。長方形の外は暗い下地のまま](https://i.gyazo.com/1f5b326e2eac4343e61a1e857d808b7c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -773,7 +777,7 @@ extension SketchPart {
     // shot: 1 snippet=28891adf image=433da9b280bfd522
     // shot: 2 snippet=1ca10345 image=0daf4d2218fec1fd
     // shot: 3 snippet=353b0131 image=6d39fdb20976fdc0
-    // shot: 4 snippet=023d04a6 image=07190cd1ac2f47b4
+    // shot: 4 snippet=023d04a6 image=b6a1a183ab39c118
     // shot: 5 snippet=b84ca0ec image=b953abec6aa746c5
     // shot: 6 snippet=bd0ccc48 image=2612ab9e73926215
     public func clip(_ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
@@ -829,7 +833,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 暗い下地の中央に円い切り抜きがあり、切り抜きの中だけに橙色と灰色の縦の縞が見える。切り抜きの縁に白い輪が重なっている -->
-    ///     ![暗い下地の中央に円い切り抜きがあり、切り抜きの中だけに橙色と灰色の縦の縞が見える。切り抜きの縁に白い輪が重なっている](https://i.gyazo.com/e65c0800d84d594c59d51446c821245e.png)
+    ///     ![暗い下地の中央に円い切り抜きがあり、切り抜きの中だけに橙色と灰色の縦の縞が見える。切り抜きの縁に白い輪が重なっている](https://i.gyazo.com/d302ea49e1e366e53af5151f5759f488.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -858,7 +862,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 暗い下地の中に灰色の長方形があり、その右寄りに橙色の円が重なっている。円の右側は長方形の右の縁でまっすぐに切れている -->
-    ///     ![暗い下地の中に灰色の長方形があり、その右寄りに橙色の円が重なっている。円の右側は長方形の右の縁でまっすぐに切れている](https://i.gyazo.com/07eee337a3476b7ad86e80170a151379.png)
+    ///     ![暗い下地の中に灰色の長方形があり、その右寄りに橙色の円が重なっている。円の右側は長方形の右の縁でまっすぐに切れている](https://i.gyazo.com/42f49df97c495c9198b7500aca830a49.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -890,8 +894,8 @@ extension SketchPart {
     /// - Note: 切り抜きは**フレームを越えない**。`draw()` の中で毎フレーム書く。初期化のときや、止まっている間の
     ///   入力のコールバックで書いた切り抜きはどのフレームにも属さないので、警告して無視される。``createShape(_:)``
     ///   の中でも、形は切り抜きを持てないので警告して無視される。
-    // shot: 1 snippet=3ce7aaee image=7dce5531afccccd4
-    // shot: 2 snippet=f3a4fad0 image=e65c50c9e67da342
+    // shot: 1 snippet=3ce7aaee image=5dc2b3c665a59d6d
+    // shot: 2 snippet=f3a4fad0 image=9a9e75e7d25f8cee
     public func clip(_ body: () -> Void) {
         guard let canvas = liveCanvas() else { return }
         canvas.clip(body)
@@ -921,14 +925,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の矩形の枠の中に、右・上・下の縁で切れた橙色の円が収まっている。その右に、同じ大きさの橙色の円が丸ごと出ている -->
-    ///     ![灰色の矩形の枠の中に、右・上・下の縁で切れた橙色の円が収まっている。その右に、同じ大きさの橙色の円が丸ごと出ている](https://i.gyazo.com/ab98bf11cbca7805e0d6aa5d6ae9141d.png)
+    ///     ![灰色の矩形の枠の中に、右・上・下の縁で切れた橙色の円が収まっている。その右に、同じ大きさの橙色の円が丸ごと出ている](https://i.gyazo.com/a9d2268759476994d432b6fdda72f816.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 切り抜きは**フレームを越えない**ので、フレームの外 (初期化のときなど) には
     ///   外す切り抜きが無い。そこで呼ぶと、``clip(_:_:_:_:)`` と同じく警告して無視される。
-    // shot: 1 snippet=ac662413
+    // shot: 1 snippet=ac662413 image=9aa7fb1141b763d2
     public func noClip() { liveCanvas()?.noClip() }
 
     /// 描くものを、下にある絵とどう混ぜるか。既定は上に重ねる。
@@ -951,7 +955,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の下地に赤い円と青い円が並び、青い円が赤い円の上に重なっている -->
-    ///     ![灰色の下地に赤い円と青い円が並び、青い円が赤い円の上に重なっている](https://i.gyazo.com/7cbd71d6a1889e1466a326d24c622b82.png)
+    ///     ![灰色の下地に赤い円と青い円が並び、青い円が赤い円の上に重なっている](https://i.gyazo.com/a9c96ab7d6ae665181d33b366889c8e1.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -972,7 +976,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ 2 つの円が明るくなり、重なった部分が白に近い桃色になっている -->
-    ///     ![同じ 2 つの円が明るくなり、重なった部分が白に近い桃色になっている](https://i.gyazo.com/f45365e5b8ae67a4b4a5e8766b382281.png)
+    ///     ![同じ 2 つの円が明るくなり、重なった部分が白に近い桃色になっている](https://i.gyazo.com/077d973e10cf0557515dfdf0c9a282b2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -993,7 +997,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ 2 つの円が暗くなり、重なった部分がいちばん暗い -->
-    ///     ![同じ 2 つの円が暗くなり、重なった部分がいちばん暗い](https://i.gyazo.com/d54635fba4250b95cdd0703b17f70b24.png)
+    ///     ![同じ 2 つの円が暗くなり、重なった部分がいちばん暗い](https://i.gyazo.com/e9bd16a2ebe11b4ca96de2e08fe53a0b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1014,7 +1018,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 赤い円は桃色、青い円は紫へ転び、重なった部分が鮮やかな赤紫になっている -->
-    ///     ![赤い円は桃色、青い円は紫へ転び、重なった部分が鮮やかな赤紫になっている](https://i.gyazo.com/de4f70ec46001667084d96f770954a50.png)
+    ///     ![赤い円は桃色、青い円は紫へ転び、重なった部分が鮮やかな赤紫になっている](https://i.gyazo.com/e260ba9b8f959b28b51a6e3923805a18.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1036,7 +1040,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 赤い円と青い円が近づいたり離れたりし、重なった部分だけが明るい桃色に光る | frames=60 symmetric=y -->
-    ///     ![赤い円と青い円が近づいたり離れたりし、重なった部分だけが明るい桃色に光る](https://i.gyazo.com/31800dab0433d9820b53232901f4d0f2.gif)
+    ///     ![赤い円と青い円が近づいたり離れたりし、重なった部分だけが明るい桃色に光る](https://i.gyazo.com/014da14b1f29f78c31c25aa2d1496f31.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1101,12 +1105,12 @@ extension SketchPart {
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     ///
     /// - Note: 混ぜ方は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=579fbd41
-    // shot: 2 snippet=519aa11b
-    // shot: 3 snippet=0f727a4c
-    // shot: 4 snippet=b5a144fd
-    // shot: 5 snippet=43e3e4b7
-    // shot: 6 snippet=5a37d22e
+    // shot: 1 snippet=579fbd41 image=75e45eef0f61ab7c
+    // shot: 2 snippet=519aa11b image=ec380b3b2f4ed283
+    // shot: 3 snippet=0f727a4c image=321c10d76c60c325
+    // shot: 4 snippet=b5a144fd image=557961802b2e877d
+    // shot: 5 snippet=43e3e4b7 image=f65f7a96bf8f68a1
+    // shot: 6 snippet=5a37d22e image=216dacb1beaec544
     public func blendMode(_ mode: BlendMode) { liveCanvas()?.blendMode(mode) }
 
     /// 線の折れ目の形。既定は尖らせる形。
@@ -1149,7 +1153,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 太い橙色の山形の折れ線。頂点は尖り、尖りの先が平らに切られている | symmetric=x -->
-    ///     ![太い橙色の山形の折れ線。頂点は尖り、尖りの先が平らに切られている](https://i.gyazo.com/25a56824ea6ecfae0a022341f083d266.png)
+    ///     ![太い橙色の山形の折れ線。頂点は尖り、尖りの先が平らに切られている](https://i.gyazo.com/5dbc8e1425442507943c0a8bbae0ff5a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1173,7 +1177,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ折れ線の頂点が、平らに削がれている | symmetric=x -->
-    ///     ![同じ折れ線の頂点が、平らに削がれている](https://i.gyazo.com/d9c82c4f11477500aa18eafb2ee0e18a.png)
+    ///     ![同じ折れ線の頂点が、平らに削がれている](https://i.gyazo.com/7918f498b8ca8769a1bb49ce077d8bbc.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1197,7 +1201,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ折れ線の頂点が、丸くなっている | symmetric=x -->
-    ///     ![同じ折れ線の頂点が、丸くなっている](https://i.gyazo.com/7a1ba2fc8b2489b15372f1c185975ebb.png)
+    ///     ![同じ折れ線の頂点が、丸くなっている](https://i.gyazo.com/7c1f7420a190860d499f0a08882aa68f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1206,9 +1210,9 @@ extension SketchPart {
     /// [#1903]: https://github.com/mokume-metal/mokume/issues/1903
     ///
     /// - Note: 折れ目の形は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=dc0e1fbc
-    // shot: 2 snippet=449f0a0c
-    // shot: 3 snippet=6ea17290
+    // shot: 1 snippet=dc0e1fbc image=8bc6abcc5ee6748b
+    // shot: 2 snippet=449f0a0c image=6cdbc26c093681f1
+    // shot: 3 snippet=6ea17290 image=54103bfec21c6d0a
     public func strokeJoin(_ join: StrokeJoin) { liveCanvas()?.strokeJoin(join) }
 
     /// いまのスタイルを積んでおく。部品の早期 `return` で対が崩れやすいときは、閉包で戻す ``push(_:)`` を使う
@@ -1258,7 +1262,7 @@ extension SketchPart {
     ///   影を落とす / 受ける設定は、そのフレームの中だけ)、積んだ事実は `draw()` の頭で
     ///   捨てられるので、`pushStyle()` と `popStyle()` は同じフレームの中で釣り合わせる。
     ///   降ろし忘れても次のフレームへは積み上がらない。
-    // shot: 1 snippet=793f4c1c
+    // shot: 1 snippet=793f4c1c image=154f4f725b37ed51
     public func pushStyle(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "pushStyle()")?.pushStyle(fileID: fileID, line: line)
     }
@@ -1293,7 +1297,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 青・黄色・橙色の円が、左から右へ 1 つずつ並んでいる | symmetric=y -->
-    ///     ![青・黄色・橙色の円が、左から右へ 1 つずつ並んでいる](https://i.gyazo.com/86af39ece1292775f942c44e3db31174.png)
+    ///     ![青・黄色・橙色の円が、左から右へ 1 つずつ並んでいる](https://i.gyazo.com/94daf2738806cb57bb213d87822caec4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -1316,12 +1320,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円の右に、水色の円が並んでいる | symmetric=y -->
-    ///     ![橙色の円の右に、水色の円が並んでいる](https://i.gyazo.com/bb53e500f5dc39e1921a34d7416482c7.png)
+    ///     ![橙色の円の右に、水色の円が並んでいる](https://i.gyazo.com/d229f05424793f211685aad32589de7f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=e3863d1c
-    // shot: 2 snippet=967253ab
+    // shot: 1 snippet=e3863d1c image=8bf783854e7f2f86
+    // shot: 2 snippet=967253ab image=86deab69ff2a3040
     public func popStyle(fileID: StaticString = #fileID, line: UInt = #line) {
         liveCanvas(.act, "popStyle()")?.popStyle(fileID: fileID, line: line)
     }

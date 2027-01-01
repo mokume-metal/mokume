@@ -9,11 +9,11 @@ extension Image {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var picture: Image! -->
+    ///     <!-- example: 文脈 let picture: Image -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 120 x 90 の絵: 横に赤、縦に青が増え、真ん中に明るい円
-    ///         picture = try createImage(120, 90)
+    ///         picture = try Self.createImage(120, 90)
     ///         for y in 0..<90 {
     ///             for x in 0..<120 {
     ///                 let inside = (x - 60) * (x - 60) + (y - 45) * (y - 45) < 30 * 30
@@ -38,6 +38,7 @@ extension Image {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に元の絵。その右に、元の絵の右下 4 分の 1 を切り出した小さな絵と、右端の帯を切り出してはみ出した右半分が透明な絵 -->
+    ///     ![左に元の絵。その右に、元の絵の右下 4 分の 1 を切り出した小さな絵と、右端の帯を切り出してはみ出した右半分が透明な絵](https://i.gyazo.com/1fb0ca2ef0557a22360552dda4289daf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -60,7 +61,7 @@ extension Image {
     /// - Returns: `width` x `height` の新しい `Image`。
     /// - Throws: 幅・高さのどちらかが 1 を割るかテクスチャの上限を越えるとき ``ImageFailure/unplaceable(width:height:)``。
     ///   1 を割る指定を 1×1 へ丸めない (`createImage(_:_:)` と同じ)。
-    // shot: 後で撮る
+    // shot: 1 snippet=da134616 image=ac8f46d0eb021ed8
     public func cropped(x: Int, y: Int, width: Int, height: Int) throws(ImageFailure) -> Image {
         try Self.refuseUnplaceable(width: width, height: height)
         let source = workingPixels
@@ -78,11 +79,11 @@ extension Image {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Image! -->
+    ///     <!-- example: 文脈 let stripes: Image -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 1 画素ずつ白と黒を交互に並べた 40 x 30 の縞
-    ///         stripes = try createImage(40, 30)
+    ///         stripes = try Self.createImage(40, 30)
     ///         for y in 0..<30 {
     ///             for x in 0..<40 {
     ///                 let level: Float = x % 2 == 0 ? 1 : 0
@@ -109,6 +110,7 @@ extension Image {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に白黒の細い縞、その右に半分の大きさへ縮めた明るめの灰色の四角、右に横へ 4 倍に引き伸ばした縞。下に比べるための暗めの灰色の四角 -->
+    ///     ![左に白黒の細い縞、その右に半分の大きさへ縮めた明るめの灰色の四角、右に横へ 4 倍に引き伸ばした縞。下に比べるための暗めの灰色の四角](https://i.gyazo.com/fe53692583b3defc548cff542e022dc7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -134,7 +136,7 @@ extension Image {
     /// - Returns: `width` x `height` の新しい `Image`。大きさが同じなら ``copy()`` と同じ画素になる。
     /// - Throws: 幅・高さのどちらかが 1 を割るかテクスチャの上限を越えるとき ``ImageFailure/unplaceable(width:height:)``。
     ///   1 を割る指定を 1×1 へ丸めない (`createImage(_:_:)` と同じ)。
-    // shot: 後で撮る
+    // shot: 1 snippet=154a5b49 image=d3a3a8e805b364d5
     public func resized(width: Int, height: Int) throws(ImageFailure) -> Image {
         try Self.refuseUnplaceable(width: width, height: height)
         let pixels = ImageResampling.resample(

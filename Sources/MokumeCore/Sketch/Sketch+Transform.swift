@@ -80,9 +80,9 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=e1676e34
-    // shot: 2 snippet=0dab2481
-    // shot: 3 snippet=58a41dae
+    // shot: 1 snippet=e1676e34 image=e7ee23d571aad98e
+    // shot: 2 snippet=0dab2481 image=bc284a322ccb6212
+    // shot: 3 snippet=58a41dae image=f6ee46368662a97a
     public func translate(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -112,7 +112,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、少しだけ時計回りに傾いた橙色の正方形が重なっている -->
-    ///     ![灰色の枠の正方形に、少しだけ時計回りに傾いた橙色の正方形が重なっている](https://i.gyazo.com/8e4448c85a114abc93faa71e090ea52b.png)
+    ///     ![灰色の枠の正方形に、少しだけ時計回りに傾いた橙色の正方形が重なっている](https://i.gyazo.com/300b6d0d1da440a9870f4acc031c753a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -136,7 +136,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形の上に、45 度傾いて菱形に見える水色の正方形が重なっている | symmetric=xy -->
-    ///     ![灰色の枠の正方形の上に、45 度傾いて菱形に見える水色の正方形が重なっている](https://i.gyazo.com/88fd9b762471f2394cf7f2995a0f5c51.png)
+    ///     ![灰色の枠の正方形の上に、45 度傾いて菱形に見える水色の正方形が重なっている](https://i.gyazo.com/2e2eaa92540cb2ed4c451a7ab6c626d2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -160,15 +160,15 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 横長の灰色の枠に、左端が上がる向きに傾いた黄色の横長の四角が重なっている -->
-    ///     ![横長の灰色の枠に、左端が上がる向きに傾いた黄色の横長の四角が重なっている](https://i.gyazo.com/d98c758e4ebacc389ae4c7e7065d020c.png)
+    ///     ![横長の灰色の枠に、左端が上がる向きに傾いた黄色の横長の四角が重なっている](https://i.gyazo.com/ecf4b8de60ef0df71f05fca81cceefac.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=27bff880
-    // shot: 2 snippet=00e07a33
-    // shot: 3 snippet=8ea7daa7
+    // shot: 1 snippet=27bff880 image=ded6afd62f30a963
+    // shot: 2 snippet=00e07a33 image=964c0c2cfa4cb30b
+    // shot: 3 snippet=8ea7daa7 image=ede1ead15876aad2
     public func rotate(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat
@@ -253,9 +253,9 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=6b558fd6
-    // shot: 2 snippet=2941aa4a
-    // shot: 3 snippet=5ae25e26
+    // shot: 1 snippet=6b558fd6 image=5f69b2873a044934
+    // shot: 2 snippet=2941aa4a image=825d0aaa62c57c3a
+    // shot: 3 snippet=5ae25e26 image=ed0adda6574649fd
     public func scale(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -304,13 +304,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ半径の橙色の球が 3 つ。左から右へ、奥から手前へ置いてあり、右へ行くほど大きく見える -->
-    ///     ![同じ半径の橙色の球が 3 つ。左から右へ、奥から手前へ置いてあり、右へ行くほど大きく見える](https://i.gyazo.com/2b59cc63c4f7e35e5793c3dfc37be51f.png)
+    ///     ![同じ半径の橙色の球が 3 つ。左から右へ、奥から手前へ置いてあり、右へ行くほど大きく見える](https://i.gyazo.com/0ca0d57c5d7b2f4d2a7ad042e1acc3be.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=01348fa7 image=3ff66f48cf88abe7
+    // shot: 1 snippet=01348fa7 image=07846f1b641d2e30
     public func translate(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -341,13 +341,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の横長の板が 3 つ。左から右へ、縦だけが詰まって奥へ倒れていく -->
-    ///     ![橙色の横長の板が 3 つ。左から右へ、縦だけが詰まって奥へ倒れていく](https://i.gyazo.com/ec8a51dcea37090da7c5bffc0179c4a0.png)
+    ///     ![橙色の横長の板が 3 つ。左から右へ、縦だけが詰まって奥へ倒れていく](https://i.gyazo.com/dbf9aa9f38f3c04d11c70c0f26701518.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=95ddffdf image=48dbbfdcb7e8fecc
+    // shot: 1 snippet=95ddffdf image=375552cc3fc90f46
     public func rotateX(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat
@@ -378,13 +378,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ橙色の板が 3 つ。左から右へ、横だけが詰まって右の面が奥へ回っていく | symmetric=y -->
-    ///     ![同じ橙色の板が 3 つ。左から右へ、横だけが詰まって右の面が奥へ回っていく](https://i.gyazo.com/2cc27b5773c3e05e26d977b695f19244.png)
+    ///     ![同じ橙色の板が 3 つ。左から右へ、横だけが詰まって右の面が奥へ回っていく](https://i.gyazo.com/cace99aefc52d6e736e7b0ec6183a4de.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=191de039 image=dc0416c50e9c4761
+    // shot: 1 snippet=191de039 image=bee1f3939075a932
     public func rotateY(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat
@@ -413,13 +413,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ橙色の板が 3 つ。左から右へ画面の中で傾いていくが、奥へは倒れない -->
-    ///     ![同じ橙色の板が 3 つ。左から右へ画面の中で傾いていくが、奥へは倒れない](https://i.gyazo.com/0c6fcb7bdca649cd9d397dbe3626e139.png)
+    ///     ![同じ橙色の板が 3 つ。左から右へ画面の中で傾いていくが、奥へは倒れない](https://i.gyazo.com/1fff3b31b702e6ea723b0ea2f48e833c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=a63c80a4 image=299b959469af4d1a
+    // shot: 1 snippet=a63c80a4 image=7bb71c95e586551c
     public func rotateZ(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat
@@ -460,13 +460,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の箱が縦に 3 つ。上は立方体、真ん中は横へ広く、下は奥へ伸びていて上より少しだけ広い -->
-    ///     ![橙色の箱が縦に 3 つ。上は立方体、真ん中は横へ広く、下は奥へ伸びていて上より少しだけ広い](https://i.gyazo.com/92a9298752e11fc23fb802fed91c29be.png)
+    ///     ![橙色の箱が縦に 3 つ。上は立方体、真ん中は横へ広く、下は奥へ伸びていて上より少しだけ広い](https://i.gyazo.com/dc27c49e6404feb4da1d26b2fd16cb79.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=c53fabb4 image=341c82cd56c809e1
+    // shot: 1 snippet=c53fabb4 image=6d718d528778c495
     public func scale(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)
@@ -496,7 +496,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、下辺が右へずれた橙色の平行四辺形が重なっている -->
-    ///     ![灰色の枠の正方形に、下辺が右へずれた橙色の平行四辺形が重なっている](https://i.gyazo.com/0b4c62262d7be61b0bfaae2632f06941.png)
+    ///     ![灰色の枠の正方形に、下辺が右へずれた橙色の平行四辺形が重なっている](https://i.gyazo.com/98f56cb2b7105d9dd81c942b15c55b0c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -520,14 +520,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、下辺が左へずれた水色の平行四辺形が重なっている -->
-    ///     ![灰色の枠の正方形に、下辺が左へずれた水色の平行四辺形が重なっている](https://i.gyazo.com/03905b53ae8e7b48bd44d2ac54866a44.png)
+    ///     ![灰色の枠の正方形に、下辺が左へずれた水色の平行四辺形が重なっている](https://i.gyazo.com/c277b5975ace695b3db9b386516e3ac5.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=ecea4b47
-    // shot: 2 snippet=1e816167
+    // shot: 1 snippet=ecea4b47 image=000c4947b57f3573
+    // shot: 2 snippet=1e816167 image=62c40626596af9cd
     public func shearX(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat
@@ -556,7 +556,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、右辺が下へずれた黄色の平行四辺形が重なっている -->
-    ///     ![灰色の枠の正方形に、右辺が下へずれた黄色の平行四辺形が重なっている](https://i.gyazo.com/b65af54ef47786aed0d82553344983e5.png)
+    ///     ![灰色の枠の正方形に、右辺が下へずれた黄色の平行四辺形が重なっている](https://i.gyazo.com/70b9843cca75dbf395d1777fd43f1dd9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -580,14 +580,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の枠の正方形に、右辺が上へずれた緑色の平行四辺形が重なっている -->
-    ///     ![灰色の枠の正方形に、右辺が上へずれた緑色の平行四辺形が重なっている](https://i.gyazo.com/73e0542ab4469bfb2266cfd614346a70.png)
+    ///     ![灰色の枠の正方形に、右辺が上へずれた緑色の平行四辺形が重なっている](https://i.gyazo.com/8e53328999775cab84ba517b3ffd9017.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 変換は**フレームを越えない**。`draw()` の中で毎フレーム書く。`setup()` と止まっている間の入力のコールバックでも効き、その後に置いたものへ焼き付くが、呼び出しを抜けると戻る (`draw()` へは持ち越さない)。
-    // shot: 1 snippet=e8584e7d
-    // shot: 2 snippet=305667e2
+    // shot: 1 snippet=e8584e7d image=8575019f60f4faa0
+    // shot: 2 snippet=305667e2 image=f97f89541ad84b41
     public func shearY(_ radians: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let radians = radians.asFloat

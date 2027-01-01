@@ -39,11 +39,11 @@ nonisolated extension Path {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い下地に、2 つの円を合わせた 1 本の白い輪郭。重なりの内側に線は無い -->
-    ///     ![濃い下地に、2 つの円を合わせた 1 本の白い輪郭。重なりの内側に線は無い](https://i.gyazo.com/dd442c004eb1b0ac2dcfc7ca45a729cd.png)
+    ///     ![濃い下地に、2 つの円を合わせた 1 本の白い輪郭。重なりの内側に線は無い](https://i.gyazo.com/42abceb7d718dfe33c3419f58463fe41.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=adf96ed0 image=6a160a547b9135f7
+    // shot: 1 snippet=adf96ed0 image=26a50bda95cabcc4
     public static func union(_ paths: [Path]) -> Path {
         guard let first = paths.first else { return Path() }
         // 2 つ以上なら、先頭を単独で通さずに a ∪ b から畳み込む (単独で通すのは 1 つだけのとき)
@@ -70,11 +70,11 @@ nonisolated extension Path {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い下地に、右側が円形に欠けた白い三日月 -->
-    ///     ![濃い下地に、右側が円形に欠けた白い三日月](https://i.gyazo.com/8f732b6b93ebce2026d91fa2ee4e7132.png)
+    ///     ![濃い下地に、右側が円形に欠けた白い三日月](https://i.gyazo.com/449f204b2c8a4e70ba5cc74fab441243.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=3bf55c6b image=270e70ceae50383a
+    // shot: 1 snippet=3bf55c6b image=d9e8c2ffcf5a8cfe
     public func subtracting(_ other: Path) -> Path {
         operated(with: other, .subtracting)
     }
@@ -98,11 +98,11 @@ nonisolated extension Path {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い下地に、2 つの円の重なりの形をした白いレンズ -->
-    ///     ![濃い下地に、2 つの円の重なりの形をした白いレンズ](https://i.gyazo.com/69d648335720cd0020bef37903573b68.png)
+    ///     ![濃い下地に、2 つの円の重なりの形をした白いレンズ](https://i.gyazo.com/5eeb60221e2889c59e152eaaaba285e3.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=49cc6ded image=ca15084855ae5bdd
+    // shot: 1 snippet=49cc6ded image=3e19b1c856990246
     public func intersection(_ other: Path) -> Path {
         operated(with: other, .intersection)
     }
@@ -144,10 +144,11 @@ nonisolated extension Path {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い下地に白いレンズの輪郭があり、その外側を、角を丸めた橙の破線の輪郭が 14 離れて囲んでいる -->
+    ///     ![濃い下地に白いレンズの輪郭があり、その外側を、角を丸めた橙の破線の輪郭が 14 離れて囲んでいる](https://i.gyazo.com/e3d92f459777d9f5353d8082a1c45154.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 後で撮る
+    // shot: 1 snippet=9c730c93 image=515097a24eb1f7c7
     public func offset(by distance: some ScalarConvertible) -> Path {
         let distance = Double(distance.asFloat)
         guard distance.isFinite, distance != 0 else { return self }
@@ -223,10 +224,11 @@ nonisolated extension Path {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い下地に、6 つの円を合わせた雲の白い輪郭が 1 本あり、内側だけに斜線が引かれ、外側を橙の破線の縁が囲んでいる | size=800x600 -->
+    ///     ![濃い下地に、6 つの円を合わせた雲の白い輪郭が 1 本あり、内側だけに斜線が引かれ、外側を橙の破線の縁が囲んでいる](https://i.gyazo.com/ba5f16f84278b2d513fe8f428559aae2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 後で撮る
+    // shot: 1 snippet=39e6741e image=6feb74828a40364e
     public func clipped(to shape: Path) -> Path {
         // CoreGraphics の `lineIntersection` は使わない。開いた折れ線 (点 3 つ以上) で最後の辺を落とし、外側の片を
         // 返すことがある (macOS 27.0.1 で確かめた)

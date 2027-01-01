@@ -24,7 +24,7 @@
 ///   }
 ///   @Column {
 ///     <!-- shot: 重なり合う 2 つの赤い円 (当たっているので赤で塗る) -->
-///     ![重なり合う 2 つの赤い円 (当たっているので赤で塗る)](https://i.gyazo.com/23b2df7e8cfded7f1ae4305ea1e70d93.png)
+///     ![重なり合う 2 つの赤い円 (当たっているので赤で塗る)](https://i.gyazo.com/8b91cbf81749cd2f83005da785d90d61.png)
 ///     <!-- /shot -->
 ///   }
 /// }
@@ -37,7 +37,7 @@
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
 /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-// shot: 1 snippet=47e0e978
+// shot: 1 snippet=47e0e978 image=2fb71d53c4bad0dc
 public nonisolated struct Circle: Sendable, Hashable, Codable {
     /// 中心。
     ///
@@ -55,11 +55,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下の灰色の円と、中心を (280, 110) へ移して描いた橙色の円 -->
-    ///     ![左下の灰色の円と、中心を (280, 110) へ移して描いた橙色の円](https://i.gyazo.com/1a033c3c5a33b9277de0730b410857f4.png)
+    ///     ![左下の灰色の円と、中心を (280, 110) へ移して描いた橙色の円](https://i.gyazo.com/7e91dd4a544e42d99076dd55473058e4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=96046a28
+    // shot: 1 snippet=96046a28 image=4f9b2ee91a7974b8
     public var center: Vector2
     /// 半径。0 以下の円は何も含まず、何とも当たらず、描いても何も出ない。
     ///
@@ -78,11 +78,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中心を共有して半径が 30 ずつ小さくなる、橙色と下地の色の同心円 | symmetric=xy -->
-    ///     ![中心を共有して半径が 30 ずつ小さくなる、橙色と下地の色の同心円](https://i.gyazo.com/e01120e970abd4f2432feda3dd53dcce.png)
+    ///     ![中心を共有して半径が 30 ずつ小さくなる、橙色と下地の色の同心円](https://i.gyazo.com/45c93883bbc51b12b8d867c1528cd3ec.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=36d281b2
+    // shot: 1 snippet=36d281b2 image=dee7a27adb0d5343
     public var radius: Float
     /// この円の塗り。`nil` なら、描いた時点の ``SketchPart/fill(_:)-(Color)`` に従う。
     ///
@@ -104,13 +104,13 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に今の塗りの橙色の円、右に値が持つ黄色の円 | symmetric=y -->
-    ///     ![左に今の塗りの橙色の円、右に値が持つ黄色の円](https://i.gyazo.com/6652bf249f82a913145603033efe2723.png)
+    ///     ![左に今の塗りの橙色の円、右に値が持つ黄色の円](https://i.gyazo.com/0f95a1bec59abac55170485786a43ae5.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-    // shot: 1 snippet=ab23b5b0
+    // shot: 1 snippet=ab23b5b0 image=4b8f1309e4341825
     public var fill: Color?
 
     /// 中心の座標と半径から作る。
@@ -126,11 +126,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 画面の中央に、半径 80 の橙色の円 | symmetric=xy -->
-    ///     ![画面の中央に、半径 80 の橙色の円](https://i.gyazo.com/317de77f2b2ae9704cd049ad1ffccbae.png)
+    ///     ![画面の中央に、半径 80 の橙色の円](https://i.gyazo.com/8002e8dac828fb04381c664d2fcb06e7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=dc046896
+    // shot: 1 snippet=dc046896 image=d05d03e9b5591fd0
     public init(
         x: some ScalarConvertible, y: some ScalarConvertible, radius: some ScalarConvertible,
         fill: Color? = nil
@@ -152,11 +152,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ大きさの橙色の円が 2 つ横に並ぶ (左は circle()、右は値) | symmetric=xy -->
-    ///     ![同じ大きさの橙色の円が 2 つ横に並ぶ (左は circle()、右は値)](https://i.gyazo.com/eba759ec388ff785cb6fe1343ef2943d.png)
+    ///     ![同じ大きさの橙色の円が 2 つ横に並ぶ (左は circle()、右は値)](https://i.gyazo.com/2b46c4584d02d9d3991580043e4c1997.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=28dcde00
+    // shot: 1 snippet=28dcde00 image=51ab03416bf47c48
     public init(
         x: some ScalarConvertible, y: some ScalarConvertible, diameter: some ScalarConvertible,
         fill: Color? = nil
@@ -177,11 +177,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央の水色の大きな円の中に、同じ中心の橙色の小さな円 | symmetric=xy -->
-    ///     ![中央の水色の大きな円の中に、同じ中心の橙色の小さな円](https://i.gyazo.com/72776f07f28287513c9c2a07db05f2dd.png)
+    ///     ![中央の水色の大きな円の中に、同じ中心の橙色の小さな円](https://i.gyazo.com/9e6e935a96b1ea5f2e5b97b579a6bbac.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f796decc
+    // shot: 1 snippet=f796decc image=89d463474763684f
     public init(center: Vector2, radius: some ScalarConvertible, fill: Color? = nil) {
         self.center = center
         self.radius = radius.asFloat
@@ -203,11 +203,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央の円の下に、円の直径と同じ幅の水色の帯 | symmetric=x -->
-    ///     ![中央の円の下に、円の直径と同じ幅の水色の帯](https://i.gyazo.com/7067b6ff55bbf4fa60a63a2a5adeda93.png)
+    ///     ![中央の円の下に、円の直径と同じ幅の水色の帯](https://i.gyazo.com/1d7621879181696560d3c8081730fbdd.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=bfdaee26
+    // shot: 1 snippet=bfdaee26 image=3cb12bdc852446b5
     public var diameter: Float { radius * 2 }
 
     /// その場で動かす。
@@ -226,11 +226,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左下から右上へ、同じ歩幅で並ぶ 6 個の円 -->
-    ///     ![左下から右上へ、同じ歩幅で並ぶ 6 個の円](https://i.gyazo.com/bac943dd1cc289ea63ea0cbcc7df8e0f.png)
+    ///     ![左下から右上へ、同じ歩幅で並ぶ 6 個の円](https://i.gyazo.com/6891260d8b2358a5b7593a762a944914.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=3be96cdd
+    // shot: 1 snippet=3be96cdd image=50503c0a99b8e6f8
     public mutating func move(by offset: Vector2) {
         center += offset
     }
@@ -251,11 +251,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左に橙色の円、右へずらした位置に半透明の水色の円 | symmetric=y -->
-    ///     ![左に橙色の円、右へずらした位置に半透明の水色の円](https://i.gyazo.com/e7cac8663d934e1d9b327a1b70094573.png)
+    ///     ![左に橙色の円、右へずらした位置に半透明の水色の円](https://i.gyazo.com/7ae9decaae857fb45cf15aebdec61ff0.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=6725408e
+    // shot: 1 snippet=6725408e image=b1e2a5c228969d4e
     public func moved(by offset: Vector2) -> Circle {
         var moved = self
         moved.move(by: offset)
@@ -286,13 +286,13 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央の橙色の輪に重なる円だけが赤く、離れた円は灰色 | symmetric=x -->
-    ///     ![中央の橙色の輪に重なる円だけが赤く、離れた円は灰色](https://i.gyazo.com/54bf47911e3fd930df01dba6e911acc1.png)
+    ///     ![中央の橙色の輪に重なる円だけが赤く、離れた円は灰色](https://i.gyazo.com/083556a97fbfa49611c03a800e4f628b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// [ADR-0045]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0045-game-direction.md
-    // shot: 1 snippet=1e548539
+    // shot: 1 snippet=1e548539 image=8be6ac31c62d0ed0
     public func intersects(_ other: Circle) -> Bool {
         guard radius > 0, other.radius > 0 else { return false }
         let gap = other.center.simd - center.simd
@@ -319,11 +319,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色のパドルの上に並ぶ 5 つのボールのうち、パドルに触れるものだけが赤い | symmetric=x -->
-    ///     ![橙色のパドルの上に並ぶ 5 つのボールのうち、パドルに触れるものだけが赤い](https://i.gyazo.com/cade313ab2b5079f9714ba330cc37c39.png)
+    ///     ![橙色のパドルの上に並ぶ 5 つのボールのうち、パドルに触れるものだけが赤い](https://i.gyazo.com/e1017e5aee59ae5461d47f55103ca29b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=b8445cdd
+    // shot: 1 snippet=b8445cdd image=89c0b5d778460e33
     public func intersects(_ rect: Rect) -> Bool {
         rect.intersects(self)
     }
@@ -348,11 +348,11 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の輪の内側の点だけが赤く、外の点は灰色 -->
-    ///     ![橙色の輪の内側の点だけが赤く、外の点は灰色](https://i.gyazo.com/85936f22a356e99af0b6cbbc58baeb6c.png)
+    ///     ![橙色の輪の内側の点だけが赤く、外の点は灰色](https://i.gyazo.com/f11a5f05e704804e39bfdcc2836a146e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=b0e78c11
+    // shot: 1 snippet=b0e78c11 image=1964a231c8850125
     public func contains(_ point: Vector2) -> Bool {
         guard radius > 0 else { return false }
         let gap = point.simd - center.simd
@@ -378,13 +378,13 @@ public nonisolated struct Circle: Sendable, Hashable, Codable {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央の橙色の円 (値) と、その右下へずれた水色の小さな円 (ellipseMode(.corner) の circle()) -->
-    ///     ![中央の橙色の円 (値) と、その右下へずれた水色の小さな円 (ellipseMode(.corner) の circle())](https://i.gyazo.com/cb73a3580a7acf86a4c4549e86f366ed.png)
+    ///     ![中央の橙色の円 (値) と、その右下へずれた水色の小さな円 (ellipseMode(.corner) の circle())](https://i.gyazo.com/de05b5d86ca3d832088acb5711b614d6.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// **呼べるのはスケッチが走っている間**で、外から呼ぶと 1 度だけ警告して何もしない。
-    // shot: 1 snippet=37aafde8
+    // shot: 1 snippet=37aafde8 image=bfdb9b3a18c821ad
     @MainActor
     public func draw() {
         guard let canvas = shapeValueCanvas("Circle.draw()") else { return }

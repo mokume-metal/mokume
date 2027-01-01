@@ -29,7 +29,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。どれも陰影の無い円板で、左の暗い茶色から右の赤へ、赤みだけが増えていく | symmetric=y -->
-    ///     ![球が 3 つ。どれも陰影の無い円板で、左の暗い茶色から右の赤へ、赤みだけが増えていく](https://i.gyazo.com/47534af37c9f50e480b75dab2e8c3ec2.png)
+    ///     ![球が 3 つ。どれも陰影の無い円板で、左の暗い茶色から右の赤へ、赤みだけが増えていく](https://i.gyazo.com/834e3776e2f17e86352e212deb8cfc68.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -65,14 +65,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左は下地より暗い真っ黒な円板、中央と右は同じ明るさの橙色の円板 | symmetric=y -->
-    ///     ![左は下地より暗い真っ黒な円板、中央と右は同じ明るさの橙色の円板](https://i.gyazo.com/9ef87a4a83beb9bcf9f05bd693c94b42.png)
+    ///     ![左は下地より暗い真っ黒な円板、中央と右は同じ明るさの橙色の円板](https://i.gyazo.com/289a005cf9f68cd36e8dd2236cad7a9d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=1467a310 image=29e34ddd8c4a9057
-    // shot: 2 snippet=0d01890b image=302161609412bfd8
+    // shot: 1 snippet=1467a310 image=cceaece5a44da276
+    // shot: 2 snippet=0d01890b image=b5e1931dfd257b47
     public func ambientLight(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue) = (red.asFloat, green.asFloat, blue.asFloat)
@@ -103,11 +103,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える | symmetric=y -->
-    ///     ![橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える](https://i.gyazo.com/b9f5131a5d7a61aa7c6792a3b22454df.png)
+    ///     ![橙色の円が 3 つ。左から右へ明るくなるが、どれも陰影が無く塗りつぶした円板に見える](https://i.gyazo.com/a2d365f85bce31cea8cfd0218438df10.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=35ac2b1c image=7db556c8559ef0e0
+    // shot: 1 snippet=35ac2b1c image=e7cf3ce8aac83b96
     public func ambientLight(_ gray: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let gray = gray.asFloat
@@ -143,7 +143,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。どれも上の側が明るく下の側が暗い。明るい側は、左の青みの抜けた濃い橙から右の元の橙へ移っていく -->
-    ///     ![球が 3 つ。どれも上の側が明るく下の側が暗い。明るい側は、左の青みの抜けた濃い橙から右の元の橙へ移っていく](https://i.gyazo.com/37dd8b9e267c28b8be2d1c8a795431ff.png)
+    ///     ![球が 3 つ。どれも上の側が明るく下の側が暗い。明るい側は、左の青みの抜けた濃い橙から右の元の橙へ移っていく](https://i.gyazo.com/d5ccb7d23f554516a8f481f0a2282d02.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -163,7 +163,7 @@ extension SketchPart {
     /// [ADR-0011]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0011-color-model.md
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=e6c8a608 image=c32f2ca5ec3f64ac
+    // shot: 1 snippet=e6c8a608 image=bfb0adab0f83466d
     public func directionalLight(
         _ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible
     ) {
@@ -200,11 +200,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。どれも上の側が明るく、その明るさが左から右へ強くなっていく -->
-    ///     ![球が 3 つ。どれも上の側が明るく、その明るさが左から右へ強くなっていく](https://i.gyazo.com/39c3951160b1c5af99604c02f72278f3.png)
+    ///     ![球が 3 つ。どれも上の側が明るく、その明るさが左から右へ強くなっていく](https://i.gyazo.com/e6687fd8cd010335549894e2793f306c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=5e38458d image=a92e50b2e0a36f88
+    // shot: 1 snippet=5e38458d image=8ea0f19d5e22be60
     public func pointLight(
         _ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible
     ) {
@@ -304,11 +304,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。左から右へ赤が抜けていき、陰の側ほど大きく変わって、右の球の陰はくすんだ緑みの暗い色になる -->
-    ///     ![球が 3 つ。左から右へ赤が抜けていき、陰の側ほど大きく変わって、右の球の陰はくすんだ緑みの暗い色になる](https://i.gyazo.com/6cfa7a2feee0471cc4dc076ffbeb6098.png)
+    ///     ![球が 3 つ。左から右へ赤が抜けていき、陰の側ほど大きく変わって、右の球の陰はくすんだ緑みの暗い色になる](https://i.gyazo.com/533c19a410504002d16f9fe5addbe5f8.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=01a77770 image=12ad937c1bcee029
+    // shot: 1 snippet=01a77770 image=e317a8ae2d49fcaf
     public func ambient(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue) = (red.asFloat, green.asFloat, blue.asFloat)
@@ -337,11 +337,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。左から右へ明るい側も少し暗くなるが、陰の側はそれより大きく沈み、右の球の陰はほぼ黒い -->
-    ///     ![橙色の球が 3 つ。左から右へ明るい側も少し暗くなるが、陰の側はそれより大きく沈み、右の球の陰はほぼ黒い](https://i.gyazo.com/777e843dcfe2c10041e9b1c0fb213dac.png)
+    ///     ![橙色の球が 3 つ。左から右へ明るい側も少し暗くなるが、陰の側はそれより大きく沈み、右の球の陰はほぼ黒い](https://i.gyazo.com/50cbcadd19b4dbd5a7b6e1a0e992f426.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=51ca2ed0 image=86fbe4e8b2b61b6f
+    // shot: 1 snippet=51ca2ed0 image=34f4a52618ad212b
     public func ambient(_ gray: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let gray = gray.asFloat
@@ -372,11 +372,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 球が 3 つ。左から右へ青みが足されていき、右の球は陰の側まで紫がかった青になる -->
-    ///     ![球が 3 つ。左から右へ青みが足されていき、右の球は陰の側まで紫がかった青になる](https://i.gyazo.com/495a4a218cd582d2388c63291e255506.png)
+    ///     ![球が 3 つ。左から右へ青みが足されていき、右の球は陰の側まで紫がかった青になる](https://i.gyazo.com/0214ee652b2405456f1e3303adf51892.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=78e14b96 image=452d335cbbbe6c69
+    // shot: 1 snippet=78e14b96 image=a3080c190e8a7e5f
     public func emissive(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue) = (red.asFloat, green.asFloat, blue.asFloat)
@@ -405,11 +405,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球が 3 つ。左から右へ陰の側が明るく持ち上がり、右の球は白っぽく陰影がごく浅い -->
-    ///     ![橙色の球が 3 つ。左から右へ陰の側が明るく持ち上がり、右の球は白っぽく陰影がごく浅い](https://i.gyazo.com/96dc2ff6b833f9879770a8c915212767.png)
+    ///     ![橙色の球が 3 つ。左から右へ陰の側が明るく持ち上がり、右の球は白っぽく陰影がごく浅い](https://i.gyazo.com/72989461c057bd4e4f2a3021e2d97e07.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=c4c73a68 image=349b86d6d5cb6cbb
+    // shot: 1 snippet=c4c73a68 image=8e72f02379cc4015
     public func emissive(_ gray: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let gray = gray.asFloat

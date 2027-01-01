@@ -92,7 +92,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つの立方体が左下から右上へ階段のように並んでいる。奥に置いたものほど画面の上に写っている -->
-    ///     ![3 つの立方体が左下から右上へ階段のように並んでいる。奥に置いたものほど画面の上に写っている](https://i.gyazo.com/ea10217ced4ee4860627ef54c26432de.png)
+    ///     ![3 つの立方体が左下から右上へ階段のように並んでいる。奥に置いたものほど画面の上に写っている](https://i.gyazo.com/2fcef1c426299169fee5c1bd2ce08ad4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -111,7 +111,7 @@ extension SketchPart {
     /// - Note: 視点は**フレームを越えない**。`draw()` の中で毎フレーム書く。
     ///   見る位置と見ている先が同じ・上方向が視線と重なるといった成り立たない指定は、
     ///   警告してそれまでの視点のまま続ける。
-    // shot: 1 snippet=13204ba3 image=7bc301c4b6996786
+    // shot: 1 snippet=13204ba3 image=cfef61ff169667a5
     public func camera(
         _ eyeX: some ScalarConvertible, _ eyeY: some ScalarConvertible, _ eyeZ: some ScalarConvertible,
         _ centerX: some ScalarConvertible, _ centerY: some ScalarConvertible, _ centerZ: some ScalarConvertible,
@@ -178,11 +178,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の立方体を、正面から見た四角い絵と、左上から見下ろして上と左の面が見える絵が、交互に切り替わる | frames=60 -->
-    ///     ![橙色の立方体を、正面から見た四角い絵と、左上から見下ろして上と左の面が見える絵が、交互に切り替わる](https://i.gyazo.com/d4d0c00a116c7a0eac65295a2cd901ce.gif)
+    ///     ![橙色の立方体を、正面から見た四角い絵と、左上から見下ろして上と左の面が見える絵が、交互に切り替わる](https://i.gyazo.com/7c011d26ab0df9ce802420a42c02ce3f.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=c2908b1d image=a624d3ad4a0a984f
+    // shot: 1 snippet=c2908b1d image=70ca3bad5ecb9716
     public var currentCamera: Camera {
         liveCanvas(.read(returning: "the camera that fits a 1×1 surface"))?.currentCamera
             ?? Camera.fitting(width: 1, height: 1)
@@ -221,7 +221,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 斜めから見た橙色の立方体の下に、水色の細長い長方形が画面と平行に置かれている -->
-    ///     ![斜めから見た橙色の立方体の下に、水色の細長い長方形が画面と平行に置かれている](https://i.gyazo.com/64a3380964430168e29eed5d1f861566.png)
+    ///     ![斜めから見た橙色の立方体の下に、水色の細長い長方形が画面と平行に置かれている](https://i.gyazo.com/5d34b59acb744a0aea712c49b5c41827.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -234,7 +234,7 @@ extension SketchPart {
     ///
     /// - Note: **平面の図形もこの指定を通る** — 立体と同じ空間に置かれる。画面に重ねる 2D は、
     ///   ``camera()`` と ``perspective()`` で戻してから描く (``camera(_:_:_:_:_:_:_:_:_:)``)。
-    // shot: 1 snippet=bb6efab1 image=7beea09249272a91
+    // shot: 1 snippet=bb6efab1 image=68414e18ab2f39f6
     public func setCamera(_ camera: Camera) { liveCanvas()?.setCamera(camera) }
 
     /// 透視投影を既定へ戻す。
@@ -266,13 +266,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ大きさの立方体が 3 つ。手前に置いたものほど大きく写っている -->
-    ///     ![同じ大きさの立方体が 3 つ。手前に置いたものほど大きく写っている](https://i.gyazo.com/370d93737778253f4be0a0ba60b1218b.png)
+    ///     ![同じ大きさの立方体が 3 つ。手前に置いたものほど大きく写っている](https://i.gyazo.com/7baade35964b2d51e12b9b3b5341e2d0.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 投影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=55783d4c image=71e6dca3403a80ef
+    // shot: 1 snippet=55783d4c image=7f3ddeb199d73cc2
     public func perspective() { liveCanvas()?.perspective() }
 
     /// 遠くのものほど小さく写す。
@@ -301,7 +301,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つの立方体がどれも小さくなり、画面の中央寄りに集まっている -->
-    ///     ![3 つの立方体がどれも小さくなり、画面の中央寄りに集まっている](https://i.gyazo.com/02d6abfa3a708e22d37c83c246ad5442.png)
+    ///     ![3 つの立方体がどれも小さくなり、画面の中央寄りに集まっている](https://i.gyazo.com/415a58d7859a619f954732834748accf.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -328,7 +328,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 立方体が 2 つしか写っていない。いちばん奥に置いた 3 つ目が消えている -->
-    ///     ![立方体が 2 つしか写っていない。いちばん奥に置いた 3 つ目が消えている](https://i.gyazo.com/825d6b9d192d59404d16901cccc6e23d.png)
+    ///     ![立方体が 2 つしか写っていない。いちばん奥に置いた 3 つ目が消えている](https://i.gyazo.com/94c9c0c2e0a9b64a4db7a780584882c6.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -348,8 +348,8 @@ extension SketchPart {
     ///
     /// - Note: **平面の図形もこの指定を通る** — 立体と同じ空間に置かれる。画面に重ねる 2D は、
     ///   ``perspective()`` で写し方を戻してから描く (``camera(_:_:_:_:_:_:_:_:_:)``)。
-    // shot: 1 snippet=3a4d0190 image=7c7fe971c2d4353c
-    // shot: 2 snippet=f4171074 image=9767c69ace8214f9
+    // shot: 1 snippet=3a4d0190 image=749a66fcc215d52c
+    // shot: 2 snippet=f4171074 image=ecbd0ec4876ef7aa
     public func perspective(_ fieldOfView: some ScalarConvertible, _ aspect: some ScalarConvertible, _ near: some ScalarConvertible, _ far: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (fieldOfView, aspect, near, far) = (fieldOfView.asFloat, aspect.asFloat, near.asFloat, far.asFloat)
@@ -405,13 +405,13 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つの立方体が同じ大きさで横に並んでいる。奥に置いたものも小さくなっていない -->
-    ///     ![3 つの立方体が同じ大きさで横に並んでいる。奥に置いたものも小さくなっていない](https://i.gyazo.com/e5cd73fdb775ac0279746aa9447ecd80.png)
+    ///     ![3 つの立方体が同じ大きさで横に並んでいる。奥に置いたものも小さくなっていない](https://i.gyazo.com/89f06f2390ce59040ade4a77bf6d15ff.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 投影は**フレームを越えない**。`draw()` の中で毎フレーム書く。
-    // shot: 1 snippet=54ae93a5 image=1da618c187e8c46c
+    // shot: 1 snippet=54ae93a5 image=fa77f51658d54604
     public func ortho() { liveCanvas()?.ortho() }
 
     /// 距離によらず同じ大きさで写す。
@@ -448,7 +448,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つの立方体が同じ大きさで並んでいる。ortho() の絵より一回り小さく、中央へ寄っている -->
-    ///     ![3 つの立方体が同じ大きさで並んでいる。ortho() の絵より一回り小さく、中央へ寄っている](https://i.gyazo.com/0d7a9b33af619aba3fbdc65b8f5af6b7.png)
+    ///     ![3 つの立方体が同じ大きさで並んでいる。ortho() の絵より一回り小さく、中央へ寄っている](https://i.gyazo.com/799bf84fb75e0aa0e4009c9cf717a4ec.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -474,7 +474,7 @@ extension SketchPart {
     ///
     /// - Note: **平面の図形もこの指定を通る** — 立体と同じ空間に置かれる。画面に重ねる 2D は、
     ///   ``perspective()`` で写し方を戻してから描く (``camera(_:_:_:_:_:_:_:_:_:)``)。
-    // shot: 1 snippet=c3c58354 image=9ef9dc917d20d8e0
+    // shot: 1 snippet=c3c58354 image=93db50d865610d0e
     public func ortho(
         _ left: some ScalarConvertible, _ right: some ScalarConvertible, _ bottom: some ScalarConvertible, _ top: some ScalarConvertible, _ near: some ScalarConvertible, _ far: some ScalarConvertible
     ) {
@@ -628,7 +628,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 斜め上から見た灰色の床の格子の中央から、赤・緑・青の短い軸が伸び、緑は下へ向かう。格子の右奥の上に橙色の箱が浮く -->
-    ///     ![斜め上から見た灰色の床の格子の中央から、赤・緑・青の短い軸が伸び、緑は下へ向かう。格子の右奥の上に橙色の箱が浮く](https://i.gyazo.com/f3054232c2f9f19b227210dcd8b0ae9b.png)
+    ///     ![斜め上から見た灰色の床の格子の中央から、赤・緑・青の短い軸が伸び、緑は下へ向かう。格子の右奥の上に橙色の箱が浮く](https://i.gyazo.com/1e873d4ede75b1431f54e6d6554890d2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -647,7 +647,7 @@ extension SketchPart {
     ///   出ない。p5.js は `setup()` で 1 度だけ書く形だが、ここでは `setup()` や止まっている
     ///   間の入力のコールバックで書くと、ほかのシーンの記述 (``camera()``・``lights()`` など) と
     ///   同じく警告して無視される。同じフレームで後から消すときは ``noDebugMode()``。
-    // shot: 1 snippet=503bc3f4 image=c8f2a2609848a276
+    // shot: 1 snippet=503bc3f4 image=f636fa1e62438f22
     public func debugMode() { liveCanvas()?.debugMode() }
 
     /// このフレームでは、``debugMode()`` の格子と軸を出さない。

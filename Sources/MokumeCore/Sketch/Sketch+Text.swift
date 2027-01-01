@@ -62,8 +62,8 @@ extension SketchPart {
     /// **``scale(_:_:)`` で拡大した字は、拡大に合わせた画素で焼き直して置く**ので、伸ばしても縁は
     /// 鮮明なままである。ただし**保持した形 (``createShape(_:)``) の中の字は、記録した時点の変換で
     /// 焼く** — ``shape(_:_:_:)-(Shape,_,_)`` で拡大して置いても焼き直さない (``textSize(_:)``)。
-    // shot: 1 snippet=0c8959e5
-    // shot: 2 snippet=3044f8bc
+    // shot: 1 snippet=0c8959e5 image=ccf6205ed20f631d
+    // shot: 2 snippet=3044f8bc image=b95314b721b98d62
     public func text(_ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -159,8 +159,8 @@ extension SketchPart {
     ///   毎フレーム書体を引き当て直す** (字の引き当てもやり直す)。大きさの種類を絞るか、
     ///   同じ大きさで書いて ``scale(_:_:)`` で伸ばす。伸ばした字は拡大に合わせた画素で焼かれる
     ///   (上) ので、縁は鮮明なまま、書体のキャッシュも増えない。
-    // shot: 1 snippet=a8143a74
-    // shot: 2 snippet=02dd14ba
+    // shot: 1 snippet=a8143a74 image=124e2a436b4a533c
+    // shot: 2 snippet=02dd14ba image=08112eb8a916ab4b
     public func textSize(_ size: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let size = size.asFloat
@@ -203,7 +203,7 @@ extension SketchPart {
     /// この環境が持つ別の書体から引いて描く。
     ///
     /// - Note: 書体は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=38a1d815
+    // shot: 1 snippet=38a1d815 image=79a912a34fd2b454
     public func textFont(_ name: String) { liveCanvas()?.textFont(name) }
 
     /// この環境で使える書体の名前の一覧。Processing の `PFont.list()` に当たる。
@@ -259,6 +259,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 読み込んだ書体の mokume が横に並び、字ごとに太さが違う -->
+    ///     ![読み込んだ書体の mokume が横に並び、字ごとに太さが違う](https://i.gyazo.com/19883b4a6f5de85e1c47ef4c0f742883.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -268,7 +269,7 @@ extension SketchPart {
     /// ``textStyle(_:)`` を指定すると、引けたフェイスで描いて警告を 1 度出す。
     ///
     /// - Note: 書体は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 後で撮る
+    // shot: 1 snippet=aa3a58b6 image=27b253e7e87d8146
     public func textFont(_ font: Font) { liveCanvas()?.textFont(font) }
 
     /// 書体の指定をやめ、この環境の既定の書体へ戻す。
@@ -298,7 +299,7 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 書体は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=92702e23
+    // shot: 1 snippet=92702e23 image=a2ec6b843fd400b4
     public func noTextFont() { liveCanvas()?.noTextFont() }
 
     /// これから描く文字の太さと傾き。既定はそのまま。
@@ -360,7 +361,7 @@ extension SketchPart {
     /// どの書体も持たない字の代わりに描く豆腐も警告しない。
     ///
     /// - Note: 字の太さと傾きは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=dad4af7f
+    // shot: 1 snippet=dad4af7f image=e7507f8d4831368e
     public func textStyle(_ style: TextStyle) { liveCanvas()?.textStyle(style) }
 
     /// これから描く文字の太さ。**100 (細い) から 900 (太い) まで**で、400 が標準、700 が ``TextStyle/bold``。
@@ -383,6 +384,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ語が 3 行。上は細く、真ん中は標準、下は太い -->
+    ///     ![同じ語が 3 行。上は細く、真ん中は標準、下は太い](https://i.gyazo.com/b1feb9a48ac5f410ea48a37513f6ba8b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -409,7 +411,7 @@ extension SketchPart {
     ///   丸めてから渡すと、焼き直しが減る。
     ///
     /// - Note: 字の太さは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 後で撮る
+    // shot: 1 snippet=693ac607 image=cdbffea8ff2d9385
     public func textWeight(_ weight: some ScalarConvertible) { liveCanvas()?.textWeight(weight) }
 
     /// 文字列を、指定した位置のどちら側へ置くか。既定は**左から右へ・基準線**。
@@ -478,8 +480,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 揃えは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=ee229cc3
-    // shot: 2 snippet=ad72b9a7
+    // shot: 1 snippet=ee229cc3 image=fac815e9203776f0
+    // shot: 2 snippet=ad72b9a7 image=89b3cde3d5de5a77
     public func textAlign(
         _ horizontal: HorizontalTextAlign, _ vertical: VerticalTextAlign = .baseline
     ) {
@@ -530,8 +532,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 行送りは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=c1e64917
-    // shot: 2 snippet=26cf4f8a
+    // shot: 1 snippet=c1e64917 image=708e13bab7f2d25f
+    // shot: 2 snippet=26cf4f8a image=710fe7b9e16639af
     public func textLeading(_ leading: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let leading = leading.asFloat
@@ -571,7 +573,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=ebe1b460
+    // shot: 1 snippet=ebe1b460 image=8384a2eeef7c5bb5
     public func textWidth(_ string: String) -> Float { liveCanvas(.read(returning: "0"))?.textWidth(string) ?? 0 }
 
     /// 基準線から上へ伸びる高さ (画素)。
@@ -607,7 +609,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f70f460d
+    // shot: 1 snippet=f70f460d image=686098ff2d04f351
     public func textAscent() -> Float { liveCanvas(.read(returning: "0"))?.textAscent() ?? 0 }
 
     /// 基準線から下へ伸びる深さ (画素)。
@@ -643,7 +645,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=cce8b3db
+    // shot: 1 snippet=cce8b3db image=e629797d257b0ea0
     public func textDescent() -> Float { liveCanvas(.read(returning: "0"))?.textDescent() ?? 0 }
 
     /// 矩形の中へ文字列を流し込む。
@@ -697,7 +699,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左の枠に白い文が収まり、右の枠にその続きが水色で流れている -->
-    ///     ![左の枠に白い文が収まり、右の枠にその続きが水色で流れている](https://i.gyazo.com/cf93424b86d8b1e40f229e968c1e9095.png)
+    ///     ![左の枠に白い文が収まり、右の枠にその続きが水色で流れている](https://i.gyazo.com/ae686307b0ed1eb9669b3cffaf07267a.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -716,8 +718,8 @@ extension SketchPart {
     /// **改行しない空白 (U+00A0・U+202F・U+2007) は字と同じに扱う。** そこでは折らず、
     /// 切れ目の後ろでも消費せず、行の末尾にあっても幅に数える — 「10\u{00A0}km」の
     /// 数と単位は同じ行に残る。
-    // shot: 1 snippet=82f3bb5e
-    // shot: 2 snippet=6b763151
+    // shot: 1 snippet=82f3bb5e image=65e58c91fc60256e
+    // shot: 2 snippet=6b763151 image=93c335f42ce9b9ef
     @discardableResult
     public func text(_ string: String, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible)
         -> TextFlow
@@ -808,8 +810,8 @@ extension SketchPart {
     /// どの字の間でも折る。
     ///
     /// - Note: 折り返し方は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=9d76cf16
-    // shot: 2 snippet=36f2b043
+    // shot: 1 snippet=9d76cf16 image=0a478df77774cfb7
+    // shot: 2 snippet=36f2b043 image=e3f652952d683be4
     public func textWrap(_ mode: TextWrap) { liveCanvas()?.textWrap(mode) }
 
     /// 文字列の輪郭を取り出す。
@@ -831,7 +833,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色い線だけで縁取られた mokume — 画の内側は塗られていない -->
-    ///     ![黄色い線だけで縁取られた mokume — 画の内側は塗られていない](https://i.gyazo.com/6065c72b010a01cbc5893c9a76a7798f.png)
+    ///     ![黄色い線だけで縁取られた mokume — 画の内側は塗られていない](https://i.gyazo.com/8d483ec27149c997d7dd01d54ae097ee.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -864,7 +866,7 @@ extension SketchPart {
     /// 穴 1 つになる。
     ///
     /// 色で描かれる字 (絵文字) は輪郭を持たない画像なので、周を返さない (送りは進める)。
-    // shot: 1 snippet=e9e2ccf8
+    // shot: 1 snippet=e9e2ccf8 image=ee468f611d38487e
     public func textOutline(_ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible) -> [TextContour] {
         let (x, y) = (x.asFloat, y.asFloat)
         return liveCanvas(.read(returning: "[]"))?.textOutline(string, x, y) ?? []
@@ -886,6 +888,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色い粒が、mokume の字の縁に等しい間隔で並んでいる -->
+    ///     ![黄色い粒が、mokume の字の縁に等しい間隔で並んでいる](https://i.gyazo.com/7c9ac55f160901c6418b05dc3aaeb46c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -909,7 +912,7 @@ extension SketchPart {
     /// `spacing` が 0 以下・数でない値・無限のときは、1 度だけ警告して、`spacing` を省いたとき
     /// (``textOutline(_:_:_:)``) と同じ折れ目の点を返す。極端に小さい `spacing` は、1 つの周の
     /// 点を 65536 までに抑える。
-    // shot: 後で撮る
+    // shot: 1 snippet=2e133b93 image=f82620cb3cfc9d8f
     public func textOutline(
         _ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible,
         spacing: some ScalarConvertible
@@ -956,7 +959,7 @@ extension SketchPart {
     ///
     /// インクが無いときは `nil` を返す — 空の文字列・空白や改行だけの文字列・大きさ 0
     /// (``textSize(_:)``)・位置に数でない値や無限を渡したとき。
-    // shot: 1 snippet=f7ecb144
+    // shot: 1 snippet=f7ecb144 image=bb55022bbc43fd32
     public func textBounds(_ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible) -> TextBounds? {
         let (x, y) = (x.asFloat, y.asFloat)
         return liveCanvas(.read(returning: "nil"))?.textBounds(string, x, y)
@@ -1019,10 +1022,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白地に、上の行は 5 つの絵文字が 1 字ずつ、下の行は同じ文字列が部品に分かれて並んでいる -->
+    ///     ![白地に、上の行は 5 つの絵文字が 1 字ずつ、下の行は同じ文字列が部品に分かれて並んでいる](https://i.gyazo.com/89834523a0a2c3f02fba5eaf3fd472d8.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 後で撮る
+    // shot: 1 snippet=3f21bea2 image=fa49009f2759c124
     public func shapedText(_ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -1052,10 +1056,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白地に黒い AVATAR が詰めて並び、下に橙の線が 2 本ある。上の線は語と同じ長さ、下の線はそれより少し長い -->
+    ///     ![白地に黒い AVATAR が詰めて並び、下に橙の線が 2 本ある。上の線は語と同じ長さ、下の線はそれより少し長い](https://i.gyazo.com/7f83c17ed1b9726048d936f060b6276f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 後で撮る
+    // shot: 1 snippet=dba4134a image=6972aca903200a11
     public func shapedTextWidth(_ string: String) -> Float {
         liveCanvas(.read(returning: "0"))?.shapedTextWidth(string) ?? 0
     }
@@ -1084,10 +1089,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白地に黒い 1️⃣ AV é のインクを、橙の細い枠がぴったり囲んでいる -->
+    ///     ![白地に黒い 1️⃣ AV é のインクを、橙の細い枠がぴったり囲んでいる](https://i.gyazo.com/52f4577a827bba86c7b80d7f1e551e5b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 後で撮る
+    // shot: 1 snippet=27af8c9a image=e11535e60d3757f3
     public func shapedTextBounds(
         _ string: String, _ x: some ScalarConvertible, _ y: some ScalarConvertible
     ) -> TextBounds? {

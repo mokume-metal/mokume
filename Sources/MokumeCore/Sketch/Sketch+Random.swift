@@ -42,7 +42,7 @@ extension SketchPart {
     /// }
     ///
     /// [ADR-0001]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0001-founding-principles.md
-    // shot: 1 snippet=48c34437
+    // shot: 1 snippet=48c34437 image=44c41fca4f7ef2e0
     public func random() -> Float { liveRuntime(.read(returning: "0"))?.randomness.unitValue() ?? 0 }
 
     /// 0 以上 `high` 未満の値。`high` が負なら `high` 以上 0 未満。
@@ -63,7 +63,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 面の全体に、200 個の橙の点がばらばらに散らばっている -->
-    ///     ![面の全体に、200 個の橙の点がばらばらに散らばっている](https://i.gyazo.com/15698d5638e7af2dcb488c4b7aa99092.png)
+    ///     ![面の全体に、200 個の橙の点がばらばらに散らばっている](https://i.gyazo.com/642fe173e4dc25255585522e86e1a992.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -90,12 +90,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 段の点。上の段は中央の縦線から右へ 4 分の 1 まで、中段は右の端まで、下の段は中央の縦線から左の端まで散らばっている -->
-    ///     ![3 段の点。上の段は中央の縦線から右へ 4 分の 1 まで、中段は右の端まで、下の段は中央の縦線から左の端まで散らばっている](https://i.gyazo.com/b462336633638ec5e91d824c83846b36.png)
+    ///     ![3 段の点。上の段は中央の縦線から右へ 4 分の 1 まで、中段は右の端まで、下の段は中央の縦線から左の端まで散らばっている](https://i.gyazo.com/6297f8b2cb221e73ad301678221b23e1.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=8fd1617a
-    // shot: 2 snippet=59f8262e
+    // shot: 1 snippet=8fd1617a image=e07ff34a01fdcf5e
+    // shot: 2 snippet=59f8262e image=314b0cfcf16d2d44
     public func random(_ high: some ScalarConvertible) -> Float {
         let high = high.asFloat
         return liveRuntime(.read(returning: "0"))?.randomness.value(from: 0, to: high) ?? 0
@@ -128,11 +128,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 4 段の点。上の段は 2・3 本目の縦線の間に散らばり、2 段目は左へ 1 本目まで、3 段目は右へも 4 本目まで広がり、4 段目は 3 段目と同じく 1・4 本目の間に散らばる -->
-    ///     ![4 段の点。上の段は 2・3 本目の縦線の間に散らばり、2 段目は左へ 1 本目まで、3 段目は右へも 4 本目まで広がり、4 段目は 3 段目と同じく 1・4 本目の間に散らばる](https://i.gyazo.com/766bceba5143fe50027d8dc10bc6ef4d.png)
+    ///     ![4 段の点。上の段は 2・3 本目の縦線の間に散らばり、2 段目は左へ 1 本目まで、3 段目は右へも 4 本目まで広がり、4 段目は 3 段目と同じく 1・4 本目の間に散らばる](https://i.gyazo.com/b8ba122840d4bd8074b307e8535f46b6.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=ceae014f
+    // shot: 1 snippet=ceae014f image=2b7ccf165ab85c6f
     public func random(_ low: some ScalarConvertible, _ high: some ScalarConvertible) -> Float {
         let (low, high) = (low.asFloat, high.asFloat)
         return liveRuntime(.read(returning: "0"))?.randomness.value(from: low, to: high) ?? 0
@@ -171,7 +171,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=70d9ff8d
+    // shot: 1 snippet=70d9ff8d image=42d2d07d6a233f5d
     public func random<Element>(_ choices: [Element]) -> Element? {
         guard let runtime = liveRuntime(.read(returning: "nil")) else { return nil }
         return runtime.randomness.index(below: choices.count).map { choices[$0] }
@@ -201,11 +201,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 中央に寄った橙の点の群れ。中心ほど密で、外へ向かうほど疎らになる -->
-    ///     ![中央に寄った橙の点の群れ。中心ほど密で、外へ向かうほど疎らになる](https://i.gyazo.com/b74de3c8d079d0eb36f2c2266b0ed1ff.png)
+    ///     ![中央に寄った橙の点の群れ。中心ほど密で、外へ向かうほど疎らになる](https://i.gyazo.com/09f0cbed7c215fee89f2264be08ef39f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=768b4289
+    // shot: 1 snippet=768b4289 image=c6bdb2c8a3602f5b
     public func randomGaussian() -> Float {
         liveRuntime(.read(returning: "0"))?.randomness.gaussian() ?? 0
     }
@@ -235,11 +235,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 段の点。どの段も中央の縦線のまわりに寄り、上の段は狭く、下の段ほど横へ広がる -->
-    ///     ![3 段の点。どの段も中央の縦線のまわりに寄り、上の段は狭く、下の段ほど横へ広がる](https://i.gyazo.com/6cc0b53fbb25353726ae6249b113c5f0.png)
+    ///     ![3 段の点。どの段も中央の縦線のまわりに寄り、上の段は狭く、下の段ほど横へ広がる](https://i.gyazo.com/372cdeb53155d101c98fe75931f3b1f4.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=ec7af996
+    // shot: 1 snippet=ec7af996 image=108f968546996f3b
     public func randomGaussian(_ mean: some ScalarConvertible, _ sd: some ScalarConvertible) -> Float {
         let (mean, sd) = (mean.asFloat, sd.asFloat)
         guard let runtime = liveRuntime(.read(returning: "0")) else { return 0 }
@@ -298,7 +298,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=092f4a6d
+    // shot: 1 snippet=092f4a6d image=95b5f84c66a7063a
     public func shuffle<Element>(_ array: [Element]) -> [Element] {
         guard let runtime = liveRuntime(.read(returning: "the array unchanged")) else { return array }
         return runtime.randomness.shuffled(array)
@@ -327,7 +327,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 3 つの枠に橙の点が 30 個ずつ。左と中央は点の並びがまったく同じで、右だけが違う -->
-    ///     ![3 つの枠に橙の点が 30 個ずつ。左と中央は点の並びがまったく同じで、右だけが違う](https://i.gyazo.com/0aa3cef5628a9d449d7eb3fb01aa180f.png)
+    ///     ![3 つの枠に橙の点が 30 個ずつ。左と中央は点の並びがまったく同じで、右だけが違う](https://i.gyazo.com/1b8c0de411a39bfd493ae52400612d79.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -338,7 +338,7 @@ extension SketchPart {
     /// **形の構築 (``createShape(_:)``) の中で書いたシードは、抜けると外へ残らない。** 中で書くと、
     /// そこから抜けるまでは中で決めた列で引き、抜けた後の列は**最初に書く直前**の状態から続く。
     /// シードを書く前に中で引いた分と、シードを書かずに引いた分は、外で引いたのと同じく列を進める。
-    // shot: 1 snippet=c29016d0
+    // shot: 1 snippet=c29016d0 image=b963f8f3141f853c
     public func randomSeed(_ seed: Int) { liveRuntime()?.writeSeed(seed) }
 
     /// スケッチの乱数の列を、Swift 標準の乱数 API へ渡せる乱数源として出す。``random()`` と同じ列を引く。
@@ -399,7 +399,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左から右へ並んだ点が、なめらかに上下する 1 本の線をなしている -->
-    ///     ![左から右へ並んだ点が、なめらかに上下する 1 本の線をなしている](https://i.gyazo.com/ff1b7ff05022fefcba1e5d6ce3817fde.png)
+    ///     ![左から右へ並んだ点が、なめらかに上下する 1 本の線をなしている](https://i.gyazo.com/e019a796c74d8940bc1a38e6ea0e2266.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -462,8 +462,8 @@ extension SketchPart {
     ///
     /// 座標として扱えるのは ±1e6 くらいまで。それを超えると模様は破綻するが、
     /// 落ちはしない (数でない座標には 0 が返る)。
-    // shot: 1 snippet=235577a7
-    // shot: 2 snippet=e807b119
+    // shot: 1 snippet=235577a7 image=bb8531091faf7f23
+    // shot: 2 snippet=e807b119 image=984ac06d4039b186
     public func noise(
         _ x: some ScalarConvertible, _ y: some ScalarConvertible = 0, _ z: some ScalarConvertible = 0,
         _ w: some ScalarConvertible = 0
@@ -498,7 +498,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 山並みのような橙の形が 3 段。上と中段はまったく同じ形で、下の段だけが違う形 -->
-    ///     ![山並みのような橙の形が 3 段。上と中段はまったく同じ形で、下の段だけが違う形](https://i.gyazo.com/d2cd370e48d5fc81d1dfa7f0cf35f9b8.png)
+    ///     ![山並みのような橙の形が 3 段。上と中段はまったく同じ形で、下の段だけが違う形](https://i.gyazo.com/966b1bc34e50bcd52d139698bd62e873.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -514,7 +514,7 @@ extension SketchPart {
     /// 模様は動かない。
     ///
     /// - Note: ノイズのシードは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=3bc41d48
+    // shot: 1 snippet=3bc41d48 image=c0205e8974fee732
     public func noiseSeed(_ seed: Int) { liveCanvas()?.noiseSeed(seed) }
 
     /// ノイズのディテール — 重ねる枚数 `lod` と、1 枚ごとの弱まり `falloff`。
@@ -548,7 +548,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 山並みのような橙の形が 3 段。上の段は大きくなだらかな波で、下の段ほど縁に細かい凹凸が増えていく -->
-    ///     ![山並みのような橙の形が 3 段。上の段は大きくなだらかな波で、下の段ほど縁に細かい凹凸が増えていく](https://i.gyazo.com/8d5de2e17e916c90afdb0644addcb73b.png)
+    ///     ![山並みのような橙の形が 3 段。上の段は大きくなだらかな波で、下の段ほど縁に細かい凹凸が増えていく](https://i.gyazo.com/f3c91649d384c5f43b14d442a275d8d9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -578,7 +578,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 山並みのような橙の形が 3 段。下の段ほど大きな波が低くなり、縁の細かい凹凸が目立っていく -->
-    ///     ![山並みのような橙の形が 3 段。下の段ほど大きな波が低くなり、縁の細かい凹凸が目立っていく](https://i.gyazo.com/605bef060a7589702b45e0aecc9915c8.png)
+    ///     ![山並みのような橙の形が 3 段。下の段ほど大きな波が低くなり、縁の細かい凹凸が目立っていく](https://i.gyazo.com/51f3dd82acf5d6bfce3ca4839a3d657e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -589,8 +589,8 @@ extension SketchPart {
     /// 引き、決め直してもそこでフラッシュしない (``noiseSeed(_:)`` と同じ)。
     ///
     /// - Note: ノイズのディテールは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=feae6dd5
-    // shot: 2 snippet=52f4861b
+    // shot: 1 snippet=feae6dd5 image=160be02359602abd
+    // shot: 2 snippet=52f4861b image=db1eae84d72ddde4
     public func noiseDetail(_ lod: Int, _ falloff: some ScalarConvertible = 0.5) {
         guard let canvas = liveCanvas() else { return }
         let falloff = falloff.asFloat

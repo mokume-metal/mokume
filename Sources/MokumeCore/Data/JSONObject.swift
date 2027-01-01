@@ -216,7 +216,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を数として読む。
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// let temp = weather.getJSONObject("main").getFloat("temp")
     /// circle(width / 2, height / 2, 100 + temp * 4)
@@ -245,7 +246,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を、入れ子のオブジェクトとして読む。
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// let main = weather.getJSONObject("main")
     /// let warmth = constrain(norm(main.getFloat("temp"), -10, 35), 0, 1)
@@ -267,7 +269,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を、文字として読む。
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// let name = weather.getString("name")
     /// text(name, 20, 40)
@@ -292,7 +295,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を、整数として読む。
     ///
-    /// <!-- example: 文脈 var quake: JSONObject! -->
+    /// <!-- example: 文脈 let quake: JSONObject -->
+    /// <!-- example: 文脈 init() throws { quake = try Self.loadJSONObject("data/quake.json") } -->
     /// ```swift
     /// let stations = quake.getInt("nst")
     /// for i in 0..<stations {
@@ -331,7 +335,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を、真偽として読む。
     ///
-    /// <!-- example: 文脈 var quake: JSONObject! -->
+    /// <!-- example: 文脈 let quake: JSONObject -->
+    /// <!-- example: 文脈 init() throws { quake = try Self.loadJSONObject("data/quake.json") } -->
     /// ```swift
     /// if quake.getBoolean("tsunami") {
     ///     background(200, 40, 40)
@@ -356,7 +361,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値を、配列として読む。
     ///
-    /// <!-- example: 文脈 var quakes: JSONObject! -->
+    /// <!-- example: 文脈 let quakes: JSONObject -->
+    /// <!-- example: 文脈 init() throws { quakes = try Self.loadJSONObject("data/quakes.json") } -->
     /// ```swift
     /// for feature in quakes.getJSONArray("features") {
     ///     let magnitude = feature.getJSONObject("properties").getFloat("mag")
@@ -380,7 +386,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// そのキーがあるか。値が `null` でも、キーがあれば `true`。
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// if weather.hasKey("rain") {
     ///     fill(80, 120, 220)
@@ -394,7 +401,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの値が `null` か。**キーが無いときも `true`** (Processing の `isNull()` と同じ)。
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// if !weather.isNull("rain") {
     ///     fill(80, 120, 220)
@@ -414,7 +422,8 @@ public struct JSONObject: Equatable, Sendable {
 
     /// キーの一覧。**文字の順に並べる。**
     ///
-    /// <!-- example: 文脈 var weather: JSONObject! -->
+    /// <!-- example: 文脈 let weather: JSONObject -->
+    /// <!-- example: 文脈 init() throws { weather = try Self.loadJSONObject("data/weather.json") } -->
     /// ```swift
     /// for (i, key) in weather.keys.enumerated() {
     ///     text(key, 20, 30 + Float(i) * 20)

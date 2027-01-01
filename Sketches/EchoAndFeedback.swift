@@ -25,16 +25,16 @@ final class EchoAndFeedback: Sketch {
         SketchSettings(width: 960, height: 540, title: "echo and feedback")
     }
 
-    private var echo: Shader?
-    private var inverted: Canvas?
-    private var plain: Canvas?
+    private let echo: Shader
+    private let inverted: Canvas
+    private let plain: Canvas
 
     /// 面の大きさ。2 枚を横に並べる。
     private static let panel = (width: 470, height: 500)
 
-    func setup() throws {
+    init() throws {
         // **前の絵は、面ごとに決まる。** 同じ断片を 2 枚の描き場所へ当てても、それぞれの前の絵を読む
-        echo = try createShader(
+        echo = try Self.createShader(
             """
             float4 paint(Fragment in, Values values, Surfaces surfaces) {
                 float2 p = in.place - 0.5;
@@ -46,13 +46,12 @@ final class EchoAndFeedback: Sketch {
             name: "echo",
             values: ["turn": 0.02, "shrink": 0.98, "fade": 0.96],
             surfaces: ["last": .previousFrame])
-        plain = try createGraphics(Self.panel.width, Self.panel.height)
-        inverted = try createGraphics(Self.panel.width, Self.panel.height)
+        plain = try Self.createGraphics(Self.panel.width, Self.panel.height)
+        inverted = try Self.createGraphics(Self.panel.width, Self.panel.height)
     }
 
     func draw() {
         background(24, 26, 30)
-        guard let echo, let plain, let inverted else { return }
 
         let angle = time * 2.1
         let hue = 0.5 + 0.5 * sin(time * 1.3)

@@ -51,7 +51,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左半分には橙色の円が 1 つ半残り、右半分は円の跡の無い、半透明の一様な青になっている | symmetric=y -->
-    ///     ![左半分には橙色の円が 1 つ半残り、右半分は円の跡の無い、半透明の一様な青になっている](https://i.gyazo.com/1009a12b4b5c7190af6d416f432456ae.png)
+    ///     ![左半分には橙色の円が 1 つ半残り、右半分は円の跡の無い、半透明の一様な青になっている](https://i.gyazo.com/add7c97d8cb5f64f40ebe5c3813a9798.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -60,8 +60,8 @@ extension SketchPart {
     /// 切り抜きの中で呼べばその中だけを置き換える。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=3b229f0e
-    // shot: 2 snippet=c017b8a7
+    // shot: 1 snippet=3b229f0e image=d6eae37da558031c
+    // shot: 2 snippet=c017b8a7 image=e23a4af457230bf8
     public func background(
         _ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ alpha: some ScalarConvertible = 255
     ) {
@@ -109,7 +109,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左半分は明るい灰色の上に橙色の円が 1 つ半、右半分は円の跡が無く、ほとんど透けた黒一色になっている | symmetric=y -->
-    ///     ![左半分は明るい灰色の上に橙色の円が 1 つ半、右半分は円の跡が無く、ほとんど透けた黒一色になっている](https://i.gyazo.com/616c78e64517880dbad33f095ad33808.png)
+    ///     ![左半分は明るい灰色の上に橙色の円が 1 つ半、右半分は円の跡が無く、ほとんど透けた黒一色になっている](https://i.gyazo.com/6a1feab6345017b3f929a8c1a15d3eb1.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -142,8 +142,8 @@ extension SketchPart {
     ///
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
     /// [ADR-0023]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0023-frame-stages-and-outputs.md
-    // shot: 1 snippet=724387cf
-    // shot: 2 snippet=2e391461
+    // shot: 1 snippet=724387cf image=48b656b1b6a16458
+    // shot: 2 snippet=2e391461 image=50ef60c4b8b8903d
     public func background(_ gray: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (gray, alpha) = (gray.asFloat, alpha.asFloat)
@@ -175,7 +175,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 円が 3 つ。左の赤から、橙、右の黄色へと緑だけが増えていく | symmetric=y -->
-    ///     ![円が 3 つ。左の赤から、橙、右の黄色へと緑だけが増えていく](https://i.gyazo.com/ec13c127fc779396048a72e39dc561fa.png)
+    ///     ![円が 3 つ。左の赤から、橙、右の黄色へと緑だけが増えていく](https://i.gyazo.com/13ab782ebf6641349086f4674dbf5f01.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -197,7 +197,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い横帯の上に橙色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない | symmetric=y -->
-    ///     ![白い横帯の上に橙色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/aa8eb13640fd8f855088503bf550669b.png)
+    ///     ![白い横帯の上に橙色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/805cab849e419ac2d5082102707817fe.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -220,7 +220,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左と中央は同じ不透明な橙色の円で、右には円が無く白い帯がそのまま通っている | symmetric=y -->
-    ///     ![左と中央は同じ不透明な橙色の円で、右には円が無く白い帯がそのまま通っている](https://i.gyazo.com/7a606b8c865ed8125c8ef0b24b5c6044.png)
+    ///     ![左と中央は同じ不透明な橙色の円で、右には円が無く白い帯がそのまま通っている](https://i.gyazo.com/985f8beae88fc5b039bf864c0e7c2499.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -243,7 +243,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 赤い円が 3 つ。左は暗い赤、中央は右の不透明な赤よりも明るい | symmetric=y -->
-    ///     ![赤い円が 3 つ。左は暗い赤、中央は右の不透明な赤よりも明るい](https://i.gyazo.com/f8c637a4557092581cb57f8037c2a50c.png)
+    ///     ![赤い円が 3 つ。左は暗い赤、中央は右の不透明な赤よりも明るい](https://i.gyazo.com/13faa22356c24a2064c08b6eef3cc34f.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -254,10 +254,10 @@ extension SketchPart {
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=1cb50cc1
-    // shot: 2 snippet=3cbdf982
-    // shot: 3 snippet=dacf980c
-    // shot: 4 snippet=7d92c52c
+    // shot: 1 snippet=1cb50cc1 image=8b2003dbc91b21e5
+    // shot: 2 snippet=3cbdf982 image=486f76cb458dfaf4
+    // shot: 3 snippet=dacf980c image=31e6ba2883742ac0
+    // shot: 4 snippet=7d92c52c image=609bbd0c6aa7d665
     public func fill(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue, alpha) = (red.asFloat, green.asFloat, blue.asFloat, alpha.asFloat)
@@ -281,7 +281,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 灰色の円が 3 つ。左の暗い灰色から右の白に近い灰色へ明るくなっていく | symmetric=y -->
-    ///     ![灰色の円が 3 つ。左の暗い灰色から右の白に近い灰色へ明るくなっていく](https://i.gyazo.com/ac14134bb41b594b0a9d431b973672fd.png)
+    ///     ![灰色の円が 3 つ。左の暗い灰色から右の白に近い灰色へ明るくなっていく](https://i.gyazo.com/53d7fe9d927b7d7ed8b31e6348231559.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -301,14 +301,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の横帯の上に明るい灰色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない | symmetric=y -->
-    ///     ![橙色の横帯の上に明るい灰色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/2ba08133ccd20bd0f47dbf398ed0760f.png)
+    ///     ![橙色の横帯の上に明るい灰色の円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/6ef724807ba07c55610276f639341f0c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=40012a72
-    // shot: 2 snippet=69804a28
+    // shot: 1 snippet=40012a72 image=b9e7759cad60bc5f
+    // shot: 2 snippet=69804a28 image=9f3239274f84a8b4
     public func fill(_ gray: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (gray, alpha) = (gray.asFloat, alpha.asFloat)
@@ -336,7 +336,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の横帯の上に黒い円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない | symmetric=y -->
-    ///     ![橙色の横帯の上に黒い円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/89eab5f9bf84b88582f32d6d809bf024.png)
+    ///     ![橙色の横帯の上に黒い円が 3 つ。左は帯を隠し、中央は帯が透け、右はほとんど見えない](https://i.gyazo.com/b234f27d99bcc97b69d5f6663161719d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -365,7 +365,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の横帯の上に円が 3 つ。左は帯が透ける灰色、中央はさらに薄く、右だけが帯を隠す黒 | symmetric=y -->
-    ///     ![橙色の横帯の上に円が 3 つ。左は帯が透ける灰色、中央はさらに薄く、右だけが帯を隠す黒](https://i.gyazo.com/213d723115fabe2235fd87953b8e71bb.png)
+    ///     ![橙色の横帯の上に円が 3 つ。左は帯が透ける灰色、中央はさらに薄く、右だけが帯を隠す黒](https://i.gyazo.com/30bc5533bdfa131dc3f62eb9bc497d7c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -385,8 +385,8 @@ extension SketchPart {
     /// - Note: 塗りは**フレームを越える**。一度書けば、書き換えるまで残る。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=bdde8bba
-    // shot: 2 snippet=676235a6
+    // shot: 1 snippet=bdde8bba image=4fc52eaf5211f8c2
+    // shot: 2 snippet=676235a6 image=ec6e088862c3f0c3
     public func fill(_ color: Color, _ alpha: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         canvas.fill(color, alpha.asFloat)
@@ -448,8 +448,8 @@ extension SketchPart {
     /// - Note: 線の色は**フレームを越える**。一度書けば、書き換えるまで残る。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=c65d0ace
-    // shot: 2 snippet=7ac96242
+    // shot: 1 snippet=c65d0ace image=249ff3f1142d0ed3
+    // shot: 2 snippet=7ac96242 image=97bb494373f9648d
     public func stroke(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue, alpha) = (red.asFloat, green.asFloat, blue.asFloat, alpha.asFloat)
@@ -500,8 +500,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 線の色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=c77eab1c
-    // shot: 2 snippet=85a0c76b
+    // shot: 1 snippet=c77eab1c image=2aaeb142d81460af
+    // shot: 2 snippet=85a0c76b image=375d7d4d2c61e9d3
     public func stroke(_ gray: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (gray, alpha) = (gray.asFloat, alpha.asFloat)
@@ -553,7 +553,7 @@ extension SketchPart {
     /// - Note: 線の色は**フレームを越える**。一度書けば、書き換えるまで残る。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=d86e117e
+    // shot: 1 snippet=d86e117e image=8777a39deae3fe90
     public func stroke(_ color: Color, _ alpha: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         canvas.stroke(color, alpha.asFloat)
@@ -572,10 +572,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -602,10 +602,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -633,8 +633,8 @@ extension SketchPart {
     /// - Note: 絵に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
     ///
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-    // shot: 1 snippet=d94b64bf
-    // shot: 2 snippet=91381f9a
+    // shot: 1 snippet=78b0b233 image=4dbb3fb911f77822
+    // shot: 2 snippet=adcc1ce8 image=3b4a78e87c5a7086
     public func tint(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue, alpha) = (red.asFloat, green.asFloat, blue.asFloat, alpha.asFloat)
@@ -647,10 +647,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -677,10 +677,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -706,8 +706,8 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 絵に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=bceed6ce
-    // shot: 2 snippet=ca7f00e4
+    // shot: 1 snippet=9b3fb961 image=f5a5f765a1387d5a
+    // shot: 2 snippet=abeeccd1 image=3b4a78e87c5a7086
     public func tint(_ gray: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (gray, alpha) = (gray.asFloat, alpha.asFloat)

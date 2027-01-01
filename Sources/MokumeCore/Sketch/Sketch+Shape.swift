@@ -39,7 +39,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ緑の葉が 3 行 × 6 列に並び、1 枚ずつ少しずつ傾きが違う -->
-    ///     ![同じ緑の葉が 3 行 × 6 列に並び、1 枚ずつ少しずつ傾きが違う](https://i.gyazo.com/67b35ba9702070f00b028cf108d00bbb.png)
+    ///     ![同じ緑の葉が 3 行 × 6 列に並び、1 枚ずつ少しずつ傾きが違う](https://i.gyazo.com/2f36292c95805b16b85e4c7d23d4eefb.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -87,7 +87,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上に橙・水色・黄の円が 1 つずつ、その下に同じ緑の葉が 1 枚ずつ並んでいる -->
-    ///     ![上に橙・水色・黄の円が 1 つずつ、その下に同じ緑の葉が 1 枚ずつ並んでいる](https://i.gyazo.com/9acd2e3816ba96b86a54a1fb97e4622a.png)
+    ///     ![上に橙・水色・黄の円が 1 つずつ、その下に同じ緑の葉が 1 枚ずつ並んでいる](https://i.gyazo.com/908e25a33a2a47f30fedb6b75e154b3d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -141,8 +141,9 @@ extension SketchPart {
     /// 抜けても戻らない。本体から作ったグラフィックス (``createGraphics(_:_:)``) はノイズの状態を本体と共有するので、
     /// `pg.noiseSeed(_:)` は本体のシードを書き、スケッチの API と同じく戻る。
     ///
-    /// <!-- example: 文脈 var c: Canvas! -->
-    /// <!-- example: 文脈 var pg: Canvas! -->
+    /// <!-- example: 文脈 let c: Canvas -->
+    /// <!-- example: 文脈 let pg: Canvas -->
+    /// <!-- example: 文脈 init() throws { let gpu = try RenderDevice(); c = try Canvas(target: RenderTarget(gpu: gpu, width: 120, height: 120), gpu: gpu); pg = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// noiseSeed(1)
     /// c.noiseSeed(1)                // c は直に作った描画先
@@ -264,8 +265,8 @@ extension SketchPart {
     /// (実行の外で作ったスケッチの初期化子の中・後片付けの後など。場合は ``ImageFailure/notRunning(call:)`` と同じ) で呼ぶと、落ちずに空の形 (``Shape/empty``) を返し、
     /// 1 度だけ警告する。中身は呼ばれ、中の語彙も何もせずに警告する
     /// ([#2683](https://github.com/mokume-metal/mokume/issues/2683))。
-    // shot: 1 snippet=f93591b4 image=a2f9a1aa7a52630e
-    // shot: 2 snippet=77b00113
+    // shot: 1 snippet=f93591b4 image=986e24c0c0e0e8dd
+    // shot: 2 snippet=77b00113 image=b80b89076b1f1b8b
     public func createShape(_ body: () -> Void) -> Shape {
         // 走っていなければ、形を記録する面が無い。投げない口なので止めずに空の形を返し、1 度だけ
         // 警告する (#2683・#2265 の決定)。中身は呼ぶ — 中の語彙も同じ控えへ言い、何を呼んでいたかが
@@ -365,12 +366,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い葉が 5 枚ずつ 3 段。右へ行くほど大きく傾いていて、上と中の段は同じ。下の段は左から橙・水色・黄・緑・白に染まっている -->
-    ///     ![白い葉が 5 枚ずつ 3 段。右へ行くほど大きく傾いていて、上と中の段は同じ。下の段は左から橙・水色・黄・緑・白に染まっている](https://i.gyazo.com/fc31d8f69860247f0699626a3de238f6.png)
+    ///     ![白い葉が 5 枚ずつ 3 段。右へ行くほど大きく傾いていて、上と中の段は同じ。下の段は左から橙・水色・黄・緑・白に染まっている](https://i.gyazo.com/d1fc1cdd00ea21fb29f255f32b81ef98.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=b621476e image=48bbd111f44404a3
-    // shot: 後で撮る
+    // shot: 1 snippet=d2c9f141 image=848906fffea770df
     public func shape(_ shape: Shape, at placements: [Placement]) {
         guard let canvas = liveCanvas() else { return }
         canvas.shape(shape, at: placements)
@@ -394,7 +394,8 @@ extension SketchPart {
     /// 向きは回さずに置く。形を作るときは、進ませたい側を +x へ向けておく。
     ///
     /// <!-- example: 文脈 var cube: Shape! -->
-    /// <!-- example: 文脈 var positions: Numbers! -->
+    /// <!-- example: 文脈 let positions: Numbers -->
+    /// <!-- example: 文脈 init() throws { positions = try Self.makeNumbers(count: 72) } -->
     /// ```swift
     /// func draw() {
     ///     shape(cube, at: positions, layout: .position)
@@ -406,17 +407,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     <!-- example: 文脈 var cube: Shape! -->
-    ///     <!-- example: 文脈 var carousel: Computation! -->
-    ///     <!-- example: 文脈 var positions: Numbers! -->
+    ///     <!-- example: 文脈 let carousel: Computation -->
+    ///     <!-- example: 文脈 let positions: Numbers -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         cube = createShape {
-    ///             noStroke()
-    ///             fill(242, 115, 64)
-    ///             box(20)
-    ///         }
+    ///     init() throws {
     ///         // 24 個の位置 (x, y, z) を、円に並べて turn だけ回す
-    ///         carousel = try makeComputation(
+    ///         carousel = try Self.makeComputation(
     ///             """
     ///             kernel void carousel(device float *position [[buffer(0)]],
     ///                                  constant Values &values [[buffer(MOKUME_VALUES)]],
@@ -429,7 +425,15 @@ extension SketchPart {
     ///             }
     ///             """,
     ///             name: "carousel", values: ["turn": 0])
-    ///         positions = try makeNumbers(count: 24 * 3)
+    ///         positions = try Self.makeNumbers(count: 24 * 3)
+    ///     }
+    ///
+    ///     func setup() {
+    ///         cube = createShape {
+    ///             noStroke()
+    ///             fill(242, 115, 64)
+    ///             box(20)
+    ///         }
     ///     }
     ///
     ///     func draw() {
@@ -443,7 +447,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙の立方体 24 個が、円周に等間隔で並ぶ -->
-    ///     ![橙の立方体 24 個が、円周に等間隔で並ぶ](https://i.gyazo.com/a8cc307555c4ae9faa804c86f67a6f20.png)
+    ///     ![橙の立方体 24 個が、円周に等間隔で並ぶ](https://i.gyazo.com/a334a5bb54b5d5779fc12409eae69936.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -454,19 +458,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     <!-- example: 文脈 var dart: Shape! -->
-    ///     <!-- example: 文脈 var flock: Computation! -->
-    ///     <!-- example: 文脈 var agents: Numbers! -->
+    ///     <!-- example: 文脈 let flock: Computation -->
+    ///     <!-- example: 文脈 let agents: Numbers -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         // 先 (円錐の頂) を +x へ向けた三角錐。進む向きへ向くのは +x
-    ///         dart = createShape {
-    ///             noStroke()
-    ///             fill(120, 200, 255)
-    ///             rotateZ(Float.pi / 2)
-    ///             cone(1, 7, detail: 3)
-    ///         }
+    ///     init() throws {
     ///         // 1 匹 6 つ: 位置 (x, y, z) と速度 (x, y, z)。速度がそのまま進む向きになる
-    ///         flock = try makeComputation(
+    ///         flock = try Self.makeComputation(
     ///             """
     ///             kernel void flock(device float *agent [[buffer(0)]],
     ///                               constant Values &values [[buffer(MOKUME_VALUES)]],
@@ -488,13 +485,23 @@ extension SketchPart {
     ///             }
     ///             """,
     ///             name: "flock", values: ["time": 0])
+    ///         agents = try Self.makeNumbers(count: 20_000 * 6)
+    ///     }
+    ///
+    ///     func setup() {
+    ///         // 先 (円錐の頂) を +x へ向けた三角錐。進む向きへ向くのは +x
+    ///         dart = createShape {
+    ///             noStroke()
+    ///             fill(120, 200, 255)
+    ///             rotateZ(Float.pi / 2)
+    ///             cone(1, 7, detail: 3)
+    ///         }
     ///         var start: [Float] = []
     ///         for _ in 0..<20_000 {
     ///             let angle = random(2 * Float.pi)
     ///             let radius = random(24, 136)
     ///             start += [200 + radius * cos(angle), 150 + radius * sin(angle), random(-20, 20), 0, 0, 0]
     ///         }
-    ///         agents = try makeNumbers(count: start.count)
     ///         agents.set(start)
     ///     }
     ///
@@ -509,7 +516,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 紺の下地に、水色の細い三角錐 2 万個が輪になって渦を巻き、どれも回る向きの先を向いている | symmetric=xy -->
-    ///     ![紺の下地に、水色の細い三角錐 2 万個が輪になって渦を巻き、どれも回る向きの先を向いている](https://i.gyazo.com/afc7fc356211fc4f5b09136f6c7a4500.png)
+    ///     ![紺の下地に、水色の細い三角錐 2 万個が輪になって渦を巻き、どれも回る向きの先を向いている](https://i.gyazo.com/19c4aacba807cb24a9755d3c5523323c.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -549,8 +556,8 @@ extension SketchPart {
     /// - バッファや計算の準備に失敗すると、その呼び出しは描かれず 1 度だけ警告する。失敗は一時的なことが
     ///   あるので、フレームを重ねながら間隔を延ばして (1・2・4…フレーム、上限 600 フレーム) 試し直す。
     ///   直れば、そのまま置かれるようになる
-    // shot: 1 snippet=1db36a9b image=b36dd899fa0ea2cf
-    // shot: 2 snippet=6dd438cb image=b450e47da740507f
+    // shot: 1 snippet=40a8afee image=7f42f1d697392b2b
+    // shot: 2 snippet=c5279e60 image=752b8b90ad076a09
     public func shape(_ shape: Shape, at positions: Numbers, layout: Placement.Layout) {
         guard let canvas = liveCanvas() else { return }
         canvas.shape(shape, at: positions, layout: layout)
@@ -600,14 +607,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上の段に緑の葉が 3 枚、間隔を変えて並ぶ。その下の中央に橙の小さな円、さらに下の左寄りに、斜めに傾いた大きな緑の葉が 1 枚 -->
-    ///     ![上の段に緑の葉が 3 枚、間隔を変えて並ぶ。その下の中央に橙の小さな円、さらに下の左寄りに、斜めに傾いた大きな緑の葉が 1 枚](https://i.gyazo.com/c95576c066d2deb5aaa6c2d90003230d.png)
+    ///     ![上の段に緑の葉が 3 枚、間隔を変えて並ぶ。その下の中央に橙の小さな円、さらに下の左寄りに、斜めに傾いた大きな緑の葉が 1 枚](https://i.gyazo.com/1f0e15be9db82373891855c909a7787b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// **たくさん置くときは shape(_:at:) を使う。** こちらは 1 回ごとに頂点を
     /// 置き直すので、置く数だけ描く回数が増える。
-    // shot: 1 snippet=73a8868f
+    // shot: 1 snippet=73a8868f image=ae4ccd0717a1c283
     public func shape(_ shape: Shape, _ x: some ScalarConvertible = 0, _ y: some ScalarConvertible = 0) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)

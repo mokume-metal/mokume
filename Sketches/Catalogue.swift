@@ -18,14 +18,20 @@ nonisolated struct ReferenceSketch: Sendable, CustomStringConvertible {
     ///
     /// [ADR-0028]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0028-external-inputs.md
     let reachesOutside: Bool
-    let make: @MainActor @Sendable () -> any Sketch
+    /// スケッチの型。実行を組み立てる側が、実体を作る前に設定をここから読む。
+    /// 型そのものは変わらない値なので、どの隔離から読んでもよい。
+    nonisolated(unsafe) let type: any Sketch.Type
+    /// 実体を作る。**実行の中で呼ぶ** (``SketchRuntime`` の `making:` に渡す) — `init` で `let` のリソースを読むスケッチは、
+    /// 実行の外で作ると読み込みが失敗する。
+    let make: @MainActor @Sendable () throws -> any Sketch
 
-    init(
+    init<S: Sketch>(
         name: String, reachesOutside: Bool = false,
-        make: @escaping @MainActor @Sendable () -> any Sketch
+        make: @escaping @MainActor @Sendable () throws -> S
     ) {
         self.name = name
         self.reachesOutside = reachesOutside
+        self.type = S.self
         self.make = make
     }
 
@@ -37,38 +43,38 @@ nonisolated struct ReferenceSketch: Sendable, CustomStringConvertible {
 nonisolated let stillFrame = 45
 
 nonisolated let catalogue: [ReferenceSketch] = [
-    ReferenceSketch(name: "raster-and-edges") { RasterAndEdges() },
-    ReferenceSketch(name: "raster-and-edges-075") { RasterAndEdgesAtThreeQuarters() },
-    ReferenceSketch(name: "raster-and-edges-050") { RasterAndEdgesAtHalf() },
-    ReferenceSketch(name: "alpha-and-layers") { AlphaAndLayers() },
+    ReferenceSketch(name: "raster-and-edges") { try RasterAndEdges() },
+    ReferenceSketch(name: "raster-and-edges-075") { try RasterAndEdgesAtThreeQuarters() },
+    ReferenceSketch(name: "raster-and-edges-050") { try RasterAndEdgesAtHalf() },
+    ReferenceSketch(name: "alpha-and-layers") { try AlphaAndLayers() },
     ReferenceSketch(name: "shapes-and-style") { ShapesAndStyle() },
     ReferenceSketch(name: "curves-and-vertices") { CurvesAndVertices() },
     ReferenceSketch(name: "curve-and-flight") { CurveAndFlight() },
-    ReferenceSketch(name: "color-and-scale") { ColorAndScale() },
-    ReferenceSketch(name: "type-and-imagery") { TypeAndImagery() },
+    ReferenceSketch(name: "color-and-scale") { try ColorAndScale() },
+    ReferenceSketch(name: "type-and-imagery") { try TypeAndImagery() },
     ReferenceSketch(name: "type-and-measure") { TypeAndMeasure() },
-    ReferenceSketch(name: "type-and-weight") { TypeAndWeight() },
+    ReferenceSketch(name: "type-and-weight") { try TypeAndWeight() },
     ReferenceSketch(name: "type-and-shaping") { TypeAndShaping() },
     ReferenceSketch(name: "type-and-path") { TypeAndPath() },
-    ReferenceSketch(name: "textured-surfaces") { TexturedSurfaces() },
-    ReferenceSketch(name: "pixels-and-paint") { PixelsAndPaint() },
-    ReferenceSketch(name: "noise-and-seed") { NoiseAndSeed() },
-    ReferenceSketch(name: "surface-and-grain") { SurfaceAndGrain() },
-    ReferenceSketch(name: "band-and-pattern") { BandAndPattern() },
-    ReferenceSketch(name: "pattern-and-shape") { PatternAndShape() },
+    ReferenceSketch(name: "textured-surfaces") { try TexturedSurfaces() },
+    ReferenceSketch(name: "pixels-and-paint") { try PixelsAndPaint() },
+    ReferenceSketch(name: "noise-and-seed") { try NoiseAndSeed() },
+    ReferenceSketch(name: "surface-and-grain") { try SurfaceAndGrain() },
+    ReferenceSketch(name: "band-and-pattern") { try BandAndPattern() },
+    ReferenceSketch(name: "pattern-and-shape") { try PatternAndShape() },
     ReferenceSketch(name: "facing-and-view") { FacingAndView() },
-    ReferenceSketch(name: "toon-and-bands") { ToonAndBands() },
-    ReferenceSketch(name: "surfaces-and-blend") { SurfacesAndBlend() },
-    ReferenceSketch(name: "field-and-flow") { FieldAndFlow() },
-    ReferenceSketch(name: "sparks-and-forces") { SparksAndForces() },
+    ReferenceSketch(name: "toon-and-bands") { try ToonAndBands() },
+    ReferenceSketch(name: "surfaces-and-blend") { try SurfacesAndBlend() },
+    ReferenceSketch(name: "field-and-flow") { try FieldAndFlow() },
+    ReferenceSketch(name: "sparks-and-forces") { try SparksAndForces() },
     ReferenceSketch(name: "sparks-in-space") { SparksInSpace() },
     ReferenceSketch(name: "glow-and-detail") { GlowAndDetail() },
     ReferenceSketch(name: "sound-and-level") { SoundAndLevel() },
     ReferenceSketch(name: "beat-and-waveform") { BeatAndWaveform() },
     ReferenceSketch(name: "file-and-sound") { FileAndSound() },
     ReferenceSketch(name: "synth-and-filter") { SynthAndFilter() },
-    ReferenceSketch(name: "table-and-text") { TableAndText() },
-    ReferenceSketch(name: "json-and-xml") { JSONAndXML() },
+    ReferenceSketch(name: "table-and-text") { try TableAndText() },
+    ReferenceSketch(name: "json-and-xml") { try JSONAndXML() },
     ReferenceSketch(name: "file-and-movie") { FileAndMovie() },
     ReferenceSketch(name: "gamepad-and-players") { GamepadAndPlayers() },
     ReferenceSketch(name: "midi-and-hue") { MIDIAndHue() },
@@ -78,9 +84,9 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "net-and-reply", reachesOutside: true) { NetAndReply() },
     ReferenceSketch(name: "serial-and-knob", reachesOutside: true) { SerialAndKnob() },
     ReferenceSketch(name: "midi-and-note", reachesOutside: true) { MIDIAndNote() },
-    ReferenceSketch(name: "parts-and-surfaces") { PartsAndSurfaces() },
-    ReferenceSketch(name: "effects-and-custom") { EffectsAndCustom() },
-    ReferenceSketch(name: "echo-and-feedback") { EchoAndFeedback() },
+    ReferenceSketch(name: "parts-and-surfaces") { try PartsAndSurfaces() },
+    ReferenceSketch(name: "effects-and-custom") { try EffectsAndCustom() },
+    ReferenceSketch(name: "echo-and-feedback") { try EchoAndFeedback() },
     // 触って確かめるためのもの。**書き出しても触っていない 1 枚しか出ない**が、台帳には
     // 「走っても落ちない」の検査として載る。カタログを 2 つに割るほどの違いではない
     ReferenceSketch(name: "pointer-and-keys") { PointerAndKeys() },
@@ -88,21 +94,21 @@ nonisolated let catalogue: [ReferenceSketch] = [
     ReferenceSketch(name: "time-and-scrub") { TimeAndScrub() },
     ReferenceSketch(name: "follow-and-turn") { FollowAndTurn() },
     ReferenceSketch(name: "knobs-and-values") { KnobsAndValues() },
-    ReferenceSketch(name: "order-and-effects") { OrderAndEffects() },
+    ReferenceSketch(name: "order-and-effects") { try OrderAndEffects() },
     ReferenceSketch(name: "trails-and-timing") { TrailsAndTiming() },
-    ReferenceSketch(name: "gradients-and-state") { GradientsAndState() },
-    ReferenceSketch(name: "depth-and-labels") { DepthAndLabels() },
+    ReferenceSketch(name: "gradients-and-state") { try GradientsAndState() },
+    ReferenceSketch(name: "depth-and-labels") { try DepthAndLabels() },
     ReferenceSketch(name: "solids-and-light") { SolidsAndLight() },
     ReferenceSketch(name: "cornell-box") { CornellBox() },
     ReferenceSketch(name: "materials-and-surroundings") { MaterialsAndSurroundings() },
-    ReferenceSketch(name: "crowd-and-model") { CrowdAndModel() },
+    ReferenceSketch(name: "crowd-and-model") { try CrowdAndModel() },
     ReferenceSketch(name: "grid-and-axes") { GridAndAxes() },
     ReferenceSketch(name: "parts-and-formats") { PartsAndFormats() },
-    ReferenceSketch(name: "shapes-from-svg") { ShapesFromSVG() },
+    ReferenceSketch(name: "shapes-from-svg") { try ShapesFromSVG() },
     ReferenceSketch(name: "chance-and-choice") { ChanceAndChoice() },
     ReferenceSketch(name: "dash-and-grid") { DashAndGrid() },
     ReferenceSketch(name: "seeds-and-fields") { SeedsAndFields() },
-    ReferenceSketch(name: "filter-and-gauge") { FilterAndGauge() },
+    ReferenceSketch(name: "filter-and-gauge") { try FilterAndGauge() },
     ReferenceSketch(name: "capture-and-mirror") { CaptureAndMirror() },
     ReferenceSketch(name: "air-draw") { AirDraw() },
     // 遊べる作例。書き出しは触っていない (球が出る前の) 1 枚で、台帳には「走っても落ちない」として載る

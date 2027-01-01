@@ -17,7 +17,7 @@ import mokume
 /// あちらの6枚は同じ面を再利用しても、先に置いた絵が後の効果へ変わらないことを示す。
 final class PartsAndSurfaces: Sketch {
     private let part = SurfaceStamp()
-    private var pad: Canvas!
+    private let pad: Canvas
     private var retained = Shape.empty
     private var sourceFrame = 0
 
@@ -25,8 +25,11 @@ final class PartsAndSurfaces: Sketch {
         SketchSettings(width: 960, height: 560, title: "parts and surfaces")
     }
 
-    func setup() throws {
-        pad = try createGraphics(240, 140)
+    init() throws {
+        pad = try Self.createGraphics(240, 140)
+    }
+
+    func setup() {
         // 効果を通す前に一度だけ保持する。毎回作り直して参照の古さを隠さない。
         retained = createShape {
             noStroke()

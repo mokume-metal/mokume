@@ -41,8 +41,8 @@ extension SketchPart {
     /// }
     ///
     /// 幅か高さが 0 以下になる指定では**何も描かない**。
-    // shot: 1 snippet=74598101
-    // shot: 2 snippet=60541771
+    // shot: 1 snippet=74598101 image=dacac572d0ab9a99
+    // shot: 2 snippet=60541771 image=00c5944eed684869
     public func rect(_ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -63,7 +63,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い灰色の下地に、角を半径 24 で丸めた 240x180 の橙色の長方形 | symmetric=xy -->
-    ///     ![濃い灰色の下地に、角を半径 24 で丸めた 240x180 の橙色の長方形](https://i.gyazo.com/eff30cf40825ab1b7dc74724b93e1667.png)
+    ///     ![濃い灰色の下地に、角を半径 24 で丸めた 240x180 の橙色の長方形](https://i.gyazo.com/0b8c37e7210ae1508f5f8ce71b32ecf2.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -81,7 +81,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い灰色の下地の中央に、両端が半円の横長の橙色の形 | symmetric=xy -->
-    ///     ![濃い灰色の下地の中央に、両端が半円の横長の橙色の形](https://i.gyazo.com/5c53007e79d3fb6071125ae4509977c2.png)
+    ///     ![濃い灰色の下地の中央に、両端が半円の横長の橙色の形](https://i.gyazo.com/d3d5be58f1bec2ee820ca59a96073a84.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -92,8 +92,8 @@ extension SketchPart {
     ///
     /// 負の半径と数でない値は 0 として扱い、角を丸めずに描いて 1 度だけ報告する。無限の半径は
     /// 短い辺の半分に締める。幅か高さが 0 以下になる指定では**何も描かない** (半径があっても同じ)。
-    // shot: 1 snippet=e0feea22
-    // shot: 2 snippet=5c86dbd7
+    // shot: 1 snippet=e0feea22 image=26a50ddbd14732c1
+    // shot: 2 snippet=5c86dbd7 image=170ca3d98f9952d8
     public func rect(
         _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ r: some ScalarConvertible
@@ -121,7 +121,7 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=a14bfc0d
+    // shot: 1 snippet=a14bfc0d image=b04eb5edf186f158
     public func square(_ a: some ScalarConvertible, _ b: some ScalarConvertible, _ extent: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, extent) = (a.asFloat, b.asFloat, extent.asFloat)
@@ -142,7 +142,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 濃い灰色の下地の中央に、直径 160 の橙色の円 | symmetric=xy -->
-    ///     ![濃い灰色の下地の中央に、直径 160 の橙色の円](https://i.gyazo.com/317de77f2b2ae9704cd049ad1ffccbae.png)
+    ///     ![濃い灰色の下地の中央に、直径 160 の橙色の円](https://i.gyazo.com/8002e8dac828fb04381c664d2fcb06e7.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -163,12 +163,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ中心に重なる、直径 240・160・80 の 3 つの円 | symmetric=xy -->
-    ///     ![同じ中心に重なる、直径 240・160・80 の 3 つの円](https://i.gyazo.com/062fc2de26cf77114506f26ffdd72667.png)
+    ///     ![同じ中心に重なる、直径 240・160・80 の 3 つの円](https://i.gyazo.com/353389e87cee424626bd5489624164d9.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=dddecdb4
-    // shot: 2 snippet=ccc7b2b7
+    // shot: 1 snippet=dddecdb4 image=d05d03e9b5591fd0
+    // shot: 2 snippet=ccc7b2b7 image=9e664f7a62089d46
     public func circle(_ a: some ScalarConvertible, _ b: some ScalarConvertible, _ diameter: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, diameter) = (a.asFloat, b.asFloat, diameter.asFloat)
@@ -189,7 +189,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 画面の中央に、横に長い橙色の楕円 | symmetric=xy -->
-    ///     ![画面の中央に、横に長い橙色の楕円](https://i.gyazo.com/796275b020867edd4ddd47574cb8873f.png)
+    ///     ![画面の中央に、横に長い橙色の楕円](https://i.gyazo.com/179d86ce0c8e1f820e5f680e28b4e692.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -208,12 +208,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ中心に、横長と縦長の楕円が十字に重なる | symmetric=xy -->
-    ///     ![同じ中心に、横長と縦長の楕円が十字に重なる](https://i.gyazo.com/b1b1cff37c194754aaf33a08442b2fd2.png)
+    ///     ![同じ中心に、横長と縦長の楕円が十字に重なる](https://i.gyazo.com/3f08128d8acbf82871d10027a01020ec.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=5db22851
-    // shot: 2 snippet=b47c6582
+    // shot: 1 snippet=5db22851 image=e9e6f48f561c970b
+    // shot: 2 snippet=b47c6582 image=2095b53132026ad9
     public func ellipse(_ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -291,7 +291,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 黄色い円が口を開け閉めするように、扇形の欠けが大きくなったり小さくなったりする | frames=60 symmetric=y -->
-    ///     ![黄色い円が口を開け閉めするように、扇形の欠けが大きくなったり小さくなったりする](https://i.gyazo.com/aabbf800cf7ed2dce8c66629aa73010f.gif)
+    ///     ![黄色い円が口を開け閉めするように、扇形の欠けが大きくなったり小さくなったりする](https://i.gyazo.com/1722478ed36aad5c6cf849327713ffee.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -357,12 +357,12 @@ extension SketchPart {
     ///
     /// - Note: **p5.js とは楕円の絵が違う。** 両者の読み方は割れていて、Processing はこちらと
     ///   同じく媒介変数の角として読み、p5.js は角度を中心から見た向きとして換算してから弧を引く。
-    // shot: 1 snippet=51c098c3
-    // shot: 2 snippet=e00e11b7
-    // shot: 3 snippet=16db4ac0
-    // shot: 4 snippet=27105ca4
-    // shot: 5 snippet=6cae2c65
-    // shot: 6 snippet=8e587865
+    // shot: 1 snippet=51c098c3 image=eec1428862c266c5
+    // shot: 2 snippet=e00e11b7 image=3c3cc31cb0639498
+    // shot: 3 snippet=16db4ac0 image=3afd00607fcaee11
+    // shot: 4 snippet=27105ca4 image=46dccb1afa1149bc
+    // shot: 5 snippet=6cae2c65 image=0468bc6ac21a2f7f
+    // shot: 6 snippet=8e587865 image=9b83ba20fa2a5a00
     public func arc(
         _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible, _ start: some ScalarConvertible, _ stop: some ScalarConvertible
     ) {
@@ -439,11 +439,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 下地の中央に、頂点を上に向けた橙色の三角形 | symmetric=x -->
-    ///     ![下地の中央に、頂点を上に向けた橙色の三角形](https://i.gyazo.com/0dfa362b281239ee52fac0810c2cc9d3.png)
+    ///     ![下地の中央に、頂点を上に向けた橙色の三角形](https://i.gyazo.com/9c79dc4a64b6625a7635adec2eb22507.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f5d478e8
+    // shot: 1 snippet=f5d478e8 image=4fc1129f9091b3c3
     public func triangle(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ x2: some ScalarConvertible, _ y2: some ScalarConvertible, _ x3: some ScalarConvertible, _ y3: some ScalarConvertible
     ) {
@@ -465,7 +465,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 少し傾いた橙色の四角形 -->
-    ///     ![少し傾いた橙色の四角形](https://i.gyazo.com/02bf66730a70007f5df7fc21a4e33338.png)
+    ///     ![少し傾いた橙色の四角形](https://i.gyazo.com/3a915eb91afc361450a6d0060e77f40e.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -482,12 +482,12 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ 4 点で辺が交差し、砂時計のような形になっている -->
-    ///     ![同じ 4 点で辺が交差し、砂時計のような形になっている](https://i.gyazo.com/6e348415a98bf57d5249bb0c1e446b3a.png)
+    ///     ![同じ 4 点で辺が交差し、砂時計のような形になっている](https://i.gyazo.com/c096163439715f9c21b9c62667ca0e39.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=34577789
-    // shot: 2 snippet=23b24af9
+    // shot: 1 snippet=34577789 image=ba99550586ae102f
+    // shot: 2 snippet=23b24af9 image=330d9d031cef8e00
     public func quad(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ x2: some ScalarConvertible, _ y2: some ScalarConvertible,
         _ x3: some ScalarConvertible, _ y3: some ScalarConvertible, _ x4: some ScalarConvertible, _ y4: some ScalarConvertible
@@ -540,8 +540,8 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=72c60508
-    // shot: 2 snippet=8602b4e7
+    // shot: 1 snippet=72c60508 image=802e7304b0bf5e8a
+    // shot: 2 snippet=8602b4e7 image=ce99f05818f6d390
     public func point(_ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -623,10 +623,10 @@ extension SketchPart {
     /// }
     ///
     /// - Note: 座標の読み方は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=bdc059c4
-    // shot: 2 snippet=93b69e1a
-    // shot: 3 snippet=76535701
-    // shot: 4 snippet=f9d3d420
+    // shot: 1 snippet=bdc059c4 image=2c5d96ef5a822ef5
+    // shot: 2 snippet=93b69e1a image=8e9512a4e8936bec
+    // shot: 3 snippet=76535701 image=735e6853ffcf7bb9
+    // shot: 4 snippet=f9d3d420 image=0441fb2e9c08090a
     public func rectMode(_ mode: ShapeMode) { liveCanvas()?.rectMode(mode) }
 
     /// 楕円と円弧に渡す座標の読み方。既定は ``ShapeMode/center``。
@@ -645,7 +645,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: (200, 150) を中心とする、幅 200 高さ 140 の橙色の楕円 | symmetric=xy -->
-    ///     ![(200, 150) を中心とする、幅 200 高さ 140 の橙色の楕円](https://i.gyazo.com/c708f09f06b46a68c73a9b7d738674c0.png)
+    ///     ![(200, 150) を中心とする、幅 200 高さ 140 の橙色の楕円](https://i.gyazo.com/b57c646202fedac44ee12b942f9aaef0.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -663,14 +663,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ数のまま右下へずれた、幅 200 高さ 140 の橙色の楕円 -->
-    ///     ![同じ数のまま右下へずれた、幅 200 高さ 140 の橙色の楕円](https://i.gyazo.com/326e3fc677ed66bfcc721fef30c9227c.png)
+    ///     ![同じ数のまま右下へずれた、幅 200 高さ 140 の橙色の楕円](https://i.gyazo.com/776c3ee9a002f2f2b43c6c242e50e16b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// - Note: 座標の読み方は**フレームを越える**。一度書けば、書き換えるまで残る。
-    // shot: 1 snippet=7bc89b05
-    // shot: 2 snippet=09181c0f
+    // shot: 1 snippet=7bc89b05 image=04b47ca0c79a416b
+    // shot: 2 snippet=09181c0f image=b80a44fc59f2cc49
     public func ellipseMode(_ mode: ShapeMode) { liveCanvas()?.ellipseMode(mode) }
 
     /// 線を引く。塗りは持たない。
@@ -686,7 +686,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 左上から右下へ引かれた 1 本の白い線 -->
-    ///     ![左上から右下へ引かれた 1 本の白い線](https://i.gyazo.com/be9f6f61767831eb95c0f7d46f9688c4.png)
+    ///     ![左上から右下へ引かれた 1 本の白い線](https://i.gyazo.com/302c2aa6da8e1c558a5a5d92bedd63ea.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -711,8 +711,8 @@ extension SketchPart {
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=f2777671
-    // shot: 2 snippet=055b0309
+    // shot: 1 snippet=f2777671 image=d8758ba12524121b
+    // shot: 2 snippet=055b0309 image=73d779578663bfb5
     public func line(_ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ x2: some ScalarConvertible, _ y2: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x1, y1, x2, y2) = (x1.asFloat, y1.asFloat, x2.asFloat, y2.asFloat)
@@ -741,6 +741,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 手前から奥へ伸びる 2 本の橙色の線が、奥へ行くほど寄って細くなる -->
+    ///     ![手前から奥へ伸びる 2 本の橙色の線が、奥へ行くほど寄って細くなる](https://i.gyazo.com/de8210553cdd9a1da3b9b98c1ccd7dd1.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -748,7 +749,7 @@ extension SketchPart {
     /// 色・太さ・端の形は 2 次元の線と同じく ``stroke(_:)``・``strokeWeight(_:)``・
     /// ``strokeCap(_:)`` が決める。太さは画面の画素で測るので、遠くても細り過ぎない。
     /// 描き方は `beginShape(.lines)` に 2 つの点を ``vertex(_:_:_:)`` で並べたのと同じである。
-    // shot: 後で撮る
+    // shot: 1 snippet=63e5362c image=a40ac8720cfaa9fd
     public func line(
         _ x1: some ScalarConvertible, _ y1: some ScalarConvertible, _ z1: some ScalarConvertible,
         _ x2: some ScalarConvertible, _ y2: some ScalarConvertible, _ z2: some ScalarConvertible
@@ -779,13 +780,14 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 白い点が 5 つ、手前から奥へ縦に並び、奥ほど上に寄っている -->
+    ///     ![白い点が 5 つ、手前から奥へ縦に並び、奥ほど上に寄っている](https://i.gyazo.com/c511fa1f588474a0b2be15288b337f27.png)
     ///     <!-- /shot -->
     ///   }
     /// }
     ///
     /// 大きさは ``strokeWeight(_:)`` の太さ (画面の画素)、色は ``stroke(_:)`` の色。描き方は
     /// `beginShape(.points)` に ``vertex(_:_:_:)`` を 1 つ置いたのと同じである。
-    // shot: 後で撮る
+    // shot: 1 snippet=d99ecad7 image=a0cff995dff1334f
     public func point(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z) = (x.asFloat, y.asFloat, z.asFloat)

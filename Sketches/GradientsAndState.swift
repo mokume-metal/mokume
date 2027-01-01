@@ -15,8 +15,8 @@ import mokume
 final class GradientsAndState: Sketch {
     private var retained = Shape.empty
     private var colored = Shape.empty
-    private var white: Image!
-    private var red: Shader!
+    private let white: Image
+    private let red: Shader
     static var settings: SketchSettings { SketchSettings(width: 1040, height: 860, title: "gradients and state") }
 
     private func ramp(from: Vector2, to: Vector2) -> Gradient {
@@ -24,10 +24,13 @@ final class GradientsAndState: Sketch {
                         (color(160, 65, 230), 1), from: from, to: to)
     }
 
-    func setup() throws {
-        white = try createImage(20, 20)
+    init() throws {
+        white = try Self.createImage(20, 20)
         white.fill(color(255))
-        red = try createShader("float4 paint(Fragment in, Values values) { return float4(1,0,0,1); }")
+        red = try Self.createShader("float4 paint(Fragment in, Values values) { return float4(1,0,0,1); }")
+    }
+
+    func setup() {
         retained = createShape {
             noStroke()
             fill(ramp(from: [-70, 0], to: [70, 0]))

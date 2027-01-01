@@ -321,7 +321,7 @@ public nonisolated func color(_ gray: some ScalarConvertible, _ alpha: some Scal
 /// 注意は 1 度だけ言う)。`c` の成分は検証しない — 受け取る側が拒否する。
 ///
 /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
-// shot: 1 snippet=8273a2d1
+// shot: 1 snippet=8273a2d1 image=e907acc280d1e4a9
 public nonisolated func color(_ color: Color, _ alpha: some ScalarConvertible) -> Color {
     ColorValues.warnIfOpacityRounded(.roundedFading, "color()", passed: alpha.asFloat)
     guard let faded = DisplayScale.fading(color, by: alpha.asFloat) else {

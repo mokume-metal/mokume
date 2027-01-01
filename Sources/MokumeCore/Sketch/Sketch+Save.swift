@@ -239,7 +239,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 上の橙色の円は 1 フレームに 1 つずつ増えて 6 つで止まる。5 フレーム目から下に灰色の枠が 3 つ並び、読み戻した 3 枚の絵には円が左から 2 つ・3 つ・4 つある | frames=30 -->
-    ///     ![上の橙色の円は 1 フレームに 1 つずつ増えて 6 つで止まる。5 フレーム目から下に灰色の枠が 3 つ並び、読み戻した 3 枚の絵には円が左から 2 つ・3 つ・4 つある](https://i.gyazo.com/661d65032fba4c70ad1f4c448f9a1cc1.gif)
+    ///     ![上の橙色の円は 1 フレームに 1 つずつ増えて 6 つで止まる。5 フレーム目から下に灰色の枠が 3 つ並び、読み戻した 3 枚の絵には円が左から 2 つ・3 つ・4 つある](https://i.gyazo.com/244438464b9da7fbbc753e000fb3f6be.gif)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -345,7 +345,7 @@ extension SketchPart {
     /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
     /// [ADR-0025]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0025-determinism-levels.md
-    // shot: 1 snippet=dbe3d06b
+    // shot: 1 snippet=dbe3d06b image=7ff4f19c5644f3c2
     public func beginRecord(_ pattern: String) {
         guard let runtime = activeRun(for: .act) else {
             return OutsideRun.log.warn(.beginRecord)

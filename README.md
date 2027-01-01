@@ -26,7 +26,7 @@ Swift と Metal で、絵と動きをつくるクリエイティブコーディ�
 | | |
 | --- | --- |
 | <img src="https://i.gyazo.com/6bdc7377d8f3bb2ca9e5669caeb52825.webp" width="400" alt="格子に並んだ点が、中心から外へ広がる波紋に合わせてふくらんだりしぼんだりし、輪ごとに青から紫へ色が移ろう"><br>波紋の点 (はじめての 1 本に) | <img src="https://i.gyazo.com/3fe9b8205db55f0714adab7727c08b0f.webp" width="400" alt="暗い背景に、青緑から紫の細い線が流れに沿って積もり、絹糸のような模様が育っていく"><br>ノイズの流れと糸 |
-| <img src="https://i.gyazo.com/ce34f6d11049445bedeab8c3f312174d.webp" width="400" alt="生成りの背景に、枝分かれを繰り返した木が立ち、桃色の花をつけた梢が風に揺れる"><br>再帰の木と風 | <img src="https://i.gyazo.com/a1df70eb0294c3ee5aa50a930e898e1a.webp" width="400" alt="床の上に円柱・円錐・輪・箱・球が並び、視点が回るにつれて光の当たる面と影の向きが変わる"><br>3D とライティング |
+| <img src="https://i.gyazo.com/ce34f6d11049445bedeab8c3f312174d.webp" width="400" alt="生成りの背景に、枝分かれを繰り返した木が立ち、桃色の花をつけた梢が風に揺れる"><br>再帰の木と風 | <img src="https://i.gyazo.com/5fa63a0e8e840a15da1d91d22a29d85c.webp" width="400" alt="床の上に、英語の名札の付いた箱・球・卵形・板・円柱・円錐・輪が円く並び、視点が回るにつれて光の当たる面と影の見え方が変わる"><br>3D とライティング |
 
 ソースは [Sketches](Sketches) にあります。短い API の例は `mokume examples` で探せます。
 

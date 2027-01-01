@@ -24,15 +24,15 @@ final class ToonAndBands: Sketch {
     /// 段の数。
     @Param(2...8) var bands: Int = 4
 
-    private var toon: Shader?
-    private var lamp: Shader?
+    private let toon: Shader
+    private let lamp: Shader
 
     /// 球の色。左から橙・青・緑。
     private static let tints: [(Float, Float, Float)] = [(240, 150, 70), (80, 140, 230), (110, 200, 120)]
 
-    func setup() throws {
+    init() throws {
         // #2458 の作例のまま。光の向きは世界の座標で、球の面の向き (`worldNormal`) と比べる
-        toon = try createShader(
+        toon = try Self.createShader(
             """
             float4 paint(Fragment in, Values values) {
                 float n = max(dot(in.worldNormal, normalize(values.light)), 0.0);
@@ -42,7 +42,7 @@ final class ToonAndBands: Sketch {
             """,
             values: ["light": .vector3(Vector3(0, 0, 1)), "bands": 4])
         // 光の向きを、ランプの位置と面の位置 (どちらも世界の座標) の差から作る
-        lamp = try createShader(
+        lamp = try Self.createShader(
             """
             float4 paint(Fragment in, Values values) {
                 float3 toLamp = normalize(values.lamp - in.worldPosition);
@@ -65,13 +65,13 @@ final class ToonAndBands: Sketch {
         // 上の段: 向きの決まった光。時間で回り、つまみでずらす
         let angle = time * 0.5 + turn
         let light = Vector3(sin(angle), -0.5, cos(angle))
-        toon?.set("light", light)
-        toon?.set("bands", bands)
+        toon.set("light", light)
+        toon.set("bands", bands)
         for (index, tint) in Self.tints.enumerated() {
             push {
                 translate(width * (0.2 + 0.3 * Float(index)), height * 0.27, 0)
                 fill(tint.0, tint.1, tint.2)
-                if let toon { shader(toon) }
+                shader(toon)
                 sphere(92)
                 resetShader()
             }
@@ -79,13 +79,13 @@ final class ToonAndBands: Sketch {
 
         // 下の段: 世界の位置に置いたランプ。3 つの球の上を左右に往復する
         let lampAt = Vector3(width * (0.5 + 0.38 * sin(time * 0.7)), height * 0.58, 160)
-        lamp?.set("lamp", lampAt)
-        lamp?.set("bands", bands)
+        lamp.set("lamp", lampAt)
+        lamp.set("bands", bands)
         for (index, tint) in Self.tints.enumerated() {
             push {
                 translate(width * (0.2 + 0.3 * Float(index)), height * 0.74, 0)
                 fill(tint.0, tint.1, tint.2)
-                if let lamp { shader(lamp) }
+                shader(lamp)
                 sphere(92)
                 resetShader()
             }

@@ -47,11 +47,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の立方体が斜めから見えている。3 つの面がそれぞれ違う明るさで出ている -->
-    ///     ![橙色の立方体が斜めから見えている。3 つの面がそれぞれ違う明るさで出ている](https://i.gyazo.com/16de32e9973ff80b5eaa17a58e44bb4e.png)
+    ///     ![橙色の立方体が斜めから見えている。3 つの面がそれぞれ違う明るさで出ている](https://i.gyazo.com/1bdd84128af31936dc217d09bbc31680.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=8d592c84
+    // shot: 1 snippet=8d592c84 image=393ed98d23dc0c8d
     public func box(_ size: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let size = size.asFloat
@@ -75,11 +75,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 横に長く薄い橙色の板。斜めから見えていて、奥行きが薄いことが分かる -->
-    ///     ![横に長く薄い橙色の板。斜めから見えていて、奥行きが薄いことが分かる](https://i.gyazo.com/0588a94a6d38f7ce4172ec5d1b4fd8da.png)
+    ///     ![横に長く薄い橙色の板。斜めから見えていて、奥行きが薄いことが分かる](https://i.gyazo.com/bbcc71c9a143b20496326fd89a9f6f30.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=2553ebe3
+    // shot: 1 snippet=2553ebe3 image=d5dd1796c0ed78f3
     public func box(_ width: some ScalarConvertible, _ height: some ScalarConvertible, _ depth: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (width, height, depth) = (width.asFloat, height.asFloat, depth.asFloat)
@@ -106,7 +106,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の球。左上から光が当たり、右下へ向かって暗くなっている -->
-    ///     ![橙色の球。左上から光が当たり、右下へ向かって暗くなっている](https://i.gyazo.com/69de88632281c662fdafba189ca0a4be.png)
+    ///     ![橙色の球。左上から光が当たり、右下へ向かって暗くなっている](https://i.gyazo.com/214b2691b182413d43ab584845507288.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -126,7 +126,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ大きさの立体だが、面が数えられるほど粗く、丸みが多角形になっている -->
-    ///     ![同じ大きさの立体だが、面が数えられるほど粗く、丸みが多角形になっている](https://i.gyazo.com/b262b226c71daafca7700f9e74e98cc1.png)
+    ///     ![同じ大きさの立体だが、面が数えられるほど粗く、丸みが多角形になっている](https://i.gyazo.com/29ea09c83c7b5a5c736b91adeba6659d.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -143,8 +143,8 @@ extension SketchPart {
     ///   ([ADR-0020] 決定 1)。
     ///
     /// [ADR-0020]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0020-api-naming-and-surface.md
-    // shot: 1 snippet=51775b2d
-    // shot: 2 snippet=3c04508e
+    // shot: 1 snippet=51775b2d image=a6a0ae41aef27788
+    // shot: 2 snippet=3c04508e image=745f339a02fb67d1
     public func sphere(_ radius: some ScalarConvertible, detail: Int = Canvas.defaultSolidDetail) {
         guard let canvas = liveCanvas() else { return }
         let radius = radius.asFloat
@@ -172,7 +172,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 縦に長い橙色の卵形。左上から光が当たり、右下へ向かって暗くなっている -->
-    ///     ![縦に長い橙色の卵形。左上から光が当たり、右下へ向かって暗くなっている](https://i.gyazo.com/ed09230aa66b5a13708c36fe4509184a.png)
+    ///     ![縦に長い橙色の卵形。左上から光が当たり、右下へ向かって暗くなっている](https://i.gyazo.com/917c3c3407b47d08b03a68e4eced5c3b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -192,7 +192,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 横に広がって上下に潰れた橙色の円盤状の立体。傾いているので上面が見えている -->
-    ///     ![横に広がって上下に潰れた橙色の円盤状の立体。傾いているので上面が見えている](https://i.gyazo.com/8fffaadea937a0f24e543162fdebded7.png)
+    ///     ![横に広がって上下に潰れた橙色の円盤状の立体。傾いているので上面が見えている](https://i.gyazo.com/f66cbf82bcbc3bc560d254bd1a734885.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -208,8 +208,8 @@ extension SketchPart {
     ///     3〜128 で、外の値は近い端へ丸めて 1 度だけ通知する。
     ///
     /// - Note: **`detail` は p5.js・Processing とは違う形である。** 理由は ``sphere(_:detail:)`` の Note。
-    // shot: 1 snippet=b469d265
-    // shot: 2 snippet=44cb3b83
+    // shot: 1 snippet=b469d265 image=43af482829a39864
+    // shot: 2 snippet=44cb3b83 image=e6e6ca74420b6efe
     public func ellipsoid(
         _ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible,
         detail: Int = Canvas.defaultSolidDetail
@@ -240,11 +240,11 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の 1 枚の面。面が 1 つしか無いので明るさは一様で、傾きは輪郭が長方形でないことにだけ出ている -->
-    ///     ![橙色の 1 枚の面。面が 1 つしか無いので明るさは一様で、傾きは輪郭が長方形でないことにだけ出ている](https://i.gyazo.com/f3565074d9cc413db891e1463ad9f0c0.png)
+    ///     ![橙色の 1 枚の面。面が 1 つしか無いので明るさは一様で、傾きは輪郭が長方形でないことにだけ出ている](https://i.gyazo.com/506b761cdd3af1b4d19f83381d60c243.png)
     ///     <!-- /shot -->
     ///   }
     /// }
-    // shot: 1 snippet=3ddae47c
+    // shot: 1 snippet=3ddae47c image=e2247c518d463136
     public func plane(_ width: some ScalarConvertible, _ height: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (width, height) = (width.asFloat, height.asFloat)
@@ -271,7 +271,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円柱が斜めに立っていて、上の蓋が楕円に見えている -->
-    ///     ![橙色の円柱が斜めに立っていて、上の蓋が楕円に見えている](https://i.gyazo.com/00aa98c83e26888558a5a9f262ad22ed.png)
+    ///     ![橙色の円柱が斜めに立っていて、上の蓋が楕円に見えている](https://i.gyazo.com/d54daf59f4d28f7c2345166186e28fee.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -291,7 +291,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ寸法だが一周が 6 つに割られ、六角柱になっている -->
-    ///     ![同じ寸法だが一周が 6 つに割られ、六角柱になっている](https://i.gyazo.com/d65e2c43a97449f6f03acb06e30d7725.png)
+    ///     ![同じ寸法だが一周が 6 つに割られ、六角柱になっている](https://i.gyazo.com/da2eb4f75068bbeaebec1419bac03224.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -303,8 +303,8 @@ extension SketchPart {
     ///     3〜128 で、外の値は近い端へ丸めて 1 度だけ通知する。
     ///
     /// - Note: **`detail` は p5.js・Processing とは違う形である。** 理由は ``sphere(_:detail:)`` の Note。
-    // shot: 1 snippet=3382160f
-    // shot: 2 snippet=14bac537
+    // shot: 1 snippet=3382160f image=3bde9d3ece3eac1e
+    // shot: 2 snippet=14bac537 image=390283050ca3b82c
     public func cylinder(
         _ radius: some ScalarConvertible, _ height: some ScalarConvertible, detail: Int = Canvas.defaultSolidDetail
     ) {
@@ -330,7 +330,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の円錐が斜めに立っていて、先が上を向き、底の円が楕円に見えている -->
-    ///     ![橙色の円錐が斜めに立っていて、先が上を向き、底の円が楕円に見えている](https://i.gyazo.com/86b7a741b4f3e995d32c0444607576a3.png)
+    ///     ![橙色の円錐が斜めに立っていて、先が上を向き、底の円が楕円に見えている](https://i.gyazo.com/e59b017f27abb4d9c2d1c83128c1f403.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -342,7 +342,7 @@ extension SketchPart {
     ///     3〜128 で、外の値は近い端へ丸めて 1 度だけ通知する。
     ///
     /// - Note: **`detail` は p5.js・Processing とは違う形である。** 理由は ``sphere(_:detail:)`` の Note。
-    // shot: 1 snippet=c6e05232
+    // shot: 1 snippet=c6e05232 image=5c17b3cc62f95ad7
     public func cone(
         _ radius: some ScalarConvertible, _ height: some ScalarConvertible,
         detail: Int = Canvas.defaultSolidDetail
@@ -372,7 +372,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 橙色の細い輪が斜めに傾いていて、中央に大きな穴が空いている -->
-    ///     ![橙色の細い輪が斜めに傾いていて、中央に大きな穴が空いている](https://i.gyazo.com/b8ac374badeafb204e71b60c3c65e05f.png)
+    ///     ![橙色の細い輪が斜めに傾いていて、中央に大きな穴が空いている](https://i.gyazo.com/8b7b90c39853b42d5f2b97cb9b8d411b.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -392,7 +392,7 @@ extension SketchPart {
     ///   }
     ///   @Column {
     ///     <!-- shot: 同じ大きさの輪だが管が太く、中央の穴が小さくなっている -->
-    ///     ![同じ大きさの輪だが管が太く、中央の穴が小さくなっている](https://i.gyazo.com/4b550f0b7e39a7d2023f4c3cc7f3ede5.png)
+    ///     ![同じ大きさの輪だが管が太く、中央の穴が小さくなっている](https://i.gyazo.com/d2bac68d7bac507a925f9ce23a6614ec.png)
     ///     <!-- /shot -->
     ///   }
     /// }
@@ -404,8 +404,8 @@ extension SketchPart {
     ///     3〜128 で、外の値は近い端へ丸めて 1 度だけ通知する。
     ///
     /// - Note: **`detail` は p5.js・Processing とは違う形である。** 理由は ``sphere(_:detail:)`` の Note。
-    // shot: 1 snippet=7978e71b
-    // shot: 2 snippet=21763f89
+    // shot: 1 snippet=7978e71b image=1a67eb943ef405dc
+    // shot: 2 snippet=21763f89 image=47e8ea5bd3ef6673
     public func torus(
         _ radius: some ScalarConvertible, _ tubeRadius: some ScalarConvertible, detail: Int = Canvas.defaultSolidDetail
     ) {

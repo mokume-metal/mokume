@@ -26,19 +26,19 @@ final class EffectsAndCustom: Sketch {
     private static let panel = (width: 288, height: 200)
 
     /// 描き直して使い回す 1 枚。
-    private var stage: Canvas!
+    private let stage: Canvas
     /// 自分で書いた効果。格子の升ごとに真ん中の色で塗りつぶす。
-    private var mosaic: EffectShader!
+    private let mosaic: EffectShader
 
-    /// **作れなければ投げる。** 読み込みや組み立ての失敗は、`try` で書いて `setup()` から投げると、
+    /// **作れなければ投げる。** 読み込みや組み立ての失敗は、`try` で書いて `init` から投げると、
     /// 起動の失敗として止まり、理由 (組めなかった断片の行) がそのまま出る。`try?` で捨てて Optional で持つと、
     /// 何も描かれないだけで理由が消える
-    func setup() throws {
-        stage = try createGraphics(Self.panel.width, Self.panel.height)
+    init() throws {
+        stage = try Self.createGraphics(Self.panel.width, Self.panel.height)
 
         // **書くのは `effect` 1 本だけ。** 前置きは自動で足され、`mokume_at` で
         // 入りの絵のほかの場所を読める。組み込みの効果も同じ規約で書いてある
-        mosaic = try makeEffect(
+        mosaic = try Self.makeEffect(
             """
             float4 effect(Pixel in, Values values) {
                 // 升の大きさを 0…1 の位置へ直す。升の真ん中の色を読む

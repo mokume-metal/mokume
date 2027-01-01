@@ -38,7 +38,7 @@ final class SurfaceAndGrain: Sketch {
         """
     }
 
-    private var settingsForWood: [String: ShaderValue] {
+    private static var settingsForWood: [String: ShaderValue] {
         [
             "pitch": 0.26,
             "early": .color(color(209, 163, 112)),
@@ -47,16 +47,16 @@ final class SurfaceAndGrain: Sketch {
     }
 
     /// 形自身の座標から作る木目。**回しても板に留まる。**
-    private var grain: Shader?
+    private let grain: Shader
     /// 画面の中の位置から作る木目。**回すと板の上を滑る** (#367 の症状)。
-    private var slipping: Shader?
+    private let slipping: Shader
 
-    func setup() throws {
-        grain = try createShader(
-            Self.wood(from: "in.shapePosition.xz"), values: settingsForWood)
+    init() throws {
+        grain = try Self.createShader(
+            Self.wood(from: "in.shapePosition.xz"), values: Self.settingsForWood)
         // 画面の位置は 0…1 なので、同じ縞の細かさになるよう板の大きさへ合わせる
-        slipping = try createShader(
-            Self.wood(from: "(in.place - 0.5) * float2(520.0, 300.0)"), values: settingsForWood)
+        slipping = try Self.createShader(
+            Self.wood(from: "(in.place - 0.5) * float2(520.0, 300.0)"), values: Self.settingsForWood)
     }
 
     func draw() {
@@ -73,7 +73,7 @@ final class SurfaceAndGrain: Sketch {
                 translate(width * 0.28 + Float(index) * width * 0.44, height * 0.52, 0)
                 rotateX(-0.45)
                 rotateY(spin)
-                if let painted { shader(painted) }
+                shader(painted)
                 // 断片は `in.color` を掛けて使う。白で塗っておくと、そこに光の強さだけが載る
                 fill(255, 255, 255)
                 box(300, 18, 190)

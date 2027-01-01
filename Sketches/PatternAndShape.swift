@@ -18,10 +18,10 @@ final class PatternAndShape: Sketch {
     }
 
     /// 同心円。**`in.uv` から作るので、形の中に収まる。** 輪は時間で外へ流れる。
-    private var rings: Shader?
+    private let rings: Shader
 
-    func setup() throws {
-        rings = try createShader(
+    init() throws {
+        rings = try Self.createShader(
             """
             float4 paint(Fragment in, Values values) {
                 float2 p = (in.uv - 0.5) * 2.0;
@@ -39,7 +39,6 @@ final class PatternAndShape: Sketch {
     func draw() {
         background(23, 26, 31)
         fill(255)
-        guard let rings else { return }
         shader(rings)
 
         // 上の段: 平面の図形。円は横へ揺れ、四角と三角形は回る

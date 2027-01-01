@@ -733,15 +733,15 @@ def _blank_comments():
 blank_comments = _blank_comments()
 
 # 参照スケッチの中の 1 つの名前の出方。前の宣言の語 (`let name`・`func name`・`case name`・
-# `for name`) と、`self.` だけを許す受け手と、後ろの `(`・`{`・ラベルの `:` を 1 度に読む
-SKETCH_RECEIVERS = r"(?:self|sketch|\$0)"
+# `for name`) と、スケッチを指すものだけを許す受け手と、後ろの `(`・`{`・ラベルの `:` を 1 度に読む
+SKETCH_RECEIVERS = r"(?:self|Self|sketch|\$0)"
 
 
 def _sketch_name_pattern(name: str) -> re.Pattern:
     return re.compile(
         rf"(?P<declaration>\b(?:func|let|var|case|for)\s+)?"
         # 前が `.` や識別子の文字なら、受け手つき (別の型の口)・列挙子・別の名前。**スケッチを指す
-        # 受け手だけは許す** (`self.`・参照スケッチが `Sketch` を引数に取る閉包の `sketch.`・`$0.`)
+        # 受け手だけは許す** (`self.`・`init` の中で使う同名の型の口の `Self.`・参照スケッチが `Sketch` を引数に取る閉包の `sketch.`・`$0.`)
         rf"(?<![\w.])(?:{SKETCH_RECEIVERS}\.)?(?P<name>{re.escape(name)})(?![\w])"
         rf"(?P<after>\s*[({{]|:(?!:))?"
     )
@@ -792,7 +792,8 @@ def check_sketch_coverage(
       最後の引数が閉包の口 (`createShape { … }`) だけは、末尾の閉包 `name {` も数える —
       それ以外の口は `if phase {` を呼び出しと読まない。シンボルグラフの宣言から決める。
       前が `.` の呼び出し (`canvas.requestModel(`) は別の型の口なので数えない。数える受け手は
-      スケッチを指すもの (`self.`・`sketch.`・`$0.`) だけである。参照スケッチは `Sketch` を引数に
+      スケッチを指すもの (`self.`・`Self.`・`sketch.`・`$0.`) だけである。`Self.loadImage(…)` は `init` の
+      中から呼ぶ同名の型の口で (#4292)、読者に示す書き方なので数える。参照スケッチは `Sketch` を引数に
       取る閉包を並べる作りがあり、`$0.ellipsoid(…)` は `Sketch` の口の呼び出しである
     - **作者が書く口** (プロトコルの要件とその既定の実装。`setup`・`draw`・`mouse*`・`settings`・
       `init` など) は、スケッチが呼ぶものではなく書くものなので、宣言で数える。表は持たず、

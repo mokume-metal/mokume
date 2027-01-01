@@ -27,7 +27,7 @@ final class ShapesFromSVG: Sketch {
     }
 
     /// ファイルの色のまま読んだロゴ。
-    private var logo: Shape?
+    private let logo: Shape
     /// 白い印を、中心が原点に来るように置き直した形 (回すときに中心で回るように)。
     private var mark: Shape?
     /// 待たない口で読む上端の波。**届くまでは `nil`**
@@ -40,11 +40,14 @@ final class ShapesFromSVG: Sketch {
         color(230, 90, 120), color(250, 220, 90), color(180, 140, 250),
     ]
 
-    func setup() throws {
+    init() throws {
         // **リポジトリには SVG のファイルを置かない**ので、検体をここで書き出してから読んで
         // いる。**普通のスケッチにこの書き出しは要らない** — 手元にあるファイルの場所を
         // `loadShape` へ渡すだけでよい
-        logo = try loadShape(Self.written(Self.logoSource, as: "mokume-reference-logo.svg"))
+        logo = try Self.loadShape(Self.written(Self.logoSource, as: "mokume-reference-logo.svg"))
+    }
+
+    func setup() throws {
         let read = try loadShape(Self.written(Self.markSource, as: "mokume-reference-mark.svg"))
         if let box = read.bounds {
             // 読んだ形の外接の中心を、組み立ての中で原点へ寄せる。ファイルを開いて確かめた寸法を
@@ -67,19 +70,17 @@ final class ShapesFromSVG: Sketch {
     func draw() {
         background(18, 22, 30)
 
-        if let logo {
-            // 左: 等倍。SVG の原点 (viewBox の左上) が渡した位置に来る
-            shape(logo, 80, 190)
+        // 左: 等倍。SVG の原点 (viewBox の左上) が渡した位置に来る
+        shape(logo, 80, 190)
 
-            // まん中: 4 倍。左上の 4 分の 1 ほど (葉の縁・三日月・輪の縁) を切り抜いて見せる
-            clip(360, 40, 400, 520)
-            push {
-                translate(360 - 15 * 4, 40 - 10 * 4)
-                scale(4, 4)
-                shape(logo)
-            }
-            noClip()
+        // まん中: 4 倍。左上の 4 分の 1 ほど (葉の縁・三日月・輪の縁) を切り抜いて見せる
+        clip(360, 40, 400, 520)
+        push {
+            translate(360 - 15 * 4, 40 - 10 * 4)
+            scale(4, 4)
+            shape(logo)
         }
+        noClip()
 
         if let mark {
             // 右: 置き場所ごとに位置・大きさ・回転・掛ける色を変える

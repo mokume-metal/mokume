@@ -38,8 +38,8 @@ final class JSONAndXML: Sketch {
     /// 街ごとに読んだ気温。読めなかった街は `nil` で、`reasons` に理由がある。
     private var temps: [Float?] = []
     private var reasons: [String] = []
-    /// 星座。読めなければ `nil` のまま (枠だけが出る)。
-    private var sky: XML?
+    /// 星座。
+    private let sky: XML
     /// 待たない口で読み直した結果。**届くまでは `nil`**
     private var reread: String?
     private var rereadFailure: String?
@@ -52,6 +52,8 @@ final class JSONAndXML: Sketch {
     /// 星座の枠の場所 (左上)。XML の座標はここからの位置。
     private static let skyLeft: Float = 660
     private static let skyTop: Float = 70
+
+    init() throws { sky = try Self.loadXML(Self.data("constellation.xml")) }
 
     func setup() throws {
         _ = CannedWeather.installed
@@ -67,7 +69,6 @@ final class JSONAndXML: Sketch {
                 reasons.append("\(error)")
             }
         }
-        sky = try loadXML(Self.data("constellation.xml"))
 
         // 読めた街の気温を、空から作ったオブジェクトに書いて書き出す。絵には出さない。
         // 普通のスケッチなら `saveJSONObject(summary, "out/temperatures.json")` と書く。参照スケッチは
@@ -155,7 +156,6 @@ final class JSONAndXML: Sketch {
         noStroke()
         fill(12, 16, 32)
         rect(Self.skyLeft, Self.skyTop, 500, 420)
-        guard let sky else { return }
         let stars = sky.getChildren("star")
 
         stroke(120, 140, 200, 140)

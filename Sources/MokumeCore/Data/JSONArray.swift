@@ -183,7 +183,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を真偽で置き換える。値の種類が変わってもよい。
     ///
-    /// <!-- example: 文脈 var flags: JSONArray! -->
+    /// <!-- example: 文脈 var flags: JSONArray -->
+    /// <!-- example: 文脈 init() throws { flags = try Self.loadJSONArray("data/flags.json") } -->
     /// ```swift
     /// flags.setBoolean(0, true)
     /// ```
@@ -196,7 +197,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を数で置き換える。値の種類が変わってもよい。
     ///
-    /// <!-- example: 文脈 var levels: JSONArray! -->
+    /// <!-- example: 文脈 var levels: JSONArray -->
+    /// <!-- example: 文脈 init() throws { levels = try Self.loadJSONArray("data/levels.json") } -->
     /// ```swift
     /// levels.setFloat(0, mouseX / width)
     /// ```
@@ -212,7 +214,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を整数で置き換える。整数の表記 (`2`) で書かれる。
     ///
-    /// <!-- example: 文脈 var counts: JSONArray! -->
+    /// <!-- example: 文脈 var counts: JSONArray -->
+    /// <!-- example: 文脈 init() throws { counts = try Self.loadJSONArray("data/counts.json") } -->
     /// ```swift
     /// counts.setInt(0, counts.getInt(0) + 1)
     /// ```
@@ -224,7 +227,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を文字で置き換える。
     ///
-    /// <!-- example: 文脈 var names: JSONArray! -->
+    /// <!-- example: 文脈 var names: JSONArray -->
+    /// <!-- example: 文脈 init() throws { names = try Self.loadJSONArray("data/names.json") } -->
     /// ```swift
     /// names.setString(0, "Naha")
     /// ```
@@ -236,7 +240,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素をオブジェクトで置き換える。入れ子のオブジェクトは、コピーを書き換えてここで戻す。
     ///
-    /// <!-- example: 文脈 var features: JSONArray! -->
+    /// <!-- example: 文脈 var features: JSONArray -->
+    /// <!-- example: 文脈 init() throws { features = try Self.loadJSONArray("data/features.json") } -->
     /// ```swift
     /// var first = features.getJSONObject(0)
     /// first.setString("place", "Off the coast")
@@ -250,7 +255,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を配列で置き換える。入れ子の配列は、コピーを書き換えてここで戻す。
     ///
-    /// <!-- example: 文脈 var ring: JSONArray! -->
+    /// <!-- example: 文脈 var ring: JSONArray -->
+    /// <!-- example: 文脈 init() throws { ring = try Self.loadJSONArray("data/ring.json") } -->
     /// ```swift
     /// var corner = ring.getJSONArray(0)
     /// corner.setFloat(0, 140)
@@ -266,7 +272,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、数として読む。
     ///
-    /// <!-- example: 文脈 var coordinates: JSONArray! -->
+    /// <!-- example: 文脈 let coordinates: JSONArray -->
+    /// <!-- example: 文脈 init() throws { coordinates = try Self.loadJSONArray("data/coordinates.json") } -->
     /// ```swift
     /// let x = map(coordinates.getFloat(0), -180, 180, 0, width)
     /// let y = map(coordinates.getFloat(1), 90, -90, 0, height)
@@ -285,7 +292,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、整数として読む。
     ///
-    /// <!-- example: 文脈 var counts: JSONArray! -->
+    /// <!-- example: 文脈 let counts: JSONArray -->
+    /// <!-- example: 文脈 init() throws { counts = try Self.loadJSONArray("data/counts.json") } -->
     /// ```swift
     /// for i in 0..<counts.count {
     ///     rect(20 + Float(i) * 30, height - 20, 24, -Float(counts.getInt(i)) * 4)
@@ -312,7 +320,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、文字として読む。
     ///
-    /// <!-- example: 文脈 var names: JSONArray! -->
+    /// <!-- example: 文脈 let names: JSONArray -->
+    /// <!-- example: 文脈 init() throws { names = try Self.loadJSONArray("data/names.json") } -->
     /// ```swift
     /// for i in 0..<names.count {
     ///     text(names.getString(i), 20, 30 + Float(i) * 20)
@@ -330,7 +339,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、真偽として読む。
     ///
-    /// <!-- example: 文脈 var flags: JSONArray! -->
+    /// <!-- example: 文脈 let flags: JSONArray -->
+    /// <!-- example: 文脈 init() throws { flags = try Self.loadJSONArray("data/flags.json") } -->
     /// ```swift
     /// for i in 0..<flags.count {
     ///     fill(flags.getBoolean(i) ? 255 : 60)
@@ -350,7 +360,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、オブジェクトとして取り出す。
     ///
-    /// <!-- example: 文脈 var features: JSONArray! -->
+    /// <!-- example: 文脈 let features: JSONArray -->
+    /// <!-- example: 文脈 init() throws { features = try Self.loadJSONArray("data/features.json") } -->
     /// ```swift
     /// let first = features.getJSONObject(0)
     /// text(first.getString("id"), 20, 40)
@@ -370,7 +381,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素を、配列として読む。配列の配列 (GeoJSON の多角形の `coordinates` など) を降りるときに使う。
     ///
-    /// <!-- example: 文脈 var ring: JSONArray! -->
+    /// <!-- example: 文脈 let ring: JSONArray -->
+    /// <!-- example: 文脈 init() throws { ring = try Self.loadJSONArray("data/ring.json") } -->
     /// ```swift
     /// let corner = ring.getJSONArray(0)
     /// circle(corner.getFloat(0), corner.getFloat(1), 8)
@@ -389,7 +401,8 @@ public struct JSONArray: Equatable, Sendable {
 
     /// 番号の要素が `null` か。**範囲の外の番号も `true`** (Processing の `isNull()` と同じ)。
     ///
-    /// <!-- example: 文脈 var readings: JSONArray! -->
+    /// <!-- example: 文脈 let readings: JSONArray -->
+    /// <!-- example: 文脈 init() throws { readings = try Self.loadJSONArray("data/readings.json") } -->
     /// ```swift
     /// for i in 0..<readings.count where !readings.isNull(i) {
     ///     circle(20 + Float(i) * 24, height - readings.getFloat(i), 8)
