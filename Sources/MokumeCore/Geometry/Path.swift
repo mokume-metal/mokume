@@ -75,6 +75,7 @@ import Foundation
 ///   }
 ///   @Column {
 ///     <!-- shot: 奥へ倒れて台形に見える灰色の正方形と、橙色の点が 2 つ。台形の上に外れた点には tile: true と onScreen: false、台形の中の点にはどちらも true と添えてある -->
+///     ![奥へ倒れて台形に見える灰色の正方形と、橙色の点が 2 つ。台形の上に外れた点には tile: true と onScreen: false、台形の中の点にはどちらも true と添えてある](https://i.gyazo.com/00f7aa650102db8d76290d1ca75781e2.png)
 ///     <!-- /shot -->
 ///   }
 /// }
@@ -113,7 +114,7 @@ import Foundation
 /// **隔離の外に置く** ([ADR-0010] 決定 1 の改訂)。長さを測り、点を引き、内側かや最寄りの点・交点を問うのは、どこからでもできる。
 ///
 /// [ADR-0010]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0010-concurrency-model.md
-// shot: 後で撮る
+// shot: 1 snippet=20a22e7e image=038fbdfae1c5125b
 public nonisolated struct Path: Sendable, Hashable {
     /// 部分道 1 つ。折れ線として持つ。
     struct Subpath: Sendable, Hashable {
