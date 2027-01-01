@@ -93,7 +93,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
     def test_各_job_の_timeout_は実測の余裕を持つ(self):
         # release-check は #3342 で 60。11-04 に 60 分で切れて 90 でつなぎ (#3743)、検査のターゲットの
         # WMO を外して (約 33 分) 60 へ戻した (#3750)。11-23 にまた 60 分で切れて 90 でつなぎ (#4171)、
-        # MokumeCoreTests を割ったら 60 へ戻す (#4172)。全探索は debug のビルドを含め 8〜16 分 → 30。
+        # ファイルをまとめて組む旗を足して 60 へ戻した (#4172)。全探索は debug のビルドを含め 8〜16 分 → 30。
         # 黙って下げて切れる回を作らない・黙って上げて症状だけ隠さない — 数字を変えるなら
         # 根拠 (release.yml の注釈) と一緒に変える
         def minutes(job):
@@ -101,7 +101,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
             self.assertIsNotNone(m, job)
             return int(m.group(1))
 
-        self.assertEqual(minutes("release-check"), 90)
+        self.assertEqual(minutes("release-check"), 60)
         self.assertEqual(minutes("geometry-exploration"), 30)
 
     def test_release_check_だけが検査のターゲットの_WMO_を外す(self):
@@ -112,7 +112,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("MOKUME_TESTS_WITHOUT_WMO", self.jobs["geometry-exploration"])
         manifest = (REPO / "Package.swift").read_text(encoding="utf-8")
         self.assertIn('Context.environment["MOKUME_TESTS_WITHOUT_WMO"] == "1"', manifest)
-        self.assertIn('"-no-whole-module-optimization"], .when(configuration: .release)', manifest)
+        self.assertIn('"-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release)', manifest)
 
     def test_図形探索は版と同じ_SHAで実行し記録と報告を残す(self):
         check = self.jobs["release-check"]
