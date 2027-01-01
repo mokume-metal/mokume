@@ -80,6 +80,23 @@ struct Camera2DTableTests {
         let world = await Task.detached { Camera2D(worldWidth: 1920).toWorld(Vector2(1, 2)) }.value
         #expect(world == Vector2(1, 2))
     }
+
+    /// 値の型は呼んだスケッチを知らないので、内側で読む `width` ではなく呼んだ API を名乗り、従える直し方を言う (#4228)。
+    @MainActor
+    @Test("走っている実行が無い所で追うと、呼んだ API の名前で 1 度だけ警告する")
+    func followingOutsideARunWarnsByName() {
+        let log = OutsideRun()
+        OutsideRun.$current.withValue(log) {
+            var camera = Camera2D(worldWidth: 1920)
+            camera.follow(Vector2(100, 0))
+            camera.follow(Vector2(100, 0))
+            #expect(camera.x == 100, "画面の幅 0 で追う")
+        }
+        #expect(log.messages.count == 1, "\(log.messages)")
+        let message = log.messageForRead(of: "Camera2D.follow(_:)")
+        #expect(message?.contains("a width of 0 was used instead") == true)
+        #expect(message?.hasSuffix("Use it inside draw()") == true)
+    }
 }
 
 /// `Camera2D` を走っているスケッチの中で回す (#3590)。GPU を要する。

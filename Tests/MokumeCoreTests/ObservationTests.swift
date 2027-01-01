@@ -163,7 +163,7 @@ struct ObservationTests {
                 #expect(
                     warnings.filter { $0.hasPrefix("circle(_:_:_:) only works inside setup()") }.count == 1)
                 #expect(
-                    warnings.filter { $0.hasPrefix("width is only known inside setup()") }.count == 1)
+                    warnings.filter { $0.hasPrefix("width is read from a running sketch") }.count == 1)
             }
         }
     }

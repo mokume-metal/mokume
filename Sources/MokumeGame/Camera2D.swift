@@ -87,7 +87,7 @@ public nonisolated struct Camera2D: Sendable {
     /// 「面の幅 − `width`」の間に収めた値になる。縦はずらさない。
     @MainActor
     public mutating func follow(_ target: Vector2) {
-        track(target, screenWidth: ScreenWidth().value)
+        track(target, screenWidth: ValueTypeRun.width(calledAs: "Camera2D.follow(_:)"))
     }
 
     /// 画面の座標 `point` を、世界の座標にする。横は ``x`` を足し、縦はそのまま。
@@ -118,12 +118,4 @@ public nonisolated struct Camera2D: Sendable {
         // 引数の順は NaN を 0 へ倒すためのもの (`max(0, .nan)` は 0、`max(.nan, 0)` は NaN)
         x = Swift.min(upper, Swift.max(0, target.x - screenWidth / 2))
     }
-}
-
-/// 走っている実行の画面の幅を、``SketchPart/width`` と同じ規則で読む。
-///
-/// ``Camera2D`` 自身は ``SketchPart`` を名乗らない (名乗ると `camera.circle(…)` のような描く語彙まで生える)。
-private struct ScreenWidth: SketchPart {
-    @MainActor
-    var value: Float { width }
 }

@@ -174,7 +174,7 @@ extension SketchPart {
     ///
     /// - Throws: バッファを確保できないときと、`count` が 1 を割るとき
     ///   (``RenderFailure/invalidCount(_:)``) に ``RenderFailure``。
-    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``RenderFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=0e79847d
     // shot: 2 snippet=a7e250e1

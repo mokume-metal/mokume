@@ -24,6 +24,7 @@ import io
 import json
 import os
 import re
+import resource
 import signal
 import subprocess
 import sys
@@ -68,7 +69,7 @@ LIBRARY = textwrap.dedent("""\
 #   いつでも               → BrokenTests/always が赤 (もとから赤い検査)
 FAKE_SWIFT = textwrap.dedent("""\
     #!/usr/bin/env python3
-    import json, re, sys, time
+    import json, os, re, subprocess, sys, time
     from pathlib import Path
     args = sys.argv[1:]
     source = Path("Sources/Lib/Lib.swift").read_text()
@@ -78,6 +79,11 @@ FAKE_SWIFT = textwrap.dedent("""\
             {"name": "LibTests", "type": "test", "dependencies": [{"byName": ["Lib", None]}]}]}))
         sys.exit(0)
     if args[0] == "build":
+        if "HANG" in source and "FAKE_SWIFT_PID" in os.environ:
+            mark = Path(os.environ["FAKE_SWIFT_PID"])  # 眠る直前に pid を名乗る。書きかけを読ませないよう改名で置く
+            grand = subprocess.Popen(["sleep", "60"], start_new_session=True)  # SwiftPM と同じく別のグループの孫
+            mark.with_suffix(".draft").write_text("%d %d" % (os.getpid(), grand.pid))
+            mark.with_suffix(".draft").rename(mark)
         if "HANG" in source or "SLOWBASE" in source:
             time.sleep(60)
         sys.exit(1 if "BREAK" in source else 0)
@@ -193,17 +199,11 @@ class Package:
         def limited(command, cwd, seconds, log):
             return real(command, cwd, limit(self.library.read_text(), command, seconds), log)
 
-        # mutate.run は終わりに SIGTERM / SIGINT を既定へ戻すので、検査のプロセスの受け手を返しておく
-        handlers = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
         errors = io.StringIO()
-        try:
-            with mock.patch.object(mutate, "run_limited", limited), \
-                    mock.patch.dict(os.environ, MOKUME_MUTATE_SWIFT=str(self.swift)), \
-                    contextlib.redirect_stderr(errors):
-                code = mutate.main(["mutate.py", *self.arguments(*args)])
-        finally:
-            for number, handler in handlers.items():
-                signal.signal(number, handler)
+        with mock.patch.object(mutate, "run_limited", limited), \
+                mock.patch.dict(os.environ, MOKUME_MUTATE_SWIFT=str(self.swift)), \
+                contextlib.redirect_stderr(errors):
+            code = mutate.main(["mutate.py", *self.arguments(*args)])
         return code, errors.getvalue(), self.result()
 
 
@@ -706,6 +706,103 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(runner.worst_case(2), 2 * 10 + 1 * 100)
         runner.baselines = {"a": set(), "b": set()}
         self.assertEqual(runner.worst_case(2), 2 * 10)
+
+
+class StopSignalTest(unittest.TestCase):
+    """評価の途中で止められても、原文が書き戻り、起こした swift が残らないことを見る (#4401)。"""
+
+    STOP_SIGNALS = (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGALRM, signal.SIGTERM)
+
+    def _start(self, package, ignored=(), stderr=subprocess.DEVNULL):
+        """`HANG` の変異で build が眠っている回を起こし、(mutate, 眠っている swift とその孫の pid) を返す。"""
+        mark = package.root / "swift.pid"
+        bundle = package.bundle([mutant("hang", "x.isFinite, x >= 0", "HANG"),
+                                 mutant("next", "x.isFinite, x >= 0", "x > 0")])
+
+        def dispositions():
+            for number in self.STOP_SIGNALS:
+                signal.signal(number, signal.SIG_IGN if number in ignored else signal.SIG_DFL)
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # SIGQUIT で core を残さない
+
+        process = subprocess.Popen(
+            [sys.executable, str(SCRIPT), *package.arguments("--bundle", bundle)],
+            env=dict(os.environ, MOKUME_MUTATE_SWIFT=str(package.swift), FAKE_SWIFT_PID=str(mark)),
+            stdout=subprocess.DEVNULL, stderr=stderr, preexec_fn=dispositions)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 30
+        while not mark.exists():
+            self.assertIsNone(process.poll(), "変異を当てた build の前に終わった")
+            self.assertLess(time.monotonic(), deadline, "変異を当てた build が始まらない")
+            time.sleep(0.02)
+        swift = [int(pid) for pid in mark.read_text().split()]
+        for pid in swift:
+            self.addCleanup(self._kill, pid)
+        self.assertIn("HANG", package.library.read_text())
+        return process, swift
+
+    @staticmethod
+    def _kill(pid):
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+
+    @staticmethod
+    def _alive(pid):
+        """走っているか。親を失って回収を待つだけのもの (Z) は、終わったと読む。"""
+        state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
+        return bool(state) and not state.startswith("Z")
+
+    def _assert_stopped_cleanly(self, package, process, swift):
+        code = process.wait(timeout=20)
+        self.assertEqual(package.library.read_text(), LIBRARY)
+        deadline = time.monotonic() + 10  # SIGKILL で消えるのは非同期
+        while any(map(self._alive, swift)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertFalse(any(map(self._alive, swift)), "swift か孫が残った")
+        self.assertEqual(code, 130)
+        self.assertEqual([m["outcome"] for m in package.result()["mutants"]], ["unrun", "unrun"])
+
+    def test_every_stop_signal_restores_the_source_and_leaves_no_swift(self):
+        for number in self.STOP_SIGNALS:
+            with self.subTest(number.name), tempfile.TemporaryDirectory() as root:
+                package = Package(root)
+                process, swift = self._start(package)
+                process.send_signal(number)
+                self._assert_stopped_cleanly(package, process, swift)
+
+    def test_a_closed_terminal_does_not_lose_the_record(self):
+        # 端末が閉じた後の stderr への書き込みは失敗する。読み手の居ないパイプで同じ形を作る
+        reader, writer = os.pipe()
+        os.close(reader)
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                package = Package(root)
+                process, swift = self._start(package, stderr=writer)
+                process.send_signal(signal.SIGHUP)
+                self._assert_stopped_cleanly(package, process, swift)
+        finally:
+            os.close(writer)
+
+    def test_a_second_signal_does_not_cut_the_restore_short(self):
+        # 端末を閉じると、シェルと端末の両方から SIGHUP が届きうる
+        with tempfile.TemporaryDirectory() as root:
+            package = Package(root)
+            process, swift = self._start(package)
+            for number in (signal.SIGHUP, signal.SIGTERM, signal.SIGHUP):
+                process.send_signal(number)
+            self._assert_stopped_cleanly(package, process, swift)
+
+    def test_a_signal_inherited_as_ignored_does_not_stop_the_run(self):
+        with tempfile.TemporaryDirectory() as root:
+            package = Package(root)
+            process, swift = self._start(package, ignored=(signal.SIGINT, signal.SIGHUP))
+            process.send_signal(signal.SIGINT)
+            process.send_signal(signal.SIGHUP)
+            time.sleep(0.5)
+            self.assertIsNone(process.poll())
+            self.assertTrue(all(map(self._alive, swift)))
+            process.send_signal(signal.SIGTERM)
+            self._assert_stopped_cleanly(package, process, swift)
 
 
 class RunTest(unittest.TestCase):

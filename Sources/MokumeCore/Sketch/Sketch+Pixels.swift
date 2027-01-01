@@ -348,7 +348,7 @@ extension SketchPart {
     ///
     /// - Returns: ``width`` × ``height`` の新しい `Image`。
     /// - Throws: GPU に画像を置けないとき ``ImageFailure/unplaceable(width:height:)``。
-    ///   実行中のスケッチを取得できない所 (スケッチの初期化子の中・後片付けの後など) で呼ぶと
+    ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない。返す画像を走っている画面からしか作れない)。
     // shot: 後で撮る
     public func get() throws(ImageFailure) -> Image {

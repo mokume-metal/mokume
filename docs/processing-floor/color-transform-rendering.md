@@ -9,8 +9,8 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 | 区分 | 件数 |
 | --- | --- |
-| 同等 | 54 |
-| 入れる | 1 |
+| 同等 | 55 |
+| 入れる | 0 |
 | 作例待ち | 7 |
 | 持たない | 7 |
 | 計 | 69 |
@@ -60,13 +60,13 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 ## 視点
 
-8 件。視点 (`camera`) と投影 (`perspective`・`ortho`) は別の状態で、投影を決めたまま視点だけを戻せる。
+8 件。視点 (`camera`) と投影 (`perspective`・`frustum`・`ortho`) は別の状態で、投影を決めたまま視点だけを戻せる。
 
 | API | mokume の API | 区分 | 理由 | 根拠の Issue・PR |
 | --- | --- | --- | --- | --- |
 | `camera()` | `camera()`・`camera(_:_:_:_:_:_:_:_:_:)`・`camera(eye:center:up:)` | 同等 | 9 つの数 (見る位置・見ている先・上方向) と、引数なしで既定の視点へ戻す形は同じ。**引数なしは視点だけを戻し、投影 (`ortho()` で決めた写し方) は残す。** ラベル付きの形は `Vector3` を 3 つ取る。`setCamera(_:)` (`Camera` の値)・`currentCamera`・`orbitControl()` もある | [#3778] |
 | `beginCamera()`・`endCamera()` (2 件) | `camera(eye:center:up:)`・`setCamera(_:)` | 持たない | カメラの行列を `translate`・`rotate` で動かす区間を開く API。mokume の視点は変換の積み方と別の状態で、位置・見ている先・上方向の 3 つで決める。`Camera` の値 (`eye`・`center`・`up`・`projection`) を書き換えて `setCamera(_:)` へ渡せば、行列を直に触らずに同じ視点が作れる | — |
-| `frustum()` | — | 入れる | 手前の面の境界 6 つで、視線が錐台の中心を通らない (左右・上下が非対称な) 透視投影を決める。`perspective()` は対称な錐台だけで、片寄せは書けない。行列の計算だけで書け、`Camera` に統合でき、機材なしでテストできる。引数は Processing が決めていて `ortho()` と同じ 6 つ。持たせ方 (`Camera.Projection` の case を足すか、投影の内部の表現を境界 6 つに直すか) は Feature で決める | [#4195] |
+| `frustum()` | `frustum(_:_:_:_:_:_:)`・`frustum(left:right:bottom:top:near:far:)` | 同等 | 手前の面の境界 6 つで、片寄せた透視投影を決める。違い: `ortho()` と同じく画面の側を正として読むので、`top` のほうが `bottom` より小さい数になる (手本の `bottom`・`top` の符号を反転した値) | [#4195] |
 | `ortho()`・`perspective()` (2 件) | `ortho()`・`ortho(_:_:_:_:_:_:)`・`ortho(left:right:bottom:top:near:far:)`・`perspective()`・`perspective(_:_:_:_:)`・`perspective(fieldOfView:aspect:near:far:)` | 同等 | 引数なしは既定の投影へ戻す。`perspective()` の画角 (`fovy`) はラジアンの縦方向。**`ortho()` の `bottom` は画面の下端・`top` は画面の上端で、縦軸が下向きなので `top` のほうが小さい数になる** (取り違えても警告は出ず絵が上下反転する)。無い形: 手前と奥を省く `ortho(left, right, bottom, top)` (4 つ) | [#3779] |
 | `printCamera()`・`printProjection()` (2 件) | `print(currentCamera)`・`print(currentCamera.projection)` | 持たない | 視点・投影を標準出力へ書く API。`currentCamera` が `Camera` の値 (`eye`・`center`・`up`・`projection`) を返すので、Swift の `print`・`dump` で読める。書き出す専用の名前は足さない | [#3778] |
 
@@ -126,11 +126,7 @@ Processing 本体のリファレンスのうち、色 (作る・読む・塗る)
 
 ## 入れる
 
-「入れる」の API は、近いものごとに 1 つの `Feature` で入れる。
-
-| Feature | API | 表の行 |
-| --- | --- | --- |
-| [#4195] 視錐台を片寄せる投影 | `frustum(left:right:bottom:top:near:far:)` と、位置引数の形 | `frustum()` |
+この領域に「入れる」の行は無い。[#4195] (視錐台を片寄せる投影) は入れた。
 
 [#320]: https://github.com/mokume-metal/mokume/pull/320
 [#669]: https://github.com/mokume-metal/mokume/issues/669

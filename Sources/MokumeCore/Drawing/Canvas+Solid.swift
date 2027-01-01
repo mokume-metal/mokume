@@ -1696,7 +1696,7 @@ struct StrokeCamera {
     /// 画面の横 1 画素ぶんを、縦 1 画素ぶんを 1 として世界の向きと長さで表したもの
     /// (`right * pixelAspect`)。
     let screenRight: SIMD3<Float>
-    /// 1 画素の長さの係数。透視は `2 * tan(fov / 2)`、平行は `abs(bottom - top)`。
+    /// 1 画素の長さの係数 (``Camera/verticalExtent``)。
     private let scale: Float
     /// 透視の手前の面。平行では使わない。
     private let near: Float
@@ -1708,16 +1708,9 @@ struct StrokeCamera {
         down = camera.down
         pixelAspect = camera.pixelAspect(width: width, height: height)
         screenRight = right * pixelAspect
-        switch camera.projection {
-        case let .perspective(fieldOfView, _, near, _):
-            isPerspective = true
-            scale = 2 * RuntimeMath.tan(fieldOfView / 2)
-            self.near = near
-        case let .orthographic(_, _, bottom, top, _, _):
-            isPerspective = false
-            scale = abs(bottom - top)
-            near = 0
-        }
+        isPerspective = camera.isPerspective
+        scale = camera.verticalExtent
+        near = isPerspective ? camera.near : 0
     }
 
     /// ``Camera/worldPerPixel(at:width:height:)`` の縦 (`y`) と同じ値。横はこれに `pixelAspect` を掛ける。

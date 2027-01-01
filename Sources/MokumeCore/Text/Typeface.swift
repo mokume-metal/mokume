@@ -433,6 +433,32 @@ final class Typeface {
         return postScript
     }
 
+    /// この環境で引けるファミリー名の一覧。**初回に 1 度だけ作る** — 全部の名前を引き直して確かめるので、
+    /// 毎フレーム作り直すには重い。
+    static let familyNames = usable(
+        families: enumeratedFamilies(), resolves: { resolvedName(of: canonicalName($0)) != nil })
+
+    /// CoreText が挙げるファミリー名。**有効な書体を記述子で照合した列も足す** — `CTFontManager` の一覧だけだと、
+    /// 書体メニューから隠された書体 (`Courier`・`Times` など) が、名前では引けるのに漏れる。
+    static func enumeratedFamilies() -> [String] {
+        let listed = CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []
+        let enabled = CTFontDescriptorCreateWithAttributes([kCTFontEnabledAttribute: 1] as CFDictionary)
+        let mandatory: Set<String> = [kCTFontEnabledAttribute as String]
+        let matched =
+            CTFontDescriptorCreateMatchingFontDescriptors(enabled, mandatory as CFSet) as? [CTFontDescriptor] ?? []
+        return listed + matched.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }
+    }
+
+    /// 一覧に載せる名前。`textFont` が引けない名前と、システムの内部名 (`.` で始まる) を除き、重複を 1 つにする。
+    ///
+    /// 順は綴りだけで決め、表示言語や地域の設定で変えない (ADR-0025)。
+    static func usable(families: [String], resolves: (String) -> Bool) -> [String] {
+        Set(families).filter { !$0.hasPrefix(".") && resolves($0) }
+            .map { (key: TypefaceNameIndex.key(of: $0), name: $0) }
+            .sorted { ($0.key, $0.name) < ($1.key, $1.name) }
+            .map(\.name)
+    }
+
     /// 1 文字ぶんを引き当てる。字形が無ければ `nil`。
     ///
     /// **この書体が覆えない字は、環境が持つ別の書体から引き、その書体が持つ面で描く** — 欧文の斜体に

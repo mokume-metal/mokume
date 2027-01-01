@@ -9,8 +9,8 @@ Processing 本体のリファレンスのうち、数学 (計算・三角関数�
 
 | 区分 | 件数 |
 | --- | --- |
-| 同等 | 52 |
-| 入れる | 1 |
+| 同等 | 53 |
+| 入れる | 0 |
 | 作例待ち | 2 |
 | 持たない | 9 |
 | 計 | 64 |
@@ -99,7 +99,7 @@ Processing 本体のリファレンスのうち、数学 (計算・三角関数�
 | `PVector.cross()` | `Vector3.cross(_:)` | 同等 | 外積 (右手系)。`Vector3` だけ。`Vector2` に外積は無い (Processing の `cross()` は平面の値にも 3 次元の値を返すが、`z` を持たない `Vector2` では成り立たない) | [#3359] |
 | `PVector.lerp()` | `Vector2.interpolated(to:amount:)`・`Vector3.interpolated(to:amount:)` | 同等 | 成分ごとの `lerp()` と同じ値の新しい値を返す (値型の慣行で過去分詞)。無い形: 成分を直接渡す `lerp(x, y, z, amt)` | [#3359] |
 | `PVector.fromAngle()` | `Vector2(angle:length:)` | 同等 | 角度 (ラジアン) と長さ (既定 1) から作る。静的メソッドではなくイニシャライザ。平面だけ | [#3359] |
-| `PVector.angleBetween()` | — | 入れる | 2 つの値のあいだの角度 (ラジアン、0〜π)。`dot` と長さからは書けるが、長さ 0 の値と、丸めで `acos` の入力が 1 を超えるときの扱いを、毎回書くことになる。OS のフレームワークだけで書け、`Vector2`・`Vector3` に統合でき、機材なしでテストできる。名前と向きの選び方は `Feature` で決める | [#4188] |
+| `PVector.angleBetween()` | `Vector2.angle(to:)`・`Vector3.angle(to:)` | 同等 | 2 つの値のあいだの角度 (ラジアン、0〜π)。どちら回りかは区別しない (Processing と同じ。p5.js の `angleBetween()` は符号を付ける)。長さ 0 の値とのあいだは 0 を返す (Processing も 0) | [#4188] |
 | `PVector.random2D()`・`PVector.random3D()` (2 件) | — | 作例待ち | 向きがランダムな長さ 1 の値を返す静的メソッド。**乱数の列をどこから引くかが分かれる。** スケッチの列 (`randomSeed` に従う) は `SketchPart` が持ち、値型は静的メソッドから届かない。候補は、`SketchPart` の関数 (`random2D()`)・値型のイニシャライザに乱数源を渡す形 (`RandomNumberGenerator` を受ける)・`randomSource` を渡す形で、どれも名前と置き場が違う。乱数源を黙って別の列にすると、種を決めても絵が変わる ([ADR-0001](../decisions/0001-founding-principles.md) 原則 2)。使う作例が来たら選ぶ | [#2418] |
 | `PVector.array()` | — (`[v.x, v.y]`・`v.simd`) | 持たない | `float[]` に当たる型を値型に足さない。成分を並べて `[v.x, v.y]` と書くか、`simd` で SIMD の値として取り出す | [#2617] |
 | `PVector.copy()` | — (代入) | 持たない | 値型なので、`let w = v` がコピーになる。参照を共有する事故が起きず、`copy()` は要らない | [#2617] |
@@ -107,11 +107,7 @@ Processing 本体のリファレンスのうち、数学 (計算・三角関数�
 
 ## 入れる
 
-「入れる」の API は、近いものごとに 1 つの `Feature` で入れる。
-
-| Feature | API | 表の行 |
-| --- | --- | --- |
-| [#4188] 2 つのベクトルのあいだの角度 | `Vector2` と `Vector3` の、2 つの値のあいだの角度を返すメンバー (名前は Feature で決める) | `PVector.angleBetween()` |
+この領域に「入れる」の行は無い。[#4188] (2 つのベクトルのあいだの角度) は入れた。
 
 [#883]: https://github.com/mokume-metal/mokume/issues/883
 [#1281]: https://github.com/mokume-metal/mokume/issues/1281

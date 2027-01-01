@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 mokume-metal
 # SPDX-License-Identifier: MIT
-"""scripts/queue-sweep.sh と、それを起こす queue-sweep.yml の検査 (#1265 / #1951)。
+"""scripts/queue-sweep.sh と、それを起こす queue-sweep.yml の検査 (#1265 / #1951 / #4430)。
 
 固定したいのは十二。
 
@@ -18,10 +18,10 @@
 7. **まだ終わっていない run はどの status でも拾う。** queued だけを見ると、走り出した
    macOS ジョブ (in_progress) が止まらない — #1265 の 2 件目はそちらだった
 8. **グループの ref の形をしていない run には触らない。** 読み違いを cancel に繋げない
-9. **dequeued は pull_request_target で受ける。** pull_request で受けると、merge queue が
-   外した PR の run は起動者が github-merge-queue[bot] になり、外部の人の承認の関門で
-   止まって掃除が走らない (#1951)。関門はジョブより前にあるので、ワークフローの起動条件
-   そのものを見る
+9. **外れた PR は、グループの ref の delete で受ける。** PR の dequeued は、pull_request で受けると
+   承認待ちで (#1951)、pull_request_target で受けると GitHub の既定のポリシーで止まり (#4430)、
+   どちらも掃除が走らない。止まるのはジョブより前なので、ワークフローの起動条件そのものを見る。
+   delete はどのブランチ・タグの削除でも立つので、グループの ref だけを通す if も見る
 10. **今のグループがある間、専用機でまだ拾われていない render-pr の run は cancel する。**
     門番 (render-turn.sh の yield) の判定は積む前の 1 回だけで、queue が空いている間に
     積まれた render-pr は、後からできた先頭の render と専用機を取り合う (#2064)。走っている
@@ -398,7 +398,7 @@ class QueueSweepTest(unittest.TestCase):
         self.assertEqual(self.cancels(), [])
 
     def test_leaves_render_pr_alone_without_a_live_group(self):
-        # 後ろにグループが居ない PR が外れた dequeued: 待たせる相手が居ない
+        # 後ろにグループが居ない PR が外れた: 待たせる相手が居ない
         self.add_run(106, GONE, "aaa")
         self.add_pr_run(306, "feat/queued", "queued")
         result = self.run_sweep()
@@ -531,14 +531,28 @@ class QueueSweepTriggerTest(unittest.TestCase):
             block.append(line)
         return block
 
-    def test_dequeued_is_received_by_pull_request_target(self):
-        block = self.triggers()
-        self.assertIn("  pull_request_target:", block)
-        at = block.index("  pull_request_target:")
-        self.assertEqual(block[at + 1].strip(), "types: [dequeued]")
+    def test_receives_new_group_and_deleted_ref_only(self):
+        """pull_request も pull_request_target も、ジョブが走る前に止まる。"""
+        names = [
+            line.strip()
+            for line in self.triggers()
+            if line.startswith("  ") and not line.startswith("   ") and not line.strip().startswith("#")
+        ]
+        self.assertEqual(names, ["merge_group:", "delete:"])
 
-    def test_does_not_receive_pull_request(self):
-        self.assertNotIn("  pull_request:", self.triggers())
+    def test_job_runs_only_for_group_refs(self):
+        conditions = [
+            line.strip()
+            for line in WORKFLOW.read_text(encoding="utf-8").splitlines()
+            if line.startswith("    if:")
+        ]
+        self.assertEqual(
+            conditions,
+            [
+                "if: \"github.event_name == 'merge_group' || (github.event.ref_type == 'branch'"
+                " && startsWith(github.event.ref, 'gh-readonly-queue/'))\""
+            ],
+        )
 
 
 if __name__ == "__main__":

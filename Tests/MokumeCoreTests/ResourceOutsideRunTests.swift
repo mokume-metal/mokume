@@ -137,9 +137,9 @@ struct ResourceOutsideRunTests {
                 // 2 つ作っても 1 行
                 #expect(log.messages.count == 1)
                 let message = log.message(for: "loadImage(_:)")
-                #expect(message?.hasPrefix("loadImage(_:) only works inside setup()") == true)
+                #expect(message?.hasPrefix("loadImage(_:) needs a running sketch") == true)
                 #expect(message?.contains("It threw an error instead of returning anything.") == true)
-                #expect(message?.hasSuffix("Call it from setup()") == true)
+                #expect(message?.hasSuffix("Call it from setup(), or as a method of the running sketch itself") == true)
                 // 標準エラーへは 1 行しか流せない
                 #expect(message?.contains("\n") == false)
                 #expect(Diagnostics.takeUnreported() == message.map { [$0] })
@@ -216,26 +216,32 @@ struct ResourceOutsideRunTests {
         }
     }
 
-    /// 文面は呼べる場所を名乗る (ADR-0038 決定 3 の完全な文)。待つ読み込みだけが、走っている
-    /// 実行の中で起こした `Task` から呼べる。同期の口に同じことを言うと、投げた場所そのものを
-    /// 勧めてしまう。
-    @Test("文面は口の名前と呼べる場所を名乗り、Task から呼べるのは待つ読み込みだけと言い分ける")
+    /// 文面は、投げる場合と働く呼び場所を名乗る (ADR-0038 決定 3 の完全な文・#4228)。走っている実行の中で起こした
+    /// `Task` から、部品としてでも必ず呼べるのは待つ読み込みだけなので、同期の口には `Task` を勧めない。どちらも、
+    /// スケッチ自身のメソッドなら外からでも働く (``DetachedTaskCallTests``)。
+    @Test("文面は口の名前と投げる場合を名乗り、Task を勧めるのは待つ読み込みだけで、どちらもスケッチ自身のメソッドを勧める")
     func theNoticeNamesTheCallAndWhereItWorks() {
         let synchronous = ImageFailure.notRunning(call: "loadImage(_:)").description
-        #expect(synchronous.hasPrefix("loadImage(_:) only works inside setup(), draw() or an input callback,"))
-        #expect(!synchronous.contains("Task started there"))
-        #expect(synchronous.hasSuffix("Call it from setup()"))
+        #expect(synchronous.hasPrefix("loadImage(_:) needs a running sketch to make what it returns on, and none could be found here."))
+        #expect(!synchronous.contains("Task"))
+        #expect(synchronous.hasSuffix("\nCall it from setup(), or as a method of the running sketch itself"))
 
         let waiting = ImageFailure.notRunning(call: "requestImage(_:)").description
-        #expect(waiting.hasPrefix("requestImage(_:) only works inside setup(), draw() or an input callback, or in a Task started there"))
+        #expect(waiting.hasPrefix("requestImage(_:) needs a running sketch to make what it returns on, and none could be found here."))
         #expect(waiting.contains("Task.detached"))
+        #expect(waiting.hasSuffix("\nCall it from a Task started in setup(), or as a method of the running sketch itself"))
 
         // **「走っていない」「面が無い」とは言わない** (#1322)。`draw()` が回っている最中に、そこで
-        // 起こした `Task` から同期の口を呼んでもこの文面になり、そのとき面はある
+        // 起こした `Task` から部品として同期の口を呼んでもこの文面になり、そのとき面はある
         for text in [synchronous, waiting] {
             #expect(!text.contains("no surface"), "面が無いと言い切っている: \(text)")
             #expect(!text.lowercased().contains("not running"), "走っていないと言い切っている: \(text)")
-            #expect(text.contains("could not be reached"))
+            for situation in [
+                "before the run starts (such as in an initialiser of a sketch made outside a run)", "after the sketch ended",
+                "in a part while not exactly one sketch is shown", "through the sketch's type (Self)",
+            ] {
+                #expect(text.contains(situation), "「\(situation)」を言っていない: \(text)")
+            }
         }
 
         // 5 つの型が同じ文面を出す (どの口から来たかで変わるのは名前だけ)
@@ -247,7 +253,7 @@ struct ResourceOutsideRunTests {
         #expect(ModelFailure.notRunning(call: call).description == expected)
         #expect(DataFailure.notRunning(call: call).description == expected)
         // 走っている最中の警告の 1 行は、起きたことを名乗る行になる
-        #expect(RenderFailure.notRunning(call: call).headline.hasPrefix("makeSomething(_:) only works"))
+        #expect(RenderFailure.notRunning(call: call).headline.hasPrefix("makeSomething(_:) needs a running sketch"))
     }
 
     /// `canvas` は読むプロパティなので、資源の口の文面 (「作って返す」「setup() から呼ぶ」) を言わない。
@@ -264,13 +270,13 @@ struct ResourceOutsideRunTests {
 
     /// 待つ読み込みの名前は、文面の言い分けに使う一覧と口の `#function` が一致していないと、
     /// 同期の口の文面に落ちる。一覧の名前で投げた失敗が、待つ読み込みの文面を出すことを見る。
-    @Test("待つ読み込みの一覧は 3 口で、どれも Task から呼べると名乗る")
+    @Test("待つ読み込みの一覧は 3 口で、どれも setup() で起こした Task を勧める")
     func theWaitingLoadsAreListed() {
         #expect(
             OutsideRun.waitingLoads
                 == ["requestImage(_:)", "requestModel(_:normalize:)", "requestShape(_:)"])
         for call in OutsideRun.waitingLoads {
-            #expect(OutsideRun.notRunningNotice(call).contains("or in a Task started there"))
+            #expect(OutsideRun.notRunningNotice(call).contains("Call it from a Task started in setup()"))
         }
     }
 }

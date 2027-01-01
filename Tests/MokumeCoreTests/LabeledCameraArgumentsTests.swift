@@ -187,6 +187,26 @@ struct LabeledCameraArgumentsTests {
             positionalCanvas: { $0.ortho(-300, 300, 225, -225, 60, 2600) })
     }
 
+    // MARK: - frustum(left:right:bottom:top:near:far:) (#4195)
+
+    @Test("frustum(left:right:bottom:top:near:far:) は frustum(6 つの数) と同じ投影を当てる")
+    func frustumMatchesThePositionalForm() throws {
+        // 6 つとも違う値なので、どの 2 つの取り違えも投影に出る
+        try agree(
+            "frustum",
+            labeledSketch: { $0.frustum(left: -5, right: 20, bottom: 7.5, top: -9, near: 26, far: 2600) },
+            positionalSketch: { $0.frustum(-5, 20, 7.5, -9, 26, 2600) },
+            labeledCanvas: { $0.frustum(left: -5, right: 20, bottom: 7.5, top: -9, near: 26, far: 2600) },
+            positionalCanvas: { $0.frustum(-5, 20, 7.5, -9, 26, 2600) })
+        try agree(
+            "frustum (near 0)",
+            changes: false,
+            labeledSketch: { $0.frustum(left: -5, right: 20, bottom: 7.5, top: -9, near: 0, far: 2600) },
+            positionalSketch: { $0.frustum(-5, 20, 7.5, -9, 0, 2600) },
+            labeledCanvas: { $0.frustum(left: -5, right: 20, bottom: 7.5, top: -9, near: 0, far: 2600) },
+            positionalCanvas: { $0.frustum(-5, 20, 7.5, -9, 0, 2600) })
+    }
+
     @Test("左右の端が同じ平行投影は、位置の形と同じく断られる")
     func degenerateOrthoIsRefusedAlike() throws {
         try agree(

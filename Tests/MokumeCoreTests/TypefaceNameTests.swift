@@ -206,6 +206,47 @@ struct TypefaceNameTests {
         #expect(wrong.isEmpty, "\(wrong.count) 件: \(wrong.prefix(10))")
     }
 
+    // MARK: - 名前の一覧
+
+    @Test("一覧は綴りの順で、引けない名前・内部名・重複を載せない")
+    func familyListIsSortedAndUsable() {
+        let names = Typeface.usable(
+            families: ["beta", "Alpha", ".Hidden", "Gone", "Zeta", "alpha", "Alpha", "漢字"], resolves: { $0 != "Gone" })
+        #expect(names == ["Alpha", "alpha", "beta", "Zeta", "漢字"])
+    }
+
+    @Test("この環境の一覧のどの名前も textFont に効き、1 つのファミリーは 1 度だけ、いつも同じ順に並ぶ")
+    func everyListedFamilyWorks() throws {
+        let names = Typeface.familyNames
+        // Courier と Times は、CTFontManager の一覧には載らないが名前で引ける
+        for name in ["Helvetica", "Hiragino Sans", "Courier", "Times"] { #expect(names.contains(name), "\(name)") }
+        #expect(Set(names).count == names.count)
+        #expect(names == Typeface.usable(families: names.reversed(), resolves: { _ in true }), "渡す順に依らない")
+        for name in names {
+            #expect(!name.hasPrefix("."))
+            let resolved = try #require(Typeface.resolvedName(of: Typeface.canonicalName(name)), "\(name)")
+            let family = CTFontCopyFamilyName(CTFontCreateWithName(resolved as CFString, 12, nil)) as String
+            #expect(family == name)
+        }
+        // 太さや斜体の面は、別の名前として並べない
+        #expect(!names.contains("Helvetica-Bold") && !names.contains("Helvetica Bold"))
+        // 名前で引ける面のファミリーが、一覧から漏れていない
+        let families = Set(TypefaceNameIndex.systemFaces().map(\.family)).filter { !$0.hasPrefix(".") }
+        #expect(families.subtracting(names).isEmpty, "\(families.subtracting(names).sorted().prefix(5))")
+    }
+
+    /// 環境に登録されていない書体のファイル (macOS の地図の部品が持つ)。
+    private nonisolated static let unregistered = "/System/Library/Frameworks/MapKit.framework/Resources/pcf.otf"
+
+    @Test(
+        "loadFont で読んだ書体は環境へ登録されず、一覧の材料に載らない",
+        .enabled(if: FileManager.default.fileExists(atPath: Self.unregistered)))
+    func aLoadedFileIsNotListed() throws {
+        let font = try Font.load(Self.unregistered)
+        let family = try CTFontCopyFamilyName(CTFontCreateWithFontDescriptor(#require(font.faces.first).descriptor, 12, nil)) as String
+        #expect(!Typeface.enumeratedFamilies().contains(family), "\(family)")
+    }
+
     // MARK: - name 表の読み
 
     private struct Record {

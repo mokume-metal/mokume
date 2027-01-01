@@ -141,7 +141,7 @@ func setup() {
 
 **実行中のスケッチの外 (部品の `init()` の中・終了処理の後・``Sketch/draw()`` で作った `Task` の中) から呼んだときの返り方は、API の種類で決まる。** どれもプロセスはクラッシュせず、API ごとに 1 度だけ警告する。
 
-**ただし読み取りとキャンバスから作るリソースは、外からでも使う実行が決まれば、その実行で読む・作る。** ``Sketch`` に準拠したスケッチ自身のメソッドとして呼べば、`Task` や `Task.detached` の中・ホストのコード (`SketchView` の隣のボタンの処理など) からでも、そのスケッチを走らせている実行を後片付けまで使う。部品 (``SketchPart`` に準拠した値の型) から呼べば、ウィンドウに映しているスケッチがちょうど 1 つのときにそれを使う。`Self.` を付けた形は、部品の型からなら部品と同じで、スケッチの型からなら、どの実行のものかを決められないので外では使う実行が決まらない。下の返り方になるのは、使う実行が決まらないとき (スケッチの `init()` の中・後片付けの後・映しているスケッチが無いか 2 つ以上のときの部品) である。描く API は、外からはいつも何もしない。
+**ただし読み取りとキャンバスから作るリソースは、外からでも使う実行が決まれば、その実行で読む・作る。** ``Sketch`` に準拠したスケッチ自身のメソッドとして呼べば、`Task` や `Task.detached` の中・ホストのコード (`SketchView` の隣のボタンの処理など) からでも、そのスケッチを走らせている実行を後片付けまで使う。部品 (``SketchPart`` に準拠した値の型) から呼べば、ウィンドウに映しているスケッチがちょうど 1 つのときにそれを使う。`Self.` を付けた形は、部品の型からなら部品と同じで、スケッチの型からなら、どの実行のものかを決められないので外では使う実行が決まらない。下の返り方になるのは、使う実行が決まらないとき (実行が始まる前・後片付けの後・映しているスケッチが無いか 2 つ以上のときの部品) である。描く API は、外からはいつも何もしない。
 
 - **読み取りと描く API。** 読み取りは 0 や空を返し (``SketchPart/width`` は 0)、描く API は何もしない。警告は観測の応答にも載る。キャンバスの大きさで決まる値は、``Sketch/setup()`` の中で部品を作り直して決める
 - **キャンバスから作るリソース** (``SketchPart/createGraphics(_:_:)``・``SketchPart/loadImage(_:)`` など)。返すものを作れないので、型付きのエラー (``ImageFailure/notRunning(call:)`` など) を投げる。`try?` で受ければ `nil` になる。投げない ``SketchPart/createShape(_:)`` は空の形を返す
@@ -809,6 +809,7 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``SketchPart/text(_:in:)``
 - ``SketchPart/textSize(_:)``
 - ``SketchPart/textFont(_:)-(String)``
+- ``SketchPart/fontNames()``
 - ``SketchPart/textFont(_:)-(Font)``
 - ``SketchPart/noTextFont()``
 - ``SketchPart/textStyle(_:)``
@@ -1061,6 +1062,8 @@ Processing・p5.js の形のまま書くとコンパイルは通るが、一度�
 - ``SketchPart/ortho()``
 - ``SketchPart/ortho(_:_:_:_:_:_:)``
 - ``SketchPart/ortho(left:right:bottom:top:near:far:)``
+- ``SketchPart/frustum(_:_:_:_:_:_:)``
+- ``SketchPart/frustum(left:right:bottom:top:near:far:)``
 - ``SketchPart/orbitControl(_:_:_:)``
 - ``SketchPart/orbit``
 - ``Camera``

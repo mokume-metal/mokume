@@ -88,7 +88,8 @@ extension Camera.Projection {
         case let (.perspective(fa, aa, na, ra), .perspective(fb, ab, nb, rb)):
             return fa.isBitwiseEqual(to: fb) && aa.isBitwiseEqual(to: ab)
                 && na.isBitwiseEqual(to: nb) && ra.isBitwiseEqual(to: rb)
-        case let (.orthographic(la, ra, ba, ta, na, fa), .orthographic(lb, rb, bb, tb, nb, fb)):
+        case let (.orthographic(la, ra, ba, ta, na, fa), .orthographic(lb, rb, bb, tb, nb, fb)),
+            let (.frustum(la, ra, ba, ta, na, fa), .frustum(lb, rb, bb, tb, nb, fb)):
             return la.isBitwiseEqual(to: lb) && ra.isBitwiseEqual(to: rb)
                 && ba.isBitwiseEqual(to: bb) && ta.isBitwiseEqual(to: tb)
                 && na.isBitwiseEqual(to: nb) && fa.isBitwiseEqual(to: fb)

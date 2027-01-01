@@ -116,6 +116,57 @@ struct VectorGeometryTests {
         #expect(Vector3(2, 3, 6).dot(Vector3(2, 3, 6)) == 49)
     }
 
+    @Test("angle(to:) は同じ向きで 0・直角で π/2・反対向きで π。長さと順は効かない (Vector2・Vector3)")
+    func angleBetweenTwoVectors() {
+        let right = Vector2(1, 0)
+        #expect(right.angle(to: Vector2(7, 0)) == 0)
+        #expect(abs(right.angle(to: Vector2(0, 1)) - .pi / 2) < 1e-6)
+        #expect(right.angle(to: Vector2(-3, 0)) == .pi)
+        // 符号を持たない: 上と下は同じ角度で、入れ替えても同じ値
+        #expect(right.angle(to: Vector2(0, -1)) == right.angle(to: Vector2(0, 1)))
+        for degrees in 0...180 {
+            let turn = Float(degrees) * .pi / 180
+            for sign in [Float(1), -1] {
+                let other = Vector2(angle: 0.4 + sign * turn, length: 250)
+                let base = Vector2(angle: 0.4, length: 0.03)
+                let angle = base.angle(to: other)
+                #expect(abs(angle - turn) < 2e-6, "\(sign * turn): \(angle)")
+                #expect(angle >= 0 && angle <= .pi)
+                #expect(other.angle(to: base) == angle)
+                let deep = Vector3(0, base.x, base.y).angle(to: Vector3(0, other.x, other.y))
+                #expect(abs(deep - turn) < 2e-6, "\(sign * turn): \(deep)")
+            }
+        }
+        #expect(abs(Vector3(1, 0, 0).angle(to: Vector3(0, 0, -5)) - .pi / 2) < 1e-6)
+        #expect(Vector3(1, 2, 3).angle(to: Vector3(-1, -2, -3)) == .pi)
+    }
+
+    @Test("angle(to:) は長さ 0 の値で 0、溢れる・潰れる長さでも有限、ごく小さな角度も潰さない")
+    func angleBetweenAtTheLimits() {
+        let zero = Vector2(0, 0)
+        #expect(zero.angle(to: Vector2(3, 4)) == 0)
+        #expect(Vector2(3, 4).angle(to: zero) == 0)
+        #expect(zero.angle(to: zero) == 0)
+        #expect(Vector3(0, 0, 0).angle(to: Vector3(3, 4, 5)) == 0)
+        #expect(Vector3(3, 4, 5).angle(to: Vector3(0, 0, 0)) == 0)
+        // 手書きの式では、2 乗が溢れて ∞ / ∞、潰れて 0 / 0 になる大きさ
+        for size in [Float.greatestFiniteMagnitude, 1e30, 1e-30, Float.leastNonzeroMagnitude] {
+            #expect(abs(Vector2(size, 0).angle(to: Vector2(0, size)) - .pi / 2) < 1e-6, "\(size)")
+            #expect(abs(Vector2(size, size).angle(to: Vector2(-size, size)) - .pi / 2) < 1e-6, "\(size)")
+            #expect(abs(Vector3(size, size, 0).angle(to: Vector3(-size, size, 0)) - .pi / 2) < 1e-6, "\(size)")
+        }
+        // 同じ向きの値は、丸めで acos の入力が 1 を越えうる。どれも数でない値にならない
+        for index in 1...2000 {
+            let value = Vector3(Float(index) * 0.37, Float(index % 13) - 6, Float(index % 7) * 1.9)
+            let angle = value.angle(to: value * 3.3)
+            #expect(angle >= 0 && angle < 1e-6, "\(value): \(angle)")
+        }
+        // acos(内積) なら 0 に潰れる角度
+        #expect(abs(Vector2(1, 0).angle(to: Vector2(1, 1e-4)) - 1e-4) < 1e-9)
+        #expect(Vector2(1, 0).angle(to: Vector2(Float.nan, 1)).isNaN)
+        #expect(Vector2(1, 0).angle(to: Vector2(Float.infinity, 1)).isNaN)
+    }
+
     @Test("cross(_:) は右手系の直交ベクトル")
     func crossProduct() {
         let x = Vector3(1, 0, 0)
