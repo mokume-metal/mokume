@@ -7,10 +7,10 @@ import MokumeDiagnostics
 extension SketchPart {
     /// 画面とは別のグラフィックスを作る。**焼いた画像を置いたり、重ねたり、積み上げたりできる。**
     ///
-    /// <!-- example: 文脈 var trail: Canvas! -->
+    /// <!-- example: 文脈 let trail: Canvas -->
     /// ```swift
-    /// func setup() throws {
-    ///     trail = try createGraphics(400, 400)
+    /// init() throws {
+    ///     trail = try Self.createGraphics(400, 400)
     /// }
     ///
     /// func draw() {
@@ -35,15 +35,15 @@ extension SketchPart {
     /// | ``Canvas/beginDraw()`` / ``Canvas/endDraw()`` | 本体 (グラフィックスへは `trail.circle(…)` と書く) | `endDraw()` で警告する |
     ///
     /// 3 つの違いの詳しい説明は ``draw(into:_:)`` の「3 つの `draw` の違い」に、手動の対の規則は
-    /// 下の「置くのは `beginDraw()` と `endDraw()` の間だけ」にある。次の例は手動の形で、`setup()` で
+    /// 下の「置くのは `beginDraw()` と `endDraw()` の間だけ」にある。次の例は手動の形で、`init` で
     /// 1 度だけ描いたグラフィックスを、等倍と縮小で 2 度置く。
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(160, 160)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(160, 160)
     ///         pad.beginDraw()
     ///         pad.background(38, 46, 61)
     ///         pad.noStroke()
@@ -146,6 +146,7 @@ extension SketchPart {
     /// [ADR-0023]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0023-frame-stages-and-outputs.md
     /// [#1834]: https://github.com/mokume-metal/mokume/issues/1834
     // shot: 1 snippet=a1f4852e
+    // shot: 後で撮る
     public func createGraphics(_ width: Int, _ height: Int) throws(RenderFailure) -> Canvas {
         try resourceCanvas(RenderFailure.self).createGraphics(width, height)
     }
@@ -155,10 +156,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var trail: Canvas! -->
+    ///     <!-- example: 文脈 let trail: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         trail = try createGraphics(400, 300)
+    ///     init() throws {
+    ///         trail = try Self.createGraphics(400, 300)
     ///     }
     ///
     ///     func brush() {
@@ -196,7 +197,8 @@ extension SketchPart {
     /// **``width`` と ``height`` はグラフィックスの大きさを返す。** 本体が 400×400、グラフィックスが 200×100 なら、
     /// 次はグラフィックスの全面を塗る (本体の大きさでは塗らない):
     ///
-    /// <!-- example: 文脈 var pad: Canvas! -->
+    /// <!-- example: 文脈 let pad: Canvas -->
+    /// <!-- example: 文脈 init() throws { pad = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// draw(into: pad) {
     ///     background(255)
@@ -217,10 +219,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(200, 100)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(200, 100)
     ///     }
     ///
     ///     func draw() {
@@ -255,7 +257,8 @@ extension SketchPart {
     ///
     /// 効果はグラフィックスのものになり、本体の効果は書き換わらない:
     ///
-    /// <!-- example: 文脈 var pad: Canvas! -->
+    /// <!-- example: 文脈 let pad: Canvas -->
+    /// <!-- example: 文脈 init() throws { pad = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// draw(into: pad) {
     ///     effects([.blur(radius: 4)])
@@ -267,9 +270,10 @@ extension SketchPart {
     /// 入れ子にでき、内側を抜けると 1 つ外の向き先へ戻る。クロージャの中で `other.circle(…)` とグラフィックスを指して書いた
     /// 呼び出しは、これまでどおりそのグラフィックスへ行く:
     ///
-    /// <!-- example: 文脈 var a: Canvas! -->
-    /// <!-- example: 文脈 var b: Canvas! -->
-    /// <!-- example: 文脈 var c: Canvas! -->
+    /// <!-- example: 文脈 let a: Canvas -->
+    /// <!-- example: 文脈 let b: Canvas -->
+    /// <!-- example: 文脈 let c: Canvas -->
+    /// <!-- example: 文脈 init() throws { a = try Self.createGraphics(120, 120); b = try Self.createGraphics(120, 120); c = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// draw(into: a) {
     ///     draw(into: b) { circle(10, 10, 8) }   // b へ
@@ -326,6 +330,7 @@ extension SketchPart {
     ///   - body: 中の呼び出しが `graphics` へ向くクロージャ。
     // shot: 1 snippet=52cdbef4
     // shot: 2 snippet=ba1fde9c
+    // shot: 後で撮る
     public func draw(into graphics: Canvas, _ body: () -> Void) {
         guard let runtime = liveRuntime() else { return }
         // 本体の面のフレームを約束するのはランタイム。ここで開くと、`setup()` の中から呼んだときに
@@ -359,10 +364,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(120, 120)
     ///         pad.beginDraw()
     ///         pad.background(51, 71, 102)
     ///         pad.fill(242, 115, 64)
@@ -387,6 +392,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=423340e2
+    // shot: 後で撮る
     public func image(_ graphics: Canvas, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -400,10 +406,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(120, 120)
     ///         pad.beginDraw()
     ///         pad.background(51, 71, 102)
     ///         pad.fill(242, 115, 64)
@@ -426,6 +432,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=d40247f8
+    // shot: 後で撮る
     public func image(_ graphics: Canvas, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -443,10 +450,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(120, 120)
     ///         pad.beginDraw()
     ///         pad.background(51, 71, 102)
     ///         pad.fill(242, 115, 64)
@@ -468,6 +475,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=9f3f2df0
+    // shot: 後で撮る
     public func image(
         _ graphics: Canvas, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ sourceX: some ScalarConvertible, _ sourceY: some ScalarConvertible, _ sourceWidth: some ScalarConvertible, _ sourceHeight: some ScalarConvertible
@@ -483,7 +491,8 @@ extension SketchPart {
     /// 渡すのと同じ絵になる。違いは、**どの数が何かを呼び出しの行で読める**ことと、**``imageMode(_:)`` に
     /// 従わない**ことである (``Rect`` は左上で置く値なので、値のとおり左上から置く)。
     ///
-    /// <!-- example: 文脈 var pad: Canvas! -->
+    /// <!-- example: 文脈 let pad: Canvas -->
+    /// <!-- example: 文脈 init() throws { pad = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// // image(pad, 20, 30, 240, 120) (既定のモード) と同じ絵
     /// image(pad, in: Rect(left: 20, top: 30, width: 240, height: 120))
@@ -500,7 +509,8 @@ extension SketchPart {
     /// 渡すのと同じ絵になる。違いは、**どの範囲が置き先でどれが切り出しかを呼び出しの行で読める**ことと、
     /// **``imageMode(_:)`` に従わない**ことである。
     ///
-    /// <!-- example: 文脈 var pad: Canvas! -->
+    /// <!-- example: 文脈 let pad: Canvas -->
+    /// <!-- example: 文脈 init() throws { pad = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// // image(pad, 190, 40, 128, 128, 0, 0, 60, 60) (既定のモード) と同じ絵
     /// image(
@@ -522,10 +532,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<64 {
     ///             for x in 0..<64 where (x / 8 + y / 8) % 2 == 0 {
@@ -570,10 +580,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<64 {
     ///             for x in 0..<64 where (x / 8 + y / 8) % 2 == 0 {
@@ -608,10 +618,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<64 {
     ///             for x in 0..<64 where (x / 8 + y / 8) % 2 == 0 {
@@ -652,6 +662,7 @@ extension SketchPart {
     // shot: 1 snippet=56054e65 image=592a9bcf077af6ce
     // shot: 2 snippet=8457adaf
     // shot: 3 snippet=17433594
+    // shot: 後で撮る
     public func texture(_ image: Image) { liveCanvas()?.texture(image) }
 
     /// これから置く塗りにグラフィックスを貼る。
@@ -662,10 +673,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(120, 120)
     ///         pad.beginDraw()
     ///         pad.background(51, 71, 102)
     ///         pad.noStroke()
@@ -706,10 +717,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pad: Canvas! -->
+    ///     <!-- example: 文脈 let pad: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         pad = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         pad = try Self.createGraphics(120, 120)
     ///         pad.beginDraw()
     ///         pad.background(51, 71, 102)
     ///         pad.noStroke()
@@ -743,6 +754,7 @@ extension SketchPart {
     /// - Note: 貼る画像は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=f7249143 image=74746e0b7fc5a93d
     // shot: 2 snippet=a78d202e
+    // shot: 後で撮る
     public func texture(_ graphics: Canvas) { liveCanvas()?.texture(graphics) }
 
     /// 画像を貼るのをやめる。
@@ -752,10 +764,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<64 {
     ///             for x in 0..<64 where (x / 8 + y / 8) % 2 == 0 {
@@ -790,10 +802,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<64 {
     ///             for x in 0..<64 where (x / 8 + y / 8) % 2 == 0 {
@@ -828,6 +840,7 @@ extension SketchPart {
     /// - Note: 貼る画像は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=3d8912c0
     // shot: 2 snippet=cd9091a0 image=6f8d871270ab0592
+    // shot: 後で撮る
     public func noTexture() { liveCanvas()?.noTexture() }
 
     /// ``vertex(_:_:_:_:)`` の読み取り位置 `u`・`v` の単位を選ぶ。Processing の `textureMode()` に当たる。
@@ -836,10 +849,10 @@ extension SketchPart {
     /// 同じ 120 画素四方の画像を同じ四角に貼ったもので、左は `.normal` で `(0, 0)`〜`(1, 1)` と書いて画像の全体が、
     /// 右は既定の `.image` のまま同じ数を書いたので左上の 1 画素が引き伸ばされて貼られる。
     ///
-    /// <!-- example: 文脈 var tile: Image! -->
+    /// <!-- example: 文脈 let tile: Image -->
     /// ```swift
-    /// func setup() throws {
-    ///     tile = try createImage(120, 120)
+    /// init() throws {
+    ///     tile = try Self.createImage(120, 120)
     ///     for y in 0..<120 {
     ///         for x in 0..<120 {
     ///             tile.set(x, y, .display(red: Float(x) / 119, green: 0.4, blue: Float(y) / 119))
@@ -880,10 +893,10 @@ extension SketchPart {
     /// 同じ画像を、読み取り位置の右端を画像の幅の 2 倍 (240) にして貼ったもので、左は既定の `.clamp` で
     /// 右半分が画像の右端の色で延び、右は `.repeat` で画像が横に 2 回並ぶ。
     ///
-    /// <!-- example: 文脈 var tile: Image! -->
+    /// <!-- example: 文脈 let tile: Image -->
     /// ```swift
-    /// func setup() throws {
-    ///     tile = try createImage(120, 120)
+    /// init() throws {
+    ///     tile = try Self.createImage(120, 120)
     ///     for y in 0..<120 {
     ///         for x in 0..<120 {
     ///             tile.set(x, y, .display(red: Float(x) / 119, green: 0.4, blue: Float(y) / 119))

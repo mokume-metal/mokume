@@ -9,11 +9,11 @@ extension Image {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var picture: Image! -->
+    ///     <!-- example: 文脈 let picture: Image -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 120 x 90 の絵: 横に赤、縦に青が増え、真ん中に明るい円
-    ///         picture = try createImage(120, 90)
+    ///         picture = try Self.createImage(120, 90)
     ///         for y in 0..<90 {
     ///             for x in 0..<120 {
     ///                 let inside = (x - 60) * (x - 60) + (y - 45) * (y - 45) < 30 * 30
@@ -78,11 +78,11 @@ extension Image {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Image! -->
+    ///     <!-- example: 文脈 let stripes: Image -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 1 画素ずつ白と黒を交互に並べた 40 x 30 の縞
-    ///         stripes = try createImage(40, 30)
+    ///         stripes = try Self.createImage(40, 30)
     ///         for y in 0..<30 {
     ///             for x in 0..<40 {
     ///                 let level: Float = x % 2 == 0 ? 1 : 0

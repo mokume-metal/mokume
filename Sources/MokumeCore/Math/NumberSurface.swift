@@ -225,7 +225,8 @@ public nonisolated func degrees(_ radians: some ScalarConvertible) -> Float { ra
 /// (`@Sendable` のクロージャなら、コンパイル時点で誤りになる)。分ける前に、main で読みたい値を `[Float]` などへ
 /// コピーしておく。欠けた列の警告も、コピーするときに列ごとに 1 度だけ出る。
 ///
-/// <!-- example: 文脈 var table: Table! -->
+/// <!-- example: 文脈 let table: Table -->
+/// <!-- example: 文脈 init() throws { table = try Self.loadTable("data/weather.csv", header: true) } -->
 /// ```swift
 /// import Dispatch
 ///

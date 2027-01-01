@@ -22,15 +22,15 @@ final class TypeAndWeight: Sketch {
     }
 
     /// 可変書体。
-    private var variable: Font!
+    private let variable: Font
     /// 太さが 3 つしかない書体。
-    private var fixed: Font!
+    private let fixed: Font
 
     /// **読めなければ投げる。** 書体は macOS に同梱のファイルなので、読めないのは環境が想定と違うとき。
     /// 起動の失敗として止まり、読めなかった場所と事情が出る
-    func setup() throws {
-        variable = try loadFont("/System/Library/Fonts/SFNS.ttf")
-        fixed = try loadFont("/System/Library/Fonts/Helvetica.ttc")
+    init() throws {
+        variable = try Self.loadFont("/System/Library/Fonts/SFNS.ttf")
+        fixed = try Self.loadFont("/System/Library/Fonts/Helvetica.ttc")
     }
 
     func draw() {

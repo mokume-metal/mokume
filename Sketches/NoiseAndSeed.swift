@@ -36,15 +36,11 @@ final class NoiseAndSeed: Sketch {
     /// CPU 側を引く刻み (画素)。細かくするほど右に近づく。
     private let cell: Float = 4
 
-    private var grain: Shader?
+    private let grain: Shader
 
-    func setup() throws {
-        // 種と細かさはここで 1 度決める。**CPU 側と断片側の両方に効く**
-        noiseSeed(20260829)
-        noiseDetail(5, 0.5)
-
+    init() throws {
         // 断片の側。`mokume_noise` は前置きされているので宣言も配線も要らない
-        grain = try createShader(
+        grain = try Self.createShader(
             """
             float4 paint(Fragment in, Values values) {
                 // 板の中での位置 (0…1)。左の CPU 側と同じ座標を作るため、
@@ -70,6 +66,12 @@ final class NoiseAndSeed: Sketch {
             ])
     }
 
+    func setup() {
+        // 種と細かさはここで 1 度決める。**CPU 側と断片側の両方に効く**
+        noiseSeed(20260829)
+        noiseDetail(5, 0.5)
+    }
+
     func draw() {
         background(23, 23, 28)
         noStroke()
@@ -93,11 +95,9 @@ final class NoiseAndSeed: Sketch {
         }
 
         // 右: 断片の揺らぎ。**種も細かさも渡していない**
-        if let grain {
-            shader(grain)
-            rect(panel.x + gap, panel.y, panel.width, panel.height)
-            resetShader()
-        }
+        shader(grain)
+        rect(panel.x + gap, panel.y, panel.width, panel.height)
+        resetShader()
 
         // 下: 1 次元の揺らぎで引いた稜線。**近い x には近い高さ**が返るので、
         // 4 画素ごとに引いて結んでも線は途切れない

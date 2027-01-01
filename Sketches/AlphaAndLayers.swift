@@ -14,8 +14,8 @@ import mokume
 /// 下段は半透明線の接続部・自己交差・別々の線。1 つの図形の線は接続部も自己交差も一度の合成で、
 /// 別々の線の交差は重なるのが現行の約束 (#2209・#3579)。3D の並び替えは扱わない。
 final class AlphaAndLayers: Sketch {
-    private var pad: Canvas?
-    private var feather: Image?
+    private let pad: Canvas
+    private let feather: Image
     private let wide = 170
     private let tall = 76
 
@@ -23,18 +23,17 @@ final class AlphaAndLayers: Sketch {
         SketchSettings(width: 1200, height: 1060, title: "alpha and layers")
     }
 
-    func setup() throws {
-        pad = try createGraphics(wide, tall)
-        let image = try createImage(32, 32)
+    init() throws {
+        pad = try Self.createGraphics(wide, tall)
+        feather = try Self.createImage(32, 32)
         for y in 0..<32 {
             for x in 0..<32 {
                 let radius = sqrt(pow(Float(x) - 15.5, 2) + pow(Float(y) - 15.5, 2))
                 // Color の非乗算色を渡す。Image が内部の形式へ変換する。
-                image.set(x, y, .display(red: 1, green: 0.65, blue: 0.15,
-                                        alpha: constrain((16 - radius) / 6, 0, 1)))
+                feather.set(x, y, .display(red: 1, green: 0.65, blue: 0.15,
+                                          alpha: constrain((16 - radius) / 6, 0, 1)))
             }
         }
-        feather = image
     }
 
     func draw() {
@@ -60,7 +59,7 @@ final class AlphaAndLayers: Sketch {
                             backing(backgroundIndex)
                             if column == 0 {
                                 content(alpha, reverse: reverse == 1)
-                            } else if let pad {
+                            } else {
                                 draw(into: pad) {
                                     background(0, 0)
                                     content(alpha, reverse: reverse == 1)
@@ -99,11 +98,9 @@ final class AlphaAndLayers: Sketch {
                 rect(50, 14, 64, 42)
             }
         }
-        if let feather {
-            tint(255, alpha * 255)
-            image(feather, 128, 8)
-            noTint()
-        }
+        tint(255, alpha * 255)
+        image(feather, 128, 8)
+        noTint()
         fill(255, 255, 255, alpha * 255)
         textSize(14)
         text("Aa / alpha", 20, 70)

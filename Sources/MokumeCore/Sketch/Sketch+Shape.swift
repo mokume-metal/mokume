@@ -141,8 +141,9 @@ extension SketchPart {
     /// 抜けても戻らない。本体から作ったグラフィックス (``createGraphics(_:_:)``) はノイズの状態を本体と共有するので、
     /// `pg.noiseSeed(_:)` は本体のシードを書き、スケッチの API と同じく戻る。
     ///
-    /// <!-- example: 文脈 var c: Canvas! -->
-    /// <!-- example: 文脈 var pg: Canvas! -->
+    /// <!-- example: 文脈 let c: Canvas -->
+    /// <!-- example: 文脈 let pg: Canvas -->
+    /// <!-- example: 文脈 init() throws { let gpu = try RenderDevice(); c = try Canvas(target: RenderTarget(gpu: gpu, width: 120, height: 120), gpu: gpu); pg = try Self.createGraphics(120, 120) } -->
     /// ```swift
     /// noiseSeed(1)
     /// c.noiseSeed(1)                // c は直に作った描画先
@@ -394,7 +395,8 @@ extension SketchPart {
     /// 向きは回さずに置く。形を作るときは、進ませたい側を +x へ向けておく。
     ///
     /// <!-- example: 文脈 var cube: Shape! -->
-    /// <!-- example: 文脈 var positions: Numbers! -->
+    /// <!-- example: 文脈 let positions: Numbers -->
+    /// <!-- example: 文脈 init() throws { positions = try Self.makeNumbers(count: 72) } -->
     /// ```swift
     /// func draw() {
     ///     shape(cube, at: positions, layout: .position)
@@ -406,17 +408,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     <!-- example: 文脈 var cube: Shape! -->
-    ///     <!-- example: 文脈 var carousel: Computation! -->
-    ///     <!-- example: 文脈 var positions: Numbers! -->
+    ///     <!-- example: 文脈 let carousel: Computation -->
+    ///     <!-- example: 文脈 let positions: Numbers -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         cube = createShape {
-    ///             noStroke()
-    ///             fill(242, 115, 64)
-    ///             box(20)
-    ///         }
+    ///     init() throws {
     ///         // 24 個の位置 (x, y, z) を、円に並べて turn だけ回す
-    ///         carousel = try makeComputation(
+    ///         carousel = try Self.makeComputation(
     ///             """
     ///             kernel void carousel(device float *position [[buffer(0)]],
     ///                                  constant Values &values [[buffer(MOKUME_VALUES)]],
@@ -429,7 +426,15 @@ extension SketchPart {
     ///             }
     ///             """,
     ///             name: "carousel", values: ["turn": 0])
-    ///         positions = try makeNumbers(count: 24 * 3)
+    ///         positions = try Self.makeNumbers(count: 24 * 3)
+    ///     }
+    ///
+    ///     func setup() {
+    ///         cube = createShape {
+    ///             noStroke()
+    ///             fill(242, 115, 64)
+    ///             box(20)
+    ///         }
     ///     }
     ///
     ///     func draw() {
@@ -454,19 +459,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     <!-- example: 文脈 var dart: Shape! -->
-    ///     <!-- example: 文脈 var flock: Computation! -->
-    ///     <!-- example: 文脈 var agents: Numbers! -->
+    ///     <!-- example: 文脈 let flock: Computation -->
+    ///     <!-- example: 文脈 let agents: Numbers -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         // 先 (円錐の頂) を +x へ向けた三角錐。進む向きへ向くのは +x
-    ///         dart = createShape {
-    ///             noStroke()
-    ///             fill(120, 200, 255)
-    ///             rotateZ(Float.pi / 2)
-    ///             cone(1, 7, detail: 3)
-    ///         }
+    ///     init() throws {
     ///         // 1 匹 6 つ: 位置 (x, y, z) と速度 (x, y, z)。速度がそのまま進む向きになる
-    ///         flock = try makeComputation(
+    ///         flock = try Self.makeComputation(
     ///             """
     ///             kernel void flock(device float *agent [[buffer(0)]],
     ///                               constant Values &values [[buffer(MOKUME_VALUES)]],
@@ -488,13 +486,23 @@ extension SketchPart {
     ///             }
     ///             """,
     ///             name: "flock", values: ["time": 0])
+    ///         agents = try Self.makeNumbers(count: 20_000 * 6)
+    ///     }
+    ///
+    ///     func setup() {
+    ///         // 先 (円錐の頂) を +x へ向けた三角錐。進む向きへ向くのは +x
+    ///         dart = createShape {
+    ///             noStroke()
+    ///             fill(120, 200, 255)
+    ///             rotateZ(Float.pi / 2)
+    ///             cone(1, 7, detail: 3)
+    ///         }
     ///         var start: [Float] = []
     ///         for _ in 0..<20_000 {
     ///             let angle = random(2 * Float.pi)
     ///             let radius = random(24, 136)
     ///             start += [200 + radius * cos(angle), 150 + radius * sin(angle), random(-20, 20), 0, 0, 0]
     ///         }
-    ///         agents = try makeNumbers(count: start.count)
     ///         agents.set(start)
     ///     }
     ///
@@ -551,6 +559,7 @@ extension SketchPart {
     ///   直れば、そのまま置かれるようになる
     // shot: 1 snippet=1db36a9b image=b36dd899fa0ea2cf
     // shot: 2 snippet=6dd438cb image=b450e47da740507f
+    // shot: 後で撮る
     public func shape(_ shape: Shape, at positions: Numbers, layout: Placement.Layout) {
         guard let canvas = liveCanvas() else { return }
         canvas.shape(shape, at: positions, layout: layout)

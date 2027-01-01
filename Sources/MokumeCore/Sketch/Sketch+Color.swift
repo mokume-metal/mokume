@@ -572,10 +572,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -602,10 +602,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -635,6 +635,7 @@ extension SketchPart {
     /// [ADR-0033]: https://github.com/mokume-metal/mokume/blob/main/docs/decisions/0033-color-specification-surface.md
     // shot: 1 snippet=d94b64bf
     // shot: 2 snippet=91381f9a
+    // shot: 後で撮る
     public func tint(_ red: some ScalarConvertible, _ green: some ScalarConvertible, _ blue: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (red, green, blue, alpha) = (red.asFloat, green.asFloat, blue.asFloat, alpha.asFloat)
@@ -647,10 +648,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -677,10 +678,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<64 {
@@ -708,6 +709,7 @@ extension SketchPart {
     /// - Note: 絵に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=bceed6ce
     // shot: 2 snippet=ca7f00e4
+    // shot: 後で撮る
     public func tint(_ gray: some ScalarConvertible, _ alpha: some ScalarConvertible = 255) {
         guard let canvas = liveCanvas() else { return }
         let (gray, alpha) = (gray.asFloat, alpha.asFloat)

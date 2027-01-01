@@ -255,7 +255,8 @@ extension SketchPart {
     /// の側にある** (`effects()` のようにフレームの中だけではない)。`draw()` の中のほか、`setup()` と
     /// 止まっている間 (``noLoop()``) の入力のコールバックでも掛けられる:
     ///
-    /// <!-- example: 文脈 var photo: Image! -->
+    /// <!-- example: 文脈 let photo: Image -->
+    /// <!-- example: 文脈 init() throws { photo = try Self.createImage(64, 64) } -->
     /// ```swift
     /// func setup() {
     ///     image(photo, 0, 0)
@@ -285,10 +286,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -322,10 +323,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -355,10 +356,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var ripple: EffectShader! -->
+    ///     <!-- example: 文脈 let ripple: EffectShader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         ripple = try makeEffect(
+    ///     init() throws {
+    ///         ripple = try Self.makeEffect(
     ///             """
     ///             float4 effect(Pixel in, Values values) {
     ///                 float wave = sin(in.place.y * 60.0 + in.time * 4.0) * values.depth;
@@ -422,6 +423,7 @@ extension SketchPart {
     // shot: 1 snippet=1a47f234
     // shot: 2 snippet=2e1bd212
     // shot: 3 snippet=b61a0815
+    // shot: 後で撮る
     public func makeEffect(
         _ body: String, name: String = "effect", values: [String: ShaderValue] = [:]
     ) throws(ShaderFailure) -> EffectShader {

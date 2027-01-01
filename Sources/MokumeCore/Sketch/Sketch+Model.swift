@@ -268,11 +268,11 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var pyramid: Model! -->
+    ///     <!-- example: 文脈 let pyramid: Model -->
     ///     ```swift
     ///     import Foundation
     ///
-    ///     func setup() throws {
+    ///     init() throws {
     ///         let obj = """
     ///             v 0 3 0
     ///             v -1 0 -1
@@ -287,7 +287,7 @@ extension SketchPart {
     ///             """
     ///         let path = NSTemporaryDirectory() + "pyramid.obj"
     ///         try obj.write(toFile: path, atomically: true, encoding: .utf8)
-    ///         pyramid = try loadModel(path)
+    ///         pyramid = try Self.loadModel(path)
     ///     }
     ///
     ///     func draw() {
@@ -315,5 +315,6 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=64b4eaac image=dade448ce712c53f
+    // shot: 後で撮る
     public func model(_ model: Model) { liveCanvas()?.model(model) }
 }

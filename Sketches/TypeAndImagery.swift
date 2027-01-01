@@ -30,20 +30,45 @@ final class TypeAndImagery: Sketch {
     /// 組にした一房。置くのは 1 回で済む。
     private var cluster = Shape.empty
     /// 自分で描いた絵。
-    private var swatch: Image?
+    private let swatch: Image
     /// 葉と茎を `+` で 1 つに畳んだ形。
     private var sprout = Shape.empty
     /// 画素の並びを直に書いた絵。
-    private var written: Image?
+    private let written: Image
     /// ファイルから、読み終わるまで待って読んだ絵。
-    private var loaded: Image?
+    private let loaded: Image
     /// ファイルから、待たずに読んだ絵。**届くまでは nil**
     private var requested: Image?
     private var requestFailure: String?
     /// 届くまで代わりに置く絵。
-    private var pending: Image?
+    private let pending: Image
 
-    func setup() throws {
+    init() throws {
+        // 絵を自分で組み立てる。画素へ直に書ける
+        swatch = try Self.createImage(64, 64)
+        for y in 0..<64 {
+            for x in 0..<64 {
+                let wave = 0.5 + 0.5 * sin(Float(x) * 0.2) * cos(Float(y) * 0.2)
+                swatch.set(x, y, .display(red: wave, green: 0.35, blue: 1 - wave))
+            }
+        }
+
+        // 読み込む絵。**リポジトリには画像ファイルを置けない** (`scripts/check-no-binaries.sh`)
+        // ので、画素の並びをここで組んで書き出してから読んでいる。**普通のスケッチに
+        // 書き出しは要らない** — 手元にあるファイルの場所を渡すだけでよい
+        let picture = Self.picture()
+        written = try Self.createImage(picture.width, picture.height)
+        written.write(picture)
+        let loadedURL = FileManager.default.temporaryDirectory.appendingPathComponent("mokume-reference-picture.png")
+        try PNGFile.write(picture, to: loadedURL)
+        loaded = try Self.loadImage(loadedURL.path)
+
+        // 届くまで代わりに置く絵。1 色で塗っておく
+        pending = try Self.createImage(picture.width, picture.height)
+        pending.fill(color(64, 76, 102))
+    }
+
+    func setup() {
         leaf = createShape {
             fill(115, 217, 128)
             stroke(31, 89, 56)
@@ -65,16 +90,6 @@ final class TypeAndImagery: Sketch {
                 }
             })
 
-        // 絵を自分で組み立てる。画素へ直に書ける
-        let image = try createImage(64, 64)
-        for y in 0..<64 {
-            for x in 0..<64 {
-                let wave = 0.5 + 0.5 * sin(Float(x) * 0.2) * cos(Float(y) * 0.2)
-                image.set(x, y, .display(red: wave, green: 0.35, blue: 1 - wave))
-            }
-        }
-        swatch = image
-
         // 茎を足して、2 つの形を 1 つに畳む。置くのは 1 回で済む
         let stem = createShape {
             stroke(31, 89, 56)
@@ -83,22 +98,10 @@ final class TypeAndImagery: Sketch {
         }
         sprout = leaf + stem
 
-        // 読み込む絵。**リポジトリには画像ファイルを置けない** (`scripts/check-no-binaries.sh`)
-        // ので、画素の並びをここで組んで書き出してから読んでいる。**普通のスケッチに
-        // 書き出しは要らない** — 手元にあるファイルの場所を渡すだけでよい
-        let picture = Self.picture()
-        written = try createImage(picture.width, picture.height)
-        written?.write(picture)
-        let folder = FileManager.default.temporaryDirectory
-        let loadedURL = folder.appendingPathComponent("mokume-reference-picture.png")
-        try PNGFile.write(picture, to: loadedURL)
-        loaded = try loadImage(loadedURL.path)
-
         // 待たずに読むほうは別のファイルにする — 同じファイルは控えに当たり、
         // 別の仕事を起こさずに返るため
-        let requestedURL = folder.appendingPathComponent("mokume-reference-picture-requested.png")
-        pending = try createImage(picture.width, picture.height)
-        pending?.fill(color(64, 76, 102))
+        let picture = Self.picture()
+        let requestedURL = FileManager.default.temporaryDirectory.appendingPathComponent("mokume-reference-picture-requested.png")
         // 待つのは Task の仕事。届くまでは下の draw() が仮の絵を置く
         // 3枚目は追加の比較。失敗しても左の2枚を見られるように続ける。
         Task {
@@ -190,13 +193,11 @@ final class TypeAndImagery: Sketch {
         text("色を持つ字形 🔴 🙂 🌿", 48, 500)
 
         // 絵を置く — 等倍・引き伸ばし・色掛け
-        if let swatch {
-            image(swatch, 480, 170)
-            image(swatch, 560, 170, 128, 128)
-            tint(255, 140, 51)
-            image(swatch, 704, 170, 128, 128)
-            noTint()
-        }
+        image(swatch, 480, 170)
+        image(swatch, 560, 170, 128, 128)
+        tint(255, 140, 51)
+        image(swatch, 704, 170, 128, 128)
+        noTint()
 
         // 保持した形 — 1 枚ずつと、組にしたもの
         push {
@@ -215,11 +216,10 @@ final class TypeAndImagery: Sketch {
             (requested ?? pending, requestFailure ?? (requested == nil ? "requestImage (届く前)" : "requestImage")),
         ].enumerated() {
             let x = 48 + Float(index) * 130
-            if let picture = entry.0 { image(picture, x, 580) }
+            image(entry.0, x, 580)
             text(entry.1, x, 690)
         }
 
-        guard let loaded else { return }
         // 左上の 32×24 だけを切り出して引き伸ばす。**中心で置く** — 白い点が置いた位置
         imageMode(.center)
         image(loaded, 530, 612, 128, 96, 0, 0, 32, 24)

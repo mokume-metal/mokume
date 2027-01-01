@@ -336,13 +336,17 @@ struct SceneLedgerTests {
     /// 参照スケッチを検査用の入口で組み、書き出しと同じ番号のフレームまで進める。
     ///
     /// **字形を置くかは、台帳の行が決める** (``Ledger/drawsGlyphs(_:)``)。基準の版を持つ
-    /// 行 (文字が主題の行) だけが字形を置き、ほかは置かない (#1559)。旗は最初の `advance()`
-    /// より前に下ろす — setup もそこで走るので、setup で作った描き場所にも引き継がれる。
+    /// 行 (文字が主題の行) だけが字形を置き、ほかは置かない (#1559)。旗は実体を作る前に
+    /// 下ろす — `init` で作った描き場所は、作った時点の旗を引き継ぐ。
     static func advanced(_ sketch: ReferenceSketch) throws -> SketchRuntime {
         let gpu = try RenderDevice()
         let runtime = try SketchRuntime(
-            sketch: sketch.make(), gpu: gpu, clock: nil, now: { 0 }, observer: nil)
-        runtime.canvas.placesGlyphs = Ledger.drawsGlyphs(ledgerName(of: sketch))
+            sketchType: sketch.type,
+            making: {
+                runningSketch?.canvas.placesGlyphs = Ledger.drawsGlyphs(ledgerName(of: sketch))
+                return try sketch.make()
+            },
+            gpu: gpu, clock: nil, now: { 0 }, persistsParams: false, opensFacets: false)
         for _ in 0..<stillFrame { try runtime.advance() }
         return runtime
     }

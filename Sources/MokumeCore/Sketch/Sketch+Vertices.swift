@@ -446,10 +446,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var checks: Canvas! -->
+    ///     <!-- example: 文脈 let checks: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         checks = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         checks = try Self.createGraphics(120, 120)
     ///         checks.beginDraw()
     ///         checks.background(51, 71, 102)
     ///         checks.noStroke()
@@ -487,7 +487,8 @@ extension SketchPart {
     ///   }
     /// }
     ///
-    /// <!-- example: 文脈 var stripes: Shader! -->
+    /// <!-- example: 文脈 let stripes: Shader -->
+    /// <!-- example: 文脈 init() throws { stripes = try Self.createShader("float4 paint(Fragment in, Values values) { return float4(in.color.rgb * step(0.5, fract(in.uv.x * 8.0)), in.color.a); }") } -->
     /// ```swift
     /// shader(stripes)                 // 断片は in.uv だけを見て縞を決める
     /// beginShape(.triangleStrip)
@@ -502,6 +503,7 @@ extension SketchPart {
     /// resetShader()
     /// ```
     // shot: 1 snippet=5f4f9da3
+    // shot: 後で撮る
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ u: some ScalarConvertible, _ v: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, u, v) = (x.asFloat, y.asFloat, u.asFloat, v.asFloat)
@@ -524,10 +526,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var checks: Canvas! -->
+    ///     <!-- example: 文脈 let checks: Canvas -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         checks = try createGraphics(120, 120)
+    ///     init() throws {
+    ///         checks = try Self.createGraphics(120, 120)
     ///         checks.beginDraw()
     ///         checks.background(51, 71, 102)
     ///         checks.noStroke()
@@ -572,6 +574,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=1faf918a
+    // shot: 後で撮る
     public func vertex(_ x: some ScalarConvertible, _ y: some ScalarConvertible, _ z: some ScalarConvertible, _ u: some ScalarConvertible, _ v: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y, z, u, v) = (x.asFloat, y.asFloat, z.asFloat, u.asFloat, v.asFloat)

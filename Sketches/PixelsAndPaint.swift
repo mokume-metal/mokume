@@ -14,11 +14,11 @@ final class PixelsAndPaint: Sketch {
         SketchSettings(width: 960, height: 540, title: "pixels and paint")
     }
 
-    private var ripple: Shader?
+    private let ripple: Shader
 
-    func setup() throws {
+    init() throws {
         // 断片は文字列からも作れる。書くのは「その画素の色」だけ
-        ripple = try createShader(
+        ripple = try Self.createShader(
             """
             float4 paint(Fragment in, Values values) {
                 float2 centre = float2(0.5, 0.5);
@@ -41,19 +41,17 @@ final class PixelsAndPaint: Sketch {
         noStroke()
 
         // 左: 自分で書いた塗り
-        if let ripple {
-            shader(ripple)
-            // **値は前のフレームのまま残る。** 毎フレーム決め直さないと、上の帯が
-            // 下の帯の値で描かれる (前のフレームの終わりの値がそのまま効く)
-            ripple.set("density", 60)
-            ripple.set("shallow", .color(color(153, 230, 242)))
-            rect(0, 0, 480, 400)
-            // 値を変えると、そこで区切られる — 上に置いたものは変わらない
-            ripple.set("density", 18)
-            ripple.set("shallow", .color(color(242, 204, 102)))
-            rect(0, 400, 480, 140)
-            resetShader()
-        }
+        shader(ripple)
+        // **値は前のフレームのまま残る。** 毎フレーム決め直さないと、上の帯が
+        // 下の帯の値で描かれる (前のフレームの終わりの値がそのまま効く)
+        ripple.set("density", 60)
+        ripple.set("shallow", .color(color(153, 230, 242)))
+        rect(0, 0, 480, 400)
+        // 値を変えると、そこで区切られる — 上に置いたものは変わらない
+        ripple.set("density", 18)
+        ripple.set("shallow", .color(color(242, 204, 102)))
+        rect(0, 400, 480, 140)
+        resetShader()
 
         // 右: 組み込みの塗りで図形を置く
         fill(242, 115, 76)

@@ -28,34 +28,32 @@ final class SurfacesAndBlend: Sketch {
     }
 
     /// 焼いた木目。**1 度だけ作る** — 板は動かないので、断片の中で作り直す理由が無い。
-    private var grain: Image?
+    private let grain: Image
     /// 描いた汚し。**自分で描いた面も、読み込んだ絵と同じ渡し方で渡せる。**
-    private var smudge: Canvas?
+    private let smudge: Canvas
     /// もう 1 枚の汚し。**右の板の面を後から差し替える先**になる。
-    private var scuff: Canvas?
+    private let scuff: Canvas
     /// いま右の板に掛けている汚し (0 が `smudge`・1 が `scuff`)。
     private var showing = 0
 
     /// 木目だけを読む塗り。渡す面は 1 枚。
-    private var plain: Shader?
+    private let plain: Shader
     /// 木目と汚しを掛け合わせる塗り。渡す面は 2 枚。
-    private var blended: Shader?
+    private let blended: Shader
 
     /// 板の寸法。読み取り位置をここから作るので、形と塗りで同じ数を使う。
     private static let board = (width: Float(300), depth: Float(190))
 
-    func setup() throws {
-        let grain = try bakeGrain()
-        let smudge = try paintSmudge()
-        self.grain = grain
-        self.smudge = smudge
-        scuff = try paintScuff()
+    init() throws {
+        grain = try Self.bakeGrain()
+        smudge = try Self.paintSmudge()
+        scuff = try Self.paintScuff()
 
         // **形自身の座標から読む位置を作る** ので、板を回しても模様は面に留まる
         let place = """
             float2 spot = in.shapePosition.xz * values.scale + 0.5;
             """
-        plain = try createShader(
+        plain = try Self.createShader(
             """
             float4 paint(Fragment in, Values values, Surfaces surfaces) {
                 \(place)
@@ -63,8 +61,8 @@ final class SurfacesAndBlend: Sketch {
                 return float4(wood.rgb * in.color.rgb, in.color.a);
             }
             """,
-            name: "plain", values: settingsForBoard, surfaces: ["grain": .image(grain)])
-        blended = try createShader(
+            name: "plain", values: Self.settingsForBoard, surfaces: ["grain": .image(grain)])
+        blended = try Self.createShader(
             """
             float4 paint(Fragment in, Values values, Surfaces surfaces) {
                 \(place)
@@ -76,13 +74,13 @@ final class SurfacesAndBlend: Sketch {
                     wood.rgb * mix(1.0, dirt, values.amount) * in.color.rgb, in.color.a);
             }
             """,
-            name: "blended", values: settingsForBoard,
+            name: "blended", values: Self.settingsForBoard,
             surfaces: ["grain": .image(grain), "smudge": .graphics(smudge)])
     }
 
-    private var settingsForBoard: [String: ShaderValue] {
+    private static var settingsForBoard: [String: ShaderValue] {
         [
-            "scale": .pair(1 / Self.board.width, 1 / Self.board.depth),
+            "scale": .pair(1 / board.width, 1 / board.depth),
             "amount": 0.85,
         ]
     }
@@ -97,8 +95,8 @@ final class SurfacesAndBlend: Sketch {
         // **面だけを差し替える。** 断片は組み直さない。変わったときだけ渡し直す
         let candidates = [smudge, scuff]
         let choice = Int(time) % 2
-        if choice != showing, let next = candidates[choice] {
-            blended?.set("smudge", .graphics(next))
+        if choice != showing {
+            blended.set("smudge", .graphics(candidates[choice]))
             showing = choice
         }
 
@@ -109,7 +107,7 @@ final class SurfacesAndBlend: Sketch {
                 translate(width * 0.28 + Float(index) * width * 0.44, height * 0.52, 0)
                 rotateX(-0.45)
                 rotateY(spin)
-                if let painted { shader(painted) }
+                shader(painted)
                 // 断片は `in.color` を掛けて使う。白で塗っておくと、そこに光の強さだけが載る
                 fill(255, 255, 255)
                 box(Self.board.width, 18, Self.board.depth)
@@ -118,22 +116,19 @@ final class SurfacesAndBlend: Sketch {
         }
 
         // 同じ面を、断片を使わずに貼る。**貼る絵はフレームを越える**ので、置いたら外す
-        if let current = candidates[showing] {
-            push {
-                translate(width / 2, height * 0.2, 0)
-                rotateX(-0.5)
-                rotateY(spin * 1.3)
-                fill(255, 255, 255)
-                texture(current)
-                box(64)
-                noTexture()
-            }
+        push {
+            translate(width / 2, height * 0.2, 0)
+            rotateX(-0.5)
+            rotateY(spin * 1.3)
+            fill(255, 255, 255)
+            texture(candidates[showing])
+            box(64)
+            noTexture()
         }
 
         // 差し替える候補。**描いた面をそのまま絵として置き**、いま掛けているほうに枠を付ける
         let thumb = Float(88)
         for (index, candidate) in candidates.enumerated() {
-            guard let candidate else { continue }
             let x = width / 2 - thumb - 6 + Float(index) * (thumb + 12)
             let y = height * 0.8
             image(candidate, x, y, thumb, thumb)
@@ -148,7 +143,7 @@ final class SurfacesAndBlend: Sketch {
     }
 
     /// 木目を焼く。**断片の中で作り直さない** — これを渡せることが #407 の要点である。
-    private func bakeGrain() throws -> Image {
+    private static func bakeGrain() throws -> Image {
         let image = try createImage(256, 256)
         for y in 0..<256 {
             for x in 0..<256 {
@@ -168,7 +163,7 @@ final class SurfacesAndBlend: Sketch {
     }
 
     /// 汚しを描く。**描いた面をそのまま渡す**ので、書き出して読み直す手間が要らない。
-    private func paintSmudge() throws -> Canvas {
+    private static func paintSmudge() throws -> Canvas {
         let canvas = try createGraphics(256, 256)
         canvas.beginDraw()
         canvas.background(255, 255, 255)
@@ -188,7 +183,7 @@ final class SurfacesAndBlend: Sketch {
 
     /// もう 1 枚の汚しを描く。**斜めの擦り傷**で、染みとは違う向きの模様にする —
     /// 差し替えたことが板の上で読めるように。
-    private func paintScuff() throws -> Canvas {
+    private static func paintScuff() throws -> Canvas {
         let canvas = try createGraphics(256, 256)
         canvas.beginDraw()
         canvas.background(255, 255, 255)

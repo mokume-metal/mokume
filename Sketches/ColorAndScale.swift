@@ -27,7 +27,7 @@ final class ColorAndScale: Sketch {
     }
 
     /// 色を掛けて置く絵。**毎フレーム透明で消す**ので、置いた先で下地が透けて見える。
-    private var pad: Canvas?
+    private let pad: Canvas
 
     /// 混ぜる 2 色。0–255 の数でも持っておき、手本の混ぜ方 (数のまま混ぜる) と並べる。
     private let cool = (red: Float(30), green: Float(60), blue: Float(220))
@@ -51,8 +51,8 @@ final class ColorAndScale: Sketch {
         ]
     }
 
-    func setup() throws {
-        pad = try createGraphics(120, 120)
+    init() throws {
+        pad = try Self.createGraphics(120, 120)
     }
 
     func draw() {
@@ -125,24 +125,22 @@ final class ColorAndScale: Sketch {
         text("tint(gray) / tint(Color)", 40, 388)
         fill(46)
         rect(40, 400, 440, 60)
-        if let pad {
-            pad.beginDraw()
-            pad.background(.transparent)
-            pad.noStroke()
-            for index in 0..<8 {
-                let around = Float(index) / 8 * 2 * .pi + time
-                pad.fill(color(hue: Float(index) * 45, saturation: 75, brightness: 100))
-                pad.circle(60 + cos(around) * 36, 60 + sin(around) * 36, 34)
-            }
-            pad.endDraw()
-
-            image(pad, 40, 400)
-            tint(120)
-            image(pad, 200, 400)
-            tint(Color(straightRed: 0.2, green: 0.55, blue: 1))
-            image(pad, 360, 400)
-            noTint()
+        pad.beginDraw()
+        pad.background(.transparent)
+        pad.noStroke()
+        for index in 0..<8 {
+            let around = Float(index) / 8 * 2 * .pi + time
+            pad.fill(color(hue: Float(index) * 45, saturation: 75, brightness: 100))
+            pad.circle(60 + cos(around) * 36, 60 + sin(around) * 36, 34)
         }
+        pad.endDraw()
+
+        image(pad, 40, 400)
+        tint(120)
+        image(pad, 200, 400)
+        tint(Color(straightRed: 0.2, green: 0.55, blue: 1))
+        image(pad, 360, 400)
+        noTint()
 
         // 下段右 — 光の色を数値で渡す。**目盛りは塗りと同じ 0–255**
         fill(170)

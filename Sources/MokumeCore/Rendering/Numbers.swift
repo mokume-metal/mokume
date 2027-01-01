@@ -44,8 +44,9 @@ import MokumeDiagnostics
 /// 書き換えれば、先に置いた図形も後の値で描かれる**。``Image`` は、描いた後で書き換えても、その
 /// フレームには書き換えた後の絵が出る。それと同じ理屈である ([#749])。
 ///
-/// <!-- example: 文脈 var level: Numbers! -->
-/// <!-- example: 文脈 var paint: Shader! -->
+/// <!-- example: 文脈 let level: Numbers -->
+/// <!-- example: 文脈 let paint: Shader -->
+/// <!-- example: 文脈 init() throws { level = try Self.makeNumbers(count: 1); paint = try Self.createShader("float4 paint(Fragment in, Values values) { return float4(float3(in.numbers[0]), 1); }") } -->
 /// ```swift
 /// func draw() {
 ///     shader(paint)

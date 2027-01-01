@@ -371,15 +371,15 @@ extension SketchPart {
     /// ``Image/set(_:_:_:)`` で書き換えると、**描くときに自動で送られる** —
     /// 送り直しを呼び忘れて画像が変わらない、という形の不具合が起きない。
     ///
-    /// **投げるので `setup()` で作って持ち回る。** 下の例は 16 画素四方の画像を 1 度だけ
+    /// **投げるので `init() throws` で作り、`let` で持ち回る** (``Sketch/init()``)。 下の例は 16 画素四方の画像を 1 度だけ
     /// 作り、毎フレーム大きく引き伸ばして置いている。
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(16, 16)
+    ///     init() throws {
+    ///         tile = try Self.createImage(16, 16)
     ///         for y in 0..<16 {
     ///             for x in 0..<16 {
     ///                 tile.set(x, y, .display(
@@ -406,6 +406,7 @@ extension SketchPart {
     ///   実行中のスケッチを取得できない所 (実行の外で作ったスケッチの初期化子の中・後片付けの後など) で呼ぶと
     ///   ``ImageFailure/notRunning(call:)`` (プロセスは落ちない)。
     // shot: 1 snippet=687277ab
+    // shot: 後で撮る
     public func createImage(_ width: Int, _ height: Int) throws(ImageFailure) -> Image {
         try resourceCanvas(ImageFailure.self).createImage(width, height)
     }
@@ -418,10 +419,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -447,6 +448,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=cbfaab04
+    // shot: 後で撮る
     public func image(_ image: Image, _ x: some ScalarConvertible, _ y: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (x, y) = (x.asFloat, y.asFloat)
@@ -460,10 +462,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -486,6 +488,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=03eb840b
+    // shot: 後で撮る
     public func image(_ image: Image, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible) {
         guard let canvas = liveCanvas() else { return }
         let (a, b, c, d) = (a.asFloat, b.asFloat, c.asFloat, d.asFloat)
@@ -506,10 +509,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -532,6 +535,7 @@ extension SketchPart {
     ///   }
     /// }
     // shot: 1 snippet=2a1a23bd
+    // shot: 後で撮る
     public func image(
         _ image: Image, _ a: some ScalarConvertible, _ b: some ScalarConvertible, _ c: some ScalarConvertible, _ d: some ScalarConvertible,
         _ sourceX: some ScalarConvertible, _ sourceY: some ScalarConvertible, _ sourceWidth: some ScalarConvertible, _ sourceHeight: some ScalarConvertible
@@ -548,7 +552,8 @@ extension SketchPart {
     /// **``imageMode(_:)`` に従わない**ことである — ``Rect`` は左上で置く値なので、モードが `.center`
     /// でも値のとおり左上から置く (``Rect/draw()`` が ``rectMode(_:)`` に従わないのと同じ)。
     ///
-    /// <!-- example: 文脈 var tile: Image! -->
+    /// <!-- example: 文脈 let tile: Image -->
+    /// <!-- example: 文脈 init() throws { tile = try Self.createImage(64, 64) } -->
     /// ```swift
     /// // image(tile, 10, 20, 64, 64) (既定のモード) と同じ絵
     /// image(tile, in: Rect(left: 10, top: 20, width: 64, height: 64))
@@ -566,7 +571,8 @@ extension SketchPart {
     /// **どの範囲が置き先でどれが切り出しかを呼び出しの行で読める**ことと、**``imageMode(_:)`` に
     /// 従わない**ことである (置き先は値のとおり左上から置く)。
     ///
-    /// <!-- example: 文脈 var tile: Image! -->
+    /// <!-- example: 文脈 let tile: Image -->
+    /// <!-- example: 文脈 init() throws { tile = try Self.createImage(64, 64) } -->
     /// ```swift
     /// // image(tile, 190, 40, 128, 128, 4, 4, 28, 28) (既定のモード) と同じ絵
     /// image(
@@ -587,10 +593,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -618,10 +624,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -650,10 +656,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -681,10 +687,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -719,6 +725,7 @@ extension SketchPart {
     // shot: 2 snippet=5313d2ba
     // shot: 3 snippet=c541dbbc
     // shot: 4 snippet=5b4df7b6
+    // shot: 後で撮る
     public func imageMode(_ mode: ShapeMode) { liveCanvas()?.imageMode(mode) }
 
     /// 画像に掛ける色。**掛け算なので、白は何も変えない。**
@@ -727,10 +734,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -756,10 +763,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -789,6 +796,7 @@ extension SketchPart {
     /// - Note: 画像に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=02205f1c
     // shot: 2 snippet=4729e607
+    // shot: 後で撮る
     public func tint(_ color: Color) { liveCanvas()?.tint(color) }
 
     /// 色掛けをやめる。
@@ -797,10 +805,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var tile: Image! -->
+    ///     <!-- example: 文脈 let tile: Image -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         tile = try createImage(64, 64)
+    ///     init() throws {
+    ///         tile = try Self.createImage(64, 64)
     ///         tile.fill(color(51, 71, 102))
     ///         for y in 0..<24 {
     ///             for x in 0..<40 {
@@ -828,5 +836,6 @@ extension SketchPart {
     ///
     /// - Note: 画像に掛ける色は**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=88558c99
+    // shot: 後で撮る
     public func noTint() { liveCanvas()?.noTint() }
 }

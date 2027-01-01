@@ -5,10 +5,10 @@
 extension SketchPart {
     /// パーティクルを用意する。**同時に持てる数をここで決める。**
     ///
-    /// <!-- example: 文脈 var dust: Particles! -->
+    /// <!-- example: 文脈 let dust: Particles -->
     /// ```swift
-    /// func setup() throws {
-    ///     dust = try makeParticles(count: 20000)
+    /// init() throws {
+    ///     dust = try Self.makeParticles(count: 20000)
     /// }
     /// ```
     ///
@@ -184,7 +184,8 @@ extension SketchPart {
 
     /// パーティクルを出す。
     ///
-    /// <!-- example: 文脈 var dust: Particles! -->
+    /// <!-- example: 文脈 let dust: Particles -->
+    /// <!-- example: 文脈 init() throws { dust = try Self.makeParticles(count: 20000) } -->
     /// ```swift
     /// func draw() {
     ///     emit(dust, from: .point(width / 2, 40), rate: 600, life: 1...2.5)
@@ -210,10 +211,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -255,10 +256,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -289,10 +290,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -326,10 +327,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -356,10 +357,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -386,10 +387,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dust: Particles!
+    ///     let dust: Particles
     ///
-    ///     func setup() throws {
-    ///         dust = try makeParticles(count: 2000)
+    ///     init() throws {
+    ///         dust = try Self.makeParticles(count: 2000)
     ///     }
     ///
     ///     func draw() {
@@ -445,6 +446,7 @@ extension SketchPart {
     // shot: 4 snippet=7b1e1b92
     // shot: 5 snippet=7998306b
     // shot: 6 snippet=90be3e77
+    // shot: 後で撮る
     public func emit(
         _ particles: Particles, from source: Emitter,
         toward heading: Heading = .plane(0...(2 * Float.pi)),
@@ -462,7 +464,8 @@ extension SketchPart {
 
     /// パーティクルに力を効かせる。
     ///
-    /// <!-- example: 文脈 var dust: Particles! -->
+    /// <!-- example: 文脈 let dust: Particles -->
+    /// <!-- example: 文脈 init() throws { dust = try Self.makeParticles(count: 20000) } -->
     /// ```swift
     /// force(dust, .gravity(0, 90), .swirl(width / 2, height / 2, strength: 40), .drag(0.6))
     /// ```
@@ -477,14 +480,14 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var plain: Particles!
-    ///     var falling: Particles!
-    ///     var blown: Particles!
+    ///     let plain: Particles
+    ///     let falling: Particles
+    ///     let blown: Particles
     ///
-    ///     func setup() throws {
-    ///         plain = try makeParticles(count: 1000)
-    ///         falling = try makeParticles(count: 1000)
-    ///         blown = try makeParticles(count: 1000)
+    ///     init() throws {
+    ///         plain = try Self.makeParticles(count: 1000)
+    ///         falling = try Self.makeParticles(count: 1000)
+    ///         blown = try Self.makeParticles(count: 1000)
     ///     }
     ///
     ///     func draw() {
@@ -519,12 +522,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var every: Particles!
-    ///     var once: Particles!
+    ///     let every: Particles
+    ///     let once: Particles
     ///
-    ///     func setup() throws {
-    ///         every = try makeParticles(count: 1000)
-    ///         once = try makeParticles(count: 1000)
+    ///     init() throws {
+    ///         every = try Self.makeParticles(count: 1000)
+    ///         once = try Self.makeParticles(count: 1000)
     ///     }
     ///
     ///     func draw() {
@@ -569,6 +572,7 @@ extension SketchPart {
     /// パーティクルを動かさない** — パーティクルの位置と速度が数でなくなることは無い。
     // shot: 1 snippet=cb617257
     // shot: 2 snippet=bf8728e5
+    // shot: 後で撮る
     public func force(_ particles: Particles, _ forces: Force...) {
         guard let canvas = liveCanvas() else { return }
         canvas.force(particles, forces)
@@ -631,12 +635,12 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var once: Particles!
-    ///     var twice: Particles!
+    ///     let once: Particles
+    ///     let twice: Particles
     ///
-    ///     func setup() throws {
-    ///         once = try makeParticles(count: 1000)
-    ///         twice = try makeParticles(count: 1000)
+    ///     init() throws {
+    ///         once = try Self.makeParticles(count: 1000)
+    ///         twice = try Self.makeParticles(count: 1000)
     ///     }
     ///
     ///     func draw() {
@@ -690,10 +694,10 @@ extension SketchPart {
     /// @Row {
     ///   @Column(size: 3) {
     ///     ```swift
-    ///     var dots: Particles!
+    ///     let dots: Particles
     ///
-    ///     func setup() throws {
-    ///         dots = try makeParticles(count: 100)
+    ///     init() throws {
+    ///         dots = try Self.makeParticles(count: 100)
     ///     }
     ///
     ///     func draw() {
@@ -735,5 +739,6 @@ extension SketchPart {
     /// }
     // shot: 1 snippet=04c7e4d7 image=37028854409f1620
     // shot: 2 snippet=dc653019 image=6a59a5899fc2d899
+    // shot: 後で撮る
     public func particles(_ particles: Particles) { liveCanvas()?.particles(particles) }
 }

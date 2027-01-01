@@ -36,11 +36,11 @@ public enum ShaderSurface {
     /// **先に `background()` で消してから読んでよい。** 前の絵は、そのフレームが描き始める前に取るからで、
     /// 消す前の絵を読める。消さずに重ねると、前の絵と混ざって薄まらない。
     ///
-    /// <!-- example: 文脈 var echo: Shader! -->
+    /// <!-- example: 文脈 let echo: Shader -->
     /// ```swift
-    /// func setup() {
+    /// init() throws {
     ///     // 前の絵を、中心へ 2% 寄せて 4% 薄めて読む。マウスで置いた円が、吸い込まれながら色が抜ける
-    ///     echo = try! createShader(
+    ///     echo = try Self.createShader(
     ///         """
     ///         float4 paint(Fragment in, Values values, Surfaces surfaces) {
     ///             float2 p = (in.place - 0.5) * 0.98 + 0.5;

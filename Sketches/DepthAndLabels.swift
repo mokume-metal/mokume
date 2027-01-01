@@ -12,13 +12,13 @@ import mokume
 /// 透明物体の自動ソートは要求しない。不透明な基準の遮蔽を先に確かめるため、ここには
 /// 半透明物体を混ぜない。半透明稜線等の既知制約 (#1561・#2183〜#2185) を解消する例ではない。
 final class DepthAndLabels: Sketch {
-    private var panels: [Canvas] = []
-    private var checker: Image!
+    private let panels: [Canvas]
+    private let checker: Image
     static var settings: SketchSettings { SketchSettings(width: 1000, height: 500, title: "depth and labels") }
 
-    func setup() throws {
-        panels = try (0..<2).map { _ in try createGraphics(470, 400) }
-        checker = try createImage(32, 32)
+    init() throws {
+        panels = try [Self.createGraphics(470, 400), Self.createGraphics(470, 400)]
+        checker = try Self.createImage(32, 32)
         for y in 0..<32 {
             for x in 0..<32 {
                 checker.set(x, y, (x / 8 + y / 8) % 2 == 0 ? color(75, 140, 185) : color(30, 65, 110))

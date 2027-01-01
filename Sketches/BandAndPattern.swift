@@ -34,7 +34,7 @@ final class BandAndPattern: Sketch {
         """
     }
 
-    private var values: [String: ShaderValue] {
+    private static var values: [String: ShaderValue] {
         [
             "base": .color(color(240, 232, 214)),
             "mark": .color(color(214, 72, 40)),
@@ -42,15 +42,15 @@ final class BandAndPattern: Sketch {
     }
 
     /// 頂点に書いた座標から作る縞。**うねっても帯に留まる。**
-    private var riding: Shader?
+    private let riding: Shader
     /// 画面の中の位置から作る縞。**うねると帯の上を滑る。**
-    private var slipping: Shader?
+    private let slipping: Shader
 
-    func setup() throws {
-        riding = try createShader(Self.stripes(from: "in.uv.x"), values: values)
+    init() throws {
+        riding = try Self.createShader(Self.stripes(from: "in.uv.x"), values: Self.values)
         // 帯の長さ (360) が面の幅 (960) に占める割合で、同じ縞の細かさに揃える
-        slipping = try createShader(
-            Self.stripes(from: "in.place.x * 960.0 / 360.0"), values: values)
+        slipping = try Self.createShader(
+            Self.stripes(from: "in.place.x * 960.0 / 360.0"), values: Self.values)
     }
 
     func draw() {
@@ -59,7 +59,7 @@ final class BandAndPattern: Sketch {
         fill(255, 255, 255)
 
         for (index, painted) in [riding, slipping].enumerated() {
-            if let painted { shader(painted) }
+            shader(painted)
             band(centerX: width * 0.28 + Float(index) * width * 0.44, centerY: height * 0.5)
             resetShader()
         }

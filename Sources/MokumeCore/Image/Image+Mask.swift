@@ -12,18 +12,18 @@ extension Image {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var photo: Image! -->
+    ///     <!-- example: 文脈 let photo: Image -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 横に赤、縦に青が増える不透明な絵
-    ///         photo = try createImage(160, 120)
+    ///         photo = try Self.createImage(160, 120)
     ///         for y in 0..<120 {
     ///             for x in 0..<160 {
     ///                 photo.set(x, y, .display(red: Float(x) / 159, green: 0.35, blue: Float(y) / 119))
     ///             }
     ///         }
     ///         // 黒地に、中心ほど明るい丸のマスク
-    ///         let spot = try createImage(160, 120)
+    ///         let spot = try Self.createImage(160, 120)
     ///         for y in 0..<120 {
     ///             for x in 0..<160 {
     ///                 let distance = ((Float(x) - 80) * (Float(x) - 80) + (Float(y) - 60) * (Float(y) - 60)).squareRoot()

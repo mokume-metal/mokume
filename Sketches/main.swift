@@ -70,7 +70,8 @@ if arguments.first == "--render" {
         for entry in catalogue where !entry.reachesOutside {
             // **つまみの保存を持たない** (#1832)。撮り直せば同じ絵になると名乗るので、撮った人の手元にだけ
             // 在る `.mokume/state/params.json` で絵が変わらず、先に撮ったスケッチの値を後のスケッチが戻さない
-            let runtime = try SketchRuntime(sketch: entry.make(), gpu: gpu, persistsParams: false)
+            let runtime = try SketchRuntime(
+                sketchType: entry.type, making: entry.make, gpu: gpu, persistsParams: false)
             guard let frames else {
                 // **同じ番号のフレームを描く。** 時計はフレーム番号から導くので、
                 // 何度撮っても同じ絵になる
@@ -107,7 +108,7 @@ do {
     // スケッチの組み立て (`entry.make()`) が画面の一覧を読んでもよいように、組み立てより前に差し込む (#3804)
     MacPlatform.install()
     let gpu = try RenderDevice()
-    let application = try SketchApplication(sketch: entry.make(), gpu: gpu)
+    let application = try SketchApplication(sketchType: entry.type, making: entry.make, gpu: gpu)
     application.run()
 } catch {
     exitReporting("参照スケッチを起動できませんでした。", error)

@@ -8,7 +8,7 @@ import mokume
 /// ([#1964] の作例 1)。上の 2 行の説明は、文字のファイルを `loadStrings` で読んだもの。
 ///
 /// 縦棒は 1 日の最低から最高までで、色はその日の平均 (青いほど寒く、橙ほど暑い)。
-/// **平均は CSV に無い列で、`setup()` で足したもの** — 足した表を `saveTable` で書き出し、
+/// **平均は CSV に無い列で、`init` で足したもの** — 足した表を `saveTable` で書き出し、
 /// 描くのも足した列を読んで行う。横の目盛りは日付の列の文字 (`-01` で終わる日) から引く。
 ///
 /// 下の 1 行は、書き出した CSV を待たない口 (`requestTable` / `requestStrings`) で読み直した
@@ -25,8 +25,8 @@ final class TableAndText: Sketch {
         SketchSettings(width: 1200, height: 560, title: "table and text")
     }
 
-    /// 平均の列を足した表。読めなければ `nil` のまま (説明の文だけが出る)。
-    private var table: Table?
+    /// 平均の列を足した表。
+    private let table: Table
     /// 上に出す説明の文。
     private var caption: [String] = []
     /// 書き出した CSV を、待たない口で読み直した表。**届くまでは `nil`**
@@ -43,16 +43,20 @@ final class TableAndText: Sketch {
     private static let top: Float = 100
     private static let bottom: Float = 500
 
-    func setup() throws {
-        caption = try loadStrings(Self.data("temperatures.txt"))
-        var read = try loadTable(Self.data("temperatures.csv"), header: true)
+    init() throws {
+        var read = try Self.loadTable(Self.data("temperatures.csv"), header: true)
         read.addColumn("mean")
         for (i, row) in read.rows.enumerated() {
             read.setFloat(i, "mean", (row.getFloat("high") + row.getFloat("low")) / 2)
         }
-        // 普通のスケッチなら `saveTable(read, "out/temperatures-with-mean.csv")` と書く。
+        table = read
+    }
+
+    func setup() throws {
+        caption = try loadStrings(Self.data("temperatures.txt"))
+        // 普通のスケッチなら `saveTable(table, "out/temperatures-with-mean.csv")` と書く。
         // 参照スケッチは検査からも走るので、リポジトリを汚さない一時ディレクトリへ書く
-        try saveTable(read, Self.written)
+        try saveTable(table, Self.written)
         // 文字列の行も同じく書き出せる (普通のスケッチなら `saveStrings(caption, "out/caption.txt")`)。
         // 絵には出さない
         try saveStrings(caption, Self.writtenCaption)
@@ -61,7 +65,6 @@ final class TableAndText: Sketch {
         let bytes = Array(caption.joined(separator: "\n").utf8)
         try saveBytes(bytes, Self.writtenBytes)
         if try loadBytes(Self.writtenBytes) != bytes { rereadFailure = "バイト列の読み直しが合わない" }
-        table = read
 
         // 書き出したものを、待たない口で読み直す。待つのは Task の仕事で、届くまでは
         // 下の draw() が「読み直している…」と出す
@@ -106,7 +109,6 @@ final class TableAndText: Sketch {
             text(rereadFailure ?? "書き出した CSV を読み直している…", Self.left, 544)
         }
 
-        guard let table else { return }
         for (i, row) in table.rows.enumerated() {
             let x = Self.left + Float(i) * 3
             // 月の頭に目盛り

@@ -3918,7 +3918,8 @@ public final class Canvas {
     /// ([#1592])。本体のキャンバスは違い、`setup()` と止まっている間のコールバックでも置ける — そちらは
     /// ランタイムが次のフレームを保証する。
     ///
-    /// <!-- example: 文脈 var trail: Canvas! -->
+    /// <!-- example: 文脈 let trail: Canvas -->
+    /// <!-- example: 文脈 init() throws { trail = try Self.createGraphics(400, 300) } -->
     /// <!-- example: 文脈 let x: Float = 200 -->
     /// <!-- example: 文脈 let y: Float = 150 -->
     /// ```swift

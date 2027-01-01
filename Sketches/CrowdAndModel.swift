@@ -38,27 +38,46 @@ final class CrowdAndModel: Sketch {
     /// まとめ描きに渡す形。**頂点は 1 組しか置かれない**
     private var grain: Shape?
     /// 読み込んだモデル。
-    private var gem: Model?
+    private let gem: Model
     /// 同じ検体を、整えずに読んだもの。**ファイルの座標がそのまま**残る
-    private var rawGem: Model?
+    private let rawGem: Model
     /// 読んでいる間フレームを止めずに読むモデル。**届くまでは `nil`**
     private var ripple: Model?
     private var rippleFailure: String?
     /// 貼る絵。**1 度だけ焼く。** 上端を明るく・左端を赤くしてあるので、展開が
     /// どこを読んでいるかが絵から分かる
-    private var pattern: Image?
+    private let pattern: Image
 
-    func setup() throws {
+    init() throws {
         // **リポジトリには資材ファイルを置けない** (`scripts/check-no-binaries.sh` が
         // `.obj` を弾く) ので、検体をここで書き出してから読んでいる。**普通のスケッチに
         // この 2 行は要らない** — 手元にあるファイルの場所を `loadModel` へ渡すだけでよい
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(
             "mokume-reference-gem.obj")
         try Self.gemSource.write(to: url, atomically: true, encoding: .utf8)
-        gem = try loadModel(url.path)
+        gem = try Self.loadModel(url.path)
         // 整えない読み方。**同じファイルでも整え方が違えば別のモデル**として読まれる
-        rawGem = try loadModel(url.path, normalize: false)
+        rawGem = try Self.loadModel(url.path, normalize: false)
 
+        pattern = try Self.createImage(128, 128)
+        for y in 0..<128 {
+            for x in 0..<128 {
+                // 縞に加えて、**上端を白く・左端を赤く**する。展開がどこを読んで
+                // いるかが色で分かる (帯の向きと継ぎ目の位置が絵から読める)
+                let ring: Float = sin(Float(x) * 0.5) > 0 ? 0.85 : 0.25
+                let top = y < 12
+                let left = x < 12
+                pattern.set(
+                    x, y,
+                    .display(
+                        red: top ? 1 : (left ? 0.95 : ring * 0.5),
+                        green: top ? 1 : (left ? 0.2 : ring),
+                        blue: top ? 1 : (left ? 0.25 : ring * 0.85)))
+            }
+        }
+    }
+
+    func setup() {
         // 面の多いモデルは、読んでいる間フレームを止めない読み方で読む。解釈は別の仕事で
         // 回り、届いたら次のフレームから置かれる
         //
@@ -83,24 +102,6 @@ final class CrowdAndModel: Sketch {
         // ごとに速さを 9 割保って流れる (既定の 0 では、離したところで止まる)
         orbit.pitch = 0.3
         orbit.inertia = 0.9
-
-        let image = try createImage(128, 128)
-        for y in 0..<128 {
-            for x in 0..<128 {
-                // 縞に加えて、**上端を白く・左端を赤く**する。展開がどこを読んで
-                // いるかが色で分かる (帯の向きと継ぎ目の位置が絵から読める)
-                let ring: Float = sin(Float(x) * 0.5) > 0 ? 0.85 : 0.25
-                let top = y < 12
-                let left = x < 12
-                image.set(
-                    x, y,
-                    .display(
-                        red: top ? 1 : (left ? 0.95 : ring * 0.5),
-                        green: top ? 1 : (left ? 0.2 : ring),
-                        blue: top ? 1 : (left ? 0.25 : ring * 0.85)))
-            }
-        }
-        pattern = image
     }
 
     func draw() {
@@ -177,42 +178,38 @@ final class CrowdAndModel: Sketch {
         var captions: [(title: String, detail: String, x: Float, y: Float)] = []
 
         // **読み込んだモデル。** 既定の整え方で、この面に見える大きさへ揃う
-        if let gem {
-            // **貼る絵は塗りに掛かる**ので、模様をそのまま見せるために白で塗る
-            fill(255, 255, 255)
-            push {
-                // **貼る絵は描き方なので push / pop で積める。** ここを抜ければ元へ戻る
-                if let pattern { texture(pattern) }
-                translate(width / 2 + 360, height / 2 - 110, 0)
-                captions.append(
-                    ("loadModel", Self.describe(gem), screenX(0, 125, 0), screenY(0, 125, 0)))
-                // **傾けてから回す。** 真横から見ると上下の錐が重なって板に見える
-                rotateZ(0.25)
-                rotateX(0.3)
-                rotateY(time * 0.9)
-                scale(0.6, 0.6, 0.6)
-                model(gem)
-            }
+        // **貼る絵は塗りに掛かる**ので、模様をそのまま見せるために白で塗る
+        fill(255, 255, 255)
+        push {
+            // **貼る絵は描き方なので push / pop で積める。** ここを抜ければ元へ戻る
+            texture(pattern)
+            translate(width / 2 + 360, height / 2 - 110, 0)
+            captions.append(
+                ("loadModel", Self.describe(gem), screenX(0, 125, 0), screenY(0, 125, 0)))
+            // **傾けてから回す。** 真横から見ると上下の錐が重なって板に見える
+            rotateZ(0.25)
+            rotateX(0.3)
+            rotateY(time * 0.9)
+            scale(0.6, 0.6, 0.6)
+            model(gem)
         }
 
         // **整えずに読んだモデル。** 大きさはファイルの単位のまま (高さ 2.6) なので、画素へ
         // 広げてから置く。縦軸もファイルのまま上向きなので、上の整えたものとは上下が逆に出る
         // (錐の長いほうが上を向く)。
         // 貼る絵の読み取り位置は整え方に依らないので、帯は上と同じに乗る
-        if let rawGem {
-            fill(255, 255, 255)
-            push {
-                if let pattern { texture(pattern) }
-                translate(width / 2 + 360, height / 2 + 150, 0)
-                captions.append(
-                    ("loadModel(…, normalize: false)", Self.describe(rawGem), screenX(0, 100, 0),
-                     screenY(0, 100, 0)))
-                rotateZ(0.25)
-                rotateX(0.3)
-                rotateY(time * 0.9)
-                scale(55, 55, 55)
-                model(rawGem)
-            }
+        fill(255, 255, 255)
+        push {
+            texture(pattern)
+            translate(width / 2 + 360, height / 2 + 150, 0)
+            captions.append(
+                ("loadModel(…, normalize: false)", Self.describe(rawGem), screenX(0, 100, 0),
+                 screenY(0, 100, 0)))
+            rotateZ(0.25)
+            rotateX(0.3)
+            rotateY(time * 0.9)
+            scale(55, 55, 55)
+            model(rawGem)
         }
 
         // **止めずに読んだモデル。** 届くまでは何も置かず、説明だけ「読み込み中」を出す

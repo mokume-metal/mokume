@@ -19,20 +19,17 @@ import mokume
 /// 設定は型に書くので、密度ごとに型を分ける。低密度の 2 つは下の継いだ型で、`density` だけを差し替える。
 class RasterAndEdges: Sketch {
     class var density: Float { 1 }
-    private var white: Image?
-    private var solid: Shader?
-
-    required init() {}
+    private let white: Image
+    private let solid: Shader
 
     static var settings: SketchSettings {
         SketchSettings(width: 1200, height: 920, title: "raster and edges", pixelDensity: density)
     }
 
-    func setup() throws {
-        let image = try createImage(2, 2)
-        image.fill(color(255))
-        white = image
-        solid = try createShader("""
+    required init() throws {
+        white = try Self.createImage(2, 2)
+        white.fill(color(255))
+        solid = try Self.createShader("""
             float4 paint(Fragment in, Values values) { return float4(1.0); }
             """)
     }
@@ -63,8 +60,8 @@ class RasterAndEdges: Sketch {
                         push {
                             let shift = offset + (moving == 1 ? drift : 0)
                             translate(left + 65 + Float(column * 80) + shift, top + y + shift)
-                            if path == 1, let solid { shader(solid) }
-                            if path == 2, let white { texture(white) }
+                            if path == 1 { shader(solid) }
+                            if path == 2 { texture(white) }
                             sample(weight)
                             noTexture()
                             resetShader()

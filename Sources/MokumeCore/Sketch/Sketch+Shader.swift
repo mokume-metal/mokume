@@ -14,11 +14,11 @@ extension SketchPart {
     ///     return float4(values.tint.rgb * wave, 1);
     /// }
     /// ```
-    /// <!-- example: 文脈 var waves: Shader! -->
+    /// <!-- example: 文脈 let waves: Shader -->
     /// ```swift
-    /// func setup() throws {
+    /// init() throws {
     ///     // 組めなければ理由を名乗って投げる。行と桁は waves.metal の中で数える
-    ///     waves = try loadShader(
+    ///     waves = try Self.loadShader(
     ///         "assets/waves.metal",
     ///         values: ["speed": 2, "tint": .color(color(255, 128, 51))])
     /// }
@@ -90,12 +90,12 @@ extension SketchPart {
     ///     return float4(wood.rgb * mix(1.0, dirt.r, values.amount), wood.a);
     /// }
     /// ```
-    /// <!-- example: 文脈 var blended: Shader! -->
+    /// <!-- example: 文脈 let blended: Shader -->
     /// ```swift
-    /// func setup() throws {
-    ///     let bark = try loadImage("assets/bark.png")
-    ///     let smudge = try createGraphics(256, 256)
-    ///     blended = try loadShader(
+    /// init() throws {
+    ///     let bark = try Self.loadImage("assets/bark.png")
+    ///     let smudge = try Self.createGraphics(256, 256)
+    ///     blended = try Self.loadShader(
     ///         "assets/blended.metal",
     ///         values: ["amount": 0.7],
     ///         surfaces: ["grain": .image(bark), "smudge": .graphics(smudge)])
@@ -124,14 +124,14 @@ extension SketchPart {
     ///     return in.color * step(1.0 - in.place.y, level);
     /// }
     /// ```
-    /// <!-- example: 文脈 var levels: Shader! -->
+    /// <!-- example: 文脈 let levels: Shader -->
     /// ```swift
-    /// func setup() throws {
-    ///     let heights = try makeNumbers(count: 4)
+    /// init() throws {
+    ///     let heights = try Self.makeNumbers(count: 4)
     ///     heights.set([0.2, 0.9, 0.5, 0.7])
-    ///     let gains = try makeNumbers(count: 4)
+    ///     let gains = try Self.makeNumbers(count: 4)
     ///     gains.fill(1)
-    ///     levels = try loadShader(
+    ///     levels = try Self.loadShader(
     ///         "assets/levels.metal", numbers: ["heights": heights, "gains": gains])
     /// }
     /// ```
@@ -197,7 +197,7 @@ extension SketchPart {
     ///
     /// 書き方の規約 (書くのは `paint` 1 本・値とサーフェスと並びは作るときに名前で宣言する・平面にも立体にも
     /// 同じシェーダが効く) は ``loadShader(_:values:surfaces:numbers:)`` と同じである。下の例はどれも、
-    /// シェーダを `setup()` で 1 度だけ作り、`draw()` で ``shader(_:)`` を当ててから図形を置く。
+    /// シェーダを `init` で 1 度だけ作り、`draw()` で ``shader(_:)`` を当ててから図形を置く。
     ///
     /// ## 値は名前を決めて渡し、後から変える
     ///
@@ -207,11 +207,11 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Shader! -->
+    ///     <!-- example: 文脈 let stripes: Shader -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 16 画素ごとの縦縞。暗い側の濃さを values.amount で決める
-    ///         stripes = try createShader(
+    ///         stripes = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float band = step(0.5, fract(in.position.x / 16.0));
@@ -251,10 +251,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Shader! -->
+    ///     <!-- example: 文脈 let stripes: Shader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         stripes = try createShader(
+    ///     init() throws {
+    ///         stripes = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float band = step(0.5, fract(in.position.x / 16.0));
@@ -300,12 +300,12 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var fromCanvas: Shader! -->
-    ///     <!-- example: 文脈 var fromImage: Shader! -->
+    ///     <!-- example: 文脈 let fromCanvas: Shader -->
+    ///     <!-- example: 文脈 let fromImage: Shader -->
     ///     ```swift
-    ///     func setup() throws {
+    ///     init() throws {
     ///         // 自分で描いた面: 4 色の縦の帯
-    ///         let bands = try createGraphics(100, 100)
+    ///         let bands = try Self.createGraphics(100, 100)
     ///         bands.beginDraw()
     ///         bands.noStroke()
     ///         bands.fill(242, 115, 64)
@@ -318,7 +318,7 @@ extension SketchPart {
     ///         bands.rect(75, 0, 25, 100)
     ///         bands.endDraw()
     ///         // 画素から作った絵: 10 画素ごとの市松
-    ///         let checks = try createImage(80, 60)
+    ///         let checks = try Self.createImage(80, 60)
     ///         for y in 0..<60 {
     ///             for x in 0..<80 {
     ///                 let odd = (x / 10 + y / 10) % 2 == 1
@@ -331,8 +331,8 @@ extension SketchPart {
     ///                 return mokume_sample(surfaces.pattern, in.place);
     ///             }
     ///             """
-    ///         fromCanvas = try createShader(body, surfaces: ["pattern": .graphics(bands)])
-    ///         fromImage = try createShader(body, surfaces: ["pattern": .image(checks)])
+    ///         fromCanvas = try Self.createShader(body, surfaces: ["pattern": .graphics(bands)])
+    ///         fromImage = try Self.createShader(body, surfaces: ["pattern": .image(checks)])
     ///     }
     ///
     ///     func draw() {
@@ -361,10 +361,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var waves: Shader! -->
+    ///     <!-- example: 文脈 let waves: Shader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         waves = try createShader(
+    ///     init() throws {
+    ///         waves = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float wave = sin(in.position.x * 0.15 - in.time * values.speed);
@@ -400,6 +400,7 @@ extension SketchPart {
     // shot: 2 snippet=5f5357c8 image=e93c134eeb4344b4
     // shot: 3 snippet=935650ae
     // shot: 4 snippet=94dcd4a6
+    // shot: 後で撮る
     public func createShader(
         _ body: String, name: String = "shader", values: [String: ShaderValue] = [:],
         surfaces: [String: ShaderSurface] = [:], numbers: [String: Numbers] = [:]
@@ -419,18 +420,18 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Shader! -->
-    ///     <!-- example: 文脈 var checks: Shader! -->
+    ///     <!-- example: 文脈 let stripes: Shader -->
+    ///     <!-- example: 文脈 let checks: Shader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         stripes = try createShader(
+    ///     init() throws {
+    ///         stripes = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float band = step(0.5, fract(in.position.x / 16.0));
     ///                 return float4(in.color.rgb * mix(1.0, 0.25, band), in.color.a);
     ///             }
     ///             """)
-    ///         checks = try createShader(
+    ///         checks = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float2 cell = floor(in.position / 20.0);
@@ -465,16 +466,19 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Shader! -->
+    ///     <!-- example: 文脈 let stripes: Shader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         stripes = try createShader(
+    ///     init() throws {
+    ///         stripes = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float band = step(0.5, fract(in.position.x / 16.0));
     ///                 return float4(in.color.rgb * mix(1.0, 0.25, band), in.color.a);
     ///             }
     ///             """)
+    ///     }
+    ///
+    ///     func setup() {
     ///         // 当てるのは 1 度だけ
     ///         shader(stripes)
     ///     }
@@ -499,6 +503,7 @@ extension SketchPart {
     /// - Note: シェーダは**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=705d4ba0
     // shot: 2 snippet=4dbe0e9e
+    // shot: 後で撮る
     public func shader(_ shader: Shader) { liveCanvas()?.shader(shader) }
 
     /// 組み込みの塗りへ戻す。
@@ -508,10 +513,10 @@ extension SketchPart {
     ///
     /// @Row {
     ///   @Column(size: 3) {
-    ///     <!-- example: 文脈 var stripes: Shader! -->
+    ///     <!-- example: 文脈 let stripes: Shader -->
     ///     ```swift
-    ///     func setup() throws {
-    ///         stripes = try createShader(
+    ///     init() throws {
+    ///         stripes = try Self.createShader(
     ///             """
     ///             float4 paint(Fragment in, Values values) {
     ///                 float band = step(0.5, fract(in.position.x / 16.0));
@@ -541,5 +546,6 @@ extension SketchPart {
     ///
     /// - Note: シェーダは**フレームを越える**。一度書けば、書き換えるまで残る。
     // shot: 1 snippet=17eacaa6
+    // shot: 後で撮る
     public func resetShader() { liveCanvas()?.resetShader() }
 }
