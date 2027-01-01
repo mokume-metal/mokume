@@ -1,0 +1,183 @@
+name: CI
+
+# merge queue の run だけタイトルがワークフロー名「CI」のままで、どの PR の実行か
+# 分からなかった (#38)。run-name が無いと GitHub はイベント固有の情報を run 名に
+# するが (push → コミット 1 行目 / pull_request → PR タイトル / issues → Issue
+# タイトル)、merge_group にはその既定が無くワークフロー名へ落ちるため。
+#
+# 他イベントでは空文字を返し、既定の表示に委ねる (空文字なら既定に戻ることは #66
+# で実測)。PR 番号だけを抜き出したいところだが、Actions の式言語には split も正規
+# 表現も無いので ref を丸ごと出す。squash 予定のコミットメッセージ
+# (merge_group.head_commit.message) の方が読みやすいが、改行込みで丸ごと入って
+# しまうため使えない (#66)。
+#
+# 値のクォートは必須。`merge queue: ` の `: ` があるとクォート無しでは YAML として
+# 不正になり、workflow file issue で run が空振りする (#66)。
+run-name: "${{ github.event_name == 'merge_group' && format('merge queue: {0}', github.event.merge_group.head_ref) || '' }}"
+
+on:
+  # **作法の検査 (タイトル・マージ判定・絵) のためのイベントでは起こさない** (#2611・#2669)。
+  # それらは pr-gate.yml が持つ。
+  #
+  # **edited (本文・タイトル・base の編集) でも起こさない** (#2718)。base の変更のためだけに居た
+  # (#1712) が、GitHub はイベントの種類で base の変更だけを選べず、本文の編集のたびに段を走らせない
+  # run が立った。その run の ci-gate は同じ SHA の検査の終わりを待って ubuntu の runner を占め
+  # (編集のたびに 1 本ずつ重なる)、待った末の赤は検査を打ち直しても必須を塞いだ (#2717・#2727)。
+  # 代償: base を付け替えた PR を、PR の時点で下限 OS (macOS 26) で検査し直さない。前の base で
+  # 走った run の ci-gate が必須を満たし続ける。合流後の木は merge_group の render と ci-check の
+  # examples 等が、下限 OS の release は release.yml の release-check が版の前に見る (main が進む
+  # たびに既に起きている欠け・#1985 と同じ形)。新しい base で PR の時点の検査が要るなら、
+  # コミットを push して synchronize の run を立てる (scripts/ci-gate.sh 冒頭の「代償」)
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+  # **main への push では走らせない** (#1713)。main へ入る経路は merge queue だけで
+  # (main-protection.json の merge_queue 規則・bypass なし)、queue は合流後の木を必須の
+  # ci-gate で検査済みである。push の run は、その merge_group と同じ head SHA を
+  # 検査し直していた (2026-09-20〜27 の 157 件すべて・週 314 ジョブ分)。#1096 の
+  # 「誰も見ていない release の赤」は、版を出す前の release.yml の release-check が塞ぐ
+  # (#2662。merge の前ではなくなった — 理由は release.yml の release-check)。
+  # push の run の結果を読むもの (release・stall-watch・queue-sweep・バッジ) も無い。
+  # キャッシュ (#1715) の置き場に main の run が要ると分かった (#3885: ci-static の道具の cache は
+  # 既定ブランチに在って初めて PR の初回と merge_group の run から当たる)。ただしここへ push は戻さず、
+  # cache を温めるだけの別のワークフロー warm-tools-cache.yml が main への push で走る。ここに戻すと
+  # すべての job に push で走らない条件が要り、push の run が ci-gate・queue-sweep の見る run に混ざる。
+
+permissions:
+  contents: read
+
+# run: を pipefail 付きの bash で走らせる (#2609)。理由と固定は scripts/tests/workflow_pipe_test.py
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # 検査の実体は make ci-check に集約する。CI にステップを足したくなったら
+  # まず Makefile に足し、このジョブは呼ぶだけを保つ。
+  #
+  # **段は 2 つのジョブで分け持つ** (#2612)。どちらも make ci-check を呼び、CI_CHECK_HOST で
+  # 自分の段を選ぶ — このジョブ (macos) は macOS かビルドの成果物が要る段を、下の ci-static
+  # (ubuntu) は木だけを読む段を走らせる。どの段がどちらに居るか (と、その理由) の正本は Makefile の
+  # CI_STATIC_STEPS で、2 つを合わせると手元の make ci-check の全段にちょうど一致することは
+  # scripts/tests/ci_workflow_test.py が見る。
+  #
+  # macOS ランナーで走らせる。このジョブの段に swift build / swift test が入り、
+  # ADR-0009 が macOS 26 / Metal 4 を前提に置いているため Linux ではビルドできない
+  # (このリポジトリは public なので Actions の従量課金はかからない)。
+  #
+  # **if: を持たず、どの起動でも走らせる** (#2718)。pull_request の run で skipped になると
+  # ci-gate が赤にする (scripts/ci-gate.sh の冒頭・#2690)。かつては edited の run で、base の変更の
+  # ときにだけ走らせる if: を持っていた (#1712)。
+  #
+  # **runs-on は macos-26 に固定する** (#1985)。macos-latest は GitHub が次の世代へ切り替える
+  # もので、切り替わった時点で下限 (ADR-0009 の macOS 26) の build/test が誰にも気付かれず
+  # 無くなる。ここと release.yml の release-check は、下限で走らせる唯一のホストである
+  # (専用機の render は上の世代で走る)。**下限を引き上げる (ADR-0009 を改訂する) ときは、
+  # この 2 つの runs-on も同時に動かす。**
+  #
+  # **merge_group では build と test を外す** (#1985)。専用機の render が同じ合流後の木で
+  # build / test / gpu-ran を、GPU 付きで走らせる (上位互換)。ここでも走らせると、週に約 145 本の
+  # merge_group で約 9.7 分ずつ・約 23 時間のホストの macOS 時間が二重になり、ホストの macOS の
+  # 同時実行枠 (5 本) を通して PR のランナー待ちに効いていた。下限の担保は PR の ci-check が
+  # 担う (pull_request では CI_CHECK_SKIP が空で、build と test を macOS 26 で走らせる)。失うのは
+  # 「main と合流させた木を macOS 26 で走らせる」部分だけで、合流して初めて壊れ、しかも 26 で
+  # だけ出る赤は狭い。その赤は、版を出す前の release.yml の release-check (合流後の main を
+  # macOS 26 で release に組む) が拾い、版を止める (#2662。merge の前には止まらない)。
+  #
+  # **examples / params / api / reference は合流後の木でも残す。** build を prerequisite に持つ
+  # ので、build の段が無ければ最初の段が swift build を自分で走らせる (約 1.5 分。2 段目以降は
+  # 何もしない)。これらは render が見ない検査で、合流して初めて赤になる組み合わせ (片方の PR が
+  # API を改名し、もう片方が旧名の例を足す) を拾うのは merge queue の役目である。
+  #
+  # **期限は 60 分** (#3196)。並列の幅を 8 に広げて試した run は、検査どうしが協調プールのスレッドを
+  # 取り合って固まり、GitHub の既定の 6 時間まで誰にも止められなかった (#3199 の run 40159542555 は
+  # 4 時間で手で止めた)。幅はその後 1 に戻した (理由は #3196)。いつもの所要は 17〜27 分
+  ci-check:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: make ci-check
+        env:
+          CI_CHECK_HOST: macos
+          CI_CHECK_SKIP: ${{ github.event_name == 'merge_group' && 'build test' || '' }}
+
+  # 木だけを読む段 (#2612)。SPDX の宣言漏れやリンク切れのような安い赤を、macOS の枠の待ちと
+  # build・test の後ではなく、数分で返す。どの段をここへ出したかと理由は Makefile の
+  # CI_STATIC_STEPS。保証の範囲は変えない — 同じ段を、同じ木で、先に走らせる。
+  #
+  # **ci-check と同じく if: を持たない。** 片方だけが走る event があると、その event では段が抜ける
+  # (scripts/tests/ci_workflow_test.py が 2 つとも if: を持たないことを見る)。merge_group でも
+  # 走らせる — adrs の番号の重複のように、合流後の木で初めて赤になる段がここにも居る。
+  #
+  # **runs-on は ubuntu-24.04 に固定する。** ubuntu-latest は GitHub が切り替えるもので、
+  # 切り替わると python3 や ruby (github-yaml-lint) の版が黙って動く (macos-26 を固定したのと
+  # 同じ理由・#1985)。上げるときは scripts/ci-tools.txt を同じ python で組み直す。ADR-0009 の
+  # 下限とは関係しない — 下限で走らせる唯一のホストは、上の ci-check と release.yml の
+  # release-check のままである (ここの段は OS の版に依らない)。
+  #
+  # **GH_TOKEN を持ち込まない。** ci-check と同じく PR の中の任意のコード (Makefile・検査) を
+  # 走らせるので、drawing-evidence の段は認証が無いと名乗って 0 で抜ける (本物の判定は
+  # pr-gate.yml)。
+  #
+  # 道具は版と照合値で固定し、**照合値の無いものを 1 つも入れない**。reuse (と encoding 判定の
+  # chardet・#48)・check-jsonschema は scripts/ci-tools.txt から入れる。あちらはホイールだけを
+  # 許し、合うホイールの無い reuse 1 つだけを sdist から組む。組む道具 (poetry-core) は
+  # --require-hashes が効かない build 依存なので、ci-tools-build.txt から照合値つきで先に入れ、
+  # --no-build-isolation でそれを使わせる (理由は ci-tools.txt の冒頭。形は
+  # scripts/tests/ci_workflow_test.py が見る)。actionlint と shellcheck は
+  # scripts/check-workflows.sh が版と照合値を持って自分で落とす。venv の bin を丸ごと PATH に
+  # 足すと python3 まで差し替わるので、使う 2 つだけを置き場に繋ぐ
+  ci-static:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ci-tools"
+          "$RUNNER_TEMP/ci-tools/bin/pip" install --quiet --require-hashes -r scripts/ci-tools-build.txt
+          "$RUNNER_TEMP/ci-tools/bin/pip" install --quiet --require-hashes --no-build-isolation -r scripts/ci-tools.txt
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$RUNNER_TEMP/ci-tools/bin/reuse" "$RUNNER_TEMP/ci-tools/bin/check-jsonschema" "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # actionlint と shellcheck は ubuntu-24.04 のイメージに無い / 版が違う (shellcheck 0.9.0。
+      # ピンは 0.11.0) ので、check-workflows.sh が GitHub Releases から認証なしで落とす。GitHub の
+      # 未認証の取得が劣化している間はここで ci-static が落ち続けた (#3885)。落とした道具を
+      # .build/tools に置いて持ち越し、当たった run は Releases に触れない。鍵は版と照合値を持つ
+      # check-workflows.sh の中身 (どちらを上げても鍵が変わる)。外れた run は今までどおり落として
+      # sha256 を照合する。cache は取り出すだけで、照合は外していない。GH_TOKEN は持ち込まない
+      - uses: actions/cache@v6
+        with:
+          path: .build/tools
+          key: workflow-lint-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/check-workflows.sh') }}
+      - run: make ci-check
+        env:
+          CI_CHECK_HOST: ubuntu
+
+  # ブランチ保護が要求する必須チェックのうち、**コードの検査**を表す 1 つ。ジョブが増えても
+  # 必須チェックの登録名はこの 1 つを保つ。必須チェックは、この ci-gate と、PR の作法の pr-gate
+  # (pr-gate.yml・#2611) と、専用機の描画ジョブ render (render.yml・#878) の 3 本である (正本は
+  # .github/rulesets/main-protection.json)。
+  #
+  # **作法の検査 (タイトル・マージ判定・絵) はここに居ない** (#2669)。居た頃は、本文やラベルを
+  # 直して新しい run が緑になっても、直す前の run の赤い ci-gate が同じコミットに残り、必須
+  # チェックを赤のままにした (#259・#2134)。打ち直しと「空コミットを push」の案内が要った。
+  #
+  # **needs の結論だけで判定し、API を読まない** (#2718)。pull_request の run で段を走らせる 2 つが
+  # skipped なら赤にする (#2690 の穴)。本文の編集の run で同じ head SHA の検査の終わりを待つ形
+  # (#2690) は、edited で起こさなくなったので外した。必須は作成順で最新の check suite の ci-gate を
+  # 読む (規則は scripts/ci-gate.sh 冒頭の「必須の判定が読む check run」)。判定と理由・代償も同じ冒頭。
+  ci-gate:
+    if: always()
+    needs: [ci-check, ci-static]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci-gate.sh
+          sparse-checkout-cone-mode: false
+      - name: All required jobs green
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash scripts/ci-gate.sh

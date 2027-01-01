@@ -278,20 +278,20 @@ extension [SwiftSetting] {
     /// `MokumeCoreTests` がホストのランナー (3 コア) の 1 コアだけで 35 分余り走り、60 分の上限で
     /// 切れた (#3743)。外すとファイルごとのフロントエンドに割れて 3 コアに広がり、同じ時刻の 2 台で
     /// job 全体が 56.6 → 33.4 分になった (総仕事量は user で +8%)。
-    /// その後の検査の伸びで、外しても 11-23 に 60 分を越えた (#4171)。根の直し (`MokumeCoreTests`
-    /// を割る、#3750 の案 B) は #4172 で決める。
+    ///
+    /// **`-enable-batch-mode` と組で渡す** (#4172)。WMO を外しただけだと、コンパイラがファイルごとに起き、
+    /// そのたびにモジュールを読み直す。この旗があると、まとまったファイルを 1 回の起動で組む。
     ///
     /// - **`-O` は保つ。** `-Onone` にすると release でだけ走る検査の判定 (`isDebugBuild`) が真に
     ///   なり、その検査が黙って飛ぶ
     /// - **既定にはしない。** Swift 6.4 の既定のビルド系 (swiftbuild) は release を WMO と決め打ちして
     ///   出力を計画するので、この旗で組めなくなる (#2596)。手元の `make test-release` は既定のまま
     ///   組む。ホストのランナーの既定が swiftbuild に変わると `release-check` が組めなくなり、
-    ///   起票の job が拾う。そのときはここを外して別の手 (#3750 の案 B) に移る
+    ///   起票の job が拾う。そのときはここを外して別の手 (`MokumeCoreTests` を割る) に移る
     /// - 検査のターゲットだけに掛ける。製品のターゲットは WMO のまま組む
     static var mokumeTests: [SwiftSetting] {
         guard Context.environment["MOKUME_TESTS_WITHOUT_WMO"] == "1" else { return mokume }
-        let batch = Context.environment["MOKUME_TESTS_BATCH"] == "1" ? ["-enable-batch-mode"] : []
-        return mokume + [.unsafeFlags(["-no-whole-module-optimization"] + batch, .when(configuration: .release))]
+        return mokume + [.unsafeFlags(["-no-whole-module-optimization", "-enable-batch-mode"], .when(configuration: .release))]
     }
 
     /// ビルドの間だけ走るコードの言語設定 (macro の実装)。
