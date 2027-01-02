@@ -50,7 +50,7 @@ mokume は Apple Silicon の macOS で動くクリエイティブコーディン
 - 検証の入口は `make ci-check`。手元では触った範囲のターゲット (対応は `Makefile` の `CI_CHECK_ALL` の注釈) を通して push し、全体は CI に任せる。`Sources/` なら `make test TEST_FILTER='<触った suite>'` に絞り、全段は専用機の `render-pr` が見る (Draft なら本文に `render-pr: on-draft` と書く)
 - ユーザー影響のある変更は `changelog.d/` に断片を 1 つ置く (CHANGELOG を直接編集しない)
 - ラベルは CI の判定を変える `no-issue` (Issue を閉じない例外)・`release:now`・`no-visual-change` だけで、作成と同時に付ける。新しい PR ラベルは、読むスクリプトと同時にしか足さない
-- PR・コミットはメンテナ自身の `gh` 認証と署名で作る (外部の人は自分の名義)
+- PR・コミットはメンテナ自身の `gh` 認証と署名で作る (外部の人は自分の名義)。コミットに Claude の `Co-authored-by` を付けない。クラウドのセッションは作者の既定が Claude で、squash がそれを共著者に足すので、最初のコミットの前に `git config` の `author.name`・`author.email` をメンテナ (main のコミットの作者と同じ値) にする。コミッターは署名と対なので変えない (#4442)
 
 ## 絵
 

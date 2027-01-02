@@ -25,6 +25,9 @@
       "Bash(gh run view:*)"
     ]
   },
+  "attribution": {
+    "commit": ""
+  },
   "env": {
     "CLAUDE_PLAN_RECORD": "0",
     "RS_CI_WATCH": "0"
